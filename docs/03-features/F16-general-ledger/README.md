@@ -1,0 +1,141 @@
+# F16 — General Ledger, Cash & Bank, Periods, Financial Statements
+
+## 1. Purpose
+Full double-entry accounts that every business document posts to automatically, plus manual vouchers for expenses and other income, cash and bank books, bank reconciliation, period and year closing, trial balance, profit & loss and balance sheet.
+
+## 2. Actors
+Accountant (vouchers, reconciliation, period close), Owner (year close, statements), system (automatic posting).
+
+## 3. Concepts
+- **Account** has a type: Asset, Liability, Equity, Income, Expense, and a sub-type for statement layout. Control accounts (Accounts receivable, Accounts payable, Inventory, Commission payable, Tax) accept system postings only.
+- **Journal entry**: header (date, period, source, narration) and two or more lines (account, debit or credit, optional party). Σ debit = Σ credit, enforced in the domain and by a database check.
+- **Posting map**: business event → account (configurable per category, reason or payment method). Every posting service writes its journal entry inside its own transaction.
+- **Fiscal year** (default April–March, `gl.fiscal_year_start_month`) with 12 monthly periods: Open → Closed (Owner can re-open) → year Locked after year-end close.
+
+## 4. Default chart of accounts (seed, editable)
+
+| Code | Name | Type | Used by |
+|---|---|---|---|
+| 1000 | Cash in hand – Counter | Asset | cash account |
+| 1010 | Petty cash | Asset | cash account |
+| 1020 | Cheques in hand | Asset | F11 (incl. post-dated) |
+| 1040 | Card / transfer clearing | Asset | F06 |
+| 1100 | Bank – one per bank account | Asset | bank account |
+| 1200 | Accounts receivable (control) | Asset | F10 |
+| 1300 | Inventory (control) | Asset | F05 |
+| 1400 | Input tax recoverable | Asset | F17 |
+| 1500 | Furniture & equipment | Asset | |
+| 1510 | Accumulated depreciation | Asset (contra) | |
+| 2000 | Accounts payable (control) | Liability | F12 |
+| 2100 | Tax payable | Liability | F17 |
+| 2200 | Commission payable | Liability | F15 |
+| 2300 | Customer advances | Liability | F10 |
+| 2400 | Accrued expenses | Liability | |
+| 3000 | Capital | Equity | |
+| 3100 | Drawings | Equity | |
+| 3200 | Retained earnings | Equity | year-end |
+| 3900 | Opening balance equity | Equity | go-live (F22) |
+| 4000 | Sales – spare parts | Income | per-category mapping possible |
+| 4010 | Sales – lubricants | Income | example mapping |
+| 4100 | Sales returns | Income (contra) | F07 |
+| 4200 | Service & other sales | Income | non-stock lines |
+| 4300 | Discount received | Income | F12 |
+| 4400 | Stock gain | Income | F05 |
+| 4900 | Other income | Income | |
+| 5000 | Cost of sales | Expense | F05 |
+| 5010 | Purchase price variance | Expense | F13 |
+| 5100 | Discount allowed | Expense | F10 |
+| 5200 | Stock write-off | Expense | F05 |
+| 5300 | Commission | Expense | F15 |
+| 6000 | Salaries & wages | Expense | |
+| 6100 | Rent | Expense | |
+| 6200 | Electricity & water | Expense | |
+| 6300 | Telephone & internet | Expense | |
+| 6400 | Transport & freight | Expense | |
+| 6500 | Bank charges | Expense | F11 |
+| 6600 | Repairs & maintenance | Expense | |
+| 6700 | Bad debts | Expense | F10 |
+| 6800 | Depreciation | Expense | |
+| 6900 | Cash over / short | Expense | F06 cash-up |
+| 6950 | Rounding | Expense | |
+| 6990 | Sundry expenses | Expense | |
+
+## 5. Functional requirements
+
+### 5.1 Chart of accounts
+| ID | Requirement | Pri |
+|---|---|---|
+| F16-FR-001 | Maintain accounts: code (unique, 4–6 digits), name, type, sub-type, parent (grouping), control flag, cash/bank flag, manual posting allowed, active. Accounts with postings cannot be deleted or change type. | M |
+| F16-FR-002 | Posting map editor: choose an account for each event key (e.g. `SALE.REVENUE[category]`, `SALE.TENDER.CASH`, `GRN.INVENTORY`, `STOCK.ADJUST.LOSS[reason]`). Go-live is blocked until every key is mapped. | M |
+| F16-FR-003 | Bank accounts (bank, branch, account no., GL account, next cheque no.) and cash accounts (counter, petty cash; GL account). | M |
+
+### 5.2 Automatic postings
+| ID | Requirement | Pri |
+|---|---|---|
+| F16-FR-010 | Every posting service (F05–F07, F10–F13, F15, F17) writes its journal entry in the same transaction. The entry references its source document and gets an automatic narration (e.g. "Invoice INV-000123 – Cash"). | M |
+| F16-FR-011 | Posting into a Closed period is refused with `PERIOD_CLOSED`. | M |
+
+### 5.3 Manual vouchers
+| ID | Requirement | Pri |
+|---|---|---|
+| F16-FR-020 | **Payment voucher** `PV-`: date, paid from (cash or bank account; cheque → issued cheque in F11), payee, lines (account, description, amount), total; print. | M |
+| F16-FR-021 | **Receipt voucher** `RV-`: money received that is not from customers (other income, capital introduced, loans), into cash or bank, with credit lines. | M |
+| F16-FR-022 | **Transfer**: cash → bank (non-cheque deposit), bank → cash (withdrawal), bank → bank. | M |
+| F16-FR-023 | **General journal** `JV-` (Accountant): free balanced lines on any non-control account; optional automatic reversal on a chosen date. | M |
+| F16-FR-024 | Recurring voucher templates (rent, salaries) that create a monthly draft. | C |
+
+### 5.4 Cash & bank books, reconciliation
+| ID | Requirement | Pri |
+|---|---|---|
+| F16-FR-030 | Cash book / bank book per account: date range, opening balance, receipts, payments, running balance, links to documents. | M |
+| F16-FR-031 | Dashboard tile: balance per cash and bank account, plus uncleared cheques. | S |
+| F16-FR-032 | **Bank reconciliation**: choose bank account and statement date, enter the statement closing balance; list uncleared bank lines (deposits, issued cheques, transfers); tick cleared items (marks cheques Cleared in F11); add bank charges or interest directly (creates a voucher); finish when the difference is zero; save the reconciliation report. | M |
+| F16-FR-033 | Import a bank statement CSV and auto-match by amount and cheque no. | C |
+
+### 5.5 Periods and closing
+| ID | Requirement | Pri |
+|---|---|---|
+| F16-FR-040 | Fiscal year set-up (start month); periods created automatically. | M |
+| F16-FR-041 | **Close period**: checklist (integrity checks pass, no drafts dated in the period, bank reconciled — warning only) → Closed. The Owner can re-open with a reason. | M |
+| F16-FR-042 | **Year-end close**: all periods closed → closing entry moves income and expense balances to Retained earnings (and Drawings to Capital, per setting); year Locked. Balance-sheet balances carry forward automatically. | M |
+
+### 5.6 Reports
+| ID | Requirement | Pri |
+|---|---|---|
+| F16-FR-050 | Trial balance (as of a date or for a period; opening / movement / closing columns). | M |
+| F16-FR-051 | Profit & loss (period, compared with previous period or year): sales − returns − cost of sales = gross profit; − expenses + other income = net profit. | M |
+| F16-FR-052 | Balance sheet as of a date. | M |
+| F16-FR-053 | Account ledger: any account, date range, entries with running balance, drill-down to the document. | M |
+| F16-FR-054 | Journal register / day book. | M |
+| F16-FR-055 | Monthly comparison: 12 months per account. | S |
+| F16-FR-056 | Export all reports to PDF / XLSX / CSV. | M |
+
+## 6. Business rules
+- F16-BR-001 Σ debit = Σ credit per entry.
+- F16-BR-002 Control accounts cannot be used on manual vouchers or journals.
+- F16-BR-003 Entries are immutable; corrections are made by reversing entries.
+- F16-BR-004 Accounts receivable = Σ customer balances; Accounts payable = Σ supplier balances; Inventory = Σ FIFO value; Commission payable = Σ unpaid commission (integrity checks).
+- F16-BR-005 Entry date = document business date; the period is derived from it.
+
+## 7. Screens
+Chart of accounts · Posting map · Bank & cash accounts · Payment / receipt voucher · Transfer · General journal · Cash/bank book · Bank reconciliation · Periods · Year-end close · Financial reports.
+
+## 8. Data
+`gl_accounts` (id, code UNIQUE, name, type, sub_type, parent_id, is_control, control_kind AR/AP/INVENTORY/COMMISSION/TAX/NULL, is_cash, is_bank, allow_manual, is_active)
+`fiscal_years` (id, name, start_date, end_date, status) · `gl_periods` (id, fiscal_year_id, period_no, start_date, end_date, status, closed_by, closed_at)
+`journal_entries` (id, number — `JE-` automatic / `JV-` manual, business_date, period_id, source_type, source_id, narration, status POSTED/REVERSED, reversal_of_id, created_by, created_at)
+`journal_lines` (id, entry_id, line_no, account_id, debit, credit, description, party_type CUSTOMER/SUPPLIER/MECHANIC/NULL, party_id, bank_reconciliation_id NULL, cleared_date NULL)
+`posting_map` (event_key, qualifier NULL, account_id)
+`bank_accounts` (id, bank_id, branch, account_no, gl_account_id, next_cheque_no, is_active) · `cash_accounts` (id, name, gl_account_id)
+`gl_vouchers` (id, number, kind PAYMENT/RECEIPT/TRANSFER/JOURNAL, business_date, cash_account_id NULL, bank_account_id NULL, payee, total, journal_entry_id) · `gl_voucher_lines` (voucher_id, account_id, description, amount)
+`bank_reconciliations` (id, bank_account_id, statement_date, statement_balance, book_balance, status) · `bank_reconciliation_items` (reconciliation_id, journal_line_id, cleared)
+
+## 9. Backend commands
+`gl_accounts_*`, `posting_map_get/update/validate`, `bank_accounts_*`, `cash_accounts_*`, `gl_voucher_post/reverse/print`, `gl_journal_post/reverse`, `cash_book(account, from, to)`, `bank_rec_start/toggle/finish/report`, `periods_list/close/reopen`, `year_close`, `trial_balance`, `profit_and_loss`, `balance_sheet`, `gl_account_history`, `day_book`.
+
+## 10. Acceptance criteria
+- F16-AC-001 After any mix of 1,000 generated documents, trial balance debits = credits and all control-account checks hold.
+- F16-AC-002 Posting an invoice dated in a closed period fails with `PERIOD_CLOSED` and nothing is written.
+- F16-AC-003 Rent payment voucher of 25,000 by cheque → Dr Rent, Cr Bank; the cheque appears uncleared in reconciliation.
+- F16-AC-004 Year close moves net profit to Retained earnings; income and expense balances start the new year at zero.
+- F16-AC-005 A manual journal line on Accounts receivable is refused.

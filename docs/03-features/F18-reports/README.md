@@ -1,0 +1,82 @@
+# F18 — Reports & Dashboard
+
+## 1. Purpose
+One catalogue of every report with its filters and columns, plus the common behaviour all reports share and the owner's dashboard.
+
+## 2. Actors
+All roles, limited by report permissions.
+
+## 3. Common requirements
+| ID | Requirement | Pri |
+|---|---|---|
+| F18-FR-001 | Every report: filter panel → run → paged on-screen grid with totals; sort by column; drill-down to the document, item or party. | M |
+| F18-FR-002 | Output: screen, print (A4/A5, or dot-matrix text with a page header of date, report name and page no.), PDF, XLSX, CSV. | M |
+| F18-FR-003 | Report header: shop name, report title, filters used, run date/time, user. | M |
+| F18-FR-004 | Permission per report group (`reports.sales`, `reports.stock`, `reports.profit`, `reports.ar`, `reports.ap`, `reports.gl`, `reports.export`). Cost and profit columns are hidden without `items.view_cost`. | M |
+| F18-FR-005 | Saved filter presets per user (e.g. "My daily sales"). | S |
+| F18-FR-006 | Reports are read-only; long reports show progress and can be cancelled. | M |
+| F18-FR-007 | Owner dashboard: today's sales (cash/credit), gross profit, receipts, cheques due today and overdue, low-stock count, negative-stock count, overdue receivables, payables due this week, last backup, integrity check status. | S |
+
+## 4. Catalogue
+
+### Sales
+| Report | Filters | Key columns |
+|---|---|---|
+| Daily sales summary | date, user | cash sales, credit sales, returns, cheques, card, receipts on account, expected cash |
+| Invoice register | date range, customer, salesperson, mechanic, number range, status | date, no., customer, salesperson, mechanic, net, paid, on account, status |
+| Sales by item | period, category, make, vehicle model, supplier | qty, revenue, FIFO cost, gross profit, GP % |
+| Sales by category / make / customer / salesperson | period | revenue, gross profit |
+| Gross profit by invoice | period | net, cost, gross profit, GP % |
+| Sales returns register | period, reason | date, no., original invoice, customer, amount, reason |
+| Quotations | date range, number, status | date, no., customer, item, qty, price, amount, status |
+| Insurance claim bills | date range, salesperson, customer, insurer | date, no., insurer, claim no., vehicle no., amount |
+| Price override log | period, user | invoice, item, minimum price, price given, approver, reason |
+
+### Stock
+| Report | Filters | Key columns |
+|---|---|---|
+| Price list | sort and filter by code, part no., make, category, vehicle model, bin location, description | item, make, vehicle model, selling price |
+| Stock balance | same sort/filter; category subtotals with item count | code, description, qty, unit cost, value |
+| Stock valuation as of date | date, category | qty, FIFO value |
+| Reorder report | supplier, category, make, vehicle model, bin location | item, part no., description, on hand, reorder level, reorder qty, suggested qty, last cost, preferred supplier — items with on hand ≤ reorder level |
+| Sales velocity & order suggestion | make or category, date range, cover factor (number of future periods), all items / to-order only | item, part no., qty sold in range, forecast = qty sold × factor, qty purchased in range, on hand, **suggested order = max(0, forecast − on hand)** |
+| Item stock ledger | item, date range | movements with running balance |
+| Negative stock exceptions | as of date | item, on hand, unfunded qty, last sale |
+| Slow-moving stock | days without a sale | item, on hand, value, last sale |
+| Stock count variance | count | system qty, counted qty, difference, value |
+| Stock adjustments register | period, reason | date, no., item, qty, value, reason |
+
+### Purchasing
+| Report | Filters | Key columns |
+|---|---|---|
+| GRN register | date range, supplier | date, GRN, supplier invoice, item, qty, supplier price, discount %, margin %, selling price, cost, value |
+| Purchases by supplier / item / category | period | qty, value |
+| Purchase returns register | period, supplier | date, no., supplier, amount, reason |
+| Price change report | period | item, old/new selling price, old/new cost, GRN |
+
+### Customers (F10, F11)
+Customer balances · customer list · open invoices · customer statement · ageing summary and detail · receipts register · overdue follow-up list · post-dated cheques register · deposited and returned cheques.
+
+### Suppliers (F12)
+Supplier balances · overdue balances · outstanding invoices · ageing · supplier statement · payments register · payment proposal · issued cheques.
+
+### Mechanics (F15)
+Commission statement · commission summary · sales by mechanic.
+
+### Accounts (F16, F17)
+Trial balance · profit & loss · balance sheet · account ledger · day book · cash book · bank book · bank reconciliation report · monthly comparison · tax reports.
+
+### System
+Audit log (F21) · backup history (F20) · import report (F22) · integrity check report.
+
+## 5. Data
+`report_presets` (id, user_id, report_id, name, filters_json).
+
+## 6. Backend commands
+`report_run(report_id, filters, page)`, `report_export(report_id, filters, format) → file`, `report_presets_*`, `dashboard_get`. Report queries live in `sl-infra-sqlite` behind a `ReportProvider` port; formatting lives in `sl-infra-print`.
+
+## 7. Acceptance criteria
+- F18-AC-001 Sales velocity: 12 sold in range, factor 2, on hand 5 → forecast 24, suggested order 19.
+- F18-AC-002 Reorder: an item with on hand 3 and reorder level 5 is listed; with on hand 6 it is not.
+- F18-AC-003 Every report exports to XLSX with the same totals as on screen.
+- F18-AC-004 A cashier without `items.view_cost` sees no cost or profit columns.

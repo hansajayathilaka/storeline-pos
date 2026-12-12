@@ -1,0 +1,29 @@
+# Delivery Roadmap
+
+Build order for v1. Each milestone ends with working, tested software. A feature counts as done only when its acceptance criteria (`Fnn-AC-nnn`) pass as automated tests and the integrity checks (IC-1…IC-8) hold after every test that posts.
+
+## Milestones
+
+| # | Milestone | Features | Exit criteria |
+|---|---|---|---|
+| M0 | **Foundations** | Spikes S1–S5, workspace, `xtask`, CI, contract + codegen, transports, SQLite + migrations, app shell (tabs, menu, shortcut manager, status bar) | `cargo xtask ci` green; one sample command works over Tauri and HTTP |
+| M1 | **Platform** | F01 users/auth/roles, F02 company & settings, F21 audit trail, F20 backup (automatic, verified, rotated) | Owner first-run, login, permissions enforced in services, backup + test restore from UI |
+| M2 | **Masters & ledger core** | F03 reference lists, F04 item catalogue + search, F16 chart of accounts + journal + posting engine, F10/F12/F15 master records (customers, suppliers, mechanics) | Item search ≤ 100 ms on 20,000 items; a manual journal posts and balances |
+| M3 | **Stock in** | F05 inventory ledger + FIFO + stock count + adjustments, F13 GRN + pricing + purchase returns, F12 payables, F14 price tags & labels | GRN updates stock, FIFO layers, supplier balance and GL in one transaction; labels print |
+| M4 | **Selling** | F06 counter sales, F07 sales returns, F08 quotations & proforma, F09 insurance bills, F19 printing & templates | 5-line cash invoice ≤ 30 s by keyboard; invoice posts ≤ 300 ms; prints on dot-matrix, thermal, A4/A5 |
+| M5 | **Money** | F10 receivables (receipts, allocation, statements, ageing), F11 cheques, F15 commission, F16 cash & bank + financial statements, F17 tax (built, off) | Trial balance balances; control accounts equal sub-ledgers (IC-3, IC-4, IC-6, IC-7) |
+| M6 | **Reports & go-live** | F18 reports & dashboard, F22 data import, parallel run, cut-over | Import reconciliation matches; owner signs off a parallel-run week; old system archived read-only |
+
+## Go-live checklist (F22)
+
+1. Run `sl-cli import --dry-run` on a fresh copy of the shop's live data folder; review the reconciliation report with the owner.
+2. Physical stock count; enter opening stock through a stock count document (D5).
+3. Import masters and open balances; confirm customer and supplier balances with the owner (D4).
+4. Parallel run: old and new systems side by side, daily comparison of sales totals and cash.
+5. Cut-over: final import of balances, old data folder archived under `%ProgramData%\Storeline\archive\`.
+
+## Open questions
+
+| # | Question | Raised |
+|---|---|---|
+| Q1 | Make vehicle-specific features (vehicle brands/models, fitments, vehicle no. on invoices, insurance bills, mechanic commission, vehicle-type letter in item codes) an optional "automotive" module, so Storeline suits other kinds of shops? | 2026-12-12 |

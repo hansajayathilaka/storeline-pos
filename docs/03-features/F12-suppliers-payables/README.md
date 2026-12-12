@@ -1,0 +1,75 @@
+# F12 — Suppliers & Payables
+
+## 1. Purpose
+Maintain supplier accounts, know what is owed for each supplier invoice, pay suppliers, record supplier credits and see what is due.
+
+## 2. Actors
+Accountant, Manager, Owner; Storekeeper (creates suppliers while receiving goods).
+
+## 3. Functional requirements
+
+### 3.1 Supplier master
+| ID | Requirement | Pri |
+|---|---|---|
+| F12-FR-001 | Fields: code, name, address (3 lines), city, contact person, mobile, phone, email, payment terms (days), bank name and account no. (for transfers), notes, active. | M |
+| F12-FR-002 | Supplier card: balance, overdue, open invoices, last GRN, last payment, items supplied, ledger. | M |
+| F12-FR-003 | Duplicate warning on name or phone. | S |
+
+### 3.2 Payables ledger
+| ID | Requirement | Pri |
+|---|---|---|
+| F12-FR-010 | Credit open items (owed to the supplier) come from GRNs on credit (F13), supplier bills for non-stock costs (transport, services; lines with expense accounts), and opening balances. Debit items come from purchase returns (F13), advances paid and supplier credit notes. | M |
+| F12-FR-011 | Allocation works the same way as receivables (F10). Supplier balance = Σ open items = payables control account. | M |
+| F12-FR-012 | A supplier invoice number must be unique per supplier (warning). | M |
+
+### 3.3 Payments
+| ID | Requirement | Pri |
+|---|---|---|
+| F12-FR-020 | Supplier payment `SP-`: date, supplier, method (cash from a cash account; cheque from a bank account, which creates an issued cheque in F11; bank transfer), amount, allocation grid (oldest first, auto-allocate). Any unallocated remainder becomes an advance. | M |
+| F12-FR-021 | Paying more than the balance needs confirmation (it becomes an advance). | M |
+| F12-FR-022 | Print a payment voucher with its allocations and signature lines. | M |
+| F12-FR-023 | Reverse a payment (permission, reason): unallocates it and cancels the issued cheque if not yet cleared. | M |
+| F12-FR-024 | Payment proposal: invoices due by a chosen date, with suggested amounts. | S |
+
+### 3.4 Supplier credit and debit notes
+| ID | Requirement | Pri |
+|---|---|---|
+| F12-FR-030 | Supplier credit note `SCN-` (e.g. discount given by the supplier, price correction): choose the invoices it applies to and enter a % or an amount for each; it is allocated to those invoices. Default account: Discount received. | M |
+| F12-FR-031 | Supplier debit note `SDN-` with GL account and reason. | M |
+
+### 3.5 Reports
+Supplier balances · overdue · outstanding invoices · ageing · supplier statement/ledger · payments register · purchases by supplier (F13) · payment proposal.
+
+## 4. Business rules
+- F12-BR-001 A positive balance means the shop owes the supplier.
+- F12-BR-002 Due date = supplier invoice date + supplier terms (default `payables.default_terms_days`).
+- F12-BR-003 Allocations only link items of the same supplier.
+
+## 5. Screens
+Supplier list / edit / card · Supplier bill · Supplier payment · Credit/debit note · Reports.
+
+## 6. Data
+`suppliers` (id, code UNIQUE, name, address1..3, city, contact_person, mobile, phone, email, terms_days, bank_name, bank_account_no, notes, is_active)
+`ap_open_items` (id, supplier_id, doc_type, doc_id, doc_no, supplier_invoice_no, doc_date, due_date, original_amount (+ owed / − debit), open_amount, status)
+`ap_allocations`, `ap_entries` — same structure as F10.
+`supplier_payments` (id, number, business_date, supplier_id, method, cash_account_id NULL, bank_account_id NULL, cheque_id NULL, amount, advance_amount, status, notes)
+`supplier_bills` (id, number, supplier_id, supplier_invoice_no, business_date, due_date, total) · `supplier_bill_lines` (bill_id, description, gl_account_id, amount, tax_code_id)
+`supplier_notes` (id, number, kind CREDIT/DEBIT, business_date, supplier_id, reason, total) · `supplier_note_lines` (note_id, ap_open_item_id NULL, description, amount, gl_account_id)
+
+## 7. Backend commands
+`suppliers_search/get/create/update/deactivate/card`, `ap_open_items`, `ap_ledger`, `supplier_bill_post`, `supplier_payment_validate/post/reverse/print`, `supplier_note_post`, `ap_ageing`, `ap_balances`, `ap_payment_proposal`.
+
+## 8. Accounting entries
+| Event | Debit | Credit |
+|---|---|---|
+| GRN on credit (F13) | Inventory | Accounts payable |
+| Supplier bill | Expense account(s) | Accounts payable |
+| Cash payment | Accounts payable | Cash |
+| Cheque / transfer payment | Accounts payable | Bank |
+| Supplier credit note | Accounts payable | Discount received / chosen account |
+| Purchase return (F13) | Accounts payable | Inventory (± variance) |
+
+## 9. Acceptance criteria
+- F12-AC-001 GRN of 50,000 from a supplier on 30-day terms → payable due in 30 days; balance +50,000.
+- F12-AC-002 Cheque payment of 30,000 allocated to it → 20,000 open; issued cheque recorded; bank credited in the ledger.
+- F12-AC-003 Supplier credit note of 5 % on 20,000 → 1,000 allocated; 19,000 open; Discount received 1,000.

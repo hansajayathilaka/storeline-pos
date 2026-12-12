@@ -1,0 +1,89 @@
+# F10 — Customers & Receivables
+
+## 1. Purpose
+Maintain customer accounts, know exactly what each customer owes for which invoice, take payments, issue credit and debit notes, and produce statements and ageing.
+
+## 2. Actors
+Cashier (create customers, take receipts), Accountant/Manager (notes, statements, ageing), Owner.
+
+## 3. Functional requirements
+
+### 3.1 Customer master
+| ID | Requirement | Pri |
+|---|---|---|
+| F10-FR-001 | Fields: code (auto: first letter of name + 4-digit sequence, e.g. `A0001`; editable), name, address (3 lines), city, contact person, mobile, phone, email, NIC / business reg. no. (optional), customer group, credit limit, credit days, on-hold flag, notes. | M |
+| F10-FR-002 | Customer groups (Retail, Mechanic/Garage, Trade, Other) with an optional default discount %. The discount takes effect only when `pricing.group_discounts_enabled` is on (default off). | M |
+| F10-FR-003 | Duplicate warning on the same mobile number or a very similar name. | S |
+| F10-FR-004 | Customer card: balance, overdue, credit available, last invoice, last receipt, open items, cheques held, ledger, items bought. | M |
+| F10-FR-005 | A customer cannot be deactivated with a non-zero balance or pending cheques. | M |
+
+### 3.2 Receivables ledger
+| ID | Requirement | Pri |
+|---|---|---|
+| F10-FR-010 | Debit open items come from: credit invoices (F06), debit notes, returned cheques (F11), opening balances. Credit items come from: returns credited to account (F07), unallocated receipts (advances), credit notes, opening credits. | M |
+| F10-FR-011 | **Allocation** links credits to debit items. Open amount = original − allocations. Status (open / partly paid / settled) is derived. | M |
+| F10-FR-012 | Customer ledger: one entry per posted document, with a running balance. Balance = Σ open items = receivables control account. | M |
+
+### 3.3 Receipts
+| ID | Requirement | Pri |
+|---|---|---|
+| F10-FR-020 | Receipt: date, customer, number `RC-`, tenders (cash; cheques with bank, branch, number, date, amount; card/transfer with reference). | M |
+| F10-FR-021 | Allocation grid lists open items, oldest first (date, reference, original, open, age in days). The user ticks items or enters amounts, or uses **Auto-allocate** (oldest first). Any remainder becomes an advance (credit item). | M |
+| F10-FR-022 | Allocations + advance must equal the tender total exactly. | M |
+| F10-FR-023 | Optional settlement discount per allocation (permission) → "Discount allowed". | S |
+| F10-FR-024 | Print the receipt (thermal / A5) listing its allocations. | M |
+| F10-FR-025 | "Apply credits": allocate existing advances and credit notes to invoices. | M |
+| F10-FR-026 | Reverse a receipt (permission, reason). Not allowed after any of its cheques has been deposited — use a cheque return instead. | M |
+
+### 3.4 Credit and debit notes
+| ID | Requirement | Pri |
+|---|---|---|
+| F10-FR-030 | Customer credit note (`CN-`) / debit note (`DN-`): lines with description, amount and GL account (e.g. Discount allowed, Bad debts, Other income); reason. Needs `receivables.adjust`. | M |
+| F10-FR-031 | Bulk write-off of small balances (≤ threshold) to Bad debts. | S |
+
+### 3.5 Statements and reports
+| ID | Requirement | Pri |
+|---|---|---|
+| F10-FR-040 | Statement for a date range: opening balance, transactions, closing balance and ageing summary. Print or PDF; batch run for all customers with a balance. | M |
+| F10-FR-041 | Ageing (summary and detail) as at a date, using the buckets from `ageing.buckets`, by due date or invoice date. | M |
+| F10-FR-042 | Customer balances, open items, receipts register, overdue follow-up list with phone numbers. | M |
+
+## 4. Business rules
+- F10-BR-001 Balance = Σ debits − Σ credits = Σ open amounts.
+- F10-BR-002 Due date = document date + customer credit days (default `credit.default_days`).
+- F10-BR-003 An allocation cannot exceed the open amount on either side, and only links items of the same customer.
+- F10-BR-004 Credit check (used by F06): limit > 0 and balance + new amount > limit; any item overdue; or customer on hold.
+- F10-BR-005 Walk-in sales never create receivables.
+
+## 5. Screens
+Customer list · Customer edit · Customer card · Receipt (tenders + allocation) · Apply credits · Credit/debit note · Statement wizard · Ageing.
+
+## 6. Data
+`customers` (id, code UNIQUE, name, address1..3, city, contact_person, mobile, phone, email, nic_br_no, group_id, credit_limit, credit_days, on_hold, notes, is_active)
+`customer_groups` (id, code, name, default_discount_bp)
+`ar_open_items` (id, customer_id, doc_type, doc_id, doc_no, doc_date, due_date, original_amount (+ debit / − credit), open_amount, status)
+`ar_allocations` (id, debit_item_id, credit_item_id, amount, source_type, source_id, allocated_at, reversed_by NULL)
+`ar_entries` (id, customer_id, business_date, doc_type, doc_id, doc_no, description, debit, credit)
+`receipts` (id, number, business_date, customer_id, total, advance_amount, settlement_discount, status, notes)
+`receipt_tenders` (receipt_id, kind, amount, cheque_id NULL, reference)
+`customer_notes` (id, number, kind CREDIT/DEBIT, business_date, customer_id, reason, total) · `customer_note_lines` (note_id, description, amount, gl_account_id)
+
+## 7. Backend commands
+`customers_search/get/create/update/deactivate/card`, `customer_groups_*`, `ar_open_items`, `ar_ledger`, `receipt_validate/post/reverse/get/print`, `ar_apply_credits`, `customer_note_post`, `ar_statement`, `ar_ageing`, `ar_balances`.
+
+## 8. Accounting entries
+| Event | Debit | Credit |
+|---|---|---|
+| Receipt in cash | Cash in hand | Accounts receivable |
+| Receipt by cheque | Cheques in hand | Accounts receivable |
+| Receipt by card/transfer | Card/transfer clearing or Bank | Accounts receivable |
+| Settlement discount | Discount allowed | Accounts receivable |
+| Debit note | Accounts receivable | Chosen account |
+| Credit note / write-off | Chosen account | Accounts receivable |
+
+## 9. Acceptance criteria
+- F10-AC-001 Receipt of 10,000 auto-allocated against invoices of 6,000 and 7,000 → first settled, second has 3,000 open.
+- F10-AC-002 Receipt of 10,000 with only 4,000 open → 6,000 advance; balance −6,000.
+- F10-AC-003 Statement: opening + debits − credits = closing, and matches the ledger.
+- F10-AC-004 Ageing total = Σ customer balances = receivables control account.
+- F10-AC-005 Reversing a receipt whose cheque has been deposited is refused.

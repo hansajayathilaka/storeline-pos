@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cargo build:*)",
+      "Bash(cargo check:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo nextest:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo xtask:*)",
+      "Bash(cargo deny:*)",
+      "Bash(cargo metadata:*)",
+      "Bash(pnpm -C ui check:*)",
+      "Bash(pnpm -C ui lint:*)",
+      "Bash(pnpm -C ui test:*)",
+      "Bash(pnpm -C ui build:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(sqlite3 -readonly:*)"
+    ],
+    "deny": [
+      "Edit(./legacy/**)",
+      "Write(./legacy/**)"
+    ]
+  }
+}

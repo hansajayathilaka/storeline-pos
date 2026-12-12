@@ -1,0 +1,36 @@
+# Legacy system and real shop data (personal data: never commit)
+/legacy/*
+!/legacy/README.md
+
+# Rust
+/target/
+**/*.rs.bk
+
+# UI
+node_modules/
+/ui/dist/
+/ui/.vite/
+/ui/test-results/
+/ui/playwright-report/
+
+# Tauri
+/src-tauri/target/
+/src-tauri/gen/
+
+# Local databases, backups, logs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.log
+/dev-data/
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+Thumbs.db
+.DS_Store
+
+# Claude local settings
+.claude/settings.local.json

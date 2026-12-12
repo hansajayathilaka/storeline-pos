@@ -1,0 +1,67 @@
+# F22 — Data Import & Go-Live
+
+## 1. Purpose
+Bring master data and open balances from the current shop system into the new database accurately, prove it with a reconciliation report, keep a read-only archive of the old data, and switch over safely. Transaction history is not imported.
+
+## 2. Actors
+Owner (review and sign off), implementer (runs the import), Storekeeper and staff (opening stock count).
+
+## 3. Source
+The current system's data folder (fixed-length binary files). Numbers are little-endian (8-byte double, 4-byte single, 2-byte int, 4-byte long); text is CP437, padded with spaces or NULs; dates are `dd-mm-yy` (yy ≤ 50 → 20yy). The importer reads the original data files through a layout definition per file (field offsets and types kept as data).
+
+## 4. What is imported
+
+| Source file | Imported into | Rule |
+|---|---|---|
+| `COMPANY.DAT` | Company profile | address and phone entered by the Owner |
+| `USER-MST.DAT` | Users | inactive, no passwords; Owner sets them up |
+| `SET-CAT`, `SET-MAKE`, `SET-VBND`, `SET-VMOD`, `SET-COUN`, `SET-BANK` | Reference lists (F03) | plus values found only on items; possible duplicates listed |
+| `STOCK.DAT` | Items, vehicle fitments, search index | code, description, part no., barcode, category, make, vehicle model, bin location, selling price, last cost, last supplier discount %, margin %, reorder level, preferred supplier. **Quantities are not imported** (opening stock comes from a physical count). |
+| `AR-MST.DAT` | Customers | code, name, address, phone, credit limit. Unlabelled fields are not imported. |
+| `AR-OS.DAT` (open, balance ≠ 0) | Customer open invoices (opening) | reconciled per customer |
+| `PD-CQ.DAT` (pending) | Cheques in hand / post-dated | checked against the physical cheques |
+| `AP-MST.DAT`, `SET-SUPP.DAT` | Suppliers | code, name, address, contact, phone. Old supplier discount fields and unlabelled fields are not imported. |
+| Supplier-confirmed balances | One opening open item per supplier | entered and confirmed with each supplier |
+| `SLSREP.DAT` | Mechanics (codes containing `-`); salespeople matched to users | |
+| `SETUP-DR.DAT` | Ageing buckets setting | |
+| Physical stock count | Opening stock count (F05) | |
+| Owner-entered cash, bank balances and capital | Opening journal entry (F16) | |
+
+Not imported (archive only): sales, returns, GRN, receipt, payment, quotation, insurance bill and stock movement history; counters; work/spool files; the empty accounting files.
+
+Document numbering starts fresh in the new system (`INV-000001`, etc.).
+
+## 5. Functional requirements
+| ID | Requirement | Pri |
+|---|---|---|
+| F22-FR-001 | `sl-cli import --source <data folder> --target <db> [--dry-run]`. The source folder is opened read-only and the import works on a copy. | M |
+| F22-FR-002 | Every step is re-runnable on a fresh target. Each run is recorded in `import_runs` with the source file hashes. | M |
+| F22-FR-003 | Clean-up: trim and upper-case codes; CP437 → UTF-8; strip box-drawing characters; parse dates (invalid → empty + issue); round money to cents; detect duplicate codes that differ only by case or spaces. | M |
+| F22-FR-004 | **Issues list** (`import_issues`): severity, file, record no., field, value, problem, action taken. Examples: item with selling price 0, customer balance mismatch, bad date, unknown category, duplicate code or barcode. | M |
+| F22-FR-005 | **Reconciliation report** (PDF/XLSX): records read vs imported per file; Σ customer open invoices vs old balances (per customer and total); Σ supplier opening balances; post-dated cheque total; items per category; opening journal entry. The Owner signs it off. | M |
+| F22-FR-006 | **Archive**: a read-only copy of the complete old data folder plus a CSV export of every file (including history), stored under `%ProgramData%\Storeline\archive\`. | M |
+| F22-FR-007 | **Archive viewer**: search old invoices and stock movements by number, item or customer from the CSV export. | S |
+| F22-FR-008 | Opening stock is entered with an Opening stock count (F05) after the import; count sheets are printed by bin location from the imported items. | M |
+| F22-FR-009 | The opening journal entry is generated from imported receivables, supplier balances, cheques in hand, the opening stock value and the Owner-entered cash, bank and capital; the difference goes to Opening balance equity. | M |
+
+## 6. Go-live plan
+1. **Trial imports** (at least 2) on copies of the data folder; fix issues; the Owner reviews duplicate lists and customer balances.
+2. Ask each supplier to confirm their balance.
+3. Train staff on a test database built from a trial import.
+4. Optional **parallel run** for 1–2 weeks: a sample of documents entered on both systems; totals compared.
+5. **Cut-off** (evening): last invoice on the old system; take a full copy of the data folder.
+6. Final import → reconciliation report → Owner sign-off.
+7. **Stock count** (same evening or before opening): count by bin location, enter as the Opening stock count, post.
+8. Enter cash in hand, bank balances, verified post-dated cheques and confirmed supplier balances.
+9. Post the opening journal entry; run integrity checks; take the first backup.
+10. Go live next morning. The old system stays read-only for 3 months for look-ups, then is archived.
+
+## 7. Data
+`import_runs` (id, started_at, finished_at, source_path, source_hashes_json, mode TRIAL/FINAL, counts_json, status, user_id)
+`import_issues` (run_id, severity, file, record_no, field, value, problem, action)
+
+## 8. Acceptance criteria
+- F22-AC-001 A trial import of the current data imports about 7,150 items, 164 customers, 135+ suppliers, the mechanics and 14 pending cheques; counts match the reconciliation report.
+- F22-AC-002 Σ imported customer open invoices equals Σ old open balances exactly; per-customer differences are listed.
+- F22-AC-003 The source files are byte-identical before and after the import (hash check).
+- F22-AC-004 After go-live: the trial balance balances; Inventory = opening count value; Accounts receivable = Σ customer balances; Accounts payable = Σ supplier balances.

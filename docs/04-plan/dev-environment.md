@@ -1,0 +1,40 @@
+# Development Environment
+
+## 1. Install (Windows 10/11 x64)
+
+| Tool | Notes |
+|---|---|
+| Microsoft C++ Build Tools | "Desktop development with C++" workload (Tauri and bundled SQLite need MSVC) |
+| WebView2 Runtime | Already present on Windows 11 and updated Windows 10 |
+| Rust via `rustup` | The toolchain in `rust-toolchain.toml` installs automatically on first `cargo` call |
+| Node.js LTS | Then `corepack enable` so the pinned pnpm version is used |
+| Cargo tools | `cargo install tauri-cli cargo-nextest cargo-deny cargo-llvm-cov` |
+| Playwright browsers | `pnpm -C ui exec playwright install chromium` |
+| Git | |
+
+Linux works for the core crates (`sl-domain`, `sl-app`, `sl-infra-sqlite`) and the HTTP dev backend; the desktop app and raw printing are built and tested on Windows.
+
+## 2. Everyday commands
+
+| Task | Command |
+|---|---|
+| Desktop app with hot reload | `cargo tauri dev` |
+| Browser dev mode (HTTP transport) | `cargo run -p sl-server -- --dev` and `pnpm -C ui dev` |
+| All Rust tests | `cargo nextest run --workspace` |
+| One crate | `cargo nextest run -p sl-domain` |
+| Regenerate TS contract | `cargo xtask codegen` |
+| Full local CI | `cargo xtask ci` |
+| UI checks | `pnpm -C ui check`, `pnpm -C ui lint`, `pnpm -C ui test` |
+| Import dry run | `cargo run -p sl-cli -- import --source legacy/raw-data/BAJAJ --target target/import-test.db --dry-run` |
+| Integrity check | `cargo run -p sl-cli -- check --db <file>` |
+| Release installer | `cargo xtask release` |
+
+## 3. Local data
+
+| Path | Use |
+|---|---|
+| `%ProgramData%\Storeline\` | Installed app data. In dev builds, `target/dev-data/` is used instead so a developer never touches a real shop database |
+| `legacy/` | Old system and data. Read-only; see [legacy/README.md](../../legacy/README.md) |
+| `legacy/extracted/buddhika.db` | Old data converted to SQLite, for quick queries and for building realistic test fixtures |
+
+Test fixtures built from legacy data must be anonymised (names, phones, addresses replaced) before they are committed.
