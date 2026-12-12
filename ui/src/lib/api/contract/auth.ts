@@ -1,0 +1,78 @@
+import type { Cents, Iso, Ymd } from './common';
+
+export type RoleCode = 'OWNER' | 'MANAGER' | 'CASHIER' | 'STOREKEEPER' | 'ACCOUNTANT';
+
+export interface SessionUser {
+  id: number;
+  code: string;
+  full_name: string;
+  roles: string[];
+}
+
+/** PA-10: auth_login returns permissions, business date and non-secret settings. */
+export interface Session {
+  token: string;
+  user: SessionUser;
+  permissions: string[];
+  business_date: Ymd;
+  settings: Record<string, unknown>;
+}
+
+export interface LoginRequest {
+  user_code: string;
+  secret: string;
+}
+
+export interface User {
+  id: number;
+  code: string;
+  full_name: string;
+  role_codes: string[];
+  is_active: boolean;
+  last_login_at: Iso | null;
+}
+
+export interface Role {
+  code: string;
+  name: string;
+  permissions: string[];
+  allows_pin: boolean;
+  idle_minutes: number;
+}
+
+export interface PermissionDef {
+  key: string;
+  module: string;
+  description: string;
+}
+
+export interface ApproveRequest {
+  action: string;
+  approver_code: string;
+  secret: string;
+  reason: string;
+}
+export interface ApproveResponse {
+  approval_token: string;
+  approver_name: string;
+  expires_at: Iso;
+}
+
+/** Prototype only: the login screen prints demo users and PINs (plan §1). Not a real command. */
+export interface DemoUser {
+  code: string;
+  full_name: string;
+  role_name: string;
+  role_code: RoleCode;
+  pin: string;
+}
+
+export interface BackupInfo {
+  id: number;
+  finished_at: Iso;
+  ok: boolean;
+  size_bytes: number;
+  kind: 'AUTO' | 'MANUAL';
+}
+
+export type { Cents };

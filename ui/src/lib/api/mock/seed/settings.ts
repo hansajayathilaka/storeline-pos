@@ -1,0 +1,178 @@
+import type { SettingDef } from '../../types';
+
+type Row = Omit<SettingDef, 'value'> & { value?: SettingDef['value'] };
+
+/** F02 §4 catalogue. Defaults are the launch values (owner decisions D1–D13). */
+const ROWS: Row[] = [
+  {
+    key: 'stock.negative_policy',
+    module: 'stock',
+    type: 'enum',
+    options: ['ALLOW', 'WARN', 'BLOCK'],
+    default: 'WARN',
+    description: 'What happens when a sale takes stock below zero',
+  },
+  {
+    key: 'sales.price_floor',
+    module: 'sales',
+    type: 'enum',
+    options: ['NONE', 'LAST_COST', 'FIFO_COST'],
+    default: 'LAST_COST',
+    description: 'Lowest price a cashier may sell at without approval',
+  },
+  {
+    key: 'sales.max_invoice_discount_pct',
+    module: 'sales',
+    type: 'pct',
+    default: 1000,
+    description: 'Invoice discount above this needs approval',
+  },
+  {
+    key: 'sales.invoice_rounding',
+    module: 'sales',
+    type: 'enum',
+    options: ['NONE', 'RS1', 'CENTS50'],
+    default: 'NONE',
+    description: 'Round the invoice total',
+  },
+  {
+    key: 'sales.copies_cash',
+    module: 'sales',
+    type: 'int',
+    default: 1,
+    description: 'Printed copies of a cash invoice',
+  },
+  {
+    key: 'sales.copies_credit',
+    module: 'sales',
+    type: 'int',
+    default: 2,
+    description: 'Printed copies of a credit invoice',
+  },
+  {
+    key: 'sales.require_mechanic',
+    module: 'sales',
+    type: 'bool',
+    default: false,
+    description: 'Ask for a mechanic on every invoice',
+  },
+  {
+    key: 'sales.merge_duplicate_lines',
+    module: 'sales',
+    type: 'bool',
+    default: false,
+    description: 'Merge a repeated item into one line',
+  },
+  {
+    key: 'sales.card_payments_enabled',
+    module: 'sales',
+    type: 'bool',
+    default: true,
+    description: 'Allow card tenders',
+  },
+  {
+    key: 'pricing.group_discounts_enabled',
+    module: 'pricing',
+    type: 'bool',
+    default: false,
+    description: 'Apply customer-group default discounts',
+  },
+  {
+    key: 'pricing.retail_rounding',
+    module: 'pricing',
+    type: 'enum',
+    options: ['NONE', 'NEAREST_5'],
+    default: 'NEAREST_5',
+    description: 'Rounding of selling prices when receiving goods',
+  },
+  {
+    key: 'credit.limit_policy',
+    module: 'credit',
+    type: 'enum',
+    options: ['NONE', 'WARN', 'BLOCK'],
+    default: 'WARN',
+    description: 'What happens when a sale exceeds the credit limit',
+  },
+  {
+    key: 'credit.default_days',
+    module: 'credit',
+    type: 'int',
+    default: 30,
+    description: 'Default credit period for new customers',
+  },
+  {
+    key: 'payables.default_terms_days',
+    module: 'payables',
+    type: 'int',
+    default: 30,
+    description: 'Default payment terms for new suppliers',
+  },
+  {
+    key: 'ageing.buckets',
+    module: 'credit',
+    type: 'int_list',
+    default: [30, 60, 90, 120],
+    description: 'Ageing bucket boundaries in days',
+  },
+  {
+    key: 'returns.max_days',
+    module: 'sales',
+    type: 'int',
+    default: 0,
+    description: 'Days after sale a return is allowed (0 = unlimited)',
+  },
+  {
+    key: 'quotations.valid_days',
+    module: 'sales',
+    type: 'int',
+    default: 7,
+    description: 'Quotation validity in days',
+  },
+  {
+    key: 'commission.enabled',
+    module: 'commission',
+    type: 'bool',
+    default: true,
+    description: 'Calculate mechanic commission',
+  },
+  {
+    key: 'labels.price_code_key',
+    module: 'labels',
+    type: 'text',
+    default: 'BTUSHARIDK',
+    description: 'Ten letters for the cost code on price tags',
+    owner_only: true,
+  },
+  {
+    key: 'tax.enabled',
+    module: 'tax',
+    type: 'bool',
+    default: false,
+    description: 'Tax engine (built but switched off)',
+  },
+  {
+    key: 'gl.fiscal_year_start_month',
+    module: 'gl',
+    type: 'int',
+    default: 4,
+    description: 'First month of the financial year',
+  },
+  {
+    key: 'session.idle_minutes.cashier',
+    module: 'session',
+    type: 'int',
+    default: 15,
+    description: 'Idle lock for Cashier (minutes)',
+  },
+  {
+    key: 'session.idle_minutes.other',
+    module: 'session',
+    type: 'int',
+    default: 60,
+    description: 'Idle lock for other roles (minutes)',
+  },
+];
+
+export function buildSettings(): SettingDef[] {
+  return ROWS.map((r) => ({ ...r, value: r.value ?? r.default }));
+}

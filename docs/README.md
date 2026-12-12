@@ -34,6 +34,7 @@ Final requirements for **Storeline**, a point-of-sale, inventory and accounting 
 | [tech-stack.md](04-plan/tech-stack.md) | Every tool and library, repository layout, testing, printing, spikes |
 | [roadmap.md](04-plan/roadmap.md) | Milestones M0–M6, go-live checklist, open questions |
 | [dev-environment.md](04-plan/dev-environment.md) | Toolchain install, everyday commands, local data |
+| [ui-prototype.md](04-plan/ui-prototype.md) | Browser-only UI prototype on mock data, built before M0 for owner and staff feedback |
 
 ### Features
 

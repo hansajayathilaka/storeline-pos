@@ -1,0 +1,125 @@
+import { api } from '../api/client';
+import { isApiError } from '../api/transport';
+import type { Session } from '../api/types';
+import { hasAnyPermission } from './permissions';
+
+const KEY = 'storeline-proto:session';
+
+interface Saved {
+  token: string;
+  locked: boolean;
+}
+
+/** Session, permission and settings store (architecture §5). The backend still enforces every permission. */
+class SessionStore {
+  current = $state.raw<Session | null>(null);
+  locked = $state(false);
+  /** Last signed-in user code, to pre-fill the login form. */
+  lastUserCode = $state(localStorage.getItem('storeline-proto:last-user') ?? '');
+
+  get user(): Session['user'] | null {
+    return this.current?.user ?? null;
+  }
+  get permissions(): readonly string[] {
+    return this.current?.permissions ?? [];
+  }
+  get businessDate(): string {
+    return this.current?.business_date ?? '';
+  }
+  get roleCode(): string {
+    return this.current?.user.roles[0] ?? '';
+  }
+  get settings(): Record<string, unknown> {
+    return this.current?.settings ?? {};
+  }
+
+  /** True when no permission is required or at least one of the keys is granted. */
+  can(required?: string | readonly string[]): boolean {
+    if (required === undefined) return true;
+    return hasAnyPermission(this.permissions, typeof required === 'string' ? [required] : required);
+  }
+
+  setting<T>(key: string, fallback: T): T {
+    const v = this.settings[key];
+    return v === undefined ? fallback : (v as T);
+  }
+
+  private adopt(s: Session): void {
+    this.current = s;
+    this.locked = false;
+    api.setToken(s.token);
+    this.lastUserCode = s.user.code;
+    localStorage.setItem('storeline-proto:last-user', s.user.code);
+    this.save();
+  }
+
+  private save(): void {
+    if (!this.current) {
+      localStorage.removeItem(KEY);
+      return;
+    }
+    const saved: Saved = { token: this.current.token, locked: this.locked };
+    localStorage.setItem(KEY, JSON.stringify(saved));
+  }
+
+  /** Throws the backend ApiError (AUTH_INVALID / AUTH_LOCKED) for the login form to show. */
+  async login(userCode: string, secret: string): Promise<void> {
+    this.adopt(await api.auth.login({ user_code: userCode, secret }));
+  }
+
+  /** Reload support: restores the saved token (and lock state) if the mock still knows it. */
+  async restore(): Promise<boolean> {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw) as Saved;
+      api.setToken(saved.token);
+      const s = await api.auth.restoreSession();
+      this.current = { ...s, token: saved.token };
+      this.locked = saved.locked;
+      return true;
+    } catch (e) {
+      api.setToken(null);
+      localStorage.removeItem(KEY);
+      if (!isApiError(e)) throw e;
+      return false;
+    }
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await api.auth.logout();
+    } finally {
+      api.setToken(null);
+      this.current = null;
+      this.locked = false;
+      this.save();
+    }
+  }
+
+  lock(): void {
+    if (!this.current) return;
+    this.locked = true;
+    this.save();
+  }
+
+  /** Unlock with the secret of the user who locked (F01-FR-006). */
+  async unlock(secret: string): Promise<void> {
+    const u = this.user;
+    if (!u) return;
+    this.adopt(await api.auth.login({ user_code: u.code, secret }));
+  }
+
+  /** Quick switch: sign in as another user from the lock screen. The previous session is closed. */
+  async switchUser(userCode: string, secret: string): Promise<void> {
+    const previous = this.current;
+    const next = await api.auth.login({ user_code: userCode, secret });
+    if (previous) {
+      api.setToken(previous.token);
+      await api.auth.logout().catch(() => undefined);
+    }
+    this.adopt(next);
+  }
+}
+
+export const session = new SessionStore();

@@ -1,0 +1,132 @@
+import type {
+  ApproveRequest,
+  ApproveResponse,
+  BackupInfo,
+  DemoUser,
+  LoginRequest,
+  PermissionDef,
+  Role,
+  Session,
+  User,
+} from './auth';
+import type { DashboardData } from './dashboard';
+import type {
+  Customer,
+  CustomersSearchRequest,
+  Item,
+  ItemSearchHit,
+  ItemsSearchRequest,
+  RefData,
+  Supplier,
+  SuppliersSearchRequest,
+} from './master';
+import type { CompanyProfile, NumberSeries, PrinterProfile, SettingDef } from './settings';
+
+/** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
+export const COMMAND_NAMES = [
+  // F01
+  'auth_login',
+  'auth_logout',
+  'auth_approve',
+  'users_list',
+  'users_get',
+  'users_create',
+  'users_update',
+  'users_deactivate',
+  'users_reset_secret',
+  'roles_list',
+  'roles_get',
+  'roles_update',
+  'permissions_catalogue',
+  // F02
+  'company_get',
+  'company_update',
+  'settings_get_all',
+  'settings_update',
+  'number_series_list',
+  'number_series_update',
+  'printer_profiles_list',
+  // F03
+  'refdata_list',
+  // F04
+  'items_search',
+  'items_get',
+  'items_card',
+  'items_create',
+  'items_update',
+  'items_suggest_code',
+  // F05
+  'stock_on_hand',
+  'stock_history',
+  'stock_valuation',
+  // F06
+  'sales_invoice_new_draft',
+  'sales_invoice_save_draft',
+  'sales_invoice_list_drafts',
+  'sales_invoice_validate',
+  'sales_invoice_post',
+  'sales_invoice_get',
+  'sales_invoice_search',
+  'sales_invoice_void',
+  'sales_invoice_print',
+  'sales_day_summary',
+  'cash_up_create',
+  'cash_up_post',
+  // F10 / F12
+  'customers_search',
+  'customers_get',
+  'customers_create',
+  'customers_update',
+  'customers_card',
+  'ar_ledger',
+  'ar_open_items',
+  'ar_ageing',
+  'suppliers_search',
+  'suppliers_get',
+  'suppliers_card',
+  'ap_ledger',
+  // F13
+  'grn_new_draft',
+  'grn_save_draft',
+  'grn_calculate_line',
+  'grn_validate',
+  'grn_post',
+  'grn_get',
+  'grn_search',
+  // F18 / F19 / F20
+  'dashboard_get',
+  'report_run',
+  'print_preview',
+  'backup_list',
+  // Prototype only (not in the spec): login screen demo list and session restore after a reload.
+  'proto_demo_users',
+  'proto_session_get',
+] as const;
+
+export type CommandName = (typeof COMMAND_NAMES)[number];
+
+/** Request/response shapes for the commands implemented in the current slice. */
+export interface CommandMap {
+  auth_login: { req: LoginRequest; res: Session };
+  auth_logout: { req: Record<string, never>; res: null };
+  auth_approve: { req: ApproveRequest; res: ApproveResponse };
+  users_list: { req: Record<string, never>; res: User[] };
+  roles_list: { req: Record<string, never>; res: Role[] };
+  permissions_catalogue: { req: Record<string, never>; res: PermissionDef[] };
+  company_get: { req: Record<string, never>; res: CompanyProfile };
+  settings_get_all: { req: Record<string, never>; res: SettingDef[] };
+  number_series_list: { req: Record<string, never>; res: NumberSeries[] };
+  printer_profiles_list: { req: Record<string, never>; res: PrinterProfile[] };
+  refdata_list: { req: Record<string, never>; res: RefData };
+  items_search: { req: ItemsSearchRequest; res: ItemSearchHit[] };
+  items_get: { req: { id: number }; res: Item };
+  customers_search: { req: CustomersSearchRequest; res: Customer[] };
+  customers_get: { req: { id: number }; res: Customer };
+  suppliers_search: { req: SuppliersSearchRequest; res: Supplier[] };
+  dashboard_get: { req: Record<string, never>; res: DashboardData };
+  backup_list: { req: Record<string, never>; res: BackupInfo[] };
+  proto_demo_users: { req: Record<string, never>; res: DemoUser[] };
+  proto_session_get: { req: Record<string, never>; res: Session };
+}
+
+export type ImplementedCommand = keyof CommandMap;

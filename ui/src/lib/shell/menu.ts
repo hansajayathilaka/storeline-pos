@@ -1,0 +1,338 @@
+/** Navigation map (plan §3). Pure data: labels are i18n keys, permissions are matched by the session. */
+
+export interface MenuEntry {
+  screen: string;
+  titleKey: string;
+  /** Show only if the session holds at least one of these. */
+  permission?: string[];
+  /** Key shown next to the entry (display only; the binding lives with the screen or the shell). */
+  shortcut?: string;
+  /** Prototype slice that delivers the screen (plan §10); used by the "coming later" panel. */
+  slice: number;
+  phase: 'P0' | 'P1';
+  keywords?: string[];
+}
+
+export interface MenuModule {
+  id: string;
+  labelKey: string;
+  /** Alt+<altKey> opens the module (PA-01). */
+  altKey: string;
+  permission?: string[];
+  /** Visible but greyed out (Accounts). */
+  disabled?: boolean;
+  entries: MenuEntry[];
+}
+
+export const MODULES: MenuModule[] = [
+  {
+    id: 'sales',
+    labelKey: 'module.sales',
+    altKey: 's',
+    entries: [
+      {
+        screen: 'sales.invoice.new',
+        titleKey: 'menu.sales.newInvoice',
+        permission: ['sales.invoice.create'],
+        shortcut: 'F2',
+        slice: 2,
+        phase: 'P0',
+        keywords: ['sale', 'bill', 'counter', 'pos'],
+      },
+      {
+        screen: 'sales.drafts',
+        titleKey: 'menu.sales.drafts',
+        permission: ['sales.invoice.create'],
+        slice: 2,
+        phase: 'P0',
+        keywords: ['parked', 'held'],
+      },
+      {
+        screen: 'sales.invoices',
+        titleKey: 'menu.sales.invoices',
+        permission: ['sales.invoice.create', 'sales.reprint', 'reports.sales'],
+        slice: 3,
+        phase: 'P0',
+        keywords: ['search', 'reprint', 'void'],
+      },
+      {
+        screen: 'sales.daily_summary',
+        titleKey: 'menu.sales.dailySummary',
+        permission: ['reports.sales', 'reports.sales.own_day'],
+        slice: 3,
+        phase: 'P0',
+        keywords: ['day end', 'takings'],
+      },
+      {
+        screen: 'sales.cash_up',
+        titleKey: 'menu.sales.cashUp',
+        permission: ['sales.invoice.create'],
+        slice: 3,
+        phase: 'P0',
+        keywords: ['day end', 'denominations', 'till'],
+      },
+      {
+        screen: 'sales.quotations',
+        titleKey: 'menu.sales.quotations',
+        permission: ['sales.quotation.*'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['estimate', 'quote'],
+      },
+      {
+        screen: 'sales.returns',
+        titleKey: 'menu.sales.returns',
+        permission: ['sales.return.create'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['refund'],
+      },
+    ],
+  },
+  {
+    id: 'stock',
+    labelKey: 'module.stock',
+    altKey: 'k',
+    entries: [
+      {
+        screen: 'items.list',
+        titleKey: 'menu.stock.items',
+        slice: 4,
+        phase: 'P0',
+        keywords: ['catalogue', 'parts', 'products'],
+      },
+      {
+        screen: 'stock.inventory',
+        titleKey: 'menu.stock.inventory',
+        slice: 4,
+        phase: 'P0',
+        keywords: ['on hand', 'reorder', 'low stock'],
+      },
+      {
+        screen: 'stock.history',
+        titleKey: 'menu.stock.history',
+        slice: 4,
+        phase: 'P0',
+        keywords: ['movements', 'ledger'],
+      },
+      {
+        screen: 'labels.print',
+        titleKey: 'menu.stock.labels',
+        permission: ['labels.print'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['price tags', 'barcode'],
+      },
+    ],
+  },
+  {
+    id: 'purchasing',
+    labelKey: 'module.purchasing',
+    altKey: 'p',
+    permission: ['stock.receive'],
+    entries: [
+      {
+        screen: 'grn.list',
+        titleKey: 'menu.purchasing.grns',
+        permission: ['stock.receive'],
+        slice: 4,
+        phase: 'P0',
+        keywords: ['goods received', 'purchases'],
+      },
+      {
+        screen: 'grn.new',
+        titleKey: 'menu.purchasing.newGrn',
+        permission: ['stock.receive'],
+        slice: 4,
+        phase: 'P0',
+        keywords: ['receive goods', 'purchase'],
+      },
+    ],
+  },
+  {
+    id: 'customers',
+    labelKey: 'module.customers',
+    altKey: 'c',
+    entries: [
+      {
+        screen: 'customers.list',
+        titleKey: 'menu.customers.list',
+        slice: 3,
+        phase: 'P0',
+        keywords: ['receivables', 'garage'],
+      },
+      {
+        screen: 'cheques.register',
+        titleKey: 'menu.customers.cheques',
+        permission: ['cheques.manage'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['pdc', 'post-dated'],
+      },
+    ],
+  },
+  {
+    id: 'suppliers',
+    labelKey: 'module.suppliers',
+    altKey: 'u',
+    permission: ['suppliers.edit', 'stock.receive'],
+    entries: [
+      {
+        screen: 'suppliers.list',
+        titleKey: 'menu.suppliers.list',
+        permission: ['suppliers.edit', 'stock.receive'],
+        slice: 4,
+        phase: 'P0',
+        keywords: ['payables', 'vendors'],
+      },
+    ],
+  },
+  {
+    id: 'mechanics',
+    labelKey: 'module.mechanics',
+    altKey: 'm',
+    permission: ['mechanics.manage'],
+    entries: [
+      {
+        screen: 'mechanics.list',
+        titleKey: 'menu.mechanics.list',
+        permission: ['mechanics.manage'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['commission'],
+      },
+    ],
+  },
+  {
+    id: 'accounts',
+    labelKey: 'module.accounts',
+    altKey: 'a',
+    permission: ['gl.voucher', 'gl.journal', 'payables.payment', 'receivables.adjust'],
+    disabled: true,
+    entries: [],
+  },
+  {
+    id: 'reports',
+    labelKey: 'module.reports',
+    altKey: 'r',
+    permission: ['reports.sales', 'reports.sales.own_day', 'reports.profit'],
+    entries: [
+      {
+        screen: 'reports.index',
+        titleKey: 'menu.reports.index',
+        permission: ['reports.sales', 'reports.sales.own_day', 'reports.profit'],
+        slice: 5,
+        phase: 'P0',
+        keywords: ['valuation', 'ageing', 'register'],
+      },
+    ],
+  },
+  {
+    id: 'settings',
+    labelKey: 'module.settings',
+    altKey: 't',
+    permission: ['settings.*', 'users.*', 'roles.*', 'audit.view'],
+    entries: [
+      {
+        screen: 'settings.company',
+        titleKey: 'menu.settings.company',
+        permission: ['settings.*'],
+        slice: 5,
+        phase: 'P0',
+        keywords: ['shop', 'profile'],
+      },
+      {
+        screen: 'settings.catalogue',
+        titleKey: 'menu.settings.catalogue',
+        permission: ['settings.*'],
+        slice: 5,
+        phase: 'P0',
+        keywords: ['options', 'configuration'],
+      },
+      {
+        screen: 'settings.number_series',
+        titleKey: 'menu.settings.numberSeries',
+        permission: ['settings.*'],
+        slice: 5,
+        phase: 'P0',
+        keywords: ['numbering', 'prefix'],
+      },
+      {
+        screen: 'users.list',
+        titleKey: 'menu.settings.users',
+        permission: ['users.*'],
+        slice: 5,
+        phase: 'P0',
+        keywords: ['staff', 'pin'],
+      },
+      {
+        screen: 'roles.matrix',
+        titleKey: 'menu.settings.roles',
+        permission: ['roles.*'],
+        slice: 5,
+        phase: 'P0',
+        keywords: ['permissions'],
+      },
+      {
+        screen: 'settings.backup',
+        titleKey: 'menu.settings.backup',
+        permission: ['settings.*'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['restore'],
+      },
+      {
+        screen: 'settings.printers',
+        titleKey: 'menu.settings.printers',
+        permission: ['settings.*'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['templates'],
+      },
+      {
+        screen: 'audit.log',
+        titleKey: 'menu.settings.audit',
+        permission: ['audit.view'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['history'],
+      },
+    ],
+  },
+];
+
+/** Dashboard is the pinned home tab and not part of any module. */
+export const DASHBOARD_SCREEN = 'dashboard';
+
+export function findEntry(screen: string): MenuEntry | undefined {
+  for (const m of MODULES) {
+    const e = m.entries.find((x) => x.screen === screen);
+    if (e) return e;
+  }
+  return undefined;
+}
+
+/** Screens opened from a row or a search result rather than from the menu. */
+const EXTRA: Record<string, { titleKey: string; slice: number; multiInstance: boolean }> = {
+  'items.card': { titleKey: 'screen.itemCard', slice: 4, multiInstance: true },
+  'customers.card': { titleKey: 'screen.customerCard', slice: 3, multiInstance: true },
+  'suppliers.card': { titleKey: 'screen.supplierCard', slice: 4, multiInstance: true },
+};
+
+export interface ScreenInfo {
+  titleKey: string;
+  slice: number;
+  multiInstance: boolean;
+}
+
+/** Title, delivering slice and instancing of a screen that is not registered yet. */
+export function describeScreen(screen: string): ScreenInfo {
+  const entry = findEntry(screen);
+  if (entry)
+    return {
+      titleKey: entry.titleKey,
+      slice: entry.slice,
+      multiInstance: screen === 'sales.invoice.new' || screen === 'grn.new',
+    };
+  return EXTRA[screen] ?? { titleKey: 'screen.unknown', slice: 0, multiInstance: false };
+}

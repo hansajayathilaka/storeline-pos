@@ -1,0 +1,127 @@
+import type { Bp, Cents, Milli, Ymd } from './common';
+
+export interface Fitment {
+  brand: string;
+  model: string | null; // null = all models of the brand
+  is_universal: boolean;
+}
+
+export interface Item {
+  id: number;
+  code: string;
+  part_no: string;
+  description: string;
+  make: string;
+  category: string;
+  unit: string;
+  unit_allows_decimals: boolean;
+  is_stock: boolean;
+  bin_location: string;
+  selling_price: Cents;
+  min_price: Cents | null;
+  last_cost: Cents;
+  margin_bp: Bp;
+  last_supplier_discount_bp: Bp;
+  reorder_level: Milli;
+  reorder_qty: Milli;
+  preferred_supplier_id: number | null;
+  barcodes: string[];
+  fitments: Fitment[];
+  equivalent_ids: number[];
+  is_active: boolean;
+  row_version: number;
+}
+
+export interface ItemSearchHit {
+  id: number;
+  code: string;
+  description: string;
+  make: string;
+  vehicles: string;
+  bin_location: string;
+  on_hand: Milli;
+  selling_price: Cents;
+  last_cost?: Cents; // only with items.view_cost
+}
+
+export interface ItemsSearchRequest {
+  query: string;
+  limit?: number;
+  in_stock_only?: boolean;
+  category?: string;
+}
+
+export interface StockMovement {
+  id: number;
+  item_id: number;
+  business_date: Ymd;
+  type:
+    | 'OPENING'
+    | 'GRN'
+    | 'PURCHASE_RETURN'
+    | 'SALE'
+    | 'SALE_RETURN'
+    | 'COUNT_GAIN'
+    | 'COUNT_LOSS'
+    | 'ADJUST_IN'
+    | 'ADJUST_OUT'
+    | 'REVERSAL';
+  qty: Milli;
+  unit_cost: Cents;
+  source_type: string;
+  source_no: string;
+  party_name: string;
+  user_code: string;
+}
+
+export type CustomerGroup = 'RETAIL' | 'MECHANIC' | 'TRADE' | 'OTHER';
+
+export interface Customer {
+  id: number;
+  code: string;
+  name: string;
+  address1: string;
+  address2: string;
+  address3: string;
+  city: string;
+  mobile: string;
+  phone: string;
+  group: CustomerGroup;
+  credit_limit: Cents;
+  credit_days: number;
+  on_hold: boolean;
+  balance: Cents;
+  overdue: Cents;
+  is_active: boolean;
+  row_version: number;
+}
+
+export interface CustomersSearchRequest {
+  query: string;
+  limit?: number;
+  group?: CustomerGroup;
+}
+
+export interface Supplier {
+  id: number;
+  code: string;
+  name: string;
+  city: string;
+  mobile: string;
+  terms_days: number;
+  balance: Cents;
+  is_active: boolean;
+}
+
+export interface SuppliersSearchRequest {
+  query: string;
+  limit?: number;
+}
+
+export interface RefData {
+  makes: string[];
+  categories: { code: string; name: string }[];
+  vehicle_models: { brand: string; model: string; kind: 'MOTORCYCLE' | 'THREE_WHEELER' }[];
+  banks: string[];
+  units: { code: string; name: string; allows_decimals: boolean }[];
+}
