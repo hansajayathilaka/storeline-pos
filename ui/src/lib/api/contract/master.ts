@@ -42,6 +42,17 @@ export interface ItemSearchHit {
   on_hand: Milli;
   selling_price: Cents;
   last_cost?: Cents; // only with items.view_cost
+  /** F04-FR-006 / PA-13: equivalents shown as indented rows. */
+  equivalents?: EquivalentHit[];
+}
+
+export interface EquivalentHit {
+  id: number;
+  code: string;
+  description: string;
+  on_hand: Milli;
+  selling_price: Cents;
+  bin_location: string;
 }
 
 export interface ItemsSearchRequest {
@@ -49,6 +60,8 @@ export interface ItemsSearchRequest {
   limit?: number;
   in_stock_only?: boolean;
   category?: string;
+  make?: string;
+  vehicle?: string;
 }
 
 export interface StockMovement {
@@ -124,4 +137,27 @@ export interface RefData {
   vehicle_models: { brand: string; model: string; kind: 'MOTORCYCLE' | 'THREE_WHEELER' }[];
   banks: string[];
   units: { code: string; name: string; allows_decimals: boolean }[];
+}
+
+/** F10-FR-001 quick create: the code is auto-generated from the name's first letter. */
+export interface CustomersCreateRequest {
+  name: string;
+  address1?: string;
+  address2?: string;
+  address3?: string;
+  city?: string;
+  mobile?: string;
+  phone?: string;
+  group?: CustomerGroup;
+}
+
+/** F15-FR-001; the prototype picker only needs code, name and garage. */
+export interface Mechanic {
+  id: number;
+  code: string;
+  name: string;
+  garage_name: string;
+  mobile: string;
+  commission_bp: Bp;
+  is_active: boolean;
 }

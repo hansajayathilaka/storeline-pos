@@ -93,3 +93,77 @@ export interface ReportResult {
 }
 
 export type { Warning, FieldError };
+
+/** A parked draft together with who owns it (managers see everyone's, F06-FR-010). */
+export interface SavedDraft {
+  draft_id: string;
+  owner_user_id: number;
+  owner_name: string;
+  updated_at: Iso;
+  draft: InvoiceDraft;
+}
+
+export interface InvoiceNewDraftRequest {
+  client_request_id?: string;
+}
+
+export interface InvoiceSaveDraftRequest {
+  draft: InvoiceDraft;
+}
+
+export interface InvoiceValidateRequest {
+  draft: InvoiceDraft;
+  acknowledged_warnings?: string[];
+}
+
+/** Prototype extension: line amounts are recalculated by the backend so the UI holds no pricing rules. */
+export interface InvoiceValidateResult {
+  lines: InvoiceLine[];
+  totals: InvoiceTotals;
+  warnings: Warning[];
+  errors: FieldError[];
+}
+
+export interface InvoicePostRequest {
+  draft: InvoiceDraft;
+  acknowledged_warnings: string[];
+  client_request_id: string;
+  approval_token?: string;
+}
+
+export interface InvoiceGetRequest {
+  id?: number;
+  number?: string;
+}
+
+export interface InvoiceSearchRequest {
+  query?: string;
+  date?: Ymd;
+  limit?: number;
+}
+
+export type PrintKind = 'DOT_MATRIX' | 'THERMAL';
+
+export interface PrintPreviewRequest {
+  doc_type: 'SALES_INVOICE';
+  doc_id: number;
+  kind?: PrintKind;
+}
+
+export interface SalesInvoicePrintRequest {
+  invoice_id: number;
+  kind?: PrintKind;
+  copies?: number;
+}
+
+export interface PrintPreviewResult {
+  doc_type: 'SALES_INVOICE';
+  doc_id: number;
+  doc_no: string;
+  kind: PrintKind;
+  columns: number;
+  title: string;
+  copy_label: string | null;
+  lines: string[];
+  prototype: boolean;
+}

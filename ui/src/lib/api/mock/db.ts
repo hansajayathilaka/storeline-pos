@@ -2,8 +2,11 @@ import type {
   BackupInfo,
   CompanyProfile,
   Customer,
+  InvoiceDraft,
   Item,
+  Mechanic,
   NumberSeries,
+  SalesInvoice,
   PrinterProfile,
   RefData,
   Role,
@@ -18,13 +21,15 @@ import { addDays, daysBetween, todayColombo } from '../../format/date';
 import { COMPANY, PRINTER_PROFILES, buildNumberSeries } from './seed/company';
 import { buildCustomers, buildSuppliers } from './seed/customers';
 import { buildItems } from './seed/items';
+import { buildInvoices } from './seed/invoices';
+import { buildMechanics } from './seed/mechanics';
 import { buildRefData } from './seed/refdata';
 import { buildRoles } from './seed/roles';
 import { buildSettings } from './seed/settings';
 import { SEED_USERS } from './seed/users';
 
 /** Bump when the seed changes; a different version discards the saved snapshot (plan §7). */
-export const SEED_VERSION = 1;
+export const SEED_VERSION = 2;
 
 export interface StoredUser {
   id: number;
@@ -66,6 +71,9 @@ export interface DbState {
   stock_movements: StockMovement[];
   customers: Customer[];
   suppliers: Supplier[];
+  mechanics: Mechanic[];
+  sales_invoices: SalesInvoice[];
+  sales_drafts: { draft_id: string; user_id: number; updated_at: Iso; draft: InvoiceDraft }[];
   backups: BackupInfo[];
   sessions: SessionRecord[];
   approvals: ApprovalRecord[];
@@ -76,6 +84,8 @@ export interface DbState {
 export function buildSeed(today: Ymd = todayColombo()): DbState {
   const suppliers = buildSuppliers();
   const { items, movements } = buildItems(suppliers.length, addDays(today, -60));
+  const customers = buildCustomers();
+  const { invoices, saleMovements, drafts } = buildInvoices(items, customers, today, movements);
   const backups: BackupInfo[] = Array.from({ length: 14 }, (_, i) => ({
     id: 14 - i,
     // 02:00 Asia/Colombo = 20:30 UTC the evening before.
@@ -103,9 +113,12 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
     printer_profiles: PRINTER_PROFILES.map((p) => ({ ...p })),
     refdata: buildRefData(),
     items,
-    stock_movements: movements,
-    customers: buildCustomers(),
+    stock_movements: [...movements, ...saleMovements],
+    customers,
     suppliers,
+    mechanics: buildMechanics(),
+    sales_invoices: invoices,
+    sales_drafts: drafts,
     backups,
     sessions: [],
     approvals: [],
@@ -118,6 +131,14 @@ export function rebaseDates(db: DbState, days: number): void {
   if (days === 0) return;
   db.anchor_date = addDays(db.anchor_date, days);
   for (const m of db.stock_movements) m.business_date = addDays(m.business_date, days);
+  for (const i of db.sales_invoices) {
+    i.business_date = addDays(i.business_date, days);
+    i.posted_at = new Date(Date.parse(i.posted_at) + days * 86_400_000).toISOString();
+  }
+  for (const d of db.sales_drafts) {
+    d.updated_at = new Date(Date.parse(d.updated_at) + days * 86_400_000).toISOString();
+    d.draft.business_date = addDays(d.draft.business_date, days);
+  }
 }
 
 /** Align a loaded snapshot with today so the demo always looks current. */

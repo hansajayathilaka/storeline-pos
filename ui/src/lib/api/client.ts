@@ -41,12 +41,32 @@ export function createApi(tr: Transport) {
     customers: {
       search: (req: CommandMap['customers_search']['req']) => invoke(tr, 'customers_search', req),
       get: (id: number) => invoke(tr, 'customers_get', { id }),
+      create: (req: CommandMap['customers_create']['req']) => invoke(tr, 'customers_create', req),
+    },
+    mechanics: {
+      list: () => invoke(tr, 'mechanics_list', none),
     },
     suppliers: {
       search: (req: CommandMap['suppliers_search']['req']) => invoke(tr, 'suppliers_search', req),
     },
     refdata: { list: () => invoke(tr, 'refdata_list', none) },
     dashboard: { get: () => invoke(tr, 'dashboard_get', none) },
+    sales: {
+      newDraft: (req: CommandMap['sales_invoice_new_draft']['req']) =>
+        invoke(tr, 'sales_invoice_new_draft', req),
+      saveDraft: (req: CommandMap['sales_invoice_save_draft']['req']) =>
+        invoke(tr, 'sales_invoice_save_draft', req),
+      listDrafts: () => invoke(tr, 'sales_invoice_list_drafts', none),
+      validate: (req: CommandMap['sales_invoice_validate']['req']) =>
+        invoke(tr, 'sales_invoice_validate', req),
+      post: (req: CommandMap['sales_invoice_post']['req']) => invoke(tr, 'sales_invoice_post', req),
+      get: (req: CommandMap['sales_invoice_get']['req']) => invoke(tr, 'sales_invoice_get', req),
+      search: (req: CommandMap['sales_invoice_search']['req']) =>
+        invoke(tr, 'sales_invoice_search', req),
+      print: (req: CommandMap['sales_invoice_print']['req']) =>
+        invoke(tr, 'sales_invoice_print', req),
+      preview: (req: CommandMap['print_preview']['req']) => invoke(tr, 'print_preview', req),
+    },
   };
 }
 

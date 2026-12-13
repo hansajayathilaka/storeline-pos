@@ -1,5 +1,5 @@
 import { onHandMap } from '../db';
-import type { Customer, Supplier } from '../../types';
+import type { Customer, CustomerGroup, EquivalentHit, Item, Supplier } from '../../types';
 import { allWordsPrefix } from '../../../util/text';
 import { rankItem } from '../rules/search';
 import { vehiclesOf } from '../seed/items';
@@ -16,13 +16,39 @@ function textRank(query: string, code: string, hay: string): number | null {
   return allWordsPrefix(q, `${code} ${hay}`) ? 2 : null;
 }
 
+function vehicleMatches(item: Item, vehicle: string): boolean {
+  const v = vehicle.trim().toLowerCase();
+  if (v === '') return true;
+  return item.fitments.some(
+    (f) =>
+      f.is_universal ||
+      (f.model ?? '').toLowerCase().includes(v) ||
+      f.brand.toLowerCase().includes(v),
+  );
+}
+
+function nextCustomerCode(customers: Customer[], name: string): string {
+  const letter = (name.trim().charAt(0) || 'X').toUpperCase();
+  let max = 0;
+  for (const c of customers) {
+    if (c.code.startsWith(letter)) max = Math.max(max, Number(c.code.slice(1)) || 0);
+  }
+  return `${letter}${String(max + 1).padStart(4, '0')}`;
+}
+
 export const masterHandlers: HandlerTable = {
   items_search(ctx, req) {
     requireSession(ctx);
     const seeCost = ctx.permissions.includes('items.view_cost');
     const onHand = onHandMap(ctx.db);
-    const hits = ctx.db.items
-      .filter((i) => i.is_active && (req.category === undefined || i.category === req.category))
+    const rows = ctx.db.items
+      .filter(
+        (i) =>
+          i.is_active &&
+          (req.category === undefined || i.category === req.category) &&
+          (req.make === undefined || i.make === req.make) &&
+          (req.vehicle === undefined || vehicleMatches(i, req.vehicle)),
+      )
       .map((item) => ({
         item,
         rank: rankItem(item, req.query, vehiclesOf(item)),
@@ -37,7 +63,8 @@ export const masterHandlers: HandlerTable = {
         return stockA - stockB || a.item.code.localeCompare(b.item.code);
       })
       .slice(0, clampLimit(req.limit));
-    return hits.map(({ item, qty }) => ({
+
+    const hit = (item: Item, qty: number) => ({
       id: item.id,
       code: item.code,
       description: item.description,
@@ -47,7 +74,23 @@ export const masterHandlers: HandlerTable = {
       on_hand: qty,
       selling_price: item.selling_price,
       ...(seeCost ? { last_cost: item.last_cost } : {}),
-    }));
+    });
+
+    const byId = new Map(ctx.db.items.map((i) => [i.id, i]));
+    return rows.map(({ item, qty }) => {
+      const equivalents: EquivalentHit[] = item.equivalent_ids
+        .map((id) => byId.get(id))
+        .filter((x): x is Item => x !== undefined && x.is_active)
+        .map((eq) => ({
+          id: eq.id,
+          code: eq.code,
+          description: eq.description,
+          on_hand: onHand.get(eq.id) ?? 0,
+          selling_price: eq.selling_price,
+          bin_location: eq.bin_location,
+        }));
+      return { ...hit(item, qty), ...(equivalents.length > 0 ? { equivalents } : {}) };
+    });
   },
 
   items_get(ctx, req) {
@@ -78,6 +121,40 @@ export const masterHandlers: HandlerTable = {
     const c = ctx.db.customers.find((x) => x.id === req.id);
     if (!c) fail('NOT_FOUND', 'That customer no longer exists.');
     return structuredClone(c);
+  },
+
+  customers_create(ctx, req) {
+    requirePermission(ctx, 'customers.create', 'customers.edit');
+    const name = req.name.trim();
+    if (name === '') fail('VALIDATION', 'Enter the customer name.', { field: 'name' });
+    const mobile = (req.mobile ?? '').trim();
+    const id = Math.max(0, ...ctx.db.customers.map((c) => c.id)) + 1;
+    const customer: Customer = {
+      id,
+      code: nextCustomerCode(ctx.db.customers, name),
+      name,
+      address1: (req.address1 ?? '').trim(),
+      address2: (req.address2 ?? '').trim(),
+      address3: (req.address3 ?? '').trim(),
+      city: (req.city ?? '').trim(),
+      mobile,
+      phone: (req.phone ?? '').trim(),
+      group: (req.group ?? 'RETAIL') as CustomerGroup,
+      credit_limit: 0,
+      credit_days: 0,
+      on_hold: false,
+      balance: 0,
+      overdue: 0,
+      is_active: true,
+      row_version: 1,
+    };
+    ctx.db.customers.push(customer);
+    return structuredClone(customer);
+  },
+
+  mechanics_list(ctx) {
+    requireSession(ctx);
+    return structuredClone(ctx.db.mechanics.filter((m) => m.is_active));
   },
 
   suppliers_search(ctx, req) {

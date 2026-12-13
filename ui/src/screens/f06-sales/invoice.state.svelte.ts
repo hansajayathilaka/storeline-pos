@@ -1,0 +1,490 @@
+import { api } from '../../lib/api/client';
+import type {
+  Customer,
+  FieldError,
+  InvoiceDraft,
+  InvoiceLine,
+  InvoiceTotals,
+  Item,
+  Mechanic,
+  PrintKind,
+  PrintPreviewResult,
+  SalesInvoice,
+  Warning,
+} from '../../lib/api/types';
+import { isApiError } from '../../lib/api/transport';
+import { t } from '../../lib/i18n';
+
+export interface LineMeta {
+  on_hand?: number;
+  bin?: string;
+  last_cost?: number;
+  margin_bp?: number;
+  unit_allows_decimals?: boolean;
+}
+
+export interface ApprovalNeeded {
+  action: string;
+  line_no: number;
+  item: string;
+  price: number;
+  floor: number;
+}
+
+export type PostResult =
+  | { ok: true; invoice: SalesInvoice }
+  | { ok: false; reason: 'warnings' | 'errors' | 'approval' | 'error' };
+
+function newUuid(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  return `req-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
+}
+
+function clone<T>(value: T): T {
+  return structuredClone(value) as T;
+}
+
+/** Invoice screen state. The serialisable part lives in the tab so drafts survive a tab switch or reload. */
+export class InvoiceState {
+  draft = $state<InvoiceDraft | null>(null);
+  totals = $state.raw<InvoiceTotals | null>(null);
+  warnings = $state.raw<Warning[]>([]);
+  errors = $state.raw<FieldError[]>([]);
+  meta = $state<Record<number, LineMeta>>({});
+  customer = $state.raw<Customer | null>(null);
+  mechanic = $state.raw<Mechanic | null>(null);
+  loading = $state(true);
+  busy = $state(false);
+  error = $state('');
+  focusedLine = $state(0);
+  approval = $state.raw<ApprovalNeeded | null>(null);
+  posted = $state.raw<SalesInvoice | null>(null);
+  acknowledged = $state<string[]>([]);
+  lastPrintKind = $state<PrintKind>('DOT_MATRIX');
+
+  private requestId: string;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private validateSeq = 0;
+
+  constructor(
+    private readonly saved: Record<string, unknown>,
+    private readonly onChange: () => void,
+  ) {
+    this.requestId = this.readString('client_request_id') ?? newUuid();
+    this.saved.client_request_id = this.requestId;
+    const savedDraft = this.saved.draft;
+    if (savedDraft && typeof savedDraft === 'object') {
+      this.draft = clone(savedDraft as InvoiceDraft);
+      this.customer = (this.saved.customer as Customer | null | undefined) ?? null;
+      this.mechanic = (this.saved.mechanic as Mechanic | null | undefined) ?? null;
+      this.meta = (this.saved.meta as Record<number, LineMeta> | undefined) ?? {};
+      this.acknowledged = (this.saved.acknowledged as string[] | undefined) ?? [];
+    }
+  }
+
+  private readString(key: string): string | null {
+    const v = this.saved[key];
+    return typeof v === 'string' ? v : null;
+  }
+
+  get canSeeCost(): boolean {
+    return this.permissions().includes('items.view_cost');
+  }
+
+  private permissions(): string[] {
+    return typeof this.saved.permissions === 'object' && Array.isArray(this.saved.permissions)
+      ? (this.saved.permissions as string[])
+      : [];
+  }
+
+  hydratePermissions(permissions: readonly string[]): void {
+    this.saved.permissions = [...permissions];
+  }
+
+  get isDirty(): boolean {
+    return this.draft !== null && (this.draft.lines.length > 0 || this.draft.notes !== '');
+  }
+
+  private persist(): void {
+    if (this.draft) {
+      this.saved.draft = $state.snapshot(this.draft);
+      this.saved.customer = this.customer ? $state.snapshot(this.customer) : null;
+      this.saved.mechanic = this.mechanic ? $state.snapshot(this.mechanic) : null;
+      this.saved.meta = $state.snapshot(this.meta);
+      this.saved.acknowledged = [...this.acknowledged];
+    }
+    this.onChange();
+  }
+
+  async init(): Promise<void> {
+    if (this.draft) {
+      if (this.draft.customer_id !== null && !this.customer) {
+        try {
+          this.customer = await api.customers.get(this.draft.customer_id);
+        } catch {
+          this.customer = null;
+        }
+      }
+      await this.refreshMeta();
+      await this.validate();
+      this.loading = false;
+      return;
+    }
+    this.loading = true;
+    try {
+      this.draft = await api.sales.newDraft({ client_request_id: this.requestId });
+      this.persist();
+      await this.validate();
+    } catch (e) {
+      this.error = isApiError(e) ? e.message : t('common.loadFailed');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private async refreshMeta(): Promise<void> {
+    const ids = [...new Set((this.draft?.lines ?? []).map((l) => l.item_id))];
+    await Promise.all(
+      ids.map(async (id) => {
+        try {
+          const item = await api.items.get(id);
+          const hits = await api.items.search({ query: item.code, limit: 5 });
+          const hit = hits.find((h) => h.id === id);
+          this.meta[id] = {
+            on_hand: hit?.on_hand ?? this.meta[id]?.on_hand,
+            bin: hit?.bin_location ?? item.bin_location,
+            last_cost: item.last_cost,
+            margin_bp: item.margin_bp,
+            unit_allows_decimals: item.unit_allows_decimals,
+          };
+        } catch {
+          // A missing item is reported by validate.
+        }
+      }),
+    );
+  }
+
+  async setCustomer(customer: Customer | null): Promise<void> {
+    if (!this.draft) return;
+    this.customer = customer;
+    if (customer) {
+      this.draft.customer_id = customer.id;
+      this.draft.customer_name = customer.name;
+      this.draft.customer_phone = customer.mobile || customer.phone;
+    } else {
+      this.draft.customer_id = null;
+      this.draft.customer_name = 'Walk-in';
+      this.draft.customer_phone = '';
+    }
+    this.persist();
+    await this.validate();
+  }
+
+  async setMechanic(mechanic: Mechanic | null): Promise<void> {
+    if (!this.draft) return;
+    this.mechanic = mechanic;
+    this.draft.mechanic_id = mechanic?.id ?? null;
+    this.persist();
+  }
+
+  async setVehicle(vehicle: string): Promise<void> {
+    if (!this.draft) return;
+    this.draft.vehicle_no = vehicle;
+    this.persist();
+  }
+
+  async setNotes(notes: string): Promise<void> {
+    if (!this.draft) return;
+    this.draft.notes = notes;
+    this.persist();
+  }
+
+  async addItem(item: Item, onHand?: number): Promise<number> {
+    if (!this.draft) return -1;
+    const line: InvoiceLine = {
+      line_no: this.draft.lines.length + 1,
+      item_id: item.id,
+      item_code: item.code,
+      description: item.description,
+      qty: 1000,
+      unit: item.unit,
+      unit_price: item.selling_price,
+      discount_bp: 0,
+      discount_amount: 0,
+      net_unit_price: item.selling_price,
+      amount: item.selling_price,
+      cost_amount: item.is_stock ? item.last_cost : 0,
+    };
+    this.meta[item.id] = {
+      on_hand: onHand,
+      bin: item.bin_location,
+      last_cost: item.last_cost,
+      margin_bp: item.margin_bp,
+      unit_allows_decimals: item.unit_allows_decimals,
+    };
+    this.draft.lines.push(line);
+    this.focusedLine = this.draft.lines.length - 1;
+    this.persist();
+    await this.validate();
+    return this.focusedLine;
+  }
+
+  async removeLine(lineNo: number): Promise<void> {
+    if (!this.draft) return;
+    this.draft.lines = this.draft.lines.filter((l) => l.line_no !== lineNo);
+    this.draft.lines.forEach((l, i) => (l.line_no = i + 1));
+    this.focusedLine = Math.max(0, Math.min(this.focusedLine, this.draft.lines.length - 1));
+    this.persist();
+    await this.validate();
+  }
+
+  private line(lineNo: number): InvoiceLine | undefined {
+    return this.draft?.lines.find((l) => l.line_no === lineNo);
+  }
+
+  async setQty(lineNo: number, qty: number): Promise<void> {
+    const l = this.line(lineNo);
+    if (!l) return;
+    l.qty = qty;
+    this.persist();
+    this.schedule();
+  }
+
+  async setPrice(lineNo: number, price: number): Promise<void> {
+    const l = this.line(lineNo);
+    if (!l) return;
+    l.unit_price = price;
+    this.persist();
+    this.schedule();
+  }
+
+  async setDiscount(lineNo: number, bp: number, amount: number): Promise<void> {
+    const l = this.line(lineNo);
+    if (!l) return;
+    l.discount_bp = bp;
+    l.discount_amount = amount;
+    this.persist();
+    this.schedule();
+  }
+
+  get due(): number {
+    return this.totals?.net_total ?? 0;
+  }
+
+  private tenderedExceptCash(): number {
+    if (!this.draft) return 0;
+    return this.draft.tenders.reduce((a, t) => a + t.amount, 0);
+  }
+
+  async prefillCash(): Promise<void> {
+    if (!this.draft || this.draft.tenders.length > 0) return;
+    this.draft.tenders.push({ kind: 'CASH', amount: this.due });
+    this.persist();
+    await this.validate();
+  }
+
+  async addTender(kind: 'CASH' | 'CHEQUE' | 'CARD' | 'ON_ACCOUNT'): Promise<void> {
+    if (!this.draft) return;
+    if (kind === 'ON_ACCOUNT') {
+      const remaining = Math.max(0, this.due - this.tenderedExceptCash());
+      this.draft.tenders.push({ kind, amount: remaining });
+    } else {
+      this.draft.tenders.push({ kind, amount: 0 });
+    }
+    this.persist();
+    await this.validate();
+  }
+
+  async updateTender(
+    index: number,
+    patch: Partial<InvoiceDraft['tenders'][number]>,
+  ): Promise<void> {
+    if (!this.draft) return;
+    const t = this.draft.tenders[index];
+    if (!t) return;
+    Object.assign(t, patch);
+    this.persist();
+    await this.validate();
+  }
+
+  async removeTender(index: number): Promise<void> {
+    if (!this.draft) return;
+    this.draft.tenders.splice(index, 1);
+    this.persist();
+    await this.validate();
+  }
+
+  async setInvoiceDiscount(bp: number, amount: number): Promise<void> {
+    if (!this.draft) return;
+    this.draft.invoice_discount_bp = bp;
+    this.draft.invoice_discount_amount = amount;
+    this.persist();
+    this.schedule();
+  }
+
+  private schedule(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.validate(), 120);
+  }
+
+  private snapshot(): InvoiceDraft | null {
+    return this.draft ? (clone($state.snapshot(this.draft)) as InvoiceDraft) : null;
+  }
+
+  async validate(): Promise<void> {
+    const draft = this.snapshot();
+    if (!draft) return;
+    const seq = ++this.validateSeq;
+    this.error = '';
+    try {
+      const res = await api.sales.validate({ draft });
+      if (seq !== this.validateSeq) return;
+      this.totals = res.totals;
+      this.warnings = res.warnings;
+      this.errors = res.errors;
+      const byNo = new Map(res.lines.map((l) => [l.line_no, l]));
+      if (this.draft) {
+        for (const l of this.draft.lines) {
+          const calc = byNo.get(l.line_no);
+          if (calc) {
+            l.discount_amount = calc.discount_amount;
+            l.net_unit_price = calc.net_unit_price;
+            l.amount = calc.amount;
+            l.cost_amount = calc.cost_amount;
+          }
+        }
+      }
+    } catch (e) {
+      if (seq === this.validateSeq) this.handleError(e);
+    }
+  }
+
+  private handleError(e: unknown): void {
+    if (!isApiError(e)) {
+      this.error = t('common.loadFailed');
+      return;
+    }
+    if (e.code === 'APPROVAL_REQUIRED' && e.details) {
+      this.approval = {
+        action: String(e.details['action'] ?? 'sales.invoice.price_below_cost'),
+        line_no: Number(e.details['line_no'] ?? 1),
+        item: String(e.details['item'] ?? ''),
+        price: Number(e.details['price'] ?? 0),
+        floor: Number(e.details['floor'] ?? 0),
+      };
+      this.error = '';
+      return;
+    }
+    if (e.code === 'VALIDATION' && e.details) {
+      const warnings = e.details['warnings'];
+      const errors = e.details['errors'];
+      if (Array.isArray(warnings)) this.warnings = warnings as Warning[];
+      if (Array.isArray(errors)) this.errors = errors as FieldError[];
+    }
+    this.error = e.message;
+  }
+
+  applyApproval(token: string): void {
+    if (!this.draft) return;
+    for (const l of this.draft.lines) l.approval_token = token;
+    this.approval = null;
+    this.persist();
+    void this.validate();
+  }
+
+  clearApproval(): void {
+    this.approval = null;
+  }
+
+  acknowledge(): void {
+    this.acknowledged = this.warnings.map((w) => w.key);
+    this.persist();
+  }
+
+  async post(): Promise<PostResult> {
+    const draft = this.snapshot();
+    if (!draft) return { ok: false, reason: 'error' };
+    this.busy = true;
+    this.errors = [];
+    try {
+      const invoice = await api.sales.post({
+        draft,
+        acknowledged_warnings: [...this.acknowledged],
+        client_request_id: this.requestId,
+      });
+      this.posted = invoice;
+      this.errors = [];
+      this.warnings = [];
+      return { ok: true, invoice };
+    } catch (e) {
+      if (isApiError(e) && e.code === 'APPROVAL_REQUIRED') {
+        this.handleError(e);
+        return { ok: false, reason: 'approval' };
+      }
+      if (isApiError(e) && e.code === 'VALIDATION' && e.details?.['warnings']) {
+        this.warnings = e.details['warnings'] as Warning[];
+        return { ok: false, reason: 'warnings' };
+      }
+      if (isApiError(e) && e.code === 'VALIDATION' && e.details?.['errors']) {
+        this.errors = e.details['errors'] as FieldError[];
+        this.error = e.message;
+        return { ok: false, reason: 'errors' };
+      }
+      this.error = isApiError(e) ? e.message : t('common.loadFailed');
+      return { ok: false, reason: 'error' };
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async print(kind: PrintKind): Promise<PrintPreviewResult | null> {
+    if (!this.posted) return null;
+    this.lastPrintKind = kind;
+    try {
+      return await api.sales.print({ invoice_id: this.posted.id, kind });
+    } catch (e) {
+      this.error = isApiError(e) ? e.message : t('common.loadFailed');
+      return null;
+    }
+  }
+
+  async preview(kind: PrintKind): Promise<PrintPreviewResult | null> {
+    if (!this.posted) return null;
+    this.lastPrintKind = kind;
+    try {
+      return await api.sales.preview({ doc_type: 'SALES_INVOICE', doc_id: this.posted.id, kind });
+    } catch (e) {
+      this.error = isApiError(e) ? e.message : t('common.loadFailed');
+      return null;
+    }
+  }
+
+  async reprintLast(): Promise<PrintPreviewResult | null> {
+    try {
+      const list = await api.sales.search({});
+      const last = list[0];
+      if (!last) return null;
+      this.posted = last;
+      return await api.sales.print({ invoice_id: last.id, kind: this.lastPrintKind });
+    } catch (e) {
+      this.error = isApiError(e) ? e.message : t('common.loadFailed');
+      return null;
+    }
+  }
+
+  async park(): Promise<boolean> {
+    const draft = this.snapshot();
+    if (!draft) return false;
+    this.busy = true;
+    try {
+      await api.sales.saveDraft({ draft });
+      return true;
+    } catch (e) {
+      this.error = isApiError(e) ? e.message : t('common.loadFailed');
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+}

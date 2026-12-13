@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { resolveScreen } from './registry';
 import { tabs } from './tabs.svelte';
 import { toasts } from './toasts.svelte';
 import { focusScreen, ui } from './ui.svelte';
@@ -32,6 +33,7 @@ export async function closeActiveTab(): Promise<void> {
   if (tab.dirty) {
     const yes = await ui.confirm(t('tabs.parkTitle'), t('tabs.parkMessage'), true);
     if (!yes) return;
+    await resolveScreen(tab.screen).park?.(tab);
   }
   tabs.close(tab.id);
   queueMicrotask(() => requestAnimationFrame(focusScreen));

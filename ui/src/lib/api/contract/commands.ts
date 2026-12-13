@@ -12,14 +12,31 @@ import type {
 import type { DashboardData } from './dashboard';
 import type {
   Customer,
+  CustomersCreateRequest,
   CustomersSearchRequest,
   Item,
   ItemSearchHit,
   ItemsSearchRequest,
+  Mechanic,
   RefData,
   Supplier,
   SuppliersSearchRequest,
 } from './master';
+import type {
+  InvoiceDraft,
+  InvoiceGetRequest,
+  InvoiceNewDraftRequest,
+  InvoicePostRequest,
+  InvoiceSaveDraftRequest,
+  InvoiceSearchRequest,
+  InvoiceValidateRequest,
+  InvoiceValidateResult,
+  PrintPreviewRequest,
+  PrintPreviewResult,
+  SalesInvoice,
+  SalesInvoicePrintRequest,
+  SavedDraft,
+} from './documents';
 import type { CompanyProfile, NumberSeries, PrinterProfile, SettingDef } from './settings';
 
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
@@ -78,6 +95,7 @@ export const COMMAND_NAMES = [
   'customers_create',
   'customers_update',
   'customers_card',
+  'mechanics_list',
   'ar_ledger',
   'ar_open_items',
   'ar_ageing',
@@ -122,7 +140,18 @@ export interface CommandMap {
   items_get: { req: { id: number }; res: Item };
   customers_search: { req: CustomersSearchRequest; res: Customer[] };
   customers_get: { req: { id: number }; res: Customer };
+  customers_create: { req: CustomersCreateRequest; res: Customer };
+  mechanics_list: { req: Record<string, never>; res: Mechanic[] };
   suppliers_search: { req: SuppliersSearchRequest; res: Supplier[] };
+  sales_invoice_new_draft: { req: InvoiceNewDraftRequest; res: InvoiceDraft };
+  sales_invoice_save_draft: { req: InvoiceSaveDraftRequest; res: SavedDraft };
+  sales_invoice_list_drafts: { req: Record<string, never>; res: SavedDraft[] };
+  sales_invoice_validate: { req: InvoiceValidateRequest; res: InvoiceValidateResult };
+  sales_invoice_post: { req: InvoicePostRequest; res: SalesInvoice };
+  sales_invoice_get: { req: InvoiceGetRequest; res: SalesInvoice };
+  sales_invoice_search: { req: InvoiceSearchRequest; res: SalesInvoice[] };
+  sales_invoice_print: { req: SalesInvoicePrintRequest; res: PrintPreviewResult };
+  print_preview: { req: PrintPreviewRequest; res: PrintPreviewResult };
   dashboard_get: { req: Record<string, never>; res: DashboardData };
   backup_list: { req: Record<string, never>; res: BackupInfo[] };
   proto_demo_users: { req: Record<string, never>; res: DemoUser[] };
