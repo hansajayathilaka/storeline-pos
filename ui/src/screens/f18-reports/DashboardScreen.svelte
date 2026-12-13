@@ -151,6 +151,26 @@
     {/each}
   </div>
   {#if accountsLater}<p class="muted small">{t('dashboard.accountsLater')}</p>{/if}
+
+  <h2 class="th">{t('dashboard.recent')}</h2>
+  <div class="recent">
+    {#each dash.data?.recent_invoices ?? [] as inv (inv.id)}
+      <button
+        class="recentrow"
+        onclick={() => void openScreen('sales.invoice.view', { id: inv.id }, inv.number)}
+      >
+        <span class="mono">{inv.number}</span>
+        <span class="mono">{formatDate(inv.business_date)}</span>
+        <span class="who">{inv.customer_name}</span>
+        <span class="num">{formatMoney(inv.totals.net_total)}</span>
+        <span class="pill" class:void={inv.status === 'VOID'}>
+          {inv.status === 'VOID' ? t('invoices.statusVoid') : t('invoices.statusPosted')}
+        </span>
+      </button>
+    {:else}
+      <p class="muted small">{t('dashboard.noRecent')}</p>
+    {/each}
+  </div>
 </section>
 
 <style>
@@ -242,6 +262,51 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-2);
+  }
+  .recent {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .recentrow {
+    display: grid;
+    grid-template-columns: 110px 100px minmax(140px, 1fr) 130px 70px;
+    gap: var(--sp-2);
+    align-items: center;
+    min-height: 30px;
+    padding: 2px var(--sp-3);
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+  .recentrow:last-child {
+    border-bottom: 0;
+  }
+  .recentrow:hover {
+    background: var(--surface-2);
+  }
+  .who {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pill {
+    justify-self: start;
+    padding: 0 6px;
+    border-radius: 3px;
+    background: var(--success-bg, #e5f4ec);
+    color: var(--success);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .pill.void {
+    background: var(--danger-bg);
+    color: var(--danger);
   }
   .small {
     font-size: var(--fs-xs);

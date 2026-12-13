@@ -1,4 +1,7 @@
 import type {
+  CashUp,
+  CashUpDraft,
+  DaySummary,
   FieldError,
   InvoiceDraft,
   InvoiceLine,
@@ -11,7 +14,9 @@ import type {
   SavedDraft,
   Warning,
 } from '../../types';
+import { addDays } from '../../../format/date';
 import { onHandMap, type DbState, type StoredUser } from '../db';
+import { nextId, syncCustomer } from '../rules/ar';
 import { computeTotals, divRoundHalfUp, normaliseLine } from '../rules/invoice';
 import { renderInvoicePreview } from '../rules/print';
 import { fail, requirePermission, requireSession, type Ctx, type HandlerTable } from './context';
@@ -246,6 +251,85 @@ function renderPrint(
   };
 }
 
+function invoicesOn(db: DbState, date: string, userId?: number): SalesInvoice[] {
+  return db.sales_invoices.filter(
+    (i) =>
+      i.status === 'POSTED' &&
+      i.business_date === date &&
+      (userId === undefined || i.salesperson_user_id === userId),
+  );
+}
+
+function receiptsOn(db: DbState, date: string, userId?: number) {
+  return db.receipts.filter(
+    (r) => r.business_date === date && (userId === undefined || r.user_id === userId),
+  );
+}
+
+function tenderSum(invoice: SalesInvoice, kind: 'CASH' | 'CHEQUE' | 'CARD'): number {
+  return invoice.tenders.reduce((a, t) => (t.kind === kind ? a + t.amount : a), 0);
+}
+
+/** Expected cash in the till for one user/day: cash tendered − change + cash receipts (F06-FR-040). */
+function expectedCash(db: DbState, date: string, userId: number): number {
+  const cash = invoicesOn(db, date, userId).reduce(
+    (a, i) => a + tenderSum(i, 'CASH') - i.totals.change_given,
+    0,
+  );
+  const cashReceipts = receiptsOn(db, date, userId).reduce(
+    (a, r) => a + r.tenders.reduce((s, t) => (t.kind === 'CASH' ? s + t.amount : s), 0),
+    0,
+  );
+  return cash + cashReceipts;
+}
+
+function daySummaryOf(db: DbState, date: string, userId?: number): DaySummary {
+  const invoices = invoicesOn(db, date, userId);
+  const receipts = receiptsOn(db, date, userId);
+  const cash_sales = invoices.reduce((a, i) => a + tenderSum(i, 'CASH'), 0);
+  const change = invoices.reduce((a, i) => a + i.totals.change_given, 0);
+  const cash_receipts = receipts.reduce(
+    (a, r) => a + r.tenders.reduce((s, t) => (t.kind === 'CASH' ? s + t.amount : s), 0),
+    0,
+  );
+  return {
+    business_date: date,
+    user_id: userId ?? null,
+    user_name: userId === undefined ? '' : (db.users.find((u) => u.id === userId)?.full_name ?? ''),
+    invoice_count: invoices.length,
+    gross_sales: invoices.reduce((a, i) => a + i.totals.gross, 0),
+    net_sales: invoices.reduce((a, i) => a + i.totals.net_total, 0),
+    cash_sales,
+    credit_sales: invoices.reduce((a, i) => a + i.totals.on_account, 0),
+    returns: 0,
+    cheques: invoices.reduce((a, i) => a + tenderSum(i, 'CHEQUE'), 0),
+    card: invoices.reduce((a, i) => a + tenderSum(i, 'CARD'), 0),
+    receipts_on_account: receipts.reduce((a, r) => a + r.total, 0),
+    cash_receipts,
+    expected_cash: cash_sales - change + cash_receipts,
+    available_users: [],
+  };
+}
+
+const CASH_DENOMINATIONS = [
+  500_000, 200_000, 100_000, 50_000, 10_000, 5_000, 2_000, 1_000, 500, 200, 100,
+];
+
+function canSeeAllDays(ctx: Ctx): boolean {
+  return ctx.permissions.includes('reports.sales');
+}
+
+function consumeApproval(ctx: Ctx, token: string | undefined, action: string): string | null {
+  if (!token) return null;
+  const record = ctx.db.approvals.find((a) => a.token === token && !a.used);
+  if (!record) return null;
+  if (record.action !== action) return null;
+  if (record.expires_at <= new Date(ctx.now()).toISOString()) return null;
+  record.used = true;
+  const approver = ctx.db.users.find((u) => u.id === record.approver_id);
+  return approver?.full_name ?? 'Supervisor';
+}
+
 export const salesHandlers: HandlerTable = {
   sales_invoice_new_draft(ctx, _req) {
     const user = requirePermission(ctx, 'sales.invoice.create');
@@ -367,6 +451,38 @@ export const salesHandlers: HandlerTable = {
     ctx.db.sales_invoices.push(invoice);
     ctx.db.sales_drafts = ctx.db.sales_drafts.filter((d) => d.draft_id !== draft.draft_id);
 
+    // F06 §7 step 5 / F10-FR-010: the on-account amount becomes a receivables open item + ledger debit.
+    if (totals.on_account > 0 && draft.customer_id !== null) {
+      const customer = ctx.db.customers.find((c) => c.id === draft.customer_id);
+      const dueDays = customer?.credit_days ?? 30;
+      ctx.db.ar_open_items.push({
+        id: nextId(ctx.db.ar_open_items),
+        customer_id: draft.customer_id,
+        doc_type: 'INVOICE',
+        doc_id: invoice.id,
+        doc_no: number,
+        doc_date: draft.business_date,
+        due_date: addDays(draft.business_date, dueDays),
+        original_amount: totals.on_account,
+        open_amount: totals.on_account,
+        status: 'OPEN',
+        overdue_days: 0,
+      });
+      ctx.db.ar_entries.push({
+        id: nextId(ctx.db.ar_entries),
+        customer_id: draft.customer_id,
+        business_date: draft.business_date,
+        doc_type: 'INVOICE',
+        doc_id: invoice.id,
+        doc_no: number,
+        description: `Invoice ${number}`,
+        debit: totals.on_account,
+        credit: 0,
+        running_balance: 0,
+      });
+      syncCustomer(ctx.db, draft.customer_id, ctx.db.anchor_date);
+    }
+
     for (const line of prepared.lines) {
       const item = items.get(line.item_id);
       if (!item?.is_stock) continue;
@@ -400,17 +516,175 @@ export const salesHandlers: HandlerTable = {
   sales_invoice_search(ctx, req) {
     requireSession(ctx);
     const q = (req.query ?? '').trim().toUpperCase();
-    return ctx.db.sales_invoices
-      .filter((i) => req.date === undefined || i.business_date === req.date)
-      .filter(
-        (i) =>
-          q === '' ||
-          i.number.toUpperCase().includes(q) ||
-          i.customer_name.toUpperCase().includes(q),
+    const result = ctx.db.sales_invoices.filter((i) => {
+      if (req.date !== undefined && i.business_date !== req.date) return false;
+      if (req.from !== undefined && i.business_date < req.from) return false;
+      if (req.to !== undefined && i.business_date > req.to) return false;
+      if (req.customer_id !== undefined && i.customer_id !== req.customer_id) return false;
+      if (req.status !== undefined && i.status !== req.status) return false;
+      if (req.min_amount !== undefined && i.totals.net_total < req.min_amount) return false;
+      if (req.max_amount !== undefined && i.totals.net_total > req.max_amount) return false;
+      if (
+        q !== '' &&
+        !i.number.toUpperCase().includes(q) &&
+        !i.customer_name.toUpperCase().includes(q)
       )
-      .slice(-50)
-      .reverse()
+        return false;
+      return true;
+    });
+    return result
+      .slice()
+      .sort((a, b) => b.business_date.localeCompare(a.business_date) || b.id - a.id)
+      .slice(0, Math.max(1, Math.min(req.limit ?? 100, 200)))
       .map((i) => cloneInvoice(i, canSeeCost(ctx)));
+  },
+
+  sales_invoice_void(ctx, req) {
+    requirePermission(ctx, 'sales.invoice.void');
+    const reason = req.reason.trim();
+    if (reason === '') fail('VALIDATION', 'Enter a reason for voiding.', { field: 'reason' });
+    if (req.client_request_id.trim() === '') fail('VALIDATION', 'Missing client request id.');
+
+    const invoice = ctx.db.sales_invoices.find((i) => i.id === req.invoice_id);
+    if (!invoice) fail('NOT_FOUND', 'That invoice no longer exists.');
+    if (invoice.status === 'VOID') return cloneInvoice(invoice, canSeeCost(ctx));
+    if (invoice.business_date !== ctx.db.anchor_date) {
+      fail('VALIDATION', 'Only a same-day invoice can be voided (F06-FR-033).', {
+        field: 'invoice_id',
+      });
+    }
+
+    // F06-AC-007: a receipt allocated to the invoice blocks the void.
+    const arItem = ctx.db.ar_open_items.find(
+      (i) => i.doc_type === 'INVOICE' && i.doc_id === invoice.id,
+    );
+    if (arItem && arItem.open_amount !== arItem.original_amount) {
+      fail(
+        'VALIDATION',
+        'A receipt is allocated to this invoice. Reverse the receipt first (F06-AC-007).',
+        { field: 'invoice_id' },
+      );
+    }
+
+    const user = requireSession(ctx);
+    const items = itemMap(ctx.db);
+    for (const line of invoice.lines) {
+      const item = items.get(line.item_id);
+      if (!item?.is_stock) continue;
+      ctx.db.stock_movements.push({
+        id: nextId(ctx.db.stock_movements),
+        item_id: line.item_id,
+        business_date: ctx.db.anchor_date,
+        type: 'REVERSAL',
+        qty: line.qty,
+        unit_cost: item.last_cost,
+        source_type: 'INVOICE_VOID',
+        source_no: invoice.number,
+        party_name: invoice.customer_name,
+        user_code: user.code,
+      });
+    }
+
+    if (invoice.totals.on_account > 0 && invoice.customer_id !== null) {
+      if (arItem) {
+        const credit = arItem.open_amount;
+        arItem.open_amount = 0;
+        ctx.db.ar_entries.push({
+          id: nextId(ctx.db.ar_entries),
+          customer_id: invoice.customer_id,
+          business_date: ctx.db.anchor_date,
+          doc_type: 'INVOICE_VOID',
+          doc_id: invoice.id,
+          doc_no: invoice.number,
+          description: `Void ${invoice.number}`,
+          debit: 0,
+          credit,
+          running_balance: 0,
+        });
+        syncCustomer(ctx.db, invoice.customer_id, ctx.db.anchor_date);
+      }
+    }
+
+    invoice.status = 'VOID';
+    invoice.void_reason = reason;
+    return cloneInvoice(invoice, canSeeCost(ctx));
+  },
+
+  sales_day_summary(ctx, req) {
+    const user = requireSession(ctx);
+    if (!canSeeAllDays(ctx) && !ctx.permissions.includes('reports.sales.own_day')) {
+      fail('FORBIDDEN', 'You do not have permission to see sales summaries.');
+    }
+    const all = canSeeAllDays(ctx);
+    const date = all ? (req.date ?? ctx.db.anchor_date) : ctx.db.anchor_date;
+    const userId = all ? req.user_id : user.id;
+    const summary = daySummaryOf(ctx.db, date, userId);
+    summary.available_users = all
+      ? ctx.db.users
+          .filter((u) => u.is_active)
+          .map((u) => ({ id: u.id, code: u.code, full_name: u.full_name }))
+      : [{ id: user.id, code: user.code, full_name: user.full_name }];
+    return structuredClone(summary);
+  },
+
+  cash_up_create(ctx, req) {
+    const user = requirePermission(ctx, 'sales.invoice.create');
+    const all = canSeeAllDays(ctx);
+    const date = all ? (req.business_date ?? ctx.db.anchor_date) : ctx.db.anchor_date;
+    const userId = all && req.user_id !== undefined ? req.user_id : user.id;
+    const target = ctx.db.users.find((u) => u.id === userId) ?? user;
+    const draft: CashUpDraft = {
+      business_date: date,
+      user_id: target.id,
+      user_name: target.full_name,
+      expected_cash: expectedCash(ctx.db, date, target.id),
+      denominations: CASH_DENOMINATIONS.map((value) => ({ value, count: 0 })),
+      note: '',
+    };
+    return structuredClone(draft);
+  },
+
+  cash_up_post(ctx, req) {
+    const user = requirePermission(ctx, 'sales.invoice.create');
+    const clientRequestId = req.client_request_id.trim();
+    if (clientRequestId === '') fail('VALIDATION', 'Missing client request id.');
+    const existing = ctx.db.cash_ups.find((c) => c.client_request_id === clientRequestId);
+    if (existing) return structuredClone(existing);
+
+    const all = canSeeAllDays(ctx);
+    if (!all && req.draft.user_id !== user.id) {
+      fail('FORBIDDEN', 'Cashiers can only cash up their own day.');
+    }
+    const counted = req.draft.denominations.reduce((a, d) => a + d.value * d.count, 0);
+    const expected = expectedCash(ctx.db, req.draft.business_date, req.draft.user_id);
+    const difference = counted - expected;
+    let approvedBy: string | null = null;
+    if (difference !== 0) {
+      approvedBy = consumeApproval(ctx, req.approval_token, 'sales.cash_up.approve');
+      if (!approvedBy) {
+        fail('APPROVAL_REQUIRED', 'A cash difference needs a supervisor.', {
+          action: 'sales.cash_up.approve',
+          difference,
+          expected,
+          counted,
+        });
+      }
+    }
+    const cashUp: CashUp = {
+      business_date: req.draft.business_date,
+      user_id: req.draft.user_id,
+      user_name: req.draft.user_name,
+      expected_cash: expected,
+      denominations: req.draft.denominations.map((d) => ({ ...d })),
+      note: req.draft.note.trim(),
+      counted_cash: counted,
+      difference,
+      approved_by: approvedBy,
+      posted_at: new Date(ctx.now()).toISOString(),
+      client_request_id: clientRequestId,
+    };
+    ctx.db.cash_ups.push(cashUp);
+    return structuredClone(cashUp);
   },
 
   sales_invoice_print(ctx, req) {

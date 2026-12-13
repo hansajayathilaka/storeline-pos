@@ -1,4 +1,5 @@
 import type { Ymd } from './common';
+import type { SalesInvoice } from './documents';
 
 export type DashboardTileKey =
   | 'sales_today'
@@ -29,4 +30,6 @@ export interface DashboardTile {
 export interface DashboardData {
   business_date: Ymd;
   tiles: DashboardTile[];
+  /** Slice 3: latest invoices for the signed-in role (F18-FR-007 follow-up). */
+  recent_invoices: SalesInvoice[];
 }

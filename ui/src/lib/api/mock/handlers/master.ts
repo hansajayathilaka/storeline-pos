@@ -152,6 +152,30 @@ export const masterHandlers: HandlerTable = {
     return structuredClone(customer);
   },
 
+  customers_update(ctx, req) {
+    requirePermission(ctx, 'customers.edit');
+    const c = ctx.db.customers.find((x) => x.id === req.id);
+    if (!c) fail('NOT_FOUND', 'That customer no longer exists.');
+    const name = req.name.trim();
+    if (name === '') fail('VALIDATION', 'Enter the customer name.', { field: 'name' });
+    if (req.row_version !== undefined && req.row_version !== c.row_version) {
+      fail('CONFLICT', 'This customer was changed by someone else. Reload and try again.');
+    }
+    c.name = name;
+    if (req.address1 !== undefined) c.address1 = req.address1.trim();
+    if (req.address2 !== undefined) c.address2 = req.address2.trim();
+    if (req.address3 !== undefined) c.address3 = req.address3.trim();
+    if (req.city !== undefined) c.city = req.city.trim();
+    if (req.mobile !== undefined) c.mobile = req.mobile.trim();
+    if (req.phone !== undefined) c.phone = req.phone.trim();
+    if (req.group !== undefined) c.group = req.group;
+    if (req.credit_limit !== undefined) c.credit_limit = Math.max(0, req.credit_limit);
+    if (req.credit_days !== undefined) c.credit_days = Math.max(0, req.credit_days);
+    if (req.on_hold !== undefined) c.on_hold = req.on_hold;
+    c.row_version += 1;
+    return structuredClone(c);
+  },
+
   mechanics_list(ctx) {
     requireSession(ctx);
     return structuredClone(ctx.db.mechanics.filter((m) => m.is_active));

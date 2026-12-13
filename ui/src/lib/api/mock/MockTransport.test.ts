@@ -183,7 +183,7 @@ describe('MockTransport', () => {
   it('commands not built yet answer NOT_FOUND instead of crashing', async () => {
     const m = mock();
     await login(m, 'OWNER', '1111');
-    expect((await rejection(m.call('sales_invoice_void', {}))).code).toBe('NOT_FOUND');
+    expect((await rejection(m.call('grn_post', {}))).code).toBe('NOT_FOUND');
   });
 
   it('f01_fr_007_approval_needs_a_holder_of_the_permission', async () => {

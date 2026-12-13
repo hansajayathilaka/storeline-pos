@@ -1,11 +1,15 @@
 import type {
+  ArEntry,
+  ArOpenItem,
   BackupInfo,
+  CashUp,
   CompanyProfile,
   Customer,
   InvoiceDraft,
   Item,
   Mechanic,
   NumberSeries,
+  Receipt,
   SalesInvoice,
   PrinterProfile,
   RefData,
@@ -19,6 +23,7 @@ import type {
 } from '../types';
 import { addDays, daysBetween, todayColombo } from '../../format/date';
 import { COMPANY, PRINTER_PROFILES, buildNumberSeries } from './seed/company';
+import { buildAr } from './seed/ar';
 import { buildCustomers, buildSuppliers } from './seed/customers';
 import { buildItems } from './seed/items';
 import { buildInvoices } from './seed/invoices';
@@ -29,7 +34,7 @@ import { buildSettings } from './seed/settings';
 import { SEED_USERS } from './seed/users';
 
 /** Bump when the seed changes; a different version discards the saved snapshot (plan §7). */
-export const SEED_VERSION = 2;
+export const SEED_VERSION = 3;
 
 export interface StoredUser {
   id: number;
@@ -74,6 +79,10 @@ export interface DbState {
   mechanics: Mechanic[];
   sales_invoices: SalesInvoice[];
   sales_drafts: { draft_id: string; user_id: number; updated_at: Iso; draft: InvoiceDraft }[];
+  ar_open_items: ArOpenItem[];
+  ar_entries: ArEntry[];
+  receipts: Receipt[];
+  cash_ups: CashUp[];
   backups: BackupInfo[];
   sessions: SessionRecord[];
   approvals: ApprovalRecord[];
@@ -86,6 +95,7 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
   const { items, movements } = buildItems(suppliers.length, addDays(today, -60));
   const customers = buildCustomers();
   const { invoices, saleMovements, drafts } = buildInvoices(items, customers, today, movements);
+  const { open_items, entries } = buildAr(customers, today);
   const backups: BackupInfo[] = Array.from({ length: 14 }, (_, i) => ({
     id: 14 - i,
     // 02:00 Asia/Colombo = 20:30 UTC the evening before.
@@ -119,6 +129,10 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
     mechanics: buildMechanics(),
     sales_invoices: invoices,
     sales_drafts: drafts,
+    ar_open_items: open_items,
+    ar_entries: entries,
+    receipts: [],
+    cash_ups: [],
     backups,
     sessions: [],
     approvals: [],
@@ -138,6 +152,19 @@ export function rebaseDates(db: DbState, days: number): void {
   for (const d of db.sales_drafts) {
     d.updated_at = new Date(Date.parse(d.updated_at) + days * 86_400_000).toISOString();
     d.draft.business_date = addDays(d.draft.business_date, days);
+  }
+  for (const i of db.ar_open_items) {
+    i.doc_date = addDays(i.doc_date, days);
+    i.due_date = addDays(i.due_date, days);
+  }
+  for (const e of db.ar_entries) e.business_date = addDays(e.business_date, days);
+  for (const r of db.receipts) {
+    r.business_date = addDays(r.business_date, days);
+    r.posted_at = new Date(Date.parse(r.posted_at) + days * 86_400_000).toISOString();
+  }
+  for (const c of db.cash_ups) {
+    c.business_date = addDays(c.business_date, days);
+    c.posted_at = new Date(Date.parse(c.posted_at) + days * 86_400_000).toISOString();
   }
 }
 

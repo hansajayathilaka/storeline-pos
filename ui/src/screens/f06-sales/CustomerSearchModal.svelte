@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { api } from '../../lib/api/client';
   import { isApiError } from '../../lib/api/transport';
   import type { Customer } from '../../lib/api/types';
@@ -11,8 +11,10 @@
     onpick: (customer: Customer | null) => void;
     onclose: () => void;
     initialQuery?: string;
+    /** Open straight in quick-create mode (the customer list's Ins action). */
+    startCreating?: boolean;
   }
-  let { onpick, onclose, initialQuery = '' }: Props = $props();
+  let { onpick, onclose, initialQuery = '', startCreating = false }: Props = $props();
 
   let query = $state(untrack(() => initialQuery));
   let hits = $state.raw<Customer[]>([]);
@@ -119,6 +121,10 @@
       busy = false;
     }
   }
+
+  onMount(() => {
+    if (startCreating) void startCreate();
+  });
 </script>
 
 <Modal

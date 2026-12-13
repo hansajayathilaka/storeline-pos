@@ -14,6 +14,7 @@ import type {
   Customer,
   CustomersCreateRequest,
   CustomersSearchRequest,
+  CustomersUpdateRequest,
   Item,
   ItemSearchHit,
   ItemsSearchRequest,
@@ -31,12 +32,32 @@ import type {
   InvoiceSearchRequest,
   InvoiceValidateRequest,
   InvoiceValidateResult,
+  InvoiceVoidRequest,
   PrintPreviewRequest,
   PrintPreviewResult,
   SalesInvoice,
   SalesInvoicePrintRequest,
   SavedDraft,
 } from './documents';
+import type {
+  ArAgeingRequest,
+  ArAgeingResult,
+  ArEntry,
+  ArLedgerRequest,
+  ArOpenItem,
+  ArOpenItemsRequest,
+  CashUp,
+  CashUpCreateRequest,
+  CashUpDraft,
+  CashUpPostRequest,
+  CustomerCard,
+  DaySummary,
+  DaySummaryRequest,
+  ReceiptPostRequest,
+  ReceiptPostResult,
+  ReceiptValidateRequest,
+  ReceiptValidateResult,
+} from './receivables';
 import type { CompanyProfile, NumberSeries, PrinterProfile, SettingDef } from './settings';
 
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
@@ -99,6 +120,8 @@ export const COMMAND_NAMES = [
   'ar_ledger',
   'ar_open_items',
   'ar_ageing',
+  'receipt_validate',
+  'receipt_post',
   'suppliers_search',
   'suppliers_get',
   'suppliers_card',
@@ -141,6 +164,7 @@ export interface CommandMap {
   customers_search: { req: CustomersSearchRequest; res: Customer[] };
   customers_get: { req: { id: number }; res: Customer };
   customers_create: { req: CustomersCreateRequest; res: Customer };
+  customers_update: { req: CustomersUpdateRequest; res: Customer };
   mechanics_list: { req: Record<string, never>; res: Mechanic[] };
   suppliers_search: { req: SuppliersSearchRequest; res: Supplier[] };
   sales_invoice_new_draft: { req: InvoiceNewDraftRequest; res: InvoiceDraft };
@@ -150,7 +174,17 @@ export interface CommandMap {
   sales_invoice_post: { req: InvoicePostRequest; res: SalesInvoice };
   sales_invoice_get: { req: InvoiceGetRequest; res: SalesInvoice };
   sales_invoice_search: { req: InvoiceSearchRequest; res: SalesInvoice[] };
+  sales_invoice_void: { req: InvoiceVoidRequest; res: SalesInvoice };
   sales_invoice_print: { req: SalesInvoicePrintRequest; res: PrintPreviewResult };
+  sales_day_summary: { req: DaySummaryRequest; res: DaySummary };
+  cash_up_create: { req: CashUpCreateRequest; res: CashUpDraft };
+  cash_up_post: { req: CashUpPostRequest; res: CashUp };
+  customers_card: { req: { id: number }; res: CustomerCard };
+  ar_ledger: { req: ArLedgerRequest; res: ArEntry[] };
+  ar_open_items: { req: ArOpenItemsRequest; res: ArOpenItem[] };
+  ar_ageing: { req: ArAgeingRequest; res: ArAgeingResult };
+  receipt_validate: { req: ReceiptValidateRequest; res: ReceiptValidateResult };
+  receipt_post: { req: ReceiptPostRequest; res: ReceiptPostResult };
   print_preview: { req: PrintPreviewRequest; res: PrintPreviewResult };
   dashboard_get: { req: Record<string, never>; res: DashboardData };
   backup_list: { req: Record<string, never>; res: BackupInfo[] };

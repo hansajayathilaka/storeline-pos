@@ -46,7 +46,7 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 | ID | Requirement | Pri |
 |---|---|---|
 | F06-FR-040 | Daily sales summary per day and user: cash sales, credit sales, returns, cheques, card, receipts on account, expected cash. | M |
-| F06-FR-041 | Cash-up: count cash by denomination; the difference goes to "Cash over/short" after manager approval. | S |
+| F06-FR-041 | Cash-up: count cash by denomination; the difference goes to "Cash over/short" after approval by a holder of `sales.cash_up.approve`. | S |
 
 ## 4. Business rules
 - F06-BR-001 Net unit price = unit price − discount; line amount = round(qty × net unit, 2).

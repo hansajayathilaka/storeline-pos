@@ -139,7 +139,20 @@ export interface InvoiceGetRequest {
 export interface InvoiceSearchRequest {
   query?: string;
   date?: Ymd;
+  /** Inclusive business-date range (F06-FR-034). */
+  from?: Ymd;
+  to?: Ymd;
+  customer_id?: number;
+  status?: 'POSTED' | 'VOID';
+  min_amount?: Cents;
+  max_amount?: Cents;
   limit?: number;
+}
+
+export interface InvoiceVoidRequest {
+  invoice_id: number;
+  reason: string;
+  client_request_id: string;
 }
 
 export type PrintKind = 'DOT_MATRIX' | 'THERMAL';

@@ -1,6 +1,6 @@
 # Storeline UI (UI-first prototype)
 
-Svelte 5 (runes) + Vite + TypeScript strict. This is **slice 2 "Counter sale"** of the
+Svelte 5 (runes) + Vite + TypeScript strict. This is **slice 3 "After the sale & customers"** of the
 [UI-first prototype plan](../docs/04-plan/ui-prototype.md). It runs in a browser on a `MockTransport`
 with seeded demo data; there is no Rust backend yet. The shell, components, keyboard manager and theme
 carry over to M0–M6; the mock backend is replaced.
@@ -33,17 +33,25 @@ On the login and lock screens `Alt+1…5` picks a user. Five wrong PINs lock tha
 
 ## Screens in this slice
 
-| Screen                               | Route id            | What works                                                                                                   |
-| ------------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Invoice (S05)                        | `sales.invoice.new` | Header, item lookup and `F3` search, editable line grid, discounts, totals, payment, park, reprint, approval |
-| Item search (S07)                    | modal               | Live search, category/make/vehicle/in-stock filters, barcode Enter, equivalents                              |
-| Customer search + quick create (S08) | modal               | Code/name/phone search, walk-in, `Ins` quick create                                                          |
-| Payment (S06)                        | modal               | Cash, cheque, card, on account, change, warnings, `Ctrl+Enter` acknowledgement                               |
-| Approval (S09)                       | modal               | Approver code + PIN + reason, single-use token, price-below-floor path                                       |
-| Print preview (S10)                  | modal               | Dot-matrix 100 col and thermal 42 col, COPY n, PROTOTYPE watermark                                           |
-| Parked drafts (S11)                  | `sales.drafts`      | Own drafts (managers see all), `Enter` resumes, survives reload and quick switch                             |
+| Screen                               | Route id              | What works                                                                                                            |
+| ------------------------------------ | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Invoice (S05)                        | `sales.invoice.new`   | Header, item lookup and `F3` search, editable line grid, discounts, totals, payment, park, reprint, approval          |
+| Item search (S07)                    | modal                 | Live search, category/make/vehicle/in-stock filters, barcode Enter, equivalents                                       |
+| Customer search + quick create (S08) | modal                 | Code/name/phone search, walk-in, `Ins` quick create                                                                   |
+| Payment (S06)                        | modal                 | Cash, cheque, card, on account, change, warnings, `Ctrl+Enter` acknowledgement                                        |
+| Approval (S09)                       | modal                 | Approver code + PIN + reason, single-use token, price-below-floor path                                                |
+| Print preview (S10)                  | modal                 | Dot-matrix 100 col and thermal 42 col, COPY n, PROTOTYPE watermark                                                    |
+| Parked drafts (S11)                  | `sales.drafts`        | Own drafts (managers see all), `Enter` resumes, survives reload and quick switch                                      |
+| Invoice list / search (S12)          | `sales.invoices`      | Number/customer/date/amount/status filters, keyboard list, `Enter` opens, `F8` reprint                                |
+| Invoice view (S13)                   | `sales.invoice.view`  | Read-only header, lines, totals and tenders; `F8` reprint with COPY n; same-day Void with reason (reversal movements) |
+| Daily sales summary (S14)            | `sales.daily_summary` | Date + user; cash, credit, cheques, card, receipts, expected cash; cashiers see their own day                         |
+| Cash-up (S15)                        | `sales.cash_up`       | LKR denomination grid, expected vs counted, difference, supervisor approval when short/over                           |
+| Customer list (S18)                  | `customers.list`      | Search, group filter, balance/overdue/on-hold columns, `Ins` create, `Enter` opens the card                           |
+| Customer card (S19)                  | `customers.card`      | Profile and edit, credit/available/overdue, open items, ledger with running balance, quick receipt, links to invoices |
 
-Slice 1 (shell, login/lock, dashboard, command palette, calculator, themes) is unchanged.
+Slice 1 (shell, login/lock, dashboard, command palette, calculator, themes) is unchanged. The dashboard
+now reads `dashboard_get`: today's sales, gross profit gated by permission, stock and receivable figures,
+parked drafts and recent invoices for the signed-in role.
 
 ## Keys in this slice
 
@@ -56,6 +64,10 @@ Invoice: `F3` item search · `F4` customer · `F5` payment · `F6` park · `F8` 
 Line grid: `Enter` right then down · `↑↓` rows · `Ins` add item · `Ctrl+Del` delete row · `Home/End` first/last cell.
 Payment: `Alt+1` cash · `Alt+2` cheque · `Alt+3` card · `Alt+4` on account · `F5` post · `Ctrl+Enter` acknowledge · `Esc` back.
 Drafts: `↑↓` move · `Enter` resume · `F5` refresh. Lists: typing filters, `Enter` opens.
+Invoice list: `↑↓` move · `Enter` open · `F5` search · `F8` reprint · `Alt+F` filters.
+Invoice view: `F8` reprint · `Alt+V` void · `Alt+R` return (P1 stub) · `F5` reload.
+Daily summary: `F5` run · `Alt+U` cash-up. Cash-up: `F5` save · `Alt+R` reload.
+Customer list: `↑↓` · `Enter` open · `Ins` new · `F5` refresh. Customer card: `Alt+R` receipt · `Alt+E` edit · `F5` refresh.
 
 Run the demo in an app window (`msedge --app=http://localhost:5173 --start-fullscreen`); `?probe=1` tells you
 which keys the browser lets the page see.
@@ -67,6 +79,12 @@ Everything behind `lib/api/mock/`: authentication (plain-text PINs, no idle time
 printer status, 120 items, 25 customers, 15 suppliers, 8 mechanics, 40 posted invoices (`INV-000191`–`INV-000230`,
 next `INV-000231`), 3 parked drafts, company profile, settings, number series, backups and the dashboard figures.
 
+Slice 3 adds the receivables mock: `ar_open_items` (one or two opening debit items per customer so
+`Σ open = customer balance`), `ar_entries` (ledger with running balance), receipts (`RC-000119` next),
+cash-ups and the ageing query. An on-account invoice creates an open item plus a debit; a receipt allocates
+oldest due first, any remainder becomes an advance, and both update the customer balance atomically. Void
+reverses stock and any receivables debit, refuses an invoice with an allocated receipt, and keeps the number.
+
 Invoice rules live in `lib/api/mock/rules/` (`invoice.ts`, `print.ts`) with tests named after spec ids: line
 rounding, invoice discounts, stock-negative and credit warnings, the price floor with a single-use approval token,
 idempotent posting and COPY labels. The UI receives computed lines and totals from the mock; it never does pricing
@@ -74,8 +92,8 @@ arithmetic itself. Posted invoices are append-only; a post adds SALE movements s
 
 Named fixtures: `MOIL 4T2050 01` on-hand 2 (negative stock), **Lakmal Auto Garage** limit Rs 50,000 / balance
 Rs 48,000 (credit warning), one on-hold customer, one with overdue items, a price-floor item (last cost Rs 1,200,
-price Rs 1,450) and yesterday's paid invoice. Slice 2 does not update customer balances for on-account sales;
-receivables/AR are slice 3.
+price Rs 1,450), yesterday's paid invoice, a same-day invoice to void, and the Lakmal credit-limit path.
+On-account sales, receipts and voids now keep the customer balance equal to the sum of open items.
 
 ## Layout
 
@@ -100,7 +118,7 @@ text goes through `t()` (a test checks every key exists).
 | ---------------------------------------------------------------------------------------- | -------- |
 | 1 Shell & platform                                                                       | Done     |
 | 2 Counter sale (F06 S05–S11)                                                             | Done     |
-| 3 After the sale & customers (invoice list/view/void, daily summary, cash-up, customers) | Next     |
+| 3 After the sale & customers (invoice list/view/void, daily summary, cash-up, customers) | Done     |
 | 4 Stock & purchasing                                                                     | Planned  |
 | 5 Reports, settings, polish                                                              | Planned  |
 | 6 P1 extras                                                                              | Optional |

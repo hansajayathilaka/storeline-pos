@@ -10,6 +10,7 @@ const MATRIX: [string, string, string][] = [
   ['sales.invoice.create', 'OMC', 'Create and post sales invoices'],
   ['sales.invoice.price_below_cost', 'OM', 'Sell below the price floor'],
   ['sales.invoice.void', 'OM', 'Void a same-day invoice'],
+  ['sales.cash_up.approve', 'OM', 'Approve a cash-up difference'],
   ['sales.return.create', 'OMC', 'Create sales returns'],
   ['sales.return.without_invoice', 'OM', 'Return without an invoice'],
   ['sales.quotation.*', 'OMC', 'Quotations and proformas'],

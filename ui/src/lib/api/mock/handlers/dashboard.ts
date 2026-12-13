@@ -1,16 +1,37 @@
-import { onHandMap } from '../db';
-import type { DashboardTile } from '../../types';
-import { requireSession, type HandlerTable } from './context';
+import { onHandMap, type DbState } from '../db';
+import type { DashboardTile, SalesInvoice } from '../../types';
+import { requireSession, type Ctx, type HandlerTable } from './context';
+
+function visibleInvoices(ctx: Ctx, db: DbState): SalesInvoice[] {
+  const user = ctx.user;
+  if (!user) return [];
+  const all =
+    user.role_code === 'OWNER' || user.role_code === 'MANAGER' || user.role_code === 'ACCOUNTANT';
+  return db.sales_invoices
+    .filter((i) => all || i.salesperson_user_id === user.id)
+    .slice()
+    .sort((a, b) => b.business_date.localeCompare(a.business_date) || b.id - a.id)
+    .slice(0, 5);
+}
+
+function stripCost(invoice: SalesInvoice): SalesInvoice {
+  const out = structuredClone(invoice);
+  out.lines = out.lines.map((l) => ({ ...l, cost_amount: undefined }));
+  delete out.totals.cost_total;
+  delete out.totals.profit;
+  delete out.totals.margin_bp;
+  return out;
+}
 
 /**
- * Slice 1: sales, receipts and draft figures are static seed numbers (no invoices exist yet).
- * Stock, receivable and payable figures are derived from the seeded masters.
+ * Slice 3: every figure is derived from the mock tables (F18-FR-007).
  * Role selection follows PA-07; F18-FR-007 defines only the owner dashboard.
  */
 export const dashboardHandlers: HandlerTable = {
   dashboard_get(ctx) {
     const user = requireSession(ctx);
     const db = ctx.db;
+    const today = db.anchor_date;
     const on = onHandMap(db);
     const stock = db.items.filter((i) => i.is_active && i.is_stock);
     const low = stock.filter((i) => (on.get(i.id) ?? 0) <= i.reorder_level).length;
@@ -18,6 +39,17 @@ export const dashboardHandlers: HandlerTable = {
     const receivables = db.customers.reduce((a, c) => a + c.balance, 0);
     const overdue = db.customers.reduce((a, c) => a + c.overdue, 0);
     const payables = db.suppliers.reduce((a, s) => a + s.balance, 0);
+    const todayInvoices = db.sales_invoices.filter(
+      (i) => i.status === 'POSTED' && i.business_date === today,
+    );
+    const salesToday = todayInvoices.reduce((a, i) => a + i.totals.net_total, 0);
+    const creditToday = todayInvoices.reduce((a, i) => a + i.totals.on_account, 0);
+    const grossProfit = todayInvoices.reduce((a, i) => a + (i.totals.profit ?? 0), 0);
+    const receiptsToday = db.receipts
+      .filter((r) => r.business_date === today)
+      .reduce((a, r) => a + r.total, 0);
+    const all = user.role_code === 'OWNER' || user.role_code === 'MANAGER';
+    const parkedDrafts = db.sales_drafts.filter((d) => all || d.user_id === user.id).length;
     const lastBackup = [...db.backups].sort((a, b) =>
       b.finished_at.localeCompare(a.finished_at),
     )[0];
@@ -26,13 +58,13 @@ export const dashboardHandlers: HandlerTable = {
       sales_today: {
         key: 'sales_today',
         kind: 'money',
-        value: 18_435_000,
-        secondary: 2_755_000,
+        value: salesToday,
+        secondary: creditToday,
         tone: 'normal',
       },
-      gross_profit: { key: 'gross_profit', kind: 'money', value: 3_870_500, tone: 'good' },
-      receipts_today: { key: 'receipts_today', kind: 'money', value: 2_200_000 },
-      cheques_due: { key: 'cheques_due', kind: 'count', value: 3, tone: 'warning' },
+      gross_profit: { key: 'gross_profit', kind: 'money', value: grossProfit, tone: 'good' },
+      receipts_today: { key: 'receipts_today', kind: 'money', value: receiptsToday },
+      cheques_due: { key: 'cheques_due', kind: 'count', value: 0 },
       low_stock: {
         key: 'low_stock',
         kind: 'count',
@@ -58,8 +90,8 @@ export const dashboardHandlers: HandlerTable = {
       },
       receivables_total: { key: 'receivables_total', kind: 'money', value: receivables },
       payables_total: { key: 'payables_total', kind: 'money', value: payables },
-      parked_drafts: { key: 'parked_drafts', kind: 'count', value: 3 },
-      grn_drafts: { key: 'grn_drafts', kind: 'count', value: 3 },
+      parked_drafts: { key: 'parked_drafts', kind: 'count', value: parkedDrafts },
+      grn_drafts: { key: 'grn_drafts', kind: 'count', value: 0 },
       last_backup: {
         key: 'last_backup',
         kind: 'datetime',
@@ -107,9 +139,13 @@ export const dashboardHandlers: HandlerTable = {
     const keys = (order[user.role_code] ?? []).filter(
       (k) => k !== 'gross_profit' || ctx.permissions.includes('reports.profit'),
     );
+    const recentInvoices = visibleInvoices(ctx, db).map((i) =>
+      ctx.permissions.includes('items.view_cost') ? structuredClone(i) : stripCost(i),
+    );
     return {
       business_date: db.anchor_date,
       tiles: keys.map((k) => structuredClone(T[k] as DashboardTile)),
+      recent_invoices: recentInvoices,
     };
   },
 };

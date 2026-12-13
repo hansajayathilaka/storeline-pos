@@ -21,6 +21,7 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `sales.invoice.create` | ✔ | ✔ | ✔ | | |
 | `sales.invoice.price_below_cost` | ✔ | ✔ | | | |
 | `sales.invoice.void` | ✔ | ✔ | | | |
+| `sales.cash_up.approve` (cash-up difference) | ✔ | ✔ | | | |
 | `sales.return.create` | ✔ | ✔ | ✔ | | |
 | `sales.return.without_invoice` | ✔ | ✔ | | | |
 | `sales.quotation.*` | ✔ | ✔ | ✔ | | |

@@ -139,6 +139,23 @@ export interface RefData {
   units: { code: string; name: string; allows_decimals: boolean }[];
 }
 
+/** F10-FR-001: mutable customer fields (the code is not editable in the prototype). */
+export interface CustomersUpdateRequest {
+  id: number;
+  name: string;
+  address1?: string;
+  address2?: string;
+  address3?: string;
+  city?: string;
+  mobile?: string;
+  phone?: string;
+  group?: CustomerGroup;
+  credit_limit?: Cents;
+  credit_days?: number;
+  on_hold?: boolean;
+  row_version?: number;
+}
+
 /** F10-FR-001 quick create: the code is auto-generated from the name's first letter. */
 export interface CustomersCreateRequest {
   name: string;

@@ -42,6 +42,17 @@ export function createApi(tr: Transport) {
       search: (req: CommandMap['customers_search']['req']) => invoke(tr, 'customers_search', req),
       get: (id: number) => invoke(tr, 'customers_get', { id }),
       create: (req: CommandMap['customers_create']['req']) => invoke(tr, 'customers_create', req),
+      update: (req: CommandMap['customers_update']['req']) => invoke(tr, 'customers_update', req),
+      card: (id: number) => invoke(tr, 'customers_card', { id }),
+    },
+    ar: {
+      openItems: (req: CommandMap['ar_open_items']['req']) => invoke(tr, 'ar_open_items', req),
+      ledger: (req: CommandMap['ar_ledger']['req']) => invoke(tr, 'ar_ledger', req),
+      ageing: (req: CommandMap['ar_ageing']['req']) => invoke(tr, 'ar_ageing', req),
+    },
+    receipts: {
+      validate: (req: CommandMap['receipt_validate']['req']) => invoke(tr, 'receipt_validate', req),
+      post: (req: CommandMap['receipt_post']['req']) => invoke(tr, 'receipt_post', req),
     },
     mechanics: {
       list: () => invoke(tr, 'mechanics_list', none),
@@ -63,9 +74,16 @@ export function createApi(tr: Transport) {
       get: (req: CommandMap['sales_invoice_get']['req']) => invoke(tr, 'sales_invoice_get', req),
       search: (req: CommandMap['sales_invoice_search']['req']) =>
         invoke(tr, 'sales_invoice_search', req),
+      void: (req: CommandMap['sales_invoice_void']['req']) => invoke(tr, 'sales_invoice_void', req),
       print: (req: CommandMap['sales_invoice_print']['req']) =>
         invoke(tr, 'sales_invoice_print', req),
       preview: (req: CommandMap['print_preview']['req']) => invoke(tr, 'print_preview', req),
+      daySummary: (req: CommandMap['sales_day_summary']['req']) =>
+        invoke(tr, 'sales_day_summary', req),
+    },
+    cashUp: {
+      create: (req: CommandMap['cash_up_create']['req']) => invoke(tr, 'cash_up_create', req),
+      post: (req: CommandMap['cash_up_post']['req']) => invoke(tr, 'cash_up_post', req),
     },
   };
 }

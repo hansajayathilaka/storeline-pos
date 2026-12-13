@@ -314,6 +314,7 @@ export function findEntry(screen: string): MenuEntry | undefined {
 
 /** Screens opened from a row or a search result rather than from the menu. */
 const EXTRA: Record<string, { titleKey: string; slice: number; multiInstance: boolean }> = {
+  'sales.invoice.view': { titleKey: 'screen.invoiceView', slice: 3, multiInstance: true },
   'items.card': { titleKey: 'screen.itemCard', slice: 4, multiInstance: true },
   'customers.card': { titleKey: 'screen.customerCard', slice: 3, multiInstance: true },
   'suppliers.card': { titleKey: 'screen.supplierCard', slice: 4, multiInstance: true },

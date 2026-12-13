@@ -36,4 +36,38 @@ registerScreens([
     park: undefined,
     load: () => import('./f06-sales/DraftsScreen.svelte'),
   },
+  {
+    id: 'sales.invoices',
+    titleKey: 'screen.invoices',
+    load: () => import('./f06-sales/InvoiceListScreen.svelte'),
+  },
+  {
+    id: 'sales.invoice.view',
+    titleKey: 'screen.invoiceView',
+    multiInstance: true,
+    document: true,
+    load: () => import('./f06-sales/InvoiceViewScreen.svelte'),
+  },
+  {
+    id: 'sales.daily_summary',
+    titleKey: 'screen.dailySummary',
+    load: () => import('./f06-sales/DailySummaryScreen.svelte'),
+  },
+  {
+    id: 'sales.cash_up',
+    titleKey: 'screen.cashUp',
+    load: () => import('./f06-sales/CashUpScreen.svelte'),
+  },
+  {
+    id: 'customers.list',
+    titleKey: 'screen.customers',
+    load: () => import('./f10-customers/CustomerListScreen.svelte'),
+  },
+  {
+    id: 'customers.card',
+    titleKey: 'screen.customerCard',
+    multiInstance: true,
+    document: true,
+    load: () => import('./f10-customers/CustomerCardScreen.svelte'),
+  },
 ]);
