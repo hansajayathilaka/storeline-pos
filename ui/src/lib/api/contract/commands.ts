@@ -110,6 +110,39 @@ import type {
   SavedGrnDraft,
 } from './purchasing';
 import type { ApEntry, ApLedgerRequest, SupplierCard } from './payables';
+import type {
+  AuditPage,
+  AuditSearchRequest,
+  BackupRunResult,
+  Cheque,
+  ChequeActionRequest,
+  ChequesSearchRequest,
+  DocumentTemplate,
+  LabelSheetPreview,
+  LabelTemplate,
+  LabelsPreviewRequest,
+  LabelsPrintRequest,
+  LabelsPrintResult,
+  MechanicCard,
+  MechanicSummary,
+  PrinterSetup,
+  Quotation,
+  QuotationConvertRequest,
+  QuotationConvertResult,
+  QuotationDraft,
+  QuotationGetRequest,
+  QuotationListRequest,
+  QuotationSaveRequest,
+  QuotationValidateRequest,
+  QuotationValidateResult,
+  SalesReturn,
+  SalesReturnDraft,
+  SalesReturnFromInvoiceRequest,
+  SalesReturnListRequest,
+  SalesReturnPostRequest,
+  SalesReturnValidateRequest,
+  SalesReturnValidateResult,
+} from './p1';
 
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
 export const COMMAND_NAMES = [
@@ -186,6 +219,36 @@ export const COMMAND_NAMES = [
   'grn_get',
   'grn_search',
   'grn_print',
+  // F08 quotations
+  'quotation_new_draft',
+  'quotation_validate',
+  'quotation_save',
+  'quotation_list',
+  'quotation_get',
+  'quotation_convert_to_invoice',
+  // F07 sales returns
+  'sales_return_from_invoice',
+  'sales_return_validate',
+  'sales_return_post',
+  'sales_return_list',
+  // F11 cheques
+  'cheques_search',
+  'cheque_action',
+  // F15 mechanics and commission
+  'mechanics_overview',
+  'mechanics_card',
+  // F21 audit log
+  'audit_search',
+  // F20 backup
+  'backup_run',
+  'backup_verify',
+  // F14 labels
+  'label_templates_list',
+  'labels_preview_from_grn',
+  'labels_print',
+  // F19 printers and templates
+  'printers_setup',
+  'templates_list',
   // F18 / F19 / F20
   'dashboard_get',
   'report_run',
@@ -249,6 +312,28 @@ export interface CommandMap {
   grn_get: { req: GrnGetRequest; res: Grn };
   grn_search: { req: GrnSearchRequest; res: GrnListRow[] };
   grn_print: { req: GrnPrintRequest; res: PrintPreviewResult };
+  quotation_new_draft: { req: Record<string, never>; res: QuotationDraft };
+  quotation_validate: { req: QuotationValidateRequest; res: QuotationValidateResult };
+  quotation_save: { req: QuotationSaveRequest; res: Quotation };
+  quotation_list: { req: QuotationListRequest; res: Quotation[] };
+  quotation_get: { req: QuotationGetRequest; res: Quotation };
+  quotation_convert_to_invoice: { req: QuotationConvertRequest; res: QuotationConvertResult };
+  sales_return_from_invoice: { req: SalesReturnFromInvoiceRequest; res: SalesReturnDraft };
+  sales_return_validate: { req: SalesReturnValidateRequest; res: SalesReturnValidateResult };
+  sales_return_post: { req: SalesReturnPostRequest; res: SalesReturn };
+  sales_return_list: { req: SalesReturnListRequest; res: SalesReturn[] };
+  cheques_search: { req: ChequesSearchRequest; res: Cheque[] };
+  cheque_action: { req: ChequeActionRequest; res: Cheque };
+  mechanics_overview: { req: Record<string, never>; res: MechanicSummary[] };
+  mechanics_card: { req: { id: number }; res: MechanicCard };
+  audit_search: { req: AuditSearchRequest; res: AuditPage };
+  backup_run: { req: Record<string, never>; res: BackupRunResult };
+  backup_verify: { req: { id: number }; res: BackupInfo };
+  label_templates_list: { req: Record<string, never>; res: LabelTemplate[] };
+  labels_preview_from_grn: { req: LabelsPreviewRequest; res: LabelSheetPreview };
+  labels_print: { req: LabelsPrintRequest; res: LabelsPrintResult };
+  printers_setup: { req: Record<string, never>; res: PrinterSetup };
+  templates_list: { req: Record<string, never>; res: DocumentTemplate[] };
   sales_invoice_new_draft: { req: InvoiceNewDraftRequest; res: InvoiceDraft };
   sales_invoice_save_draft: { req: InvoiceSaveDraftRequest; res: SavedDraft };
   sales_invoice_list_drafts: { req: Record<string, never>; res: SavedDraft[] };

@@ -13,6 +13,7 @@ import {
   proposedAllocations,
   syncCustomer,
 } from '../rules/ar';
+import { writeAudit } from './audit';
 import { fail, requirePermission, requireSession, type Ctx, type HandlerTable } from './context';
 
 function receiptNumber(ctx: Ctx): string {
@@ -198,6 +199,7 @@ export const receivablesHandlers: HandlerTable = {
     }
 
     syncCustomer(ctx.db, customer.id, today);
+    writeAudit(ctx, 'POST', 'receipt', `${receipt.number} for ${customer.name}`);
     const updated = ctx.db.customers.find((c) => c.id === customer.id);
     return structuredClone<ReceiptPostResult>({
       receipt,

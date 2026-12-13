@@ -161,4 +161,44 @@ registerScreens([
     titleKey: 'menu.settings.roles',
     load: () => import('./f01-auth/RolesScreen.svelte'),
   },
+  {
+    id: 'sales.quotations',
+    titleKey: 'menu.sales.quotations',
+    load: () => import('./f08-quotations/QuotationsScreen.svelte'),
+  },
+  {
+    id: 'sales.returns',
+    titleKey: 'menu.sales.returns',
+    load: () => import('./f07-returns/ReturnsScreen.svelte'),
+  },
+  {
+    id: 'cheques.register',
+    titleKey: 'menu.customers.cheques',
+    load: () => import('./f11-cheques/ChequesScreen.svelte'),
+  },
+  {
+    id: 'mechanics.list',
+    titleKey: 'menu.mechanics.list',
+    load: () => import('./f15-mechanics/MechanicsScreen.svelte'),
+  },
+  {
+    id: 'audit.log',
+    titleKey: 'menu.settings.audit',
+    load: () => import('./f21-audit/AuditScreen.svelte'),
+  },
+  {
+    id: 'settings.backup',
+    titleKey: 'menu.settings.backup',
+    load: () => import('./f20-backup/BackupScreen.svelte'),
+  },
+  {
+    id: 'labels.print',
+    titleKey: 'menu.stock.labels',
+    load: () => import('./f14-labels/LabelsScreen.svelte'),
+  },
+  {
+    id: 'settings.printers',
+    titleKey: 'menu.settings.printers',
+    load: () => import('./f19-printers/PrintersScreen.svelte'),
+  },
 ]);

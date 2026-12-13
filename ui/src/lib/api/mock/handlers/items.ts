@@ -2,6 +2,7 @@ import type { Item, ItemCard, ItemsCreateRequest } from '../../types';
 import { addDays } from '../../../format/date';
 import { marginBpOf } from '../rules/rounding';
 import { fifoValueFor, onHandAt } from '../rules/stock';
+import { writeAudit } from './audit';
 import { fail, requirePermission, requireSession, type Ctx, type HandlerTable } from './context';
 
 function canSeeCost(ctx: Ctx): boolean {
@@ -162,6 +163,7 @@ export const itemHandlers: HandlerTable = {
     };
     applyWrite(ctx, item, req);
     ctx.db.items.push(item);
+    writeAudit(ctx, 'CREATE', 'item', item.code);
     return maskCost(item, canSeeCost(ctx));
   },
 
@@ -200,6 +202,14 @@ export const itemHandlers: HandlerTable = {
       });
     }
     item.row_version += 1;
+    writeAudit(
+      ctx,
+      'UPDATE',
+      'item',
+      priceChanged
+        ? `${item.code} selling price ${oldPrice} → ${item.selling_price}`
+        : `${item.code} updated`,
+    );
     return maskCost(item, canSeeCost(ctx));
   },
 

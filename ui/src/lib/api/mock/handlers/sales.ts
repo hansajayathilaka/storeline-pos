@@ -19,6 +19,7 @@ import { onHandMap, type DbState, type StoredUser } from '../db';
 import { nextId, syncCustomer } from '../rules/ar';
 import { computeTotals, divRoundHalfUp, normaliseLine } from '../rules/invoice';
 import { renderGrnPreview, renderInvoicePreview } from '../rules/print';
+import { writeAudit } from './audit';
 import { fail, requirePermission, requireSession, type Ctx, type HandlerTable } from './context';
 
 let draftSeq = 0;
@@ -505,6 +506,29 @@ export const salesHandlers: HandlerTable = {
         user_code: user.code,
       });
     }
+
+    // F15-FR-023: a mechanic on the invoice earns commission at posting (prototype: Pending).
+    const commissionOn =
+      ctx.db.settings.find((s) => s.key === 'commission.enabled')?.value !== false;
+    const mechanic =
+      draft.mechanic_id === null
+        ? undefined
+        : ctx.db.mechanics.find((m) => m.id === draft.mechanic_id);
+    if (commissionOn && mechanic && mechanic.commission_bp > 0) {
+      ctx.db.commission_entries.push({
+        id: Math.max(0, ...ctx.db.commission_entries.map((e) => e.id)) + 1,
+        mechanic_id: mechanic.id,
+        business_date: draft.business_date,
+        source_type: 'INVOICE',
+        source_no: number,
+        description: `Commission on ${number}`,
+        base_amount: totals.net_total,
+        amount: divRoundHalfUp(totals.net_total * mechanic.commission_bp, 10000),
+        status: 'PENDING',
+      });
+    }
+
+    writeAudit(ctx, 'POST', 'invoice', `${number} (${totals.net_total} cents)`);
     return cloneInvoice(invoice, canSeeCost(ctx));
   },
 
@@ -612,6 +636,7 @@ export const salesHandlers: HandlerTable = {
 
     invoice.status = 'VOID';
     invoice.void_reason = reason;
+    writeAudit(ctx, 'VOID', 'invoice', `${invoice.number}: ${reason}`);
     return cloneInvoice(invoice, canSeeCost(ctx));
   },
 

@@ -20,6 +20,7 @@ import {
 } from '../rules/grn';
 import { renderGrnPreview } from '../rules/print';
 import { marginBpOf } from '../rules/rounding';
+import { writeAudit } from './audit';
 import { fail, requirePermission, requireSession, type Ctx, type HandlerTable } from './context';
 import type { DbState, StoredUser } from '../db';
 
@@ -363,6 +364,7 @@ export const grnHandlers: HandlerTable = {
     };
     ctx.db.grns.push(grn);
     ctx.db.grn_drafts = ctx.db.grn_drafts.filter((d) => d.draft_id !== draft.draft_id);
+    writeAudit(ctx, 'POST', 'grn', `${grn.number} from ${grn.supplier_name}`);
     return structuredClone(grn);
   },
 

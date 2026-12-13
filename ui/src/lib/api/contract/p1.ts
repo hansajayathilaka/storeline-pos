@@ -1,0 +1,376 @@
+// P1 prototype DTOs for slice 6 (F07, F08, F11, F14, F15, F19, F20, F21).
+// Shaped like the ts-rs output we expect (plan §6, PA-15: snake_case, number for i64).
+import type { Bp, Cents, FieldError, Iso, Milli, Warning, Ymd } from './common';
+import type { InvoiceDraft, InvoiceLine } from './documents';
+import type { AuditEntry, BackupInfo } from './auth';
+import type { PrinterProfile } from './settings';
+import type { Mechanic } from './master';
+
+// ── F08 quotations ────────────────────────────────────────────────────────────
+
+export type QuotationKind = 'QUOTE' | 'PROFORMA';
+export type QuotationStatus = 'DRAFT' | 'ISSUED' | 'CONVERTED' | 'EXPIRED' | 'CANCELLED';
+
+/** Quotation lines use the same shape as invoice lines so the LineGrid can be reused. */
+export type QuotationLine = InvoiceLine;
+
+export interface Quotation {
+  id: number;
+  number: string;
+  kind: QuotationKind;
+  revision: number;
+  business_date: Ymd;
+  valid_until: Ymd;
+  status: QuotationStatus;
+  customer_id: number | null;
+  customer_name: string;
+  customer_phone: string;
+  salesperson_user_id: number;
+  salesperson_name: string;
+  mechanic_id: number | null;
+  lines: QuotationLine[];
+  gross: Cents;
+  discount: Cents;
+  net_total: Cents;
+  notes: string;
+  converted_invoice_id: number | null;
+  created_at: Iso;
+}
+
+export interface QuotationDraft {
+  kind: QuotationKind;
+  business_date: Ymd;
+  valid_until: Ymd;
+  customer_id: number | null;
+  customer_name: string;
+  customer_phone: string;
+  mechanic_id: number | null;
+  lines: QuotationLine[];
+  notes: string;
+}
+
+export interface QuotationTotals {
+  gross: Cents;
+  discount: Cents;
+  net_total: Cents;
+}
+
+export interface QuotationValidateResult {
+  lines: QuotationLine[];
+  totals: QuotationTotals;
+  errors: FieldError[];
+}
+
+export interface QuotationValidateRequest {
+  draft: QuotationDraft;
+}
+
+export interface QuotationSaveRequest {
+  draft: QuotationDraft;
+  quotation_id?: number;
+}
+
+export interface QuotationListRequest {
+  query?: string;
+  status?: QuotationStatus;
+  from?: Ymd;
+  to?: Ymd;
+  customer_id?: number;
+  min_amount?: Cents;
+  max_amount?: Cents;
+  limit?: number;
+}
+
+export interface QuotationGetRequest {
+  id?: number;
+  number?: string;
+}
+
+export interface QuotationConvertRequest {
+  id: number;
+}
+
+export interface QuotationConvertResult {
+  quotation: Quotation;
+  draft: InvoiceDraft;
+}
+
+// ── F07 sales returns ─────────────────────────────────────────────────────────
+
+export type RefundMethod = 'CASH' | 'ACCOUNT' | 'EXCHANGE';
+export type ReturnCondition = 'RESTOCK' | 'DAMAGED';
+export type ReturnReason = 'WRONG_PART' | 'DEFECTIVE' | 'NOT_NEEDED' | 'WARRANTY' | 'OTHER';
+
+export interface SalesReturnLine {
+  line_no: number;
+  original_line_no: number | null;
+  item_id: number;
+  item_code: string;
+  description: string;
+  unit: string;
+  sold_qty: Milli;
+  already_returned: Milli;
+  return_qty: Milli;
+  unit_price: Cents;
+  net_unit_price: Cents;
+  amount: Cents;
+  condition: ReturnCondition;
+  unit_cost: Cents;
+}
+
+export interface SalesReturnDraft {
+  business_date: Ymd;
+  original_invoice_id: number;
+  original_invoice_no: string;
+  customer_id: number | null;
+  customer_name: string;
+  reason: ReturnReason;
+  note: string;
+  refund_method: RefundMethod;
+  lines: SalesReturnLine[];
+}
+
+export interface SalesReturn {
+  id: number;
+  number: string;
+  business_date: Ymd;
+  status: 'POSTED';
+  original_invoice_id: number | null;
+  original_invoice_no: string | null;
+  customer_id: number | null;
+  customer_name: string;
+  reason: ReturnReason;
+  note: string;
+  refund_method: RefundMethod;
+  refund_amount: Cents;
+  net_total: Cents;
+  cost_total: Cents;
+  posted_at: Iso;
+  posted_by: string;
+  client_request_id: string;
+  lines: SalesReturnLine[];
+}
+
+export interface SalesReturnFromInvoiceRequest {
+  invoice_id: number;
+}
+
+export interface SalesReturnValidateRequest {
+  draft: SalesReturnDraft;
+}
+
+export interface SalesReturnValidateResult {
+  lines: SalesReturnLine[];
+  net_total: Cents;
+  cost_total: Cents;
+  refund_amount: Cents;
+  errors: FieldError[];
+  warnings: Warning[];
+}
+
+export interface SalesReturnPostRequest {
+  draft: SalesReturnDraft;
+  client_request_id: string;
+  approval_token?: string;
+}
+
+export interface SalesReturnListRequest {
+  query?: string;
+  from?: Ymd;
+  to?: Ymd;
+  limit?: number;
+}
+
+// ── F11 cheques ───────────────────────────────────────────────────────────────
+
+export type ChequeDirection = 'IN' | 'OUT';
+export type ChequeStatus =
+  'RECEIVED' | 'PDC' | 'DEPOSITED' | 'CLEARED' | 'RETURNED' | 'ISSUED' | 'CANCELLED' | 'CLOSED';
+
+export interface Cheque {
+  id: number;
+  direction: ChequeDirection;
+  status: ChequeStatus;
+  customer_id: number | null;
+  customer_name: string | null;
+  supplier_id: number | null;
+  supplier_name: string | null;
+  payee: string;
+  bank: string;
+  branch: string;
+  cheque_no: string;
+  cheque_date: Ymd;
+  received_date: Ymd;
+  amount: Cents;
+  source_type: string;
+  source_no: string;
+  deposit_id: number | null;
+  return_reason: string | null;
+  charges: Cents;
+  notes: string;
+}
+
+export type ChequeDueFilter = 'ALL' | 'TODAY' | 'OVERDUE' | 'NEXT7';
+
+export interface ChequesSearchRequest {
+  query?: string;
+  status?: ChequeStatus;
+  direction?: ChequeDirection;
+  due?: ChequeDueFilter;
+  party_id?: number;
+  limit?: number;
+}
+
+export type ChequeAction = 'DEPOSIT' | 'CLEAR' | 'RETURN';
+
+export interface ChequeActionRequest {
+  cheque_id: number;
+  action: ChequeAction;
+  reason?: string;
+}
+
+// ── F15 mechanics and commission ──────────────────────────────────────────────
+
+export type CommissionStatus = 'PENDING' | 'PAYABLE' | 'PAID' | 'REVERSED';
+
+export interface CommissionEntry {
+  id: number;
+  mechanic_id: number;
+  business_date: Ymd;
+  source_type: string;
+  source_no: string;
+  description: string;
+  base_amount: Cents;
+  amount: Cents;
+  status: CommissionStatus;
+}
+
+export interface MechanicSummary {
+  mechanic: Mechanic;
+  commission_earned: Cents;
+  commission_paid: Cents;
+  balance_due: Cents;
+}
+
+export interface MechanicCard {
+  mechanic: Mechanic;
+  period_from: Ymd;
+  period_to: Ymd;
+  attributed_sales: Cents;
+  commission_earned: Cents;
+  commission_paid: Cents;
+  balance_due: Cents;
+  entries: CommissionEntry[];
+}
+
+// ── F21 audit log ─────────────────────────────────────────────────────────────
+
+export interface AuditFilter {
+  query?: string;
+  user_code?: string;
+  action?: string;
+  entity?: string;
+  from?: Ymd;
+  to?: Ymd;
+}
+
+export interface AuditPage {
+  rows: AuditEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AuditSearchRequest {
+  filter: AuditFilter;
+  limit?: number;
+  offset?: number;
+}
+
+// ── F20 backup ────────────────────────────────────────────────────────────────
+
+export interface BackupRunResult {
+  info: BackupInfo;
+  warning: string | null;
+}
+
+// ── F14 labels ────────────────────────────────────────────────────────────────
+
+export type LabelTemplateKind = 'DOT_MATRIX' | 'A4_SHEET' | 'THERMAL';
+
+export interface LabelTemplate {
+  id: number;
+  name: string;
+  kind: LabelTemplateKind;
+  rows: number;
+  columns: number;
+  barcode: boolean;
+  is_default: boolean;
+}
+
+export interface LabelItem {
+  item_id: number;
+  code: string;
+  description: string;
+  price: Cents;
+  cost: Cents | null;
+  barcode: string;
+  price_code: string;
+  cost_code: string | null;
+  qty: number;
+}
+
+export interface LabelSheetPreview {
+  template: LabelTemplate;
+  grn_id: number;
+  grn_no: string;
+  supplier_name: string;
+  start_position: number;
+  columns: number;
+  labels: LabelItem[];
+}
+
+export interface LabelsPreviewRequest {
+  grn_id: number;
+  template_id?: number;
+  start_position?: number;
+}
+
+export interface LabelsPrintRequest {
+  grn_id: number;
+  template_id: number;
+  start_position: number;
+}
+
+export interface LabelsPrintResult {
+  job_id: number;
+  printed_labels: number;
+  printed_at: Iso;
+}
+
+// ── F19 printers and templates ────────────────────────────────────────────────
+
+export interface DocumentPrinterMap {
+  doc_type: string;
+  printer_profile_id: number;
+  copies: number;
+}
+
+export interface DocumentTemplate {
+  id: number;
+  doc_type: string;
+  printer_kind: 'DOT_MATRIX' | 'THERMAL' | 'A4';
+  name: string;
+  version: number;
+  is_default: boolean;
+}
+
+export interface PrinterSetup {
+  profiles: PrinterProfile[];
+  mappings: DocumentPrinterMap[];
+  templates: DocumentTemplate[];
+  sample_invoice_id: number | null;
+  sample_grn_id: number | null;
+}
+
+export type { Bp, Cents, Milli };

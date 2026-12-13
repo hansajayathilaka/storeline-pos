@@ -7,6 +7,8 @@ import type {
   BackupInfo,
   CashUp,
   CompanyProfile,
+  Cheque,
+  CommissionEntry,
   Customer,
   Grn,
   GrnDraft,
@@ -14,9 +16,11 @@ import type {
   Item,
   Mechanic,
   NumberSeries,
+  Quotation,
   Receipt,
   ReportPreset,
   SalesInvoice,
+  SalesReturn,
   PrinterProfile,
   RefData,
   Role,
@@ -39,10 +43,11 @@ import { buildMechanics } from './seed/mechanics';
 import { buildRefData } from './seed/refdata';
 import { buildRoles } from './seed/roles';
 import { buildSettings } from './seed/settings';
+import { buildP1 } from './seed/p1';
 import { SEED_USERS } from './seed/users';
 
 /** Bump when the seed changes; a different version discards the saved snapshot (plan §7). */
-export const SEED_VERSION = 5;
+export const SEED_VERSION = 6;
 
 export interface StoredUser {
   id: number;
@@ -90,6 +95,14 @@ export interface DbState {
   grns: Grn[];
   grn_drafts: { draft_id: string; user_id: number; updated_at: Iso; draft: GrnDraft }[];
   price_history: SeededPriceChange[];
+  /** F08 quotations (slice 6). */
+  quotations: Quotation[];
+  /** F07 sales returns (slice 6). */
+  sales_returns: SalesReturn[];
+  /** F11 cheques received and issued. */
+  cheques: Cheque[];
+  /** F15 commission entries. */
+  commission_entries: CommissionEntry[];
   ar_open_items: ArOpenItem[];
   ar_entries: ArEntry[];
   ap_open_items: ApOpenItem[];
@@ -114,6 +127,16 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
   const grnSeed = buildGrns(items, suppliers, today);
   const { open_items, entries } = buildAr(customers, today);
   const ap = buildAp(suppliers, today);
+  const mechanics = buildMechanics();
+  const p1 = buildP1({
+    today,
+    items,
+    customers,
+    suppliers,
+    mechanics,
+    invoices,
+    grns: grnSeed.grns,
+  });
   const backups: BackupInfo[] = Array.from({ length: 14 }, (_, i) => ({
     id: 14 - i,
     // 02:00 Asia/Colombo = 20:30 UTC the evening before.
@@ -121,6 +144,10 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
     ok: true,
     size_bytes: 4_800_000 + i * 31_000,
     kind: 'AUTO' as const,
+    file_name: `shop_${addDays(today, -i - 1).replace(/-/g, '')}_0200.bmbak`,
+    sha256: `${(i + 1).toString(16).padStart(8, '0')}${'a1b2c3d4'.repeat(7)}`,
+    verified: i !== 11,
+    targets: ['C:\\Storeline\\Backups'],
   }));
   return {
     seed_version: SEED_VERSION,
@@ -144,12 +171,16 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
     stock_movements: [...movements, ...saleMovements, ...grnSeed.movements],
     customers,
     suppliers,
-    mechanics: buildMechanics(),
+    mechanics,
     sales_invoices: invoices,
     sales_drafts: drafts,
     grns: grnSeed.grns,
     grn_drafts: grnSeed.drafts,
     price_history: grnSeed.priceHistory,
+    quotations: p1.quotations,
+    sales_returns: p1.sales_returns,
+    cheques: p1.cheques,
+    commission_entries: p1.commission_entries,
     ar_open_items: open_items,
     ar_entries: entries,
     ap_open_items: ap.open_items,
@@ -160,7 +191,7 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
     sessions: [],
     approvals: [],
     report_presets: [],
-    audit_log: [],
+    audit_log: p1.audit_log,
     login_attempts: {},
   };
 }
@@ -208,6 +239,21 @@ export function rebaseDates(db: DbState, days: number): void {
     c.business_date = addDays(c.business_date, days);
     c.posted_at = new Date(Date.parse(c.posted_at) + days * 86_400_000).toISOString();
   }
+  for (const q of db.quotations) {
+    q.business_date = addDays(q.business_date, days);
+    q.valid_until = addDays(q.valid_until, days);
+    q.created_at = new Date(Date.parse(q.created_at) + days * 86_400_000).toISOString();
+  }
+  for (const r of db.sales_returns) {
+    r.business_date = addDays(r.business_date, days);
+    r.posted_at = new Date(Date.parse(r.posted_at) + days * 86_400_000).toISOString();
+  }
+  for (const c of db.cheques) {
+    c.cheque_date = addDays(c.cheque_date, days);
+    c.received_date = addDays(c.received_date, days);
+  }
+  for (const e of db.commission_entries) e.business_date = addDays(e.business_date, days);
+  for (const a of db.audit_log) a.at = new Date(Date.parse(a.at) + days * 86_400_000).toISOString();
 }
 
 /** Align a loaded snapshot with today so the demo always looks current. */

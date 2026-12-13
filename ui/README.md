@@ -1,9 +1,10 @@
 # Storeline UI (UI-first prototype)
 
-Svelte 5 (runes) + Vite + TypeScript strict. This is **slice 5 "Reports, settings and polish"** of the
+Svelte 5 (runes) + Vite + TypeScript strict. This is **slice 6 "P1 extras"** of the
 [UI-first prototype plan](../docs/04-plan/ui-prototype.md). It runs in a browser on a `MockTransport`
 with seeded demo data; there is no Rust backend yet. The shell, components, keyboard manager and theme
-carry over to M0–M6; the mock backend is replaced.
+carry over to M0–M6; the mock backend is replaced. All P0 and P1 prototype screens are now registered;
+none show a "later" badge.
 
 ## Commands
 
@@ -63,8 +64,16 @@ On the login and lock screens `Alt+1…5` picks a user. Five wrong PINs lock tha
 | Number series (S29)                  | `settings.number_series` | Prefix, next number, padding and yearly reset; a next number at or below the last used is refused                                                                       |
 | Users (S30)                          | `users.list`             | List, create, edit, deactivate and reset PIN; last-owner rule enforced by the backend                                                                                   |
 | Roles and permissions (S31)          | `roles.matrix`           | Roles × permissions matrix, arrow keys move, `Space` toggles, `F5` saves changed roles                                                                                  |
+| Quotations (S40)                     | `sales.quotations`       | List with status/date/customer/amount filters; editor reuses item/customer lookup and LineGrid; save draft, view and convert to an invoice draft                        |
+| Sales returns (S41)                  | `sales.returns`          | List; pick a posted invoice, return quantities with restock/damaged condition, reason and cash/account refund; posts a return, stock-in and AR credit                   |
+| Cheques register (S42)               | `cheques.register`       | Seeded received/PDC/deposited/cleared/returned/issued cheques; status/direction/due filters; deposit, clear and return actions                                          |
+| Mechanics and commission (S43)       | `mechanics.list`         | Mechanic list with rate, earned and balance; card with attributed sales, commission entries and a period statement                                                      |
+| Audit log (S44)                      | `audit.log`              | Date/user/action/entity filters, paging, seeded history plus rows written by the mock's own mutations                                                                   |
+| Backup and restore (S45)             | `settings.backup`        | History with verify status, "Back up now" with fake progress and a new verified row; restore shown disabled with the reason                                             |
+| Price tags and labels (S46)          | `labels.print`           | Pick a posted GRN and template, preview a label sheet with coded prices and an inline SVG barcode, print stub                                                           |
+| Printers and templates (S47)         | `settings.printers`      | Printer profiles, document→printer mapping and template list; `Enter` previews a sample invoice or GRN                                                                  |
 
-Slices 1–4 are unchanged. The report catalogue also lists F18 reports that are not built yet, greyed out.
+Slices 1–5 are unchanged. The report catalogue also lists F18 reports that are not built yet, greyed out.
 The polish pass fixes the collapsed menu rail, the invoice net total, the customer ledger, the invoice
 filters, the status-bar legend and the GRN blank-form validation greeting.
 
@@ -90,6 +99,11 @@ GRN entry: `F3` item · `F4` supplier · `Alt+X` extra costs · `F5` post · `F6
 GRN line grid: `Enter` right then down · `↑↓` rows · `Ins` add item · `Ctrl+Del` delete row.
 Reports: `↑↓` · `Enter` opens a report · viewer `↑↓` · `Enter` drill-down · `F5` run · `F8` print · `Alt+E` export CSV · `Alt+F` filters.
 Settings: `F5` save · `Alt+R` reload. Roles: `←↑↓→` move · `Space` toggle · `F5` save. Users: `↑↓` · `Enter` edit · `Ins` new · `F5` refresh.
+Quotations: `↑↓` · `Enter` open · `F2` new · editor `F3` item · `F4` customer · `F5` save · view `F5` convert · `Esc` back.
+Sales returns: `↑↓` · `Enter` open · `F2` pick invoice · editor `F5` post · `Esc` back.
+Cheques: `↑↓` · `F5` refresh · `F6` deposit · `F7` clear · `F8` return (reason). Mechanics: `↑↓` · `Enter` card · `F5` refresh · `Esc` back.
+Audit: `↑↓` · `PgUp/PgDn` pages · `F5` search · `Alt+F` filters. Backup: `↑↓` · `F5` refresh · `F6` back up now · `F7` verify.
+Labels: `F5` reload · `F8` print stub. Printers: `↑↓` template · `Enter` preview · `F5` reload.
 
 Run the demo in an app window (`msedge --app=http://localhost:5173 --start-fullscreen`); `?probe=1` tells you
 which keys the browser lets the page see.
@@ -125,7 +139,17 @@ Slice 5 adds reports and administration. `lib/reports/catalogue.ts` holds the F1
 live; the rest are greyed). `report_run` computes the four reports from the same mock tables, `report_export`
 returns CSV (XLSX is a stub), `report_print` renders a fixed-width text preview and `report_presets_*` stores
 saved views per user. Company, settings, number-series, user and role commands validate in the mock, check
-permissions first and append to a small `audit_log`. The seed version is now 5.
+permissions first and append to a small `audit_log`.
+
+Slice 6 adds the P1 pages. The seed now holds 8 quotations (`QT-000024`–`QT-000031`), 4 posted returns
+(`SR-000009`–`SR-000012`), 6 cheques across every status, commission entries derived from seeded invoices
+with a mechanic, and about 112 audit rows. Quotation save/convert and return posting keep money in integer
+cents; a return writes append-only `SALE_RETURN` movements, a write-off for damaged lines and a negative AR
+credit item when refunded to the account. A returned deposited cheque creates a new customer debit. Posting
+an invoice with a mechanic appends a Pending commission entry. Admin/user/role/settings/invoice/GRN/receipt/
+return/cheque changes now also append audit rows. `labels_preview_from_grn` encodes prices with the owner-only
+`labels.price_code_key` and returns an internal EAN-13-style barcode when an item has none. The seed version is
+now 6.
 
 Named fixtures: `MOIL 4T2050 01` on-hand 2 (negative stock), **Lakmal Auto Garage** limit Rs 50,000 / balance
 Rs 48,000 (credit warning), one on-hold customer, one with overdue items, a price-floor item (last cost Rs 1,200,
@@ -137,7 +161,7 @@ On-account sales, receipts and voids now keep the customer balance equal to the 
 ```
 src/lib/api/        Transport, typed client, contract DTOs, mock/ (only runtime.ts and tests import it)
 src/lib/components/ LookupField, LineGrid, Money/Qty/Percent/Discount/Date inputs, WarningBanner,
-                    ApprovalDialog, ErrorPanel, PrintPreview, Confirm, Modal
+                    ApprovalDialog, ErrorPanel, PrintPreview, Barcode, Confirm, Modal
 src/lib/keyboard/   shortcut manager (global < screen < grid < dialog), key helpers, probe page
 src/lib/shell/      Shell, menu, tabs, status bar, palette, help, calculator, lock, demo panel, screen registry
 src/lib/session/    session + permission store
@@ -152,11 +176,11 @@ text goes through `t()` (a test checks every key exists).
 
 ## Slice status
 
-| Slice                                                                                    | Status   |
-| ---------------------------------------------------------------------------------------- | -------- |
-| 1 Shell & platform                                                                       | Done     |
-| 2 Counter sale (F06 S05–S11)                                                             | Done     |
-| 3 After the sale & customers (invoice list/view/void, daily summary, cash-up, customers) | Done     |
-| 4 Stock & purchasing (items, inventory, history, suppliers, GRN)                         | Done     |
-| 5 Reports, settings, polish                                                              | Done     |
-| 6 P1 extras                                                                              | Optional |
+| Slice                                                                                    | Status |
+| ---------------------------------------------------------------------------------------- | ------ |
+| 1 Shell & platform                                                                       | Done   |
+| 2 Counter sale (F06 S05–S11)                                                             | Done   |
+| 3 After the sale & customers (invoice list/view/void, daily summary, cash-up, customers) | Done   |
+| 4 Stock & purchasing (items, inventory, history, suppliers, GRN)                         | Done   |
+| 5 Reports, settings, polish                                                              | Done   |
+| 6 P1 extras (quotations, returns, cheques, mechanics, audit, backup, labels, printers)   | Done   |

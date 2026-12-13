@@ -47,6 +47,43 @@ export function createApi(tr: Transport) {
         invoke(tr, 'number_series_update', req),
       printerProfiles: () => invoke(tr, 'printer_profiles_list', none),
       backups: () => invoke(tr, 'backup_list', none),
+      runBackup: () => invoke(tr, 'backup_run', none),
+      verifyBackup: (req: CommandMap['backup_verify']['req']) => invoke(tr, 'backup_verify', req),
+    },
+    audit: {
+      search: (req: CommandMap['audit_search']['req']) => invoke(tr, 'audit_search', req),
+    },
+    quotations: {
+      newDraft: () => invoke(tr, 'quotation_new_draft', none),
+      validate: (req: CommandMap['quotation_validate']['req']) =>
+        invoke(tr, 'quotation_validate', req),
+      save: (req: CommandMap['quotation_save']['req']) => invoke(tr, 'quotation_save', req),
+      list: (req: CommandMap['quotation_list']['req']) => invoke(tr, 'quotation_list', req),
+      get: (req: CommandMap['quotation_get']['req']) => invoke(tr, 'quotation_get', req),
+      convert: (req: CommandMap['quotation_convert_to_invoice']['req']) =>
+        invoke(tr, 'quotation_convert_to_invoice', req),
+    },
+    returns: {
+      fromInvoice: (req: CommandMap['sales_return_from_invoice']['req']) =>
+        invoke(tr, 'sales_return_from_invoice', req),
+      validate: (req: CommandMap['sales_return_validate']['req']) =>
+        invoke(tr, 'sales_return_validate', req),
+      post: (req: CommandMap['sales_return_post']['req']) => invoke(tr, 'sales_return_post', req),
+      list: (req: CommandMap['sales_return_list']['req']) => invoke(tr, 'sales_return_list', req),
+    },
+    cheques: {
+      search: (req: CommandMap['cheques_search']['req']) => invoke(tr, 'cheques_search', req),
+      action: (req: CommandMap['cheque_action']['req']) => invoke(tr, 'cheque_action', req),
+    },
+    labels: {
+      templates: () => invoke(tr, 'label_templates_list', none),
+      preview: (req: CommandMap['labels_preview_from_grn']['req']) =>
+        invoke(tr, 'labels_preview_from_grn', req),
+      print: (req: CommandMap['labels_print']['req']) => invoke(tr, 'labels_print', req),
+    },
+    printers: {
+      setup: () => invoke(tr, 'printers_setup', none),
+      templates: () => invoke(tr, 'templates_list', none),
     },
     reports: {
       run: (req: CommandMap['report_run']['req']) => invoke(tr, 'report_run', req),
@@ -88,6 +125,8 @@ export function createApi(tr: Transport) {
     },
     mechanics: {
       list: () => invoke(tr, 'mechanics_list', none),
+      overview: () => invoke(tr, 'mechanics_overview', none),
+      card: (id: number) => invoke(tr, 'mechanics_card', { id }),
     },
     suppliers: {
       search: (req: CommandMap['suppliers_search']['req']) => invoke(tr, 'suppliers_search', req),

@@ -114,6 +114,11 @@ export interface BackupInfo {
   ok: boolean;
   size_bytes: number;
   kind: 'AUTO' | 'MANUAL';
+  file_name?: string;
+  sha256?: string;
+  verified?: boolean;
+  error?: string | null;
+  targets?: string[];
 }
 
 export type { Cents };

@@ -1,6 +1,7 @@
-import type { AuditEntry, CompanyProfile, SettingDef, User } from '../../types';
+import type { CompanyProfile, SettingDef, User } from '../../types';
 import { buildPermissionCatalogue } from '../seed/roles';
 import type { DbState, StoredUser } from '../db';
+import { writeAudit } from './audit';
 import { fail, requirePermission, requireSession, type Ctx, type HandlerTable } from './context';
 
 function toUser(u: StoredUser): User {
@@ -16,21 +17,6 @@ function toUser(u: StoredUser): User {
 
 function nextUserId(db: DbState): number {
   return db.users.reduce((a, u) => Math.max(a, u.id), 0) + 1;
-}
-
-/** F21: every settings/user/role change writes one audit row (F02-FR-006, F01-FR-003). */
-function audit(ctx: Ctx, action: string, entity: string, detail: string): void {
-  const user = ctx.user;
-  if (!user) return;
-  const entry: AuditEntry = {
-    id: ctx.db.audit_log.reduce((a, e) => Math.max(a, e.id), 0) + 1,
-    at: new Date(ctx.now()).toISOString(),
-    user_code: user.code,
-    action,
-    entity,
-    detail,
-  };
-  ctx.db.audit_log.push(entry);
 }
 
 function visibleSettings(ctx: Ctx): SettingDef[] {
@@ -144,7 +130,7 @@ export const adminHandlers: HandlerTable = {
       last_login_at: null,
     };
     ctx.db.users.push(user);
-    audit(ctx, 'CREATE', 'user', `${user.code} (${user.full_name})`);
+    writeAudit(ctx, 'CREATE', 'user', `${user.code} (${user.full_name})`);
     return toUser(user);
   },
 
@@ -162,7 +148,7 @@ export const adminHandlers: HandlerTable = {
     user.full_name = fullName;
     user.role_code = role as StoredUser['role_code'];
     user.is_active = nextActive;
-    audit(ctx, 'UPDATE', 'user', `${user.code}: ${before} → ${fullName} / ${role}`);
+    writeAudit(ctx, 'UPDATE', 'user', `${user.code}: ${before} → ${fullName} / ${role}`);
     return toUser(user);
   },
 
@@ -172,7 +158,7 @@ export const adminHandlers: HandlerTable = {
     if (!user) fail('NOT_FOUND', 'That user no longer exists.');
     assertOwnerRemains(ctx.db, user.id, false, user.role_code);
     user.is_active = false;
-    audit(ctx, 'DEACTIVATE', 'user', user.code);
+    writeAudit(ctx, 'DEACTIVATE', 'user', user.code);
     return toUser(user);
   },
 
@@ -182,7 +168,7 @@ export const adminHandlers: HandlerTable = {
     if (!user) fail('NOT_FOUND', 'That user no longer exists.');
     assertPin(req.secret, user.code);
     user.secret = req.secret;
-    audit(ctx, 'RESET_SECRET', 'user', user.code);
+    writeAudit(ctx, 'RESET_SECRET', 'user', user.code);
     return null;
   },
 
@@ -208,7 +194,7 @@ export const adminHandlers: HandlerTable = {
     role.permissions = [...new Set(req.permissions)];
     role.allows_pin = req.allows_pin ?? role.allows_pin;
     role.idle_minutes = req.idle_minutes ?? role.idle_minutes;
-    audit(
+    writeAudit(
       ctx,
       'UPDATE',
       'role',
@@ -248,7 +234,7 @@ export const adminHandlers: HandlerTable = {
       document_footer: req.document_footer.trim(),
     };
     ctx.db.company = next;
-    audit(ctx, 'UPDATE', 'company', `${before} → ${next.business_name}`);
+    writeAudit(ctx, 'UPDATE', 'company', `${before} → ${next.business_name}`);
     return { ...ctx.db.company };
   },
 
@@ -273,7 +259,7 @@ export const adminHandlers: HandlerTable = {
         const before = JSON.stringify(setting.value);
         setting.value = entry.value;
         changed.push(setting.key);
-        audit(
+        writeAudit(
           ctx,
           'UPDATE',
           'setting',
@@ -310,7 +296,7 @@ export const adminHandlers: HandlerTable = {
     series.padding = req.padding;
     series.yearly_reset = req.yearly_reset;
     series.updated_at = new Date(ctx.now()).toISOString();
-    audit(
+    writeAudit(
       ctx,
       'UPDATE',
       'number_series',

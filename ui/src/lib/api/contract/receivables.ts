@@ -3,7 +3,8 @@ import type { Cents, Iso, Ymd } from './common';
 import type { Customer } from './master';
 
 export type ArOpenStatus = 'OPEN' | 'PARTLY_PAID' | 'SETTLED';
-export type ArDocType = 'OPENING' | 'INVOICE' | 'RECEIPT' | 'ADVANCE' | 'ADJUSTMENT';
+export type ArDocType =
+  'OPENING' | 'INVOICE' | 'RECEIPT' | 'ADVANCE' | 'ADJUSTMENT' | 'CREDIT_NOTE';
 
 export interface ArOpenItem {
   id: number;
