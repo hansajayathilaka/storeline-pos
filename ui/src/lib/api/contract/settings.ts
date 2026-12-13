@@ -38,6 +38,23 @@ export interface NumberSeries {
   updated_at: Iso | null;
 }
 
+export interface SettingValue {
+  key: string;
+  value: SettingDef['value'];
+}
+
+export interface SettingsUpdateRequest {
+  values: SettingValue[];
+}
+
+export interface NumberSeriesUpdateRequest {
+  doc_type: string;
+  prefix: string;
+  next_number: number;
+  padding: number;
+  yearly_reset: boolean;
+}
+
 export interface PrinterProfile {
   id: number;
   name: string;

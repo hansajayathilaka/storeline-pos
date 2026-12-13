@@ -46,6 +46,47 @@ export interface PermissionDef {
   description: string;
 }
 
+export interface UsersCreateRequest {
+  code: string;
+  full_name: string;
+  role_codes: string[];
+  secret: string;
+}
+
+export interface UsersUpdateRequest {
+  id: number;
+  full_name: string;
+  role_codes: string[];
+  is_active?: boolean;
+}
+
+export interface UsersDeactivateRequest {
+  id: number;
+}
+
+export interface UsersResetSecretRequest {
+  id: number;
+  secret: string;
+}
+
+export interface RolesUpdateRequest {
+  code: string;
+  name?: string;
+  permissions: string[];
+  allows_pin?: boolean;
+  idle_minutes?: number;
+}
+
+/** F21 audit row written by the mock administration commands. */
+export interface AuditEntry {
+  id: number;
+  at: Iso;
+  user_code: string;
+  action: string;
+  entity: string;
+  detail: string;
+}
+
 export interface ApproveRequest {
   action: string;
   approver_code: string;

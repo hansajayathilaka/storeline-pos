@@ -18,7 +18,7 @@ import { addDays } from '../../../format/date';
 import { onHandMap, type DbState, type StoredUser } from '../db';
 import { nextId, syncCustomer } from '../rules/ar';
 import { computeTotals, divRoundHalfUp, normaliseLine } from '../rules/invoice';
-import { renderInvoicePreview } from '../rules/print';
+import { renderGrnPreview, renderInvoicePreview } from '../rules/print';
 import { fail, requirePermission, requireSession, type Ctx, type HandlerTable } from './context';
 
 let draftSeq = 0;
@@ -699,8 +699,10 @@ export const salesHandlers: HandlerTable = {
 
   print_preview(ctx, req) {
     requireSession(ctx);
-    if (req.doc_type !== 'SALES_INVOICE') {
-      fail('NOT_FOUND', 'Only invoice previews exist in this slice.');
+    if (req.doc_type === 'GRN') {
+      const grn = ctx.db.grns.find((g) => g.id === req.doc_id);
+      if (!grn) fail('NOT_FOUND', 'That GRN no longer exists.');
+      return renderGrnPreview(grn, ctx.db.company, req.kind ?? 'DOT_MATRIX');
     }
     const invoice = ctx.db.sales_invoices.find((i) => i.id === req.doc_id);
     if (!invoice) fail('NOT_FOUND', 'That invoice no longer exists.');

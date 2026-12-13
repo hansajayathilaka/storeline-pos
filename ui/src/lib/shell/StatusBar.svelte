@@ -21,14 +21,15 @@
       .catch(() => (lastBackup = ''));
   });
 
-  const legend = $derived(keys.legend(8));
+  // Priority keys only: the status bar stays readable at 1366, F1 shows everything.
+  const legend = $derived(keys.legend(4));
   const role = $derived(session.roleCode ? t(`role.${session.roleCode}`) : '');
 </script>
 
 <footer class="bar">
   <div class="left">
     <span class="seg strong">{session.user?.full_name}</span>
-    <span class="seg">{role}</span>
+    <span class="seg role">{role}</span>
     <span class="seg" title={t('status.businessDate')}>{formatDate(session.businessDate)}</span>
     <span class="seg" class:bad={demo.state.printerOffline}>
       <i class="led" class:off={demo.state.printerOffline}></i>
@@ -37,7 +38,10 @@
     <span class="seg">{t('status.backup')}: {lastBackup || t('status.never')}</span>
     <span class="badge" title={t('status.prototypeHint')}>{t('status.prototype')}</span>
   </div>
-  <div class="right"><KeyLegend items={legend} compact /></div>
+  <div class="right">
+    <KeyLegend items={legend} compact />
+    <span class="more"><kbd>F1</kbd>{t('status.moreKeys')}</span>
+  </div>
 </footer>
 
 <style>
@@ -66,7 +70,16 @@
   .right {
     flex: 1;
     justify-content: flex-end;
+    gap: var(--sp-3);
     overflow: hidden;
+  }
+  .more {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    white-space: nowrap;
+    color: var(--text-muted);
   }
   .seg {
     white-space: nowrap;
@@ -101,5 +114,11 @@
     border: 1px solid var(--warning);
     font-weight: 700;
     letter-spacing: 0.08em;
+  }
+  /* At counter widths the role is already in the sidebar tooltip; give the key legend room. */
+  @media (max-width: 1400px) {
+    .role {
+      display: none;
+    }
   }
 </style>

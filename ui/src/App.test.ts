@@ -55,7 +55,11 @@ describe('shell flow (keyboard only)', () => {
     );
     const itemsTab = await screen.findByRole('tab', { name: /Items/ });
     expect(itemsTab).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText('Coming in prototype slice 4')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Catalogue of parts and products. Cost and margin need the cost permission.',
+      ),
+    ).toBeInTheDocument();
 
     // Alt+1 jumps back to the dashboard; the Items tab stays open
     await key({ key: '1', code: 'Digit1', altKey: true });

@@ -42,7 +42,9 @@ function newUuid(): string {
 }
 
 function clone<T>(value: T): T {
-  return structuredClone(value) as T;
+  // `saved` is the tab's $state proxy, and structuredClone cannot clone proxies.
+  // Drafts are JSON-safe (numbers, strings, arrays), so round-trip them instead.
+  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 /** Invoice screen state. The serialisable part lives in the tab so drafts survive a tab switch or reload. */

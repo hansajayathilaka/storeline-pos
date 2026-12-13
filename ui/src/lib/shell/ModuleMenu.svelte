@@ -187,8 +187,8 @@
         >
           {#if Icon}<Icon size={ui.menuCollapsed ? 20 : 18} strokeWidth={1.75} />{/if}
           {#if ui.menuCollapsed}
-            {@const [a, b, c] = parts(t(`${m.labelKey}.short`), m.altKey)}
-            <span class="short">{a}<u>{b}</u>{c}</span>
+            <!-- The rail is icon-only: the full name is in aria-label and the hover title, so nothing clips. -->
+            <span class="sr-only">{t(m.labelKey)}</span>
           {:else}
             {@const [a, b, c] = parts(t(m.labelKey), m.altKey)}
             <span class="label">{a}<u>{b}</u>{c}</span>
@@ -352,12 +352,6 @@
   .module :global(svg) {
     flex: none;
   }
-  .short {
-    font-size: 11px;
-    line-height: 1;
-    color: var(--sidebar-muted);
-  }
-  .short u,
   .label u {
     text-decoration-thickness: 2px;
     text-underline-offset: 2px;

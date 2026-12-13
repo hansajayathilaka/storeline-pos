@@ -38,7 +38,7 @@
 
   // Resume a parked draft handed over by the drafts screen before the state reads the tab.
   if (!tabState.draft && tabParams.draft) {
-    tabState.draft = structuredClone(tabParams.draft as InvoiceDraft);
+    tabState.draft = JSON.parse(JSON.stringify(tabParams.draft)) as InvoiceDraft;
     tabState.client_request_id =
       (tabParams.client_request_id as string | undefined) ??
       (tabParams.draft as { draft_id?: string }).draft_id;

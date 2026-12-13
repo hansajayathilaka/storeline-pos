@@ -119,7 +119,7 @@
         oninput={() => void list.run()}
       />
     </label>
-    <label>
+    <label class="lookup-label">
       <span class="th">{t('invoices.customer')}</span>
       <button class="btn lookup" onclick={() => (customerOpen = true)}>
         <span class:empty={list.filters.customer_id === null}>
@@ -294,19 +294,28 @@
   }
   .filters label {
     display: flex;
+    flex: 1 1 140px;
     flex-direction: column;
     gap: 2px;
+    min-width: 0;
   }
   .filters label.grow {
-    flex: 1;
-    min-width: 200px;
+    flex: 2 1 260px;
+  }
+  .filters label.lookup-label {
+    flex: 2 1 260px;
   }
   .filters .amount {
-    width: 120px;
+    flex: 1 1 110px;
+    min-width: 0;
+  }
+  .filters > .btn-primary {
+    flex: 0 0 auto;
   }
   .lookup {
     justify-content: space-between;
-    min-width: 200px;
+    min-width: 0;
+    height: 32px;
   }
   .lookup .empty {
     color: var(--text-muted);

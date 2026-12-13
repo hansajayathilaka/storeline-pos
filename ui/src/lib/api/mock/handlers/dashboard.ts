@@ -91,7 +91,11 @@ export const dashboardHandlers: HandlerTable = {
       receivables_total: { key: 'receivables_total', kind: 'money', value: receivables },
       payables_total: { key: 'payables_total', kind: 'money', value: payables },
       parked_drafts: { key: 'parked_drafts', kind: 'count', value: parkedDrafts },
-      grn_drafts: { key: 'grn_drafts', kind: 'count', value: 0 },
+      grn_drafts: {
+        key: 'grn_drafts',
+        kind: 'count',
+        value: db.grn_drafts.filter((d) => all || d.user_id === user.id).length,
+      },
       last_backup: {
         key: 'last_backup',
         kind: 'datetime',

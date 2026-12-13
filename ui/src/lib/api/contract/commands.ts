@@ -6,8 +6,13 @@ import type {
   LoginRequest,
   PermissionDef,
   Role,
+  RolesUpdateRequest,
   Session,
   User,
+  UsersCreateRequest,
+  UsersDeactivateRequest,
+  UsersResetSecretRequest,
+  UsersUpdateRequest,
 } from './auth';
 import type { DashboardData } from './dashboard';
 import type {
@@ -58,7 +63,53 @@ import type {
   ReceiptValidateRequest,
   ReceiptValidateResult,
 } from './receivables';
-import type { CompanyProfile, NumberSeries, PrinterProfile, SettingDef } from './settings';
+import type {
+  CompanyProfile,
+  NumberSeries,
+  NumberSeriesUpdateRequest,
+  PrinterProfile,
+  SettingDef,
+  SettingsUpdateRequest,
+} from './settings';
+import type {
+  ReportExportRequest,
+  ReportExportResult,
+  ReportPreset,
+  ReportPresetSaveRequest,
+  ReportPrintRequest,
+  ReportResult,
+  ReportRunRequest,
+} from './reports';
+import type {
+  ItemCard,
+  ItemSuggestCodeRequest,
+  ItemSuggestCodeResult,
+  ItemsCreateRequest,
+  ItemsUpdateRequest,
+  StockHistoryRequest,
+  StockHistoryResult,
+  StockOnHandRequest,
+  StockOnHandRow,
+  StockValuationRequest,
+  StockValuationResult,
+} from './inventory';
+import type {
+  Grn,
+  GrnCalculateLineRequest,
+  GrnCalculateLineResult,
+  GrnDraft,
+  GrnGetRequest,
+  GrnListRow,
+  GrnNewDraftRequest,
+  GrnPostRequest,
+  GrnPrintRequest,
+  GrnSaveDraftRequest,
+  GrnSearchRequest,
+  GrnValidateRequest,
+  GrnValidateResult,
+  SavedGrnDraft,
+} from './purchasing';
+import type { ApEntry, ApLedgerRequest, SupplierCard } from './payables';
 
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
 export const COMMAND_NAMES = [
@@ -134,9 +185,14 @@ export const COMMAND_NAMES = [
   'grn_post',
   'grn_get',
   'grn_search',
+  'grn_print',
   // F18 / F19 / F20
   'dashboard_get',
   'report_run',
+  'report_export',
+  'report_print',
+  'report_presets_list',
+  'report_presets_save',
   'print_preview',
   'backup_list',
   // Prototype only (not in the spec): login screen demo list and session restore after a reload.
@@ -152,21 +208,47 @@ export interface CommandMap {
   auth_logout: { req: Record<string, never>; res: null };
   auth_approve: { req: ApproveRequest; res: ApproveResponse };
   users_list: { req: Record<string, never>; res: User[] };
+  users_create: { req: UsersCreateRequest; res: User };
+  users_update: { req: UsersUpdateRequest; res: User };
+  users_deactivate: { req: UsersDeactivateRequest; res: User };
+  users_reset_secret: { req: UsersResetSecretRequest; res: null };
   roles_list: { req: Record<string, never>; res: Role[] };
+  roles_update: { req: RolesUpdateRequest; res: Role };
   permissions_catalogue: { req: Record<string, never>; res: PermissionDef[] };
   company_get: { req: Record<string, never>; res: CompanyProfile };
+  company_update: { req: CompanyProfile; res: CompanyProfile };
   settings_get_all: { req: Record<string, never>; res: SettingDef[] };
+  settings_update: { req: SettingsUpdateRequest; res: SettingDef[] };
   number_series_list: { req: Record<string, never>; res: NumberSeries[] };
+  number_series_update: { req: NumberSeriesUpdateRequest; res: NumberSeries };
   printer_profiles_list: { req: Record<string, never>; res: PrinterProfile[] };
   refdata_list: { req: Record<string, never>; res: RefData };
   items_search: { req: ItemsSearchRequest; res: ItemSearchHit[] };
   items_get: { req: { id: number }; res: Item };
+  items_card: { req: { id: number }; res: ItemCard };
+  items_create: { req: ItemsCreateRequest; res: Item };
+  items_update: { req: ItemsUpdateRequest; res: Item };
+  items_suggest_code: { req: ItemSuggestCodeRequest; res: ItemSuggestCodeResult };
+  stock_on_hand: { req: StockOnHandRequest; res: StockOnHandRow[] };
+  stock_history: { req: StockHistoryRequest; res: StockHistoryResult };
+  stock_valuation: { req: StockValuationRequest; res: StockValuationResult };
   customers_search: { req: CustomersSearchRequest; res: Customer[] };
   customers_get: { req: { id: number }; res: Customer };
   customers_create: { req: CustomersCreateRequest; res: Customer };
   customers_update: { req: CustomersUpdateRequest; res: Customer };
   mechanics_list: { req: Record<string, never>; res: Mechanic[] };
   suppliers_search: { req: SuppliersSearchRequest; res: Supplier[] };
+  suppliers_get: { req: { id: number }; res: Supplier };
+  suppliers_card: { req: { id: number }; res: SupplierCard };
+  ap_ledger: { req: ApLedgerRequest; res: ApEntry[] };
+  grn_new_draft: { req: GrnNewDraftRequest; res: GrnDraft };
+  grn_save_draft: { req: GrnSaveDraftRequest; res: SavedGrnDraft };
+  grn_calculate_line: { req: GrnCalculateLineRequest; res: GrnCalculateLineResult };
+  grn_validate: { req: GrnValidateRequest; res: GrnValidateResult };
+  grn_post: { req: GrnPostRequest; res: Grn };
+  grn_get: { req: GrnGetRequest; res: Grn };
+  grn_search: { req: GrnSearchRequest; res: GrnListRow[] };
+  grn_print: { req: GrnPrintRequest; res: PrintPreviewResult };
   sales_invoice_new_draft: { req: InvoiceNewDraftRequest; res: InvoiceDraft };
   sales_invoice_save_draft: { req: InvoiceSaveDraftRequest; res: SavedDraft };
   sales_invoice_list_drafts: { req: Record<string, never>; res: SavedDraft[] };
@@ -186,6 +268,11 @@ export interface CommandMap {
   receipt_validate: { req: ReceiptValidateRequest; res: ReceiptValidateResult };
   receipt_post: { req: ReceiptPostRequest; res: ReceiptPostResult };
   print_preview: { req: PrintPreviewRequest; res: PrintPreviewResult };
+  report_run: { req: ReportRunRequest; res: ReportResult };
+  report_export: { req: ReportExportRequest; res: ReportExportResult };
+  report_print: { req: ReportPrintRequest; res: PrintPreviewResult };
+  report_presets_list: { req: Record<string, never>; res: ReportPreset[] };
+  report_presets_save: { req: ReportPresetSaveRequest; res: ReportPreset };
   dashboard_get: { req: Record<string, never>; res: DashboardData };
   backup_list: { req: Record<string, never>; res: BackupInfo[] };
   proto_demo_users: { req: Record<string, never>; res: DemoUser[] };

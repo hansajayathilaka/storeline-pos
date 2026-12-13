@@ -2,7 +2,7 @@ import type { LatencyProfile } from '../demo';
 import type { CommandName } from '../types';
 
 const WRITE =
-  /_(create|update|deactivate|reset_secret|post|void|print|save_draft|new_draft|approve)$/;
+  /_(create|update|deactivate|reset_secret|post|void|print|save_draft|new_draft|save|approve)$/;
 
 export function isWrite(cmd: CommandName): boolean {
   return WRITE.test(cmd);

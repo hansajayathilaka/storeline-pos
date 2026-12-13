@@ -401,6 +401,7 @@
   }
   dl > div {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--sp-2);
   }
@@ -409,15 +410,21 @@
   }
   dd {
     margin: 0;
+    white-space: nowrap;
   }
   .net {
     padding: var(--sp-2) 0;
     border-top: 1px solid var(--border-strong);
     border-bottom: 1px solid var(--border-strong);
   }
+  .net dt {
+    white-space: nowrap;
+  }
   .big {
-    font-size: var(--fs-total);
+    font-size: 27px;
     font-weight: 650;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
   }
   .tenders {
     list-style: none;

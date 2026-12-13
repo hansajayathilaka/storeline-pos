@@ -1,4 +1,4 @@
-import type { CompanyProfile, PrintKind, SalesInvoice } from '../../types';
+import type { CompanyProfile, Grn, PrintKind, PrintPreviewResult, SalesInvoice } from '../../types';
 import { formatDate } from '../../../format/date';
 import { formatAmount, formatMoney } from '../../../format/money';
 import { formatQty } from '../../../format/qty';
@@ -142,6 +142,81 @@ export function renderInvoicePreview(
     columns: width,
     title: 'INVOICE',
     copy_label: copyLabel,
+    lines,
+    prototype: true,
+  };
+}
+
+/** F13-FR-010 / F19: a fixed-width goods-received note for the GRN list and preview. */
+export function renderGrnPreview(
+  grn: Grn,
+  company: CompanyProfile,
+  kind: PrintKind,
+): PrintPreviewResult {
+  const width = kind === 'DOT_MATRIX' ? 100 : 42;
+  const lines: string[] = [];
+  const push = (s = ''): void => {
+    lines.push(s.slice(0, width).padEnd(width));
+  };
+
+  push(centre(company.business_name.toUpperCase(), width));
+  for (const a of [company.address1, company.address2, company.address3])
+    if (a) push(centre(a, width));
+  if (company.phone1) push(centre(`Tel ${company.phone1}`, width));
+  push();
+  push(centre('GOODS RECEIVED NOTE', width));
+  push();
+  push(`GRN     : ${grn.number}`);
+  push(`Date    : ${formatDate(grn.business_date)}`);
+  push(`Supplier: ${grn.supplier_name}`);
+  push(`Inv no. : ${grn.supplier_invoice_no}`);
+  push(`Payment : ${grn.payment_type}`);
+  push();
+
+  const codeW = kind === 'DOT_MATRIX' ? 18 : 0;
+  const qtyW = 7;
+  const costW = kind === 'DOT_MATRIX' ? 12 : 10;
+  const valueW = kind === 'DOT_MATRIX' ? 14 : 11;
+  if (kind === 'DOT_MATRIX') {
+    push(
+      `${pad('CODE', codeW)} ${pad('DESCRIPTION', width - codeW - qtyW - costW - valueW - 4)} ${pad('QTY', qtyW, true)} ${pad('COST', costW, true)} ${pad('VALUE', valueW, true)}`,
+    );
+  }
+  push('-'.repeat(width));
+  for (const l of grn.lines) {
+    const desc = `${l.item_code} ${l.description}`.trim();
+    if (kind === 'DOT_MATRIX') {
+      push(
+        `${pad(desc, width - qtyW - costW - valueW - 4)} ${pad(formatQty(l.qty), qtyW, true)} ${pad(formatAmount(l.landed_unit_cost), costW, true)} ${pad(formatAmount(l.value), valueW, true)}`,
+      );
+    } else {
+      push(wrap(desc, width)[0] ?? '');
+      push(
+        `${''.padEnd(2)}${pad(`${formatQty(l.qty)} x ${formatAmount(l.landed_unit_cost)}`, width - 2 - valueW)}${pad(formatAmount(l.value), valueW, true)}`,
+      );
+    }
+  }
+  push('-'.repeat(width));
+  const add = (label: string, value: number): void =>
+    push(`${pad(label, width - valueW)}${pad(formatAmount(value), valueW, true)}`);
+  add('Net', grn.totals.net_total);
+  if (grn.totals.extra_cost_total > 0) add('Extra costs', grn.totals.extra_cost_total);
+  add('GRAND TOTAL', grn.totals.grand_total);
+  if (grn.notes) {
+    push();
+    for (const l of wrap(grn.notes, width)) push(l);
+  }
+  push();
+  push(centre('PROTOTYPE - NOT A REAL GRN', width));
+
+  return {
+    doc_type: 'GRN',
+    doc_id: grn.id,
+    doc_no: grn.number,
+    kind,
+    columns: width,
+    title: 'GRN',
+    copy_label: null,
     lines,
     prototype: true,
   };

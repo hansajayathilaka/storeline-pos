@@ -500,6 +500,7 @@
     flex-direction: column;
     gap: var(--sp-2);
     height: 100%;
+    min-width: 0;
     padding: var(--sp-4) var(--sp-5);
   }
   header {
@@ -547,24 +548,31 @@
   }
   .panels {
     display: grid;
-    grid-template-columns: 1fr 1.2fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     gap: var(--sp-3);
     flex: 1;
     min-height: 0;
+    min-width: 0;
   }
   .panel {
     display: flex;
     flex-direction: column;
     min-height: 0;
+    min-width: 0;
     gap: var(--sp-1);
   }
   .tablewrap {
     flex: 1;
     min-height: 0;
+    min-width: 0;
+    max-width: 100%;
     overflow: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--surface);
+  }
+  .panel table {
+    min-width: 540px;
   }
   table {
     width: 100%;

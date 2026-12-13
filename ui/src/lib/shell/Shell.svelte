@@ -70,8 +70,12 @@
           {:then mod}
             {@const Screen = mod.default}
             <Screen tab={active} />
-          {:catch}
-            <p class="loading neg">{t('common.screenFailed')}</p>
+          {:catch err}
+            {console.error('screen load failed', err)}
+            <p class="loading neg">
+              {t('common.screenFailed')}
+              {err instanceof Error ? ` — ${err.message}` : ''}
+            </p>
           {/await}
         {/key}
       {/if}
@@ -104,7 +108,9 @@
   .screen {
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden; /* every dense table scrolls inside its own region (plan §8: no page-level scroll at 1366) */
     background: var(--bg);
   }
   .screen.counter {

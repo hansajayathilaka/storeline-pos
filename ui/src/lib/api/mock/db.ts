@@ -1,15 +1,21 @@
 import type {
+  ApEntry,
+  ApOpenItem,
   ArEntry,
   ArOpenItem,
+  AuditEntry,
   BackupInfo,
   CashUp,
   CompanyProfile,
   Customer,
+  Grn,
+  GrnDraft,
   InvoiceDraft,
   Item,
   Mechanic,
   NumberSeries,
   Receipt,
+  ReportPreset,
   SalesInvoice,
   PrinterProfile,
   RefData,
@@ -24,9 +30,11 @@ import type {
 import { addDays, daysBetween, todayColombo } from '../../format/date';
 import { COMPANY, PRINTER_PROFILES, buildNumberSeries } from './seed/company';
 import { buildAr } from './seed/ar';
+import { buildAp } from './seed/payables';
 import { buildCustomers, buildSuppliers } from './seed/customers';
 import { buildItems } from './seed/items';
 import { buildInvoices } from './seed/invoices';
+import { buildGrns, type SeededPriceChange } from './seed/purchasing';
 import { buildMechanics } from './seed/mechanics';
 import { buildRefData } from './seed/refdata';
 import { buildRoles } from './seed/roles';
@@ -34,7 +42,7 @@ import { buildSettings } from './seed/settings';
 import { SEED_USERS } from './seed/users';
 
 /** Bump when the seed changes; a different version discards the saved snapshot (plan §7). */
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 5;
 
 export interface StoredUser {
   id: number;
@@ -79,13 +87,21 @@ export interface DbState {
   mechanics: Mechanic[];
   sales_invoices: SalesInvoice[];
   sales_drafts: { draft_id: string; user_id: number; updated_at: Iso; draft: InvoiceDraft }[];
+  grns: Grn[];
+  grn_drafts: { draft_id: string; user_id: number; updated_at: Iso; draft: GrnDraft }[];
+  price_history: SeededPriceChange[];
   ar_open_items: ArOpenItem[];
   ar_entries: ArEntry[];
+  ap_open_items: ApOpenItem[];
+  ap_entries: ApEntry[];
   receipts: Receipt[];
   cash_ups: CashUp[];
   backups: BackupInfo[];
   sessions: SessionRecord[];
   approvals: ApprovalRecord[];
+  report_presets: ReportPreset[];
+  /** F21 audit trail written by the mock administration commands. */
+  audit_log: AuditEntry[];
   /** Failed-login counters by upper-case user code (F01-AC-003, simulated). */
   login_attempts: Record<string, { count: number; locked_until: number }>;
 }
@@ -95,7 +111,9 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
   const { items, movements } = buildItems(suppliers.length, addDays(today, -60));
   const customers = buildCustomers();
   const { invoices, saleMovements, drafts } = buildInvoices(items, customers, today, movements);
+  const grnSeed = buildGrns(items, suppliers, today);
   const { open_items, entries } = buildAr(customers, today);
+  const ap = buildAp(suppliers, today);
   const backups: BackupInfo[] = Array.from({ length: 14 }, (_, i) => ({
     id: 14 - i,
     // 02:00 Asia/Colombo = 20:30 UTC the evening before.
@@ -123,19 +141,26 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
     printer_profiles: PRINTER_PROFILES.map((p) => ({ ...p })),
     refdata: buildRefData(),
     items,
-    stock_movements: [...movements, ...saleMovements],
+    stock_movements: [...movements, ...saleMovements, ...grnSeed.movements],
     customers,
     suppliers,
     mechanics: buildMechanics(),
     sales_invoices: invoices,
     sales_drafts: drafts,
+    grns: grnSeed.grns,
+    grn_drafts: grnSeed.drafts,
+    price_history: grnSeed.priceHistory,
     ar_open_items: open_items,
     ar_entries: entries,
+    ap_open_items: ap.open_items,
+    ap_entries: ap.entries,
     receipts: [],
     cash_ups: [],
     backups,
     sessions: [],
     approvals: [],
+    report_presets: [],
+    audit_log: [],
     login_attempts: {},
   };
 }
@@ -153,6 +178,23 @@ export function rebaseDates(db: DbState, days: number): void {
     d.updated_at = new Date(Date.parse(d.updated_at) + days * 86_400_000).toISOString();
     d.draft.business_date = addDays(d.draft.business_date, days);
   }
+  for (const g of db.grns) {
+    g.business_date = addDays(g.business_date, days);
+    g.supplier_invoice_date = addDays(g.supplier_invoice_date, days);
+    g.posted_at = new Date(Date.parse(g.posted_at) + days * 86_400_000).toISOString();
+  }
+  for (const d of db.grn_drafts) {
+    d.updated_at = new Date(Date.parse(d.updated_at) + days * 86_400_000).toISOString();
+    d.draft.business_date = addDays(d.draft.business_date, days);
+    d.draft.supplier_invoice_date = addDays(d.draft.supplier_invoice_date, days);
+  }
+  for (const h of db.price_history)
+    h.changed_at = new Date(Date.parse(h.changed_at) + days * 86_400_000).toISOString();
+  for (const i of db.ap_open_items) {
+    i.doc_date = addDays(i.doc_date, days);
+    i.due_date = addDays(i.due_date, days);
+  }
+  for (const e of db.ap_entries) e.business_date = addDays(e.business_date, days);
   for (const i of db.ar_open_items) {
     i.doc_date = addDays(i.doc_date, days);
     i.due_date = addDays(i.due_date, days);

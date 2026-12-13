@@ -70,28 +70,6 @@ export interface SalesInvoice extends Omit<InvoiceDraft, 'draft_id'> {
   client_request_id: string;
 }
 
-export interface GrnLine {
-  line_no: number;
-  item_id: number;
-  qty: Milli;
-  supplier_price: Cents;
-  discount_bp: Bp;
-  unit_cost: Cents;
-  landed_unit_cost: Cents;
-  margin_bp: Bp;
-  selling_price: Cents;
-  previous_selling_price: Cents;
-  update_price: boolean;
-  value: Cents;
-  label_qty: Milli;
-}
-
-export interface ReportResult {
-  columns: { key: string; label: string; align?: 'left' | 'right' }[];
-  rows: Record<string, string | number>[];
-  totals: Record<string, string | number>;
-}
-
 export type { Warning, FieldError };
 
 /** A parked draft together with who owns it (managers see everyone's, F06-FR-010). */
@@ -157,8 +135,10 @@ export interface InvoiceVoidRequest {
 
 export type PrintKind = 'DOT_MATRIX' | 'THERMAL';
 
+export type PrintDocType = 'SALES_INVOICE' | 'GRN' | 'REPORT';
+
 export interface PrintPreviewRequest {
-  doc_type: 'SALES_INVOICE';
+  doc_type: PrintDocType;
   doc_id: number;
   kind?: PrintKind;
 }
@@ -170,7 +150,7 @@ export interface SalesInvoicePrintRequest {
 }
 
 export interface PrintPreviewResult {
-  doc_type: 'SALES_INVOICE';
+  doc_type: PrintDocType;
   doc_id: number;
   doc_no: string;
   kind: PrintKind;

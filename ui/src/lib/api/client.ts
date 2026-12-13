@@ -27,16 +27,48 @@ export function createApi(tr: Transport) {
     },
     admin: {
       users: () => invoke(tr, 'users_list', none),
+      createUser: (req: CommandMap['users_create']['req']) => invoke(tr, 'users_create', req),
+      updateUser: (req: CommandMap['users_update']['req']) => invoke(tr, 'users_update', req),
+      deactivateUser: (req: CommandMap['users_deactivate']['req']) =>
+        invoke(tr, 'users_deactivate', req),
+      resetUserSecret: (req: CommandMap['users_reset_secret']['req']) =>
+        invoke(tr, 'users_reset_secret', req),
       roles: () => invoke(tr, 'roles_list', none),
+      updateRole: (req: CommandMap['roles_update']['req']) => invoke(tr, 'roles_update', req),
+      permissionCatalogue: () => invoke(tr, 'permissions_catalogue', none),
       company: () => invoke(tr, 'company_get', none),
+      updateCompany: (req: CommandMap['company_update']['req']) =>
+        invoke(tr, 'company_update', req),
       settings: () => invoke(tr, 'settings_get_all', none),
+      updateSettings: (req: CommandMap['settings_update']['req']) =>
+        invoke(tr, 'settings_update', req),
       numberSeries: () => invoke(tr, 'number_series_list', none),
+      updateNumberSeries: (req: CommandMap['number_series_update']['req']) =>
+        invoke(tr, 'number_series_update', req),
       printerProfiles: () => invoke(tr, 'printer_profiles_list', none),
       backups: () => invoke(tr, 'backup_list', none),
+    },
+    reports: {
+      run: (req: CommandMap['report_run']['req']) => invoke(tr, 'report_run', req),
+      export: (req: CommandMap['report_export']['req']) => invoke(tr, 'report_export', req),
+      print: (req: CommandMap['report_print']['req']) => invoke(tr, 'report_print', req),
+      presets: () => invoke(tr, 'report_presets_list', none),
+      savePreset: (req: CommandMap['report_presets_save']['req']) =>
+        invoke(tr, 'report_presets_save', req),
     },
     items: {
       search: (req: CommandMap['items_search']['req']) => invoke(tr, 'items_search', req),
       get: (id: number) => invoke(tr, 'items_get', { id }),
+      card: (id: number) => invoke(tr, 'items_card', { id }),
+      create: (req: CommandMap['items_create']['req']) => invoke(tr, 'items_create', req),
+      update: (req: CommandMap['items_update']['req']) => invoke(tr, 'items_update', req),
+      suggestCode: (req: CommandMap['items_suggest_code']['req']) =>
+        invoke(tr, 'items_suggest_code', req),
+    },
+    stock: {
+      onHand: (req: CommandMap['stock_on_hand']['req']) => invoke(tr, 'stock_on_hand', req),
+      history: (req: CommandMap['stock_history']['req']) => invoke(tr, 'stock_history', req),
+      valuation: (req: CommandMap['stock_valuation']['req']) => invoke(tr, 'stock_valuation', req),
     },
     customers: {
       search: (req: CommandMap['customers_search']['req']) => invoke(tr, 'customers_search', req),
@@ -59,6 +91,22 @@ export function createApi(tr: Transport) {
     },
     suppliers: {
       search: (req: CommandMap['suppliers_search']['req']) => invoke(tr, 'suppliers_search', req),
+      get: (id: number) => invoke(tr, 'suppliers_get', { id }),
+      card: (id: number) => invoke(tr, 'suppliers_card', { id }),
+    },
+    ap: {
+      ledger: (req: CommandMap['ap_ledger']['req']) => invoke(tr, 'ap_ledger', req),
+    },
+    grn: {
+      newDraft: (req: CommandMap['grn_new_draft']['req']) => invoke(tr, 'grn_new_draft', req),
+      saveDraft: (req: CommandMap['grn_save_draft']['req']) => invoke(tr, 'grn_save_draft', req),
+      calculateLine: (req: CommandMap['grn_calculate_line']['req']) =>
+        invoke(tr, 'grn_calculate_line', req),
+      validate: (req: CommandMap['grn_validate']['req']) => invoke(tr, 'grn_validate', req),
+      post: (req: CommandMap['grn_post']['req']) => invoke(tr, 'grn_post', req),
+      get: (req: CommandMap['grn_get']['req']) => invoke(tr, 'grn_get', req),
+      search: (req: CommandMap['grn_search']['req']) => invoke(tr, 'grn_search', req),
+      print: (req: CommandMap['grn_print']['req']) => invoke(tr, 'grn_print', req),
     },
     refdata: { list: () => invoke(tr, 'refdata_list', none) },
     dashboard: { get: () => invoke(tr, 'dashboard_get', none) },

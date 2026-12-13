@@ -1,5 +1,5 @@
 import { api } from '../lib/api/client';
-import type { InvoiceDraft } from '../lib/api/types';
+import type { GrnDraft, InvoiceDraft } from '../lib/api/types';
 import { registerScreens } from '../lib/shell/registry';
 import type { Tab } from '../lib/shell/tabs.svelte';
 
@@ -7,6 +7,12 @@ async function parkInvoice(tab: Tab): Promise<void> {
   const draft = tab.state.draft as InvoiceDraft | undefined;
   if (!draft) return;
   await api.sales.saveDraft({ draft });
+}
+
+async function parkGrn(tab: Tab): Promise<void> {
+  const draft = tab.state.draft as GrnDraft | undefined;
+  if (!draft) return;
+  await api.grn.saveDraft({ draft });
 }
 
 /**
@@ -20,6 +26,17 @@ registerScreens([
     titleKey: 'screen.dashboard',
     closable: false,
     load: () => import('./f18-reports/DashboardScreen.svelte'),
+  },
+  {
+    id: 'reports.index',
+    titleKey: 'menu.reports.index',
+    load: () => import('./f18-reports/ReportsIndexScreen.svelte'),
+  },
+  {
+    id: 'reports.view',
+    titleKey: 'screen.reportViewer',
+    multiInstance: true,
+    load: () => import('./f18-reports/ReportViewerScreen.svelte'),
   },
   {
     id: 'sales.invoice.new',
@@ -69,5 +86,79 @@ registerScreens([
     multiInstance: true,
     document: true,
     load: () => import('./f10-customers/CustomerCardScreen.svelte'),
+  },
+  {
+    id: 'items.list',
+    titleKey: 'screen.items',
+    load: () => import('./f04-items/ItemListScreen.svelte'),
+  },
+  {
+    id: 'items.card',
+    titleKey: 'screen.itemCard',
+    multiInstance: true,
+    document: true,
+    load: () => import('./f04-items/ItemCardScreen.svelte'),
+  },
+  {
+    id: 'stock.inventory',
+    titleKey: 'screen.inventory',
+    load: () => import('./f05-stock/InventoryScreen.svelte'),
+  },
+  {
+    id: 'stock.history',
+    titleKey: 'screen.stockHistory',
+    multiInstance: true,
+    document: true,
+    load: () => import('./f05-stock/StockHistoryScreen.svelte'),
+  },
+  {
+    id: 'suppliers.list',
+    titleKey: 'screen.suppliers',
+    load: () => import('./f12-suppliers/SupplierListScreen.svelte'),
+  },
+  {
+    id: 'suppliers.card',
+    titleKey: 'screen.supplierCard',
+    multiInstance: true,
+    document: true,
+    load: () => import('./f12-suppliers/SupplierCardScreen.svelte'),
+  },
+  {
+    id: 'grn.list',
+    titleKey: 'screen.grns',
+    load: () => import('./f13-purchasing/GrnListScreen.svelte'),
+  },
+  {
+    id: 'grn.new',
+    titleKey: 'screen.grn',
+    multiInstance: true,
+    document: true,
+    park: parkGrn,
+    load: () => import('./f13-purchasing/GrnScreen.svelte'),
+  },
+  {
+    id: 'settings.company',
+    titleKey: 'menu.settings.company',
+    load: () => import('./f02-settings/CompanyScreen.svelte'),
+  },
+  {
+    id: 'settings.catalogue',
+    titleKey: 'menu.settings.catalogue',
+    load: () => import('./f02-settings/SettingsCatalogueScreen.svelte'),
+  },
+  {
+    id: 'settings.number_series',
+    titleKey: 'menu.settings.numberSeries',
+    load: () => import('./f02-settings/NumberSeriesScreen.svelte'),
+  },
+  {
+    id: 'users.list',
+    titleKey: 'menu.settings.users',
+    load: () => import('./f01-auth/UsersScreen.svelte'),
+  },
+  {
+    id: 'roles.matrix',
+    titleKey: 'menu.settings.roles',
+    load: () => import('./f01-auth/RolesScreen.svelte'),
   },
 ]);

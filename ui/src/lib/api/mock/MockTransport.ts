@@ -89,10 +89,12 @@ export class MockTransport implements TokenTransport, DemoControls {
     const ctx: Ctx = { db: this.db, user, permissions, token: this.token, now: this.now };
 
     // Clone in and out so callers can never mutate the database by holding a reference.
-    const input = structuredClone(req) as never;
+    // Requests may be Svelte $state proxies; structuredClone cannot clone proxies, so use
+    // a JSON round-trip (DTOs are JSON-safe by design).
+    const input = JSON.parse(JSON.stringify(req)) as never;
     const out = handler(ctx, input);
     if (isWrite(cmd) || PERSISTING.has(cmd)) this.save();
-    return structuredClone(out) as Res;
+    return JSON.parse(JSON.stringify(out)) as Res;
   }
 
   private save(): void {
