@@ -174,10 +174,15 @@ function approvalTokenOf(draft: InvoiceDraft, explicit?: string): string | null 
   return explicit ?? draft.lines.find((l) => l.approval_token)?.approval_token ?? null;
 }
 
-function approvalFor(ctx: Ctx, token: string | null): { approver_name: string } | null {
+function approvalFor(
+  ctx: Ctx,
+  token: string | null,
+  action: string,
+): { approver_name: string } | null {
   if (!token) return null;
   const record = ctx.db.approvals.find((a) => a.token === token && !a.used);
   if (!record) return null;
+  if (record.action !== action) return null;
   if (record.expires_at <= new Date(ctx.now()).toISOString()) return null;
   const approver = ctx.db.users.find((u) => u.id === record.approver_id);
   return { approver_name: approver?.full_name ?? 'Supervisor' };
@@ -186,7 +191,7 @@ function approvalFor(ctx: Ctx, token: string | null): { approver_name: string } 
 function requireFloorApproval(ctx: Ctx, draft: InvoiceDraft, prepared: Prepared): void {
   if (prepared.belowFloor.length === 0) return;
   const token = approvalTokenOf(draft);
-  if (approvalFor(ctx, token)) return;
+  if (approvalFor(ctx, token, 'sales.invoice.price_below_cost')) return;
   const first = prepared.belowFloor[0];
   if (!first) return;
   fail('APPROVAL_REQUIRED', 'Price below cost. A supervisor must approve this line.', {
@@ -414,7 +419,7 @@ export const salesHandlers: HandlerTable = {
     }
 
     const token = approvalTokenOf(draft, req.approval_token);
-    const approval = approvalFor(ctx, token);
+    const approval = approvalFor(ctx, token, 'sales.invoice.price_below_cost');
     if (prepared.belowFloor.length > 0 && token) {
       const record = ctx.db.approvals.find((a) => a.token === token);
       if (record) record.used = true;

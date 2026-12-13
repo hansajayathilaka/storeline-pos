@@ -298,6 +298,30 @@ describe('sales_invoice_validate / post', () => {
     expect(second.code).toBe('APPROVAL_REQUIRED');
   });
 
+  it('f01_fr_007_approval_token_is_bound_to_its_action', async () => {
+    const m = mock();
+    await login(m, 'CASH', '3333');
+    const floor = db0.items.find((i) => i.code === 'MBRK PU150 02');
+    if (!floor) throw new Error('floor fixture');
+    const d = draft([line(floor.code, 1000, 110000)], [{ kind: 'CASH', amount: 110000 }]);
+    d.lines[0]!.line_no = 1;
+    const wrong = await m.call<unknown, { approval_token: string }>('auth_approve', {
+      action: 'sales.cash_up.approve',
+      approver_code: 'MGR',
+      secret: '2222',
+      reason: 'Wrong action',
+    });
+    d.lines[0]!.approval_token = wrong.approval_token;
+    const fail = await rejection(
+      m.call('sales_invoice_post', {
+        draft: d,
+        acknowledged_warnings: [],
+        client_request_id: 'wrong-action-1',
+      }),
+    );
+    expect(fail.code).toBe('APPROVAL_REQUIRED');
+  });
+
   it('f06_ac_005_client_request_id_makes_posting_idempotent', async () => {
     const m = mock();
     await login(m, 'CASH', '3333');

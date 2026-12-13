@@ -274,9 +274,9 @@ export class InvoiceState {
     return this.totals?.net_total ?? 0;
   }
 
-  private tenderedExceptCash(): number {
+  private tenderedForRemaining(): number {
     if (!this.draft) return 0;
-    return this.draft.tenders.reduce((a, t) => a + t.amount, 0);
+    return this.draft.tenders.reduce((a, t) => (t.kind === 'ON_ACCOUNT' ? a : a + t.amount), 0);
   }
 
   async prefillCash(): Promise<void> {
@@ -289,7 +289,14 @@ export class InvoiceState {
   async addTender(kind: 'CASH' | 'CHEQUE' | 'CARD' | 'ON_ACCOUNT'): Promise<void> {
     if (!this.draft) return;
     if (kind === 'ON_ACCOUNT') {
-      const remaining = Math.max(0, this.due - this.tenderedExceptCash());
+      // Opening the dialog pre-fills cash for the full amount. Choosing "On account"
+      // must replace that cash prefill, not add a second tender for the same money.
+      const onlyCashPrefill =
+        this.draft.tenders.length === 1 &&
+        this.draft.tenders[0]?.kind === 'CASH' &&
+        this.draft.tenders[0]?.amount === this.due;
+      if (onlyCashPrefill) this.draft.tenders = [];
+      const remaining = Math.max(0, this.due - this.tenderedForRemaining());
       this.draft.tenders.push({ kind, amount: remaining });
     } else {
       this.draft.tenders.push({ kind, amount: 0 });

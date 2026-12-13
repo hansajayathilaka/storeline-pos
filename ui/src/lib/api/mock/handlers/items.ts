@@ -130,6 +130,10 @@ export const itemHandlers: HandlerTable = {
       fail('VALIDATION', 'Enter the item description.', { field: 'description' });
     if (ctx.db.items.some((i) => i.code.toUpperCase() === code))
       fail('VALIDATION', 'That item code is already used.', { field: 'code' });
+    if ((req.selling_price ?? 0) > 0 && !ctx.permissions.includes('items.edit_price'))
+      fail('FORBIDDEN', 'Setting a selling price needs the price permission.', {
+        field: 'selling_price',
+      });
 
     const item: Item = {
       id: nextItemId(ctx),

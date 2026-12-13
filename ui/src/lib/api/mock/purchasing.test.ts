@@ -266,3 +266,26 @@ describe('item card and edits (F04)', () => {
     expect(saved.description).toBe('Changed description');
   });
 });
+
+describe('item create permission (F04)', () => {
+  it('f04_br_002_storekeeper_cannot_set_selling_price_on_create', async () => {
+    const m = mock();
+    await login(m, 'STORE', '4444');
+    const base = {
+      code: 'TESTNEW 01',
+      description: 'Test item',
+      make: 'Local',
+      category: 'Other',
+      unit: 'Nos',
+      selling_price: 10000,
+    };
+    const denied = await rejection(m.call('items_create', base));
+    expect(denied.code).toBe('FORBIDDEN');
+    const ok = await m.call<unknown, Item>('items_create', {
+      ...base,
+      code: 'TESTNEW 02',
+      selling_price: 0,
+    });
+    expect(ok.code).toBe('TESTNEW 02');
+  });
+});
