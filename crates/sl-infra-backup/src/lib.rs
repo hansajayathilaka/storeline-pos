@@ -1,3 +1,15 @@
-//! `sl-infra-backup` — online SQLite backup, rotation, verify and restore.
+//! `sl-infra-backup` — online SQLite backup, verify and restore.
 //!
-//! Populated in slice 2 of the backend plan (see `docs/04-plan/backend-m0-m2-plan.md` §3.2).
+//! Implements the data-layer part of F20: consistent backups through SQLite's
+//! online backup API, a JSON manifest per backup, verification and restore.
+//!
+//! Kept reusable so `sl-infra-sqlite` can take the pre-upgrade backup required by
+//! NFR-REL-006 / F20-FR-010 during bootstrap.
+
+pub mod error;
+pub mod manifest;
+pub mod online;
+
+pub use error::{BackupError, Result};
+pub use manifest::BackupManifest;
+pub use online::{create_backup, integrity_check, restore_backup, sha256_file, verify_backup};
