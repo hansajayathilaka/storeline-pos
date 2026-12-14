@@ -108,6 +108,18 @@ Labels: `F5` reload · `F8` print stub. Printers: `↑↓` template · `Enter` p
 Run the demo in an app window (`msedge --app=http://localhost:5173 --start-fullscreen`); `?probe=1` tells you
 which keys the browser lets the page see.
 
+## Firebase Hosting
+
+Live prototype: **https://storeline-pos.web.app**
+
+```sh
+cd ..                      # repo root
+pnpm -C ui build
+firebase deploy --only hosting --project inventory-management-44d6c
+```
+
+The `storeline-pos` Hosting site is configured in `firebase.json`. The default Firebase site for this project is left untouched.
+
 ## What is mocked
 
 Everything behind `lib/api/mock/`: authentication (plain-text PINs, no idle timeout), persistence (one
