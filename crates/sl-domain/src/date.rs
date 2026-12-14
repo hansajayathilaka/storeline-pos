@@ -1,0 +1,159 @@
+use thiserror::Error;
+use time::Date;
+use time::Duration;
+use time::OffsetDateTime;
+use time::UtcOffset;
+use time::format_description::FormatItem;
+use time::macros::format_description;
+
+const YMD: &[FormatItem<'_>] = format_description!("[year]-[month]-[day]");
+
+/// Business date, stored and exchanged as `YYYY-MM-DD` (data-conventions §1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DateYmd(pub(crate) Date);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum DateError {
+    #[error("date must be in YYYY-MM-DD format")]
+    InvalidFormat,
+    #[error("business date cannot be in the future")]
+    FutureBusinessDate,
+    #[error("date components are out of range")]
+    OutOfRange,
+}
+
+impl DateYmd {
+    pub fn parse(s: &str) -> Result<Self, DateError> {
+        Date::parse(s, YMD)
+            .map(Self)
+            .map_err(|_| DateError::InvalidFormat)
+    }
+
+    pub fn from_ymd(year: i32, month: u8, day: u8) -> Result<Self, DateError> {
+        let month = time::Month::try_from(month).map_err(|_| DateError::OutOfRange)?;
+        Date::from_calendar_date(year, month, day)
+            .map(Self)
+            .map_err(|_| DateError::OutOfRange)
+    }
+
+    pub fn from_time(date: Date) -> Self {
+        Self(date)
+    }
+
+    pub fn to_time(self) -> Date {
+        self.0
+    }
+
+    pub fn format(self) -> String {
+        self.0
+            .format(YMD)
+            .unwrap_or_else(|_| unreachable!("YMD format is infallible"))
+    }
+
+    pub fn add_days(self, days: i64) -> Option<Self> {
+        self.0.checked_add(Duration::days(days)).map(Self)
+    }
+
+    pub fn is_after(self, other: Self) -> bool {
+        self.0 > other.0
+    }
+}
+
+/// UTC timestamp (ISO-8601). Displayed in Asia/Colombo (+05:30), a fixed offset
+/// with no DST (tech-stack §1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Timestamp(pub(crate) OffsetDateTime);
+
+impl Timestamp {
+    pub fn now_utc() -> Self {
+        Self(OffsetDateTime::now_utc())
+    }
+
+    pub fn from_iso8601(s: &str) -> Result<Self, DateError> {
+        use time::format_description::well_known::Rfc3339;
+        OffsetDateTime::parse(s, &Rfc3339)
+            .map(Self)
+            .map_err(|_| DateError::InvalidFormat)
+    }
+
+    pub fn to_iso8601(self) -> String {
+        use time::format_description::well_known::Rfc3339;
+        self.0
+            .format(&Rfc3339)
+            .unwrap_or_else(|_| unreachable!("Rfc3339 format is infallible"))
+    }
+
+    pub fn plus_minutes(self, minutes: i64) -> Self {
+        Self(self.0 + Duration::minutes(minutes))
+    }
+
+    pub fn in_colombo(self) -> Self {
+        Self(self.0.to_offset(colombo_offset()))
+    }
+}
+
+/// Sri Lanka is a fixed +05:30 offset with no daylight saving.
+pub fn colombo_offset() -> UtcOffset {
+    match UtcOffset::from_hms(5, 30, 0) {
+        Ok(offset) => offset,
+        Err(_) => unreachable!("+05:30 is always a valid offset"),
+    }
+}
+
+/// data-conventions §7: business dates may not be in the future (cheque dates are
+/// handled separately by the cheque feature).
+pub fn check_not_future(business_date: DateYmd, today: DateYmd) -> Result<(), DateError> {
+    if business_date.is_after(today) {
+        Err(DateError::FutureBusinessDate)
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dc7_future_business_date_refused() {
+        let today = DateYmd::parse("2026-12-14").unwrap();
+        let tomorrow = DateYmd::parse("2026-12-15").unwrap();
+        let yesterday = DateYmd::parse("2026-12-13").unwrap();
+
+        assert_eq!(
+            check_not_future(tomorrow, today),
+            Err(DateError::FutureBusinessDate)
+        );
+        assert_eq!(check_not_future(today, today), Ok(()));
+        assert_eq!(check_not_future(yesterday, today), Ok(()));
+    }
+
+    #[test]
+    fn parse_and_format_roundtrip() {
+        let d = DateYmd::parse("2026-04-01").unwrap();
+        assert_eq!(d.format(), "2026-04-01");
+        assert_eq!(DateYmd::from_ymd(2026, 4, 1).unwrap(), d);
+        assert_eq!(d.add_days(1).unwrap().format(), "2026-04-02");
+        assert_eq!(d.add_days(-1).unwrap().format(), "2026-03-31");
+    }
+
+    #[test]
+    fn invalid_format_rejected() {
+        assert_eq!(DateYmd::parse("14-12-2026"), Err(DateError::InvalidFormat));
+        assert_eq!(DateYmd::parse("not-a-date"), Err(DateError::InvalidFormat));
+    }
+
+    #[test]
+    fn colombo_offset_is_plus_530() {
+        assert_eq!(colombo_offset().whole_hours(), 5);
+        assert_eq!(colombo_offset().minutes_past_hour(), 30);
+    }
+
+    #[test]
+    fn timestamp_roundtrip_and_minutes() {
+        let t = Timestamp::from_iso8601("2026-12-14T10:00:00Z").unwrap();
+        assert_eq!(t.plus_minutes(5).to_iso8601(), "2026-12-14T10:05:00Z");
+        let local = t.in_colombo();
+        assert_eq!(local.to_iso8601(), "2026-12-14T15:30:00+05:30");
+    }
+}
