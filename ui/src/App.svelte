@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import CommentLayer from './lib/comments/CommentLayer.svelte';
   import { keys } from './lib/keyboard/manager.svelte';
   import { session } from './lib/session/session.svelte';
   import Shell from './lib/shell/Shell.svelte';
@@ -20,4 +21,5 @@
   {:else}
     <LoginScreen />
   {/if}
+  <CommentLayer />
 {/if}
