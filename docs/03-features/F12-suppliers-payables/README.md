@@ -49,7 +49,7 @@ Supplier balances · overdue · outstanding invoices · ageing · supplier state
 Supplier list / edit / card · Supplier bill · Supplier payment · Credit/debit note · Reports.
 
 ## 6. Data
-`suppliers` (id, code UNIQUE, name, address1..3, city, contact_person, mobile, phone, email, terms_days, bank_name, bank_account_no, notes, is_active)
+`suppliers` (id, code UNIQUE, name, short_name, address1..3, city, contact_person, mobile, phone, email, terms_days, bank_name, bank_account_no, notes, is_active). `short_name` is shown on price-tag line 3 (F14) and defaults to the first 8 characters of the code.
 `ap_open_items` (id, supplier_id, doc_type, doc_id, doc_no, supplier_invoice_no, doc_date, due_date, original_amount (+ owed / − debit), open_amount, status)
 `ap_allocations`, `ap_entries` — same structure as F10.
 `supplier_payments` (id, number, business_date, supplier_id, method, cash_account_id NULL, bank_account_id NULL, cheque_id NULL, amount, advance_amount, status, notes)

@@ -8,9 +8,38 @@ import type { AuditSearchRequest } from './AuditSearchRequest';
 import type { ChangeSecretRequest } from './ChangeSecretRequest';
 import type { CompanyProfile } from './CompanyProfile';
 import type { CompanyUpdateRequest } from './CompanyUpdateRequest';
+import type { Customer } from './Customer';
+import type { CustomerCard } from './CustomerCard';
+import type { CustomerCreateRequest } from './CustomerCreateRequest';
+import type { CustomerCreateResponse } from './CustomerCreateResponse';
+import type { CustomerIdRequest } from './CustomerIdRequest';
+import type { CustomerSearchRequest } from './CustomerSearchRequest';
+import type { CustomerSearchResponse } from './CustomerSearchResponse';
+import type { CustomerUpdateRequest } from './CustomerUpdateRequest';
+import type { CustomerUpdateResponse } from './CustomerUpdateResponse';
 import type { DocumentPrinterMapResponse } from './DocumentPrinterMapResponse';
 import type { Empty } from './Empty';
+import type { Item } from './Item';
+import type { ItemCard } from './ItemCard';
+import type { ItemCreateRequest } from './ItemCreateRequest';
+import type { ItemCreateResponse } from './ItemCreateResponse';
+import type { ItemGenerateBarcodeResponse } from './ItemGenerateBarcodeResponse';
+import type { ItemGetRequest } from './ItemGetRequest';
+import type { ItemIdRequest } from './ItemIdRequest';
+import type { ItemSearchRequest } from './ItemSearchRequest';
+import type { ItemSearchResponse } from './ItemSearchResponse';
+import type { ItemSuggestCodeRequest } from './ItemSuggestCodeRequest';
+import type { ItemSuggestCodeResponse } from './ItemSuggestCodeResponse';
+import type { ItemUpdateRequest } from './ItemUpdateRequest';
+import type { ItemUpdateResponse } from './ItemUpdateResponse';
 import type { LoginRequest } from './LoginRequest';
+import type { Mechanic } from './Mechanic';
+import type { MechanicCard } from './MechanicCard';
+import type { MechanicCreateRequest } from './MechanicCreateRequest';
+import type { MechanicIdRequest } from './MechanicIdRequest';
+import type { MechanicSearchRequest } from './MechanicSearchRequest';
+import type { MechanicSearchResponse } from './MechanicSearchResponse';
+import type { MechanicUpdateRequest } from './MechanicUpdateRequest';
 import type { NumberSeries } from './NumberSeries';
 import type { NumberSeriesListResponse } from './NumberSeriesListResponse';
 import type { NumberSeriesUpdateRequest } from './NumberSeriesUpdateRequest';
@@ -37,6 +66,17 @@ import type { SettingsResponse } from './SettingsResponse';
 import type { SettingsUpdateRequest } from './SettingsUpdateRequest';
 import type { SetupOwnerRequest } from './SetupOwnerRequest';
 import type { SetupOwnerResponse } from './SetupOwnerResponse';
+import type { StockOnHandRequest } from './StockOnHandRequest';
+import type { StockOnHandResponse } from './StockOnHandResponse';
+import type { Supplier } from './Supplier';
+import type { SupplierCard } from './SupplierCard';
+import type { SupplierCreateRequest } from './SupplierCreateRequest';
+import type { SupplierCreateResponse } from './SupplierCreateResponse';
+import type { SupplierIdRequest } from './SupplierIdRequest';
+import type { SupplierSearchRequest } from './SupplierSearchRequest';
+import type { SupplierSearchResponse } from './SupplierSearchResponse';
+import type { SupplierUpdateRequest } from './SupplierUpdateRequest';
+import type { SupplierUpdateResponse } from './SupplierUpdateResponse';
 import type { User } from './User';
 import type { UserIdRequest } from './UserIdRequest';
 import type { UsersCreateRequest } from './UsersCreateRequest';
@@ -87,6 +127,33 @@ export interface Commands {
   refdata_usage: { req: RefdataKeyRequest; res: RefUsage; access: 'SESSION' };
   audit_search: { req: AuditSearchRequest; res: AuditPage; access: 'SESSION' };
   audit_verify_chain: { req: Empty; res: AuditChainReport; access: 'SESSION' };
+  items_search: { req: ItemSearchRequest; res: ItemSearchResponse; access: 'SESSION' };
+  items_get: { req: ItemGetRequest; res: Item; access: 'SESSION' };
+  items_create: { req: ItemCreateRequest; res: ItemCreateResponse; access: 'SESSION' };
+  items_update: { req: ItemUpdateRequest; res: ItemUpdateResponse; access: 'SESSION' };
+  items_deactivate: { req: ItemIdRequest; res: Item; access: 'SESSION' };
+  items_card: { req: ItemIdRequest; res: ItemCard; access: 'SESSION' };
+  items_generate_barcode: { req: ItemIdRequest; res: ItemGenerateBarcodeResponse; access: 'SESSION' };
+  items_suggest_code: { req: ItemSuggestCodeRequest; res: ItemSuggestCodeResponse; access: 'SESSION' };
+  customers_search: { req: CustomerSearchRequest; res: CustomerSearchResponse; access: 'SESSION' };
+  customers_get: { req: CustomerIdRequest; res: Customer; access: 'SESSION' };
+  customers_create: { req: CustomerCreateRequest; res: CustomerCreateResponse; access: 'SESSION' };
+  customers_update: { req: CustomerUpdateRequest; res: CustomerUpdateResponse; access: 'SESSION' };
+  customers_deactivate: { req: CustomerIdRequest; res: Customer; access: 'SESSION' };
+  customers_card: { req: CustomerIdRequest; res: CustomerCard; access: 'SESSION' };
+  suppliers_search: { req: SupplierSearchRequest; res: SupplierSearchResponse; access: 'SESSION' };
+  suppliers_get: { req: SupplierIdRequest; res: Supplier; access: 'SESSION' };
+  suppliers_create: { req: SupplierCreateRequest; res: SupplierCreateResponse; access: 'SESSION' };
+  suppliers_update: { req: SupplierUpdateRequest; res: SupplierUpdateResponse; access: 'SESSION' };
+  suppliers_deactivate: { req: SupplierIdRequest; res: Supplier; access: 'SESSION' };
+  suppliers_card: { req: SupplierIdRequest; res: SupplierCard; access: 'SESSION' };
+  mechanics_search: { req: MechanicSearchRequest; res: MechanicSearchResponse; access: 'SESSION' };
+  mechanics_get: { req: MechanicIdRequest; res: Mechanic; access: 'SESSION' };
+  mechanics_create: { req: MechanicCreateRequest; res: Mechanic; access: 'SESSION' };
+  mechanics_update: { req: MechanicUpdateRequest; res: Mechanic; access: 'SESSION' };
+  mechanics_deactivate: { req: MechanicIdRequest; res: Mechanic; access: 'SESSION' };
+  mechanics_card: { req: MechanicIdRequest; res: MechanicCard; access: 'SESSION' };
+  stock_on_hand: { req: StockOnHandRequest; res: StockOnHandResponse; access: 'SESSION' };
 }
 
 export type CommandName = keyof Commands;
@@ -130,6 +197,33 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   refdata_usage: 'SESSION',
   audit_search: 'SESSION',
   audit_verify_chain: 'SESSION',
+  items_search: 'SESSION',
+  items_get: 'SESSION',
+  items_create: 'SESSION',
+  items_update: 'SESSION',
+  items_deactivate: 'SESSION',
+  items_card: 'SESSION',
+  items_generate_barcode: 'SESSION',
+  items_suggest_code: 'SESSION',
+  customers_search: 'SESSION',
+  customers_get: 'SESSION',
+  customers_create: 'SESSION',
+  customers_update: 'SESSION',
+  customers_deactivate: 'SESSION',
+  customers_card: 'SESSION',
+  suppliers_search: 'SESSION',
+  suppliers_get: 'SESSION',
+  suppliers_create: 'SESSION',
+  suppliers_update: 'SESSION',
+  suppliers_deactivate: 'SESSION',
+  suppliers_card: 'SESSION',
+  mechanics_search: 'SESSION',
+  mechanics_get: 'SESSION',
+  mechanics_create: 'SESSION',
+  mechanics_update: 'SESSION',
+  mechanics_deactivate: 'SESSION',
+  mechanics_card: 'SESSION',
+  stock_on_hand: 'SESSION',
 };
 
 export const COMMAND_NAMES = Object.keys(COMMAND_ACCESS) as CommandName[];

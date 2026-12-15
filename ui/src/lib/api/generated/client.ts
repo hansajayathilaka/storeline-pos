@@ -38,8 +38,34 @@ export function createClient(t: CommandTransport) {
       get: bind(t, 'company_get'),
       update: bind(t, 'company_update'),
     },
+    customers: {
+      search: bind(t, 'customers_search'),
+      get: bind(t, 'customers_get'),
+      create: bind(t, 'customers_create'),
+      update: bind(t, 'customers_update'),
+      deactivate: bind(t, 'customers_deactivate'),
+      card: bind(t, 'customers_card'),
+    },
     documentPrinterMap: {
       get: bind(t, 'document_printer_map_get'),
+    },
+    items: {
+      search: bind(t, 'items_search'),
+      get: bind(t, 'items_get'),
+      create: bind(t, 'items_create'),
+      update: bind(t, 'items_update'),
+      deactivate: bind(t, 'items_deactivate'),
+      card: bind(t, 'items_card'),
+      generateBarcode: bind(t, 'items_generate_barcode'),
+      suggestCode: bind(t, 'items_suggest_code'),
+    },
+    mechanics: {
+      search: bind(t, 'mechanics_search'),
+      get: bind(t, 'mechanics_get'),
+      create: bind(t, 'mechanics_create'),
+      update: bind(t, 'mechanics_update'),
+      deactivate: bind(t, 'mechanics_deactivate'),
+      card: bind(t, 'mechanics_card'),
     },
     numberSeries: {
       list: bind(t, 'number_series_list'),
@@ -69,6 +95,17 @@ export function createClient(t: CommandTransport) {
     settings: {
       getAll: bind(t, 'settings_get_all'),
       update: bind(t, 'settings_update'),
+    },
+    stock: {
+      onHand: bind(t, 'stock_on_hand'),
+    },
+    suppliers: {
+      search: bind(t, 'suppliers_search'),
+      get: bind(t, 'suppliers_get'),
+      create: bind(t, 'suppliers_create'),
+      update: bind(t, 'suppliers_update'),
+      deactivate: bind(t, 'suppliers_deactivate'),
+      card: bind(t, 'suppliers_card'),
     },
     users: {
       list: bind(t, 'users_list'),

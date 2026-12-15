@@ -72,3 +72,4 @@ GRN entry (header, grid, totals, price info panel) · Quick item dialog · GRN l
 - F13-AC-004 Posting a GRN creates layers, raises on-hand, raises the supplier balance by the grand total, and the journal balances.
 - F13-AC-005 Returning 3 of a 10-unit GRN line uses that GRN's layer cost and lowers the supplier balance by 3 × cost.
 - F13-AC-006 A duplicate supplier invoice no. for the same supplier gives a warning.
+- F13-AC-007 An unknown code typed on a GRN line → quick-create (code, description, category, unit) → the line uses the new item and search finds it.

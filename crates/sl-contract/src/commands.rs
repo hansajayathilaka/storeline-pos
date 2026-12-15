@@ -84,6 +84,38 @@ macro_rules! for_each_command {
             // F21 — audit
             (audit_search, AuditSearchRequest, AuditPage, Session),
             (audit_verify_chain, Empty, AuditChainReport, Session),
+            // F04 — items
+            (items_search, ItemSearchRequest, ItemSearchResponse, Session),
+            (items_get, ItemGetRequest, Item, Session),
+            (items_create, ItemCreateRequest, ItemCreateResponse, Session),
+            (items_update, ItemUpdateRequest, ItemUpdateResponse, Session),
+            (items_deactivate, ItemIdRequest, Item, Session),
+            (items_card, ItemIdRequest, ItemCard, Session),
+            (items_generate_barcode, ItemIdRequest, ItemGenerateBarcodeResponse, Session),
+            (items_suggest_code, ItemSuggestCodeRequest, ItemSuggestCodeResponse, Session),
+            // F10 — customers
+            (customers_search, CustomerSearchRequest, CustomerSearchResponse, Session),
+            (customers_get, CustomerIdRequest, Customer, Session),
+            (customers_create, CustomerCreateRequest, CustomerCreateResponse, Session),
+            (customers_update, CustomerUpdateRequest, CustomerUpdateResponse, Session),
+            (customers_deactivate, CustomerIdRequest, Customer, Session),
+            (customers_card, CustomerIdRequest, CustomerCard, Session),
+            // F12 — suppliers
+            (suppliers_search, SupplierSearchRequest, SupplierSearchResponse, Session),
+            (suppliers_get, SupplierIdRequest, Supplier, Session),
+            (suppliers_create, SupplierCreateRequest, SupplierCreateResponse, Session),
+            (suppliers_update, SupplierUpdateRequest, SupplierUpdateResponse, Session),
+            (suppliers_deactivate, SupplierIdRequest, Supplier, Session),
+            (suppliers_card, SupplierIdRequest, SupplierCard, Session),
+            // F15 — mechanics
+            (mechanics_search, MechanicSearchRequest, MechanicSearchResponse, Session),
+            (mechanics_get, MechanicIdRequest, Mechanic, Session),
+            (mechanics_create, MechanicCreateRequest, Mechanic, Session),
+            (mechanics_update, MechanicUpdateRequest, Mechanic, Session),
+            (mechanics_deactivate, MechanicIdRequest, Mechanic, Session),
+            (mechanics_card, MechanicIdRequest, MechanicCard, Session),
+            // F05 — stock on hand
+            (stock_on_hand, StockOnHandRequest, StockOnHandResponse, Session),
         }
     };
 }

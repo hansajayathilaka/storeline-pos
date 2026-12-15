@@ -73,6 +73,11 @@ pub trait Tx {
     fn series(&self) -> &dyn SeriesRepo;
     fn printers(&self) -> &dyn PrinterRepo;
     fn refdata(&self) -> &dyn RefRepo;
+    fn items(&self) -> &dyn ItemRepo;
+    fn customers(&self) -> &dyn CustomerRepo;
+    fn suppliers(&self) -> &dyn SupplierRepo;
+    fn mechanics(&self) -> &dyn MechanicRepo;
+    fn stock(&self) -> &dyn StockRepo;
     fn audit(&self) -> &dyn AuditRepo;
     fn idempotency(&self) -> &dyn IdempotencyRepo;
 }
@@ -341,6 +346,356 @@ pub trait RefRepo {
         at: &str,
         by: i64,
     ) -> AppResult<RefUsage>;
+}
+
+// ── Items (F04) ───────────────────────────────────────────────────────────────
+
+/// The full item master record, joined with the display names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemRow {
+    pub id: i64,
+    pub code: String,
+    pub part_no: Option<String>,
+    pub description: String,
+    pub make_id: Option<i64>,
+    pub make_name: Option<String>,
+    pub category_id: Option<i64>,
+    pub category_name: Option<String>,
+    pub country_id: Option<i64>,
+    pub unit: String,
+    pub is_stock: bool,
+    pub bin_location: Option<String>,
+    pub selling_price: i64,
+    pub min_price: Option<i64>,
+    pub last_cost: i64,
+    pub last_supplier_discount_bp: i64,
+    pub margin_bp: i64,
+    pub preferred_supplier_id: Option<i64>,
+    pub reorder_level: i64,
+    pub reorder_qty: i64,
+    pub notes: Option<String>,
+    pub is_sundry: bool,
+    pub is_active: bool,
+    pub row_version: i64,
+    pub barcodes: Vec<String>,
+    pub fitments: Vec<FitmentRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FitmentRow {
+    pub vehicle_brand_id: Option<i64>,
+    pub vehicle_brand_name: Option<String>,
+    pub vehicle_model_id: Option<i64>,
+    pub vehicle_model_name: Option<String>,
+    pub is_universal: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FitmentInput {
+    pub vehicle_brand_id: Option<i64>,
+    pub vehicle_model_id: Option<i64>,
+    pub is_universal: bool,
+}
+
+/// One row of `item_price_history`, with the changer's user code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriceHistoryRow {
+    pub id: i64,
+    pub field: String,
+    pub old_value: Option<i64>,
+    pub new_value: Option<i64>,
+    pub changed_at: String,
+    pub changed_by: String,
+    pub source: String,
+}
+
+/// A price-history row to append (F04-FR-007).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriceHistoryRecord {
+    pub field: String,
+    pub old_value: Option<i64>,
+    pub new_value: Option<i64>,
+    pub source: String,
+    pub at: String,
+    pub by: i64,
+}
+
+/// A search hit, before cost gating is applied by the service.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemSearchRow {
+    pub id: i64,
+    pub code: String,
+    pub part_no: Option<String>,
+    pub description: String,
+    pub make: Option<String>,
+    pub category: Option<String>,
+    pub vehicles: Option<String>,
+    pub bin_location: Option<String>,
+    pub on_hand: i64,
+    pub selling_price: i64,
+    pub last_cost: i64,
+    pub equivalents: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ItemSearchQuery {
+    pub query: Option<String>,
+    pub category_id: Option<i64>,
+    pub make_id: Option<i64>,
+    pub vehicle_model_id: Option<i64>,
+    pub vehicle_brand_id: Option<i64>,
+    pub in_stock_only: bool,
+    pub include_inactive: bool,
+    pub limit: usize,
+}
+
+/// Validated, normalised values to write on create.
+#[derive(Debug, Clone, Default)]
+pub struct NewItem {
+    pub code: String,
+    pub part_no: Option<String>,
+    pub description: String,
+    pub make_id: Option<i64>,
+    pub category_id: Option<i64>,
+    pub country_id: Option<i64>,
+    pub unit: String,
+    pub is_stock: bool,
+    pub bin_location: Option<String>,
+    pub selling_price: i64,
+    pub min_price: Option<i64>,
+    pub last_cost: i64,
+    pub margin_bp: i64,
+    pub preferred_supplier_id: Option<i64>,
+    pub reorder_level: i64,
+    pub reorder_qty: i64,
+    pub notes: Option<String>,
+}
+
+/// What an update changes; `None` = leave unchanged.
+#[derive(Debug, Clone, Default)]
+pub struct ItemPatch {
+    pub code: Option<String>,
+    pub part_no: Option<String>,
+    pub description: Option<String>,
+    pub make_id: Option<i64>,
+    pub category_id: Option<i64>,
+    pub country_id: Option<i64>,
+    pub unit: Option<String>,
+    pub is_stock: Option<bool>,
+    pub bin_location: Option<String>,
+    pub selling_price: Option<i64>,
+    pub min_price: Option<i64>,
+    pub last_cost: Option<i64>,
+    pub margin_bp: Option<i64>,
+    pub preferred_supplier_id: Option<i64>,
+    pub reorder_level: Option<i64>,
+    pub reorder_qty: Option<i64>,
+    pub notes: Option<String>,
+}
+
+pub trait ItemRepo {
+    fn get(&self, id: i64) -> AppResult<Option<ItemRow>>;
+    fn find_by_code(&self, code: &str) -> AppResult<Option<ItemRow>>;
+    fn find_id_by_barcode(&self, barcode: &str) -> AppResult<Option<i64>>;
+    fn search(&self, q: &ItemSearchQuery) -> AppResult<Vec<ItemSearchRow>>;
+    fn insert(&self, item: &NewItem, at: &str, by: i64) -> AppResult<i64>;
+    fn update(&self, id: i64, patch: &ItemPatch, at: &str, by: i64) -> AppResult<()>;
+    fn set_active(&self, id: i64, active: bool, at: &str, by: i64) -> AppResult<()>;
+    fn add_barcode(&self, item_id: i64, barcode: &str, kind: &str) -> AppResult<()>;
+    fn set_fitments(&self, item_id: i64, fitments: &[FitmentInput]) -> AppResult<()>;
+    /// Rebuild the `items_fts` row(s) of one item, in the current transaction.
+    fn refresh_search(&self, item_id: i64) -> AppResult<()>;
+    fn equivalents(&self, item_id: i64) -> AppResult<Vec<i64>>;
+    fn price_history(&self, item_id: i64) -> AppResult<Vec<PriceHistoryRow>>;
+    fn add_price_history(&self, item_id: i64, entry: &PriceHistoryRecord) -> AppResult<()>;
+    /// Id of another item with the same part number + make, if any.
+    fn duplicate_part_make(
+        &self,
+        part_no: &str,
+        make_id: Option<i64>,
+        exclude_id: Option<i64>,
+    ) -> AppResult<Option<i64>>;
+    fn barcode_owner(&self, barcode: &str) -> AppResult<Option<i64>>;
+    /// Highest 2-digit sequence already used for `prefix` (a code prefix), +1.
+    fn next_code_sequence(&self, prefix: &str) -> AppResult<u32>;
+}
+
+// ── Parties (F10 / F12 / F15) ─────────────────────────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomerRow {
+    pub id: i64,
+    pub code: String,
+    pub name: String,
+    pub address1: Option<String>,
+    pub address2: Option<String>,
+    pub address3: Option<String>,
+    pub city: Option<String>,
+    pub contact_person: Option<String>,
+    pub mobile: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub nic_br_no: Option<String>,
+    pub group: String,
+    pub credit_limit: i64,
+    pub credit_days: Option<i64>,
+    pub on_hold: bool,
+    pub notes: Option<String>,
+    pub is_active: bool,
+    pub row_version: i64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CustomerPatch {
+    pub name: Option<String>,
+    pub address1: Option<String>,
+    pub address2: Option<String>,
+    pub address3: Option<String>,
+    pub city: Option<String>,
+    pub contact_person: Option<String>,
+    pub mobile: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub nic_br_no: Option<String>,
+    pub group: Option<String>,
+    pub credit_limit: Option<i64>,
+    pub credit_days: Option<i64>,
+    pub on_hold: Option<bool>,
+    pub notes: Option<String>,
+    pub is_active: Option<bool>,
+}
+
+pub trait CustomerRepo {
+    fn get(&self, id: i64) -> AppResult<Option<CustomerRow>>;
+    fn find_by_code(&self, code: &str) -> AppResult<Option<CustomerRow>>;
+    fn search(
+        &self,
+        query: &str,
+        group: Option<&str>,
+        include_inactive: bool,
+        limit: usize,
+    ) -> AppResult<Vec<CustomerRow>>;
+    fn insert(&self, c: &CustomerRow, at: &str, by: i64) -> AppResult<i64>;
+    fn update(&self, id: i64, patch: &CustomerPatch, at: &str, by: i64) -> AppResult<()>;
+    fn set_active(&self, id: i64, active: bool, at: &str, by: i64) -> AppResult<()>;
+    fn mobile_owner(&self, mobile: &str) -> AppResult<Option<i64>>;
+    /// The next `<letter>####` code for a customer whose name starts with
+    /// `letter`.
+    fn next_code(&self, first_letter: char) -> AppResult<String>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupplierRow {
+    pub id: i64,
+    pub code: String,
+    pub name: String,
+    pub short_name: String,
+    pub address1: Option<String>,
+    pub address2: Option<String>,
+    pub address3: Option<String>,
+    pub city: Option<String>,
+    pub contact_person: Option<String>,
+    pub mobile: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub terms_days: i64,
+    pub bank_name: Option<String>,
+    pub bank_account_no: Option<String>,
+    pub notes: Option<String>,
+    pub is_active: bool,
+    pub row_version: i64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SupplierPatch {
+    pub name: Option<String>,
+    pub short_name: Option<String>,
+    pub address1: Option<String>,
+    pub address2: Option<String>,
+    pub address3: Option<String>,
+    pub city: Option<String>,
+    pub contact_person: Option<String>,
+    pub mobile: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub terms_days: Option<i64>,
+    pub bank_name: Option<String>,
+    pub bank_account_no: Option<String>,
+    pub notes: Option<String>,
+    pub is_active: Option<bool>,
+}
+
+pub trait SupplierRepo {
+    fn get(&self, id: i64) -> AppResult<Option<SupplierRow>>;
+    fn find_by_code(&self, code: &str) -> AppResult<Option<SupplierRow>>;
+    fn search(
+        &self,
+        query: &str,
+        include_inactive: bool,
+        limit: usize,
+    ) -> AppResult<Vec<SupplierRow>>;
+    fn insert(&self, s: &SupplierRow, at: &str, by: i64) -> AppResult<i64>;
+    fn update(&self, id: i64, patch: &SupplierPatch, at: &str, by: i64) -> AppResult<()>;
+    fn set_active(&self, id: i64, active: bool, at: &str, by: i64) -> AppResult<()>;
+    fn phone_owner(&self, phone: &str) -> AppResult<Option<i64>>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MechanicRow {
+    pub id: i64,
+    pub code: String,
+    pub name: String,
+    pub garage_name: Option<String>,
+    pub area: Option<String>,
+    pub mobile: Option<String>,
+    pub nic: Option<String>,
+    pub scheme_id: Option<i64>,
+    pub commission_rate_bp: i64,
+    pub customer_id: Option<i64>,
+    pub notes: Option<String>,
+    pub is_active: bool,
+    pub row_version: i64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct MechanicPatch {
+    pub name: Option<String>,
+    pub garage_name: Option<String>,
+    pub area: Option<String>,
+    pub mobile: Option<String>,
+    pub nic: Option<String>,
+    pub scheme_id: Option<i64>,
+    pub customer_id: Option<i64>,
+    pub notes: Option<String>,
+    pub is_active: Option<bool>,
+}
+
+pub trait MechanicRepo {
+    fn get(&self, id: i64) -> AppResult<Option<MechanicRow>>;
+    fn find_by_code(&self, code: &str) -> AppResult<Option<MechanicRow>>;
+    fn search(
+        &self,
+        query: &str,
+        include_inactive: bool,
+        limit: usize,
+    ) -> AppResult<Vec<MechanicRow>>;
+    fn insert(&self, m: &MechanicRow, at: &str, by: i64) -> AppResult<i64>;
+    fn update(&self, id: i64, patch: &MechanicPatch, at: &str, by: i64) -> AppResult<()>;
+    fn set_active(&self, id: i64, active: bool, at: &str, by: i64) -> AppResult<()>;
+}
+
+// ── Stock (F05) ───────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StockBalanceRow {
+    pub item_id: i64,
+    pub qty: i64,
+    pub value: i64,
+}
+
+pub trait StockRepo {
+    /// On-hand quantity and value of each item id; a missing id is `0`.
+    fn on_hand(&self, item_ids: &[i64]) -> AppResult<Vec<StockBalanceRow>>;
 }
 
 // ── Audit and idempotency ─────────────────────────────────────────────────────
