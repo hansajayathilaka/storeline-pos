@@ -32,6 +32,7 @@ Owner, Manager, Storekeeper (edit); all users (read).
 ## 5. Business rules
 - F03-BR-001 Names unique within a list (case-insensitive); trimmed; stored upper-case for category, make and vehicle model.
 - F03-BR-002 A vehicle model's name is unique within its brand.
+- F03-BR-003 A vehicle model merges only into a model of the same brand. A cross-brand merge is refused with `CONFLICT` (reason `BRAND_MISMATCH`), because a fitment's brand is part of the fitment and must not change by a merge.
 
 ## 6. Screens
 One list maintenance screen with a list selector and an editable grid. `Ins` add, `F5` save, `Ctrl+M` merge.

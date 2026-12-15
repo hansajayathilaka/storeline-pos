@@ -552,3 +552,318 @@ fn f02_fr_004_printer_profiles_listed() {
         .entries;
     assert_eq!((map[0].doc_type.as_str(), map[0].copies), ("INVOICE", 2));
 }
+
+/// A custom role that holds `users.edit`/`roles.edit` (but is not the Owner)
+/// and a user holding it, logged in.
+fn user_admin(t: &TestApp, owner: &Ctx) -> Ctx {
+    t.app
+        .roles_create(
+            owner,
+            RolesCreateRequest {
+                client_request_id: "uadmin-role".into(),
+                code: "UADMIN".into(),
+                name: "User admin".into(),
+                permissions: vec![
+                    "users.view".into(),
+                    "users.edit".into(),
+                    "roles.view".into(),
+                    "roles.edit".into(),
+                    "items.edit".into(),
+                ],
+                allows_pin: Some(true),
+                idle_minutes: None,
+                backdate_days: None,
+            },
+        )
+        .unwrap();
+    t.create_user(owner, "UADM1", "UADMIN", "4321");
+    t.login("UADM1", "4321").unwrap()
+}
+
+fn create_with(
+    t: &TestApp,
+    ctx: &Ctx,
+    code: &str,
+    role: &str,
+) -> sl_app::AppResult<sl_contract::dto::User> {
+    t.app.users_create(
+        ctx,
+        UsersCreateRequest {
+            client_request_id: format!("c-{code}"),
+            code: code.into(),
+            full_name: format!("User {code}"),
+            role_codes: vec![role.into()],
+            password: format!("{}-pass", code.to_lowercase()),
+            pin: Some("5555".into()),
+            default_printer_profile_id: None,
+        },
+    )
+}
+
+#[test]
+fn f01_br_004_only_an_owner_can_assign_the_owner_role() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    let admin = user_admin(&t, &owner);
+    t.app
+        .roles_create(
+            &owner,
+            RolesCreateRequest {
+                client_request_id: "low-role".into(),
+                code: "LOW".into(),
+                name: "Low".into(),
+                permissions: vec!["items.edit".into()],
+                allows_pin: None,
+                idle_minutes: None,
+                backdate_days: None,
+            },
+        )
+        .unwrap();
+    t.create_user(&owner, "CASH1", "CASHIER", "1111");
+    let cash_id: i64 = t.sql(|c| {
+        c.query_row("SELECT id FROM users WHERE code = 'CASH1'", [], |r| {
+            r.get(0)
+        })
+    });
+
+    // Create an Owner: refused. A cashier: fine.
+    assert_eq!(
+        code_of(create_with(&t, &admin, "BOSS2", "OWNER")),
+        ErrorCode::Forbidden
+    );
+    assert!(create_with(&t, &admin, "LOW2", "LOW").is_ok());
+    // Promote an existing user to Owner: refused.
+    let promote = t.app.users_update(
+        &admin,
+        UsersUpdateRequest {
+            id: cash_id,
+            full_name: "User CASH1".into(),
+            role_codes: vec!["OWNER".into()],
+            is_active: None,
+            default_printer_profile_id: None,
+            row_version: None,
+        },
+    );
+    assert_eq!(code_of(promote), ErrorCode::Forbidden);
+
+    // The Owner account itself is out of reach: reset, unlock, deactivate, demote.
+    let owner_id: i64 = t.sql(|c| {
+        c.query_row("SELECT id FROM users WHERE code = 'OWNER1'", [], |r| {
+            r.get(0)
+        })
+    });
+    let reset = t.app.users_reset_secret(
+        &admin,
+        sl_contract::dto::UsersResetSecretRequest {
+            id: owner_id,
+            password: Some("take-over-pass".into()),
+            pin: None,
+        },
+    );
+    assert_eq!(code_of(reset), ErrorCode::Forbidden);
+    assert_eq!(
+        code_of(t.app.users_unlock(&admin, UserIdRequest { id: owner_id })),
+        ErrorCode::Forbidden
+    );
+    assert_eq!(
+        code_of(
+            t.app
+                .users_deactivate(&admin, UserIdRequest { id: owner_id })
+        ),
+        ErrorCode::Forbidden
+    );
+    assert!(t.login(OWNER_CODE, OWNER_PASSWORD).is_ok());
+
+    // An Owner can.
+    assert!(create_with(&t, &owner, "BOSS2", "OWNER").is_ok());
+}
+
+#[test]
+fn f01_br_004_cannot_assign_a_role_with_permissions_you_lack() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    let admin = user_admin(&t, &owner);
+    // MANAGER holds permissions UADMIN does not (e.g. sales.invoice.void).
+    assert_eq!(
+        code_of(create_with(&t, &admin, "MGR9", "MANAGER")),
+        ErrorCode::Forbidden
+    );
+}
+
+#[test]
+fn f01_fr_004_roles_cannot_grant_permissions_the_caller_lacks() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    let admin = user_admin(&t, &owner);
+    let create = |id: &str, perms: Vec<&str>| {
+        t.app.roles_create(
+            &admin,
+            RolesCreateRequest {
+                client_request_id: id.into(),
+                code: id.to_uppercase(),
+                name: id.into(),
+                permissions: perms.into_iter().map(String::from).collect(),
+                allows_pin: None,
+                idle_minutes: None,
+                backdate_days: None,
+            },
+        )
+    };
+    // Held by the caller: fine. Not held, or covered only by a wildcard they lack: refused.
+    assert!(create("ok-role", vec!["items.edit", "users.view"]).is_ok());
+    for perms in [
+        vec!["gl.year.close"],
+        vec!["items.edit", "backup.restore"],
+        vec!["settings.*"],
+        vec!["users.*"],
+    ] {
+        assert_eq!(
+            code_of(create("bad-role", perms.clone())),
+            ErrorCode::Forbidden,
+            "{perms:?}"
+        );
+    }
+
+    // Updating: adding a permission they lack is refused; removing is fine.
+    let role = t
+        .app
+        .roles_get(
+            &admin,
+            RoleCodeRequest {
+                code: "OK-ROLE".into(),
+            },
+        )
+        .unwrap();
+    let update = |perms: Vec<&str>| {
+        t.app.roles_update(
+            &admin,
+            RolesUpdateRequest {
+                code: "OK-ROLE".into(),
+                name: None,
+                permissions: perms.into_iter().map(String::from).collect(),
+                allows_pin: None,
+                idle_minutes: None,
+                backdate_days: None,
+                row_version: Some(role.row_version),
+            },
+        )
+    };
+    assert_eq!(
+        code_of(update(vec!["items.edit", "gl.journal"])),
+        ErrorCode::Forbidden
+    );
+    assert!(update(vec!["items.edit"]).is_ok());
+}
+
+/// F01-BR-005 / F04-BR-003: Owner-only rights by name (not only wildcards) are
+/// refused on a custom role, both on create and on update.
+#[test]
+fn f01_br_005_named_owner_only_permission_refused_on_custom_role() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    let create = |code: &str, perms: &[&str]| {
+        t.app.roles_create(
+            &owner,
+            RolesCreateRequest {
+                client_request_id: format!("req-{code}"),
+                code: code.into(),
+                name: code.into(),
+                permissions: perms.iter().map(|p| (*p).to_string()).collect(),
+                allows_pin: None,
+                idle_minutes: None,
+                backdate_days: None,
+            },
+        )
+    };
+    for name in [
+        "items.last_cost.approve",
+        "gl.year.close",
+        "backup.restore",
+        "audit.view",
+    ] {
+        assert_eq!(
+            code_of(create("NAMED", &[name])),
+            ErrorCode::Validation,
+            "{name} must be refused on create"
+        );
+    }
+
+    let role = create("STOREMAN", &["items.edit"]).unwrap();
+    let named_update = t.app.roles_update(
+        &owner,
+        RolesUpdateRequest {
+            code: "STOREMAN".into(),
+            name: None,
+            permissions: vec!["items.edit".into(), "audit.view".into()],
+            allows_pin: None,
+            idle_minutes: None,
+            backdate_days: None,
+            row_version: Some(role.row_version),
+        },
+    );
+    assert_eq!(code_of(named_update), ErrorCode::Validation);
+    let stored = t
+        .app
+        .roles_get(
+            &owner,
+            RoleCodeRequest {
+                code: "STOREMAN".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(stored.permissions, ["items.edit"], "stored grant unchanged");
+}
+
+/// F01-BR-004 / users-and-roles §2: a wildcard cannot carry an Owner-only
+/// right, so `items.*` on a custom role never approves last-cost changes.
+#[test]
+fn f01_br_004_wildcard_cannot_grant_owner_only_permission() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    let create = |code: &str, perms: &[&str]| {
+        t.app.roles_create(
+            &owner,
+            RolesCreateRequest {
+                client_request_id: format!("req-{code}"),
+                code: code.into(),
+                name: code.into(),
+                permissions: perms.iter().map(|p| (*p).to_string()).collect(),
+                allows_pin: None,
+                idle_minutes: None,
+                backdate_days: None,
+            },
+        )
+    };
+    for wild in ["items.*", "gl.*", "audit.*", "settings.*", "roles.*"] {
+        assert_eq!(
+            code_of(create("WILDCARD", &[wild])),
+            ErrorCode::Validation,
+            "{wild} must be refused on create"
+        );
+    }
+
+    let role = create("STOREMAN", &["items.edit"]).unwrap();
+    let update = t.app.roles_update(
+        &owner,
+        RolesUpdateRequest {
+            code: "STOREMAN".into(),
+            name: None,
+            permissions: vec!["items.*".into()],
+            allows_pin: None,
+            idle_minutes: None,
+            backdate_days: None,
+            row_version: Some(role.row_version),
+        },
+    );
+    assert_eq!(code_of(update), ErrorCode::Validation, "refused on update");
+    let stored = t
+        .app
+        .roles_get(
+            &owner,
+            RoleCodeRequest {
+                code: "STOREMAN".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(stored.permissions, ["items.edit"], "stored grant unchanged");
+}

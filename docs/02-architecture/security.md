@@ -13,6 +13,8 @@
 | SEC-009 | Cost, profit and the price-code key are hidden from users without `items.view_cost`. | M |
 | SEC-010 | The data and backup folders are restricted to the app's Windows user group. | S |
 | SEC-011 | Optional encryption of the database and backups at rest. | C |
-| SEC-012 | LAN mode: binds to the local network only, TLS with a pinned certificate, per-session token. | S (LAN) |
+| SEC-012 | LAN mode: binds to the local network only, TLS with a pinned certificate, per-session token. Until LAN mode exists the server binds to loopback only; a LAN bind needs an explicit opt-in (`--allow-lan`) and logs a warning. | S (LAN) |
 | SEC-013 | No operating-system shell or command execution from the UI. | M |
 | SEC-014 | Customer personal data is excluded from logs; exports need `reports.export`. | M |
+| SEC-015 | The local HTTP API answers only requests that cannot come from another web site: `Host` must be a local or configured name (DNS-rebinding defence), `Origin` the server's own (or the dev server's in `--dev`), and POST bodies `application/json`. | M |
+| SEC-016 | Unexpected failures show a generic message and an `error_id`; database and system detail goes to the log only. | M |

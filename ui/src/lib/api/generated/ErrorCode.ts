@@ -3,4 +3,4 @@
 /**
  * Machine-readable error code. Adapters map it to a transport status.
  */
-export type ErrorCode = "VALIDATION" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "AUTH_INVALID" | "AUTH_LOCKED" | "AUTH_REQUIRED" | "SETUP_REQUIRED" | "LAST_OWNER" | "PERIOD_CLOSED" | "APPROVAL_REQUIRED" | "INTERNAL";
+export type ErrorCode = "VALIDATION" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "AUTH_INVALID" | "AUTH_LOCKED" | "AUTH_REQUIRED" | "SETUP_REQUIRED" | "LAST_OWNER" | "PERIOD_CLOSED" | "APPROVAL_REQUIRED" | "PRINT_FAILED" | "INTERNAL";

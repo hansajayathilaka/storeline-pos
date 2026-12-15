@@ -204,5 +204,7 @@ pub struct RefUsage {
 #[serde(rename_all = "snake_case")]
 pub struct RefdataMergeResponse {
     pub moved: RefUsage,
+    /// Source fitments dropped because the item already fits the target (F03-FR-004).
+    pub duplicate_fitments_removed: i64,
     pub target: RefEntry,
 }

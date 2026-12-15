@@ -4,7 +4,7 @@
 //! needs an Owner approval (F04-BR-003).
 
 use crate::app::{App, Diff, idempotent};
-use crate::auth::{OWNER_ROLE, require_text};
+use crate::auth::require_text;
 use crate::ctx::Ctx;
 use crate::error::{AppError, AppResult};
 use crate::ports::{
@@ -18,7 +18,9 @@ use sl_contract::dto::{
     ItemSearchRequest, ItemSearchResponse, ItemSuggestCodeRequest, ItemSuggestCodeResponse,
     ItemUpdateRequest, ItemUpdateResponse, PriceHistoryEntry, RefKind, Warning,
 };
-use sl_contract::permissions::{ITEMS_EDIT, ITEMS_EDIT_PRICE, ITEMS_VIEW_COST};
+use sl_contract::permissions::{
+    ITEMS_EDIT, ITEMS_EDIT_PRICE, ITEMS_LAST_COST_APPROVE, ITEMS_VIEW_COST,
+};
 use sl_domain::barcode::{BarcodeKind, classify, internal_ean13, normalise_barcode};
 use sl_domain::code::{BusinessCode, CodeKind};
 use sl_domain::ids::ItemId;
@@ -389,7 +391,9 @@ impl App {
     pub fn items_update(&self, ctx: &Ctx, req: ItemUpdateRequest) -> AppResult<ItemUpdateResponse> {
         let actor = self.authorize(ctx, Some(ITEMS_EDIT))?;
         let can_price = actor.allows(ITEMS_EDIT_PRICE);
-        let is_owner = actor.roles.iter().any(|r| r == OWNER_ROLE);
+        // Only a holder of the Owner-only approval permission may change the
+        // last cost without a token (F04-BR-003).
+        let can_approve_cost = actor.allows(ITEMS_LAST_COST_APPROVE);
         let patch = ItemPatch {
             code: req.code.clone(),
             part_no: req.part_no.clone(),
@@ -447,17 +451,24 @@ impl App {
             }
             require_acknowledged(&warnings, &req.acknowledged_warnings)?;
 
-            // Manual last-cost change needs an Owner approval unless the actor is
-            // the Owner (F04-BR-003).
+            // Manual last-cost change needs an Owner approval token, issued for
+            // this item to this user, unless the actor is an approver themself
+            // (F04-BR-003).
             let last_cost_changed = patch.last_cost.is_some_and(|v| v != before.last_cost);
-            if last_cost_changed && !is_owner {
+            if last_cost_changed && !can_approve_cost {
                 let token = req.approval_token.as_deref().ok_or_else(|| {
                     AppError::new(
                         sl_contract::ErrorCode::ApprovalRequired,
                         "A manual last-cost change needs an Owner approval",
                     )
                 })?;
-                self.approval_consume(tx, token, ITEMS_EDIT_PRICE, Some(("item", req.id)))?;
+                self.approval_consume(
+                    tx,
+                    token,
+                    ITEMS_LAST_COST_APPROVE,
+                    actor.user_id,
+                    Some(("item", req.id)),
+                )?;
             }
             if let Some(sp) = patch.selling_price
                 && sp < 0

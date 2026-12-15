@@ -2,4 +2,8 @@
 import type { RefEntry } from "./RefEntry";
 import type { RefUsage } from "./RefUsage";
 
-export type RefdataMergeResponse = { moved: RefUsage, target: RefEntry, };
+export type RefdataMergeResponse = { moved: RefUsage, 
+/**
+ * Source fitments dropped because the item already fits the target (F03-FR-004).
+ */
+duplicate_fitments_removed: number, target: RefEntry, };

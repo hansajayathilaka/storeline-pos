@@ -7,7 +7,7 @@
 //! (architecture §9: `release` keeps `panic = "unwind"`).
 
 use crate::AppState;
-use crate::auth::Bearer;
+use crate::auth::{Bearer, ClientInfo};
 use crate::error::{api_error_response, internal_response};
 use axum::body::Bytes;
 use axum::extract::State;
@@ -74,11 +74,12 @@ macro_rules! command_routes {
             async fn $name(
                 State(state): State<AppState>,
                 bearer: Bearer,
+                client: ClientInfo,
                 body: Bytes,
             ) -> Response {
                 let ctx = Ctx {
                     token: bearer.0,
-                    client: None,
+                    client: client.0,
                 };
                 dispatch::<$req, $res, _>(
                     state.app,

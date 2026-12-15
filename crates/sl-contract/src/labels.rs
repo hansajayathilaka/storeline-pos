@@ -119,6 +119,8 @@ pub struct LabelPreviewResponse {
     pub template_id: i64,
     pub format: RenderFormat,
     pub content: String,
+    /// Sheets (or A4 pages) the job needs.
+    pub pages: i64,
     pub start_position: i64,
     /// Sheet positions (1-based) that receive a label in this render.
     pub used_positions: Vec<i64>,
@@ -143,6 +145,7 @@ pub struct LabelsPrintRequest {
 pub struct LabelPrintResponse {
     pub job: LabelJob,
     pub printed_labels: i64,
+    pub pages: i64,
     pub next_position: i64,
 }
 

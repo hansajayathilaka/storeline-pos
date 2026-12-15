@@ -1,17 +1,19 @@
 # Continuous integration (backend plan section 8). Mirrors `cargo xtask ci`.
-# Reused by release.yml through `workflow_call`.
+# Runs on pull requests, and on main through release.yml (`workflow_call`), which
+# gates every release on it. There is deliberately no `push` trigger: it would
+# run the same checks twice for each commit on main.
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_call:
 
-# `github.workflow` is the caller's name when this file is called from
-# release.yml, so the two groups never collide.
+# Pull requests: a newer push cancels the older run of the same PR.
+# Called from release.yml: every release run gets its own group. GitHub keeps
+# only one pending run per group, so a shared group would let a third push
+# replace a pending release CI, and that push's pre-release would never be made.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-release-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -99,6 +101,16 @@ jobs:
 
       - name: cargo nextest
         run: cargo nextest run --workspace --locked --profile ci
+
+      # The embedded-UI server test compiles `ui/dist` into the binary, so the UI
+      # is built first. Linux only: Node is not set up on the Windows runner.
+      - name: Build the UI for the embedded-UI test
+        if: runner.os == 'Linux'
+        run: pnpm -C ui build
+
+      - name: sl-server with the embedded UI
+        if: runner.os == 'Linux'
+        run: cargo test -p sl-server --features embed-ui --locked
 
       - name: Upload JUnit report
         if: always()

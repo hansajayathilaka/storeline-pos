@@ -92,6 +92,13 @@ export interface ApproveRequest {
   approver_code: string;
   secret: string;
   reason: string;
+  /**
+   * The entity the approval is for (`item` + id for a last-cost change). A
+   * bound token is refused for any other entity. Required for
+   * `items.last_cost.approve`.
+   */
+  entity_type?: string;
+  entity_id?: number;
 }
 export interface ApproveResponse {
   approval_token: string;

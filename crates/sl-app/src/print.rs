@@ -137,7 +137,7 @@ impl App {
             template_id: req.template_id,
             format: contract_format(format),
             content: doc.content,
-            pages: 1,
+            pages: i64::from(doc.pages),
             is_reprint: false,
             copy_no: 1,
         })

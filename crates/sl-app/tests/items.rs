@@ -280,6 +280,42 @@ fn f04_fr_007_price_change_writes_history_and_needs_permission() {
     assert!(history >= 1);
 }
 
+fn approve_last_cost(
+    t: &TestApp,
+    requester: &Ctx,
+    approver: (&str, &str),
+    item: i64,
+) -> Result<sl_contract::dto::ApproveResponse, sl_app::AppError> {
+    t.app.auth_approve(
+        requester,
+        ApproveRequest {
+            action: "items.last_cost.approve".into(),
+            approver_code: approver.0.into(),
+            secret: approver.1.into(),
+            reason: "cost correction".into(),
+            entity_type: Some("item".into()),
+            entity_id: Some(item),
+        },
+    )
+}
+
+fn set_last_cost(
+    t: &TestApp,
+    ctx: &Ctx,
+    id: i64,
+    token: Option<String>,
+) -> Result<sl_contract::dto::ItemUpdateResponse, sl_app::AppError> {
+    t.app.items_update(
+        ctx,
+        ItemUpdateRequest {
+            id,
+            last_cost: Some(150000),
+            approval_token: token,
+            ..Default::default()
+        },
+    )
+}
+
 #[test]
 fn f04_br_003_last_cost_edit_needs_owner_approval() {
     let t = TestApp::seeded();
@@ -289,42 +325,117 @@ fn f04_br_003_last_cost_edit_needs_owner_approval() {
     let id = item_id(&t, "MCLU DI125 01");
 
     // Without an approval token: refused.
-    let refused = t.app.items_update(
-        &manager,
-        ItemUpdateRequest {
-            id,
-            last_cost: Some(150000),
-            ..Default::default()
-        },
+    assert_eq!(
+        code_of(set_last_cost(&t, &manager, id, None)),
+        ErrorCode::ApprovalRequired
     );
-    assert_eq!(code_of(refused), ErrorCode::ApprovalRequired);
 
     // Owner approves the manual cost edit.
-    let approval = t
+    let approval = approve_last_cost(&t, &manager, (OWNER_CODE, OWNER_PASSWORD), id).unwrap();
+    let updated = set_last_cost(&t, &manager, id, Some(approval.approval_token)).unwrap();
+    assert_eq!(updated.item.last_cost, Some(150000));
+}
+
+#[test]
+fn f04_br_003_manager_cannot_approve_own_last_cost_change() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "MGR1", "MANAGER", "3333");
+    t.create_user(&owner, "MGR2", "MANAGER", "4444");
+    let manager = t.login("MGR1", "3333").unwrap();
+    let id = item_id(&t, "MCLU DI125 01");
+
+    // A Manager holds items.edit_price but not the Owner-only approval.
+    assert_eq!(
+        code_of(approve_last_cost(&t, &manager, ("MGR1", "3333"), id)),
+        ErrorCode::Forbidden
+    );
+    assert_eq!(
+        code_of(approve_last_cost(&t, &manager, ("MGR2", "4444"), id)),
+        ErrorCode::Forbidden
+    );
+    // The old action (items.edit_price) no longer buys a last-cost change.
+    let weak = t
         .app
         .auth_approve(
             &manager,
             ApproveRequest {
                 action: "items.edit_price".into(),
-                approver_code: OWNER_CODE.into(),
-                secret: OWNER_PASSWORD.into(),
-                reason: "cost correction".into(),
+                approver_code: "MGR2".into(),
+                secret: "4444".into(),
+                reason: "x".into(),
+                entity_type: Some("item".into()),
+                entity_id: Some(id),
             },
         )
         .unwrap();
-    let updated = t
-        .app
-        .items_update(
+    assert_eq!(
+        code_of(set_last_cost(&t, &manager, id, Some(weak.approval_token))),
+        ErrorCode::ApprovalRequired
+    );
+    // The Owner may not approve for themself; they just edit.
+    assert_eq!(
+        code_of(approve_last_cost(
+            &t,
+            &owner,
+            (OWNER_CODE, OWNER_PASSWORD),
+            id
+        )),
+        ErrorCode::Forbidden
+    );
+    assert_eq!(
+        set_last_cost(&t, &owner, id, None).unwrap().item.last_cost,
+        Some(150000)
+    );
+}
+
+#[test]
+fn f04_br_003_last_cost_token_bound_to_item_and_requester() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "MGR1", "MANAGER", "3333");
+    t.create_user(&owner, "MGR2", "MANAGER", "4444");
+    let manager = t.login("MGR1", "3333").unwrap();
+    let other = t.login("MGR2", "4444").unwrap();
+    let id = item_id(&t, "MCLU DI125 01");
+    let other_item = id + 1;
+
+    // A token issued for another item is refused, and is not burnt.
+    let for_other =
+        approve_last_cost(&t, &manager, (OWNER_CODE, OWNER_PASSWORD), other_item).unwrap();
+    assert_eq!(
+        code_of(set_last_cost(
+            &t,
             &manager,
-            ItemUpdateRequest {
-                id,
-                last_cost: Some(150000),
-                approval_token: Some(approval.approval_token),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-    assert_eq!(updated.item.last_cost, Some(150000));
+            id,
+            Some(for_other.approval_token.clone())
+        )),
+        ErrorCode::ApprovalRequired
+    );
+
+    // A token issued to MGR1 cannot be spent by MGR2.
+    let mine = approve_last_cost(&t, &manager, (OWNER_CODE, OWNER_PASSWORD), id).unwrap();
+    assert_eq!(
+        code_of(set_last_cost(
+            &t,
+            &other,
+            id,
+            Some(mine.approval_token.clone())
+        )),
+        ErrorCode::ApprovalRequired
+    );
+    // The rightful requester still can, once.
+    assert!(set_last_cost(&t, &manager, id, Some(mine.approval_token.clone())).is_ok());
+    let again = ItemUpdateRequest {
+        id,
+        last_cost: Some(160000),
+        approval_token: Some(mine.approval_token),
+        ..Default::default()
+    };
+    assert_eq!(
+        code_of(t.app.items_update(&manager, again)),
+        ErrorCode::ApprovalRequired
+    );
 }
 
 #[test]
@@ -510,4 +621,60 @@ fn f21_ac_001_price_change_audit_diff() {
         diff["selling_price"],
         serde_json::json!([before, before + 500])
     );
+}
+
+#[test]
+fn sec_009_stock_on_hand_value_only_with_view_cost() {
+    use sl_contract::dto::StockOnHandRequest;
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "CASH1", "CASHIER", "1111");
+    let cashier = t.login("CASH1", "1111").unwrap();
+    let id = item_id(&t, "MCLU DI125 01");
+    let req = || StockOnHandRequest { item_ids: vec![id] };
+
+    let for_cashier = t.app.stock_on_hand(&cashier, req()).unwrap();
+    assert_eq!(for_cashier.on_hand[0].value, None);
+    let json = serde_json::to_string(&for_cashier).unwrap();
+    assert!(!json.contains("value"), "{json}");
+    let for_owner = t.app.stock_on_hand(&owner, req()).unwrap();
+    assert_eq!(for_owner.on_hand[0].value, Some(0));
+}
+
+#[test]
+fn f05_fr_001_stock_on_hand_caps_the_item_list() {
+    use sl_contract::dto::StockOnHandRequest;
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let ok = StockOnHandRequest {
+        item_ids: (1..=500).collect(),
+    };
+    assert!(t.app.stock_on_hand(&owner, ok).is_ok());
+    let too_many = StockOnHandRequest {
+        item_ids: (1..=501).collect(),
+    };
+    assert_eq!(
+        code_of(t.app.stock_on_hand(&owner, too_many)),
+        ErrorCode::Validation
+    );
+}
+
+#[test]
+fn f04_fr_010_code_prefix_search_treats_wildcards_literally() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let all = search(&t, &owner, None).len();
+    assert!(all > 20);
+    // `%`, `_` and `\` are text, not LIKE wildcards: nothing starts with them.
+    for q in ["%", "_", "M%", "MCLU_DI125", "\\", "%%%"] {
+        let hits = search(&t, &owner, Some(q));
+        assert!(
+            hits.len() < all,
+            "query {q:?} matched all {all} items as a wildcard"
+        );
+    }
+    assert!(search(&t, &owner, Some("%")).is_empty());
+    // A real prefix still works, in any case.
+    let hits = search(&t, &owner, Some("mclu di125"));
+    assert!(hits.iter().any(|h| h.code == "MCLU DI125 01"));
 }

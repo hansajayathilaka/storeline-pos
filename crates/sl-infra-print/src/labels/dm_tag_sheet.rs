@@ -84,15 +84,25 @@ fn tag_lines(
     ])
 }
 
-/// Render a tag sheet to ESC/P bytes. `tags` fill positions from
-/// `start_position`; positions before that are left blank.
+/// How many sheets `count` tags need when the first tag goes to
+/// `start_position` on a sheet of `positions` places.
+#[must_use]
+pub fn sheet_count(start_position: i64, count: usize, positions: i64) -> usize {
+    let skipped = usize::try_from(start_position.max(1) - 1).unwrap_or(0);
+    let per = usize::try_from(positions.max(1)).unwrap_or(1);
+    (skipped + count).div_ceil(per).max(1)
+}
+
+/// Render a tag sheet to ESC/P bytes and the number of sheets. `tags` fill
+/// positions from `start_position` and continue on further sheets (a form feed
+/// between sheets); positions before the start are left blank.
 pub fn render(
     header: &CompanyHeader,
     tags: &[TagView],
     layout: &serde_json::Value,
     price_code_key: &str,
     start_position: i64,
-) -> AppResult<Vec<u8>> {
+) -> AppResult<(Vec<u8>, u32)> {
     let layout = parse_layout(layout)?;
     let key = PriceCodeKey::parse(price_code_key)
         .map_err(|e| AppError::internal(format!("price code key: {e}")))?;
@@ -101,11 +111,19 @@ pub fn render(
     let tag_width = usize::from(layout.tag_width).max(1);
     let lines_per_tag = usize::from(layout.lines_per_tag);
     let positions = i64::from(layout.positions_per_sheet).max(1);
+    if start_position < 1 || start_position > positions {
+        return Err(AppError::invalid(
+            "start_position",
+            "OUT_OF_RANGE",
+            format!("The start position must be between 1 and {positions}"),
+        ));
+    }
 
     let prepared: Vec<[String; 4]> = tags
         .iter()
         .map(|t| tag_lines(t, &header.name, &key, tag_width))
         .collect::<AppResult<Vec<_>>>()?;
+    let sheets = sheet_count(start_position, prepared.len(), positions);
 
     let mut escp = Escp::new();
     escp.init();
@@ -113,40 +131,47 @@ pub fn render(
     if layout.condensed {
         escp.condensed_on();
     }
-    for _ in 0..layout.top_margin_lines {
-        escp.blank_line();
-    }
-
     let total_rows = (positions as usize).div_ceil(tags_across);
-    for row in 0..total_rows {
-        for line_i in 0..lines_per_tag {
-            let mut line = String::new();
-            for col in 0..tags_across {
-                let pos = (row * tags_across + col) as i64 + 1;
-                let cell = if pos < start_position {
-                    " ".repeat(tag_width)
-                } else {
-                    let idx = (pos - start_position) as usize;
-                    prepared
-                        .get(idx)
-                        .map(|l| l[line_i].clone())
-                        .unwrap_or_else(|| " ".repeat(tag_width))
-                };
-                line.push_str(&cell);
-                if layout.gutter > 0 {
-                    line.push_str(&" ".repeat(usize::from(layout.gutter)));
-                }
-            }
-            escp.line(&line);
-        }
-        let extra = usize::from(layout.row_pitch_lines).saturating_sub(lines_per_tag);
-        for _ in 0..extra {
+    for sheet in 0..sheets {
+        for _ in 0..layout.top_margin_lines {
             escp.blank_line();
+        }
+        for row in 0..total_rows {
+            for line_i in 0..lines_per_tag {
+                let mut line = String::new();
+                for col in 0..tags_across {
+                    let pos = (row * tags_across + col) as i64 + 1;
+                    // Global 0-based slot over all sheets; the first
+                    // `start_position - 1` slots stay blank.
+                    let slot = sheet as i64 * positions + pos - 1;
+                    let cell = if pos > positions || slot < start_position - 1 {
+                        " ".repeat(tag_width)
+                    } else {
+                        let idx = (slot - (start_position - 1)) as usize;
+                        prepared
+                            .get(idx)
+                            .map(|l| l[line_i].clone())
+                            .unwrap_or_else(|| " ".repeat(tag_width))
+                    };
+                    line.push_str(&cell);
+                    if layout.gutter > 0 {
+                        line.push_str(&" ".repeat(usize::from(layout.gutter)));
+                    }
+                }
+                escp.line(&line);
+            }
+            let extra = usize::from(layout.row_pitch_lines).saturating_sub(lines_per_tag);
+            for _ in 0..extra {
+                escp.blank_line();
+            }
+        }
+        if sheet + 1 < sheets {
+            escp.form_feed();
         }
     }
 
     if layout.condensed {
         escp.condensed_off();
     }
-    Ok(escp.into_bytes())
+    Ok((escp.into_bytes(), sheets as u32))
 }

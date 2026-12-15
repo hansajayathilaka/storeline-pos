@@ -200,7 +200,7 @@ export interface Warning { code: 'STOCK_NEGATIVE_WARNING'|'CREDIT_LIMIT_WARNING'
 export interface ValidateResponse<T> { totals: T; warnings: Warning[]; errors: FieldError[] }
 export interface FieldError { field: string; line_no?: number; code: string; message: string }
 export interface ApiError { code: 'VALIDATION'|'FORBIDDEN'|'NOT_FOUND'|'CONFLICT'|'AUTH_INVALID'|'AUTH_LOCKED'|
-  'LAST_OWNER'|'PERIOD_CLOSED'|'APPROVAL_REQUIRED'; message: string; details?: Record<string, unknown> }
+  'LAST_OWNER'|'PERIOD_CLOSED'|'APPROVAL_REQUIRED'|'PRINT_FAILED'; message: string; details?: Record<string, unknown> }
 export interface GrnLine { line_no: number; item_id: number; qty: Milli; supplier_price: Cents; discount_bp: Bp;
   unit_cost: Cents; landed_unit_cost: Cents; margin_bp: Bp; selling_price: Cents; previous_selling_price: Cents;
   update_price: boolean; value: Cents; label_qty: Milli }

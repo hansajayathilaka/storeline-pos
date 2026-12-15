@@ -205,4 +205,30 @@ describe('MockTransport', () => {
     });
     expect(ok.approval_token).toBeTruthy();
   });
+
+  it('f01_fr_007_last_cost_approval_names_one_item', async () => {
+    const m = mock();
+    await login(m, 'CASH', '3333');
+    const req = {
+      action: 'items.last_cost.approve',
+      approver_code: 'OWNER',
+      secret: '1111',
+      reason: 'Supplier price up',
+    };
+    // Only the Owner holds it, and the approval must name the item it is for.
+    expect((await rejection(m.call('auth_approve', req))).code).toBe('VALIDATION');
+    // The entity type and id go together.
+    expect((await rejection(m.call('auth_approve', { ...req, entity_type: 'item' }))).code).toBe(
+      'VALIDATION',
+    );
+    expect((await rejection(m.call('auth_approve', { ...req, entity_id: 7 }))).code).toBe(
+      'VALIDATION',
+    );
+    const bound = await m.call<unknown, { approval_token: string }>('auth_approve', {
+      ...req,
+      entity_type: 'item',
+      entity_id: 7,
+    });
+    expect(bound.approval_token).toBeTruthy();
+  });
 });

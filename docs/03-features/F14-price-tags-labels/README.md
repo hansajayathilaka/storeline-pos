@@ -17,6 +17,10 @@ Storekeeper, Cashier, Manager.
 | F14-FR-006 | Preview before printing; reprint any past job. | M |
 | F14-FR-007 | Items without a barcode get an internal one generated automatically when a barcode template is used. | M |
 | F14-FR-008 | Decode helper (Owner/Manager): type a code to see the amount. | C |
+| F14-FR-009 | Limits: at most 1,000 labels per item line and 5,000 per job. | M |
+| F14-FR-010 | The start position is a position on the sheet (1 to the positions per sheet; a roll has none). A job larger than the free positions continues on further sheets (dot-matrix: next sheet after a form feed; A4: next page); no label is dropped. The preview shows the sheet count; the next free position wraps to the last sheet. The A4 preview is one SVG document with every page stacked; each page prints as its own document. | M |
+| F14-FR-011 | A job prints once. Printing sends the output to the printer or print folder; only when that succeeds is the job marked printed, the sheet position advanced and the print logged as done. A failed delivery changes nothing and is logged as failed. Printing a printed job again is a reprint: it lays out from the start position the job was printed at and does not move the sheet position. | M |
+| F14-FR-012 | A template layout is checked when saved: the values the printout relies on (positions per sheet, rows, columns, widths, lines per tag) must be present or defaulted and within sensible limits. | M |
 
 ## 4. Business rules
 - F14-BR-001 code(n) = each digit of trunc(n) replaced by its letter in the key.
@@ -46,3 +50,6 @@ Label job (source, grid of item/qty, template, start position) · Template edito
 - F14-AC-002 Selling price 607 → retail-rounded to 605 → `RBA`.
 - F14-AC-003 Sheet with 12 positions used → the next job starts at position 13.
 - F14-AC-004 A cashier cannot see or change the price code key.
+- F14-AC-005 A dot-matrix job of 10 tags starting at position 50 on a 55-position sheet prints 6 tags on sheet 1 and 4 on sheet 2; the next job starts at position 5.
+- F14-AC-006 An A4 job starting at position 13 leaves the first 12 cells empty; one starting at 23 of 24 continues on a second page.
+- F14-AC-007 If the printer output fails, the job stays unprinted and the next free position does not change.

@@ -10,6 +10,8 @@ pub mod app;
 pub mod db;
 pub mod integrity;
 
-pub use app::{FixedClock, OWNER_CODE, OWNER_PASSWORD, OWNER_PIN, SeqIds, TestApp};
+pub use app::{
+    Delivered, FixedClock, MemorySink, OWNER_CODE, OWNER_PASSWORD, OWNER_PIN, SeqIds, TestApp,
+};
 pub use db::in_memory_db;
 pub use integrity::{IntegrityError, assert_integrity};

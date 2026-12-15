@@ -475,6 +475,14 @@ impl App {
                     "Merge into an active entry",
                 ));
             }
+            // A model's fitments are brand-specific: moving them to another
+            // brand would silently re-brand every fitment (F03-FR-004).
+            if req.kind == RefKind::VehicleModel && src.brand_id != dst.brand_id {
+                return Err(
+                    AppError::conflict("Models can only be merged within the same brand")
+                        .with_details(serde_json::json!({ "reason": "BRAND_MISMATCH" })),
+                );
+            }
             if req.kind == RefKind::Category && dst.parent_id == src.id {
                 return Err(AppError::invalid(
                     "target",
@@ -482,24 +490,34 @@ impl App {
                     "Cannot merge a category into its own sub-category",
                 ));
             }
-            let moved = tx
+            let merged = tx
                 .refdata()
                 .merge(req.kind, &source, &target, &at, actor.user_id)?;
             tx.refdata()
                 .set_active(req.kind, &source, false, &at, actor.user_id)?;
+            let removed = merged.duplicate_fitments_removed;
             let mut diff = Diff::default();
             diff.set("target_id", &dst.id);
             diff.set("target", &dst.name);
-            diff.set("moved", &moved.total);
+            diff.set("moved", &merged.moved.total);
+            diff.set("duplicate_fitments_removed", &removed);
             let mut rec =
                 self.audit_record(ctx, actor.user_id, "refdata.merged", &entity_type(req.kind));
             rec.entity_id = src.id;
             rec.entity_code = entry_code(&src);
-            rec.summary = Some(format!("Merged \"{}\" into \"{}\"", src.name, dst.name));
+            rec.summary = Some(if removed > 0 {
+                format!(
+                    "Merged \"{}\" into \"{}\"; {removed} duplicate fitment(s) removed",
+                    src.name, dst.name
+                )
+            } else {
+                format!("Merged \"{}\" into \"{}\"", src.name, dst.name)
+            });
             rec.diff_json = diff.to_json();
             tx.audit().insert(&rec)?;
             Ok(RefdataMergeResponse {
-                moved,
+                moved: merged.moved,
+                duplicate_fitments_removed: removed,
                 target: load(tx, req.kind, &target)?,
             })
         })

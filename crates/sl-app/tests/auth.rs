@@ -181,15 +181,18 @@ fn f01_ac_005_secrets_stored_as_argon2id() {
     let t = TestApp::new();
     let (owner, res) = t.setup_owner();
     t.create_user(&owner, "CASH1", "CASHIER", "1111");
+    let cashier = t.login("CASH1", "1111").unwrap();
     let approval = t
         .app
         .auth_approve(
-            &owner,
+            &cashier,
             ApproveRequest {
                 action: PRICE_BELOW_COST.into(),
                 approver_code: OWNER_CODE.into(),
                 secret: OWNER_PIN.into(),
                 reason: "Old stock".into(),
+                entity_type: None,
+                entity_id: None,
             },
         )
         .unwrap();
@@ -254,6 +257,8 @@ fn f01_fr_007_approval_token_single_use_2_minutes() {
                 approver_code: approver.into(),
                 secret: secret.into(),
                 reason: reason.into(),
+                entity_type: None,
+                entity_id: None,
             },
         )
     };
@@ -276,15 +281,26 @@ fn f01_fr_007_approval_token_single_use_2_minutes() {
     assert_eq!(ok.approver_name, "Shop Owner");
     assert_eq!(ok.expires_at, "2026-12-15T04:32:00.000Z");
 
-    let consume = |token: &str, action: &str| {
+    let cashier_id = t.app.auth_session(&cashier, Empty {}).unwrap().user.id;
+    let consume_as = |token: &str, action: &str, user: i64| {
         t.app.write(|tx: &dyn Tx| {
             t.app
-                .approval_consume(tx, token, action, Some(("sales_invoice", 7)))
+                .approval_consume(tx, token, action, user, Some(("sales_invoice", 7)))
         })
     };
+    let consume = |token: &str, action: &str| consume_as(token, action, cashier_id);
     // Wrong action: refused, and the token stays usable.
     assert_eq!(
         code_of(consume(&ok.approval_token, "sales.invoice.void")),
+        ErrorCode::ApprovalRequired
+    );
+    // Another user cannot spend the requester's token either.
+    assert_eq!(
+        code_of(consume_as(
+            &ok.approval_token,
+            PRICE_BELOW_COST,
+            cashier_id + 1
+        )),
         ErrorCode::ApprovalRequired
     );
     let grant = consume(&ok.approval_token, PRICE_BELOW_COST).unwrap();
@@ -506,10 +522,235 @@ fn d6_restart_ends_open_sessions() {
         ids: std::sync::Arc::new(sl_testkit::SeqIds::default()),
         hasher: std::sync::Arc::new(sl_infra_sqlite::Argon2Hasher),
         renderer: std::sync::Arc::new(sl_infra_print::PrintRenderer),
+        print_sink: t.sink.clone(),
         app_version: "test".into(),
     })
     .unwrap();
     let reason: String =
         t.sql(|c| c.query_row("SELECT end_reason FROM sessions", [], |r| r.get(0)));
     assert_eq!(reason, "RESTART");
+}
+
+#[test]
+fn f01_fr_007_cannot_approve_own_request() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    let refused = t.app.auth_approve(
+        &owner,
+        ApproveRequest {
+            action: PRICE_BELOW_COST.into(),
+            approver_code: OWNER_CODE.into(),
+            secret: OWNER_PIN.into(),
+            reason: "Mine".into(),
+            entity_type: None,
+            entity_id: None,
+        },
+    );
+    assert_eq!(code_of(refused), ErrorCode::Forbidden);
+}
+
+#[test]
+fn f01_fr_007_bound_approval_refused_for_another_entity() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "CASH1", "CASHIER", "1111");
+    let cashier = t.login("CASH1", "1111").unwrap();
+    let cashier_id = t.app.auth_session(&cashier, Empty {}).unwrap().user.id;
+    let ok = t
+        .app
+        .auth_approve(
+            &cashier,
+            ApproveRequest {
+                action: PRICE_BELOW_COST.into(),
+                approver_code: OWNER_CODE.into(),
+                secret: OWNER_PIN.into(),
+                reason: "Bound".into(),
+                entity_type: Some("item".into()),
+                entity_id: Some(5),
+            },
+        )
+        .unwrap();
+    let consume = |source: Option<(&str, i64)>| {
+        t.app.write(|tx: &dyn Tx| {
+            t.app
+                .approval_consume(tx, &ok.approval_token, PRICE_BELOW_COST, cashier_id, source)
+        })
+    };
+    assert_eq!(
+        code_of(consume(Some(("item", 6)))),
+        ErrorCode::ApprovalRequired
+    );
+    assert_eq!(
+        code_of(consume(Some(("grn", 5)))),
+        ErrorCode::ApprovalRequired
+    );
+    assert_eq!(code_of(consume(None)), ErrorCode::ApprovalRequired);
+    assert!(consume(Some(("item", 5))).is_ok());
+}
+
+#[test]
+fn sec_003_parallel_wrong_attempts_cannot_bypass_lockout() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "CASH1", "CASHIER", "1111");
+
+    // 24 simultaneous guesses: only 5 may be counted, the rest meet the lock.
+    let codes: Vec<ErrorCode> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..24)
+            .map(|_| s.spawn(|| t.login("CASH1", "wrong-pass").unwrap_err().code))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    assert!(
+        codes
+            .iter()
+            .all(|c| matches!(c, ErrorCode::AuthInvalid | ErrorCode::AuthLocked)),
+        "{codes:?}"
+    );
+    let failed: i64 = t.sql(|c| {
+        c.query_row(
+            "SELECT count(*) FROM audit_log WHERE action = 'auth.login_failed'",
+            [],
+            |r| r.get(0),
+        )
+    });
+    assert_eq!(failed, 5, "exactly five attempts are counted");
+    let locks: i64 = t.sql(|c| {
+        c.query_row(
+            "SELECT count(*) FROM audit_log WHERE action = 'auth.locked'",
+            [],
+            |r| r.get(0),
+        )
+    });
+    assert_eq!(locks, 1);
+    // The correct secret is refused while locked.
+    assert_eq!(code_of(t.login("CASH1", "1111")), ErrorCode::AuthLocked);
+}
+
+#[test]
+fn sec_003_wrong_current_password_counts_towards_lockout() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "CASH1", "CASHIER", "1111");
+    let cashier = t.login("CASH1", "1111").unwrap();
+    let change = |current: &str| {
+        t.app.auth_change_secret(
+            &cashier,
+            ChangeSecretRequest {
+                current_password: current.into(),
+                new_password: Some("brand-new-pass".into()),
+                new_pin: None,
+            },
+        )
+    };
+    for _ in 0..4 {
+        assert_eq!(code_of(change("nope-nope")), ErrorCode::AuthInvalid);
+    }
+    assert_eq!(code_of(change("nope-nope")), ErrorCode::AuthLocked);
+    // Locked: even the right current password is refused, and login too.
+    assert_eq!(code_of(change("cash1-pass")), ErrorCode::AuthLocked);
+    assert_eq!(code_of(t.login("CASH1", "1111")), ErrorCode::AuthLocked);
+}
+
+#[test]
+fn f01_fr_010_recovery_ends_existing_owner_sessions() {
+    let t = TestApp::new();
+    let (owner, setup) = t.setup_owner();
+    assert!(t.app.auth_session(&owner, Empty {}).is_ok());
+    t.app
+        .auth_recover_owner(
+            &Ctx::anonymous(),
+            RecoverOwnerRequest {
+                user_code: OWNER_CODE.into(),
+                recovery_code: setup.recovery_code,
+                new_password: "new-pass-1".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        code_of(t.app.auth_session(&owner, Empty {})),
+        ErrorCode::AuthRequired
+    );
+}
+
+#[test]
+fn sec_003_unknown_user_gets_same_error_as_wrong_secret() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "CASH1", "CASHIER", "1111");
+    assert_eq!(
+        code_of(t.login("NOBODY", "whatever")),
+        ErrorCode::AuthInvalid
+    );
+    assert_eq!(
+        code_of(t.login("CASH1", "whatever")),
+        ErrorCode::AuthInvalid
+    );
+}
+
+fn stored_failures(t: &TestApp, code: &str) -> i64 {
+    t.sql(|c| {
+        c.query_row(
+            "SELECT failed_attempts FROM users WHERE code = ?1",
+            [code],
+            |r| r.get(0),
+        )
+    })
+}
+
+/// SEC-003: a correct approval or secret change clears earlier wrong attempts,
+/// as a login does, so later mistypes do not lock the supervisor out.
+#[test]
+fn sec_003_successful_approval_and_secret_change_reset_failures() {
+    let t = TestApp::new();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "CASH1", "CASHIER", "1111");
+    let cashier = t.login("CASH1", "1111").unwrap();
+    let approve = |secret: &str, id: &str| {
+        t.app.auth_approve(
+            &cashier,
+            ApproveRequest {
+                action: PRICE_BELOW_COST.into(),
+                approver_code: OWNER_CODE.into(),
+                secret: secret.into(),
+                reason: id.into(),
+                entity_type: None,
+                entity_id: None,
+            },
+        )
+    };
+
+    for i in 0..4 {
+        assert_eq!(
+            code_of(approve("wrong-secret", &format!("wrong {i}"))),
+            ErrorCode::AuthInvalid
+        );
+    }
+    assert_eq!(stored_failures(&t, OWNER_CODE), 4);
+    approve(OWNER_PIN, "Old stock").expect("correct approval");
+    assert_eq!(stored_failures(&t, OWNER_CODE), 0, "approval resets");
+
+    // Four more mistypes do not lock: the count started again at zero.
+    for _ in 0..4 {
+        assert_eq!(
+            code_of(approve("wrong-secret", "again")),
+            ErrorCode::AuthInvalid
+        );
+    }
+    assert_eq!(stored_failures(&t, OWNER_CODE), 4);
+
+    // A correct secret change resets the count too.
+    let change = |current: &str| {
+        t.app.auth_change_secret(
+            &owner,
+            ChangeSecretRequest {
+                current_password: current.into(),
+                new_password: Some(OWNER_PASSWORD.into()),
+                new_pin: None,
+            },
+        )
+    };
+    // Four failures are on record; a fifth would lock, so the change must be correct.
+    change(OWNER_PASSWORD).expect("correct change");
+    assert_eq!(stored_failures(&t, OWNER_CODE), 0, "secret change resets");
 }

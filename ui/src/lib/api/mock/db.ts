@@ -72,6 +72,9 @@ export interface ApprovalRecord {
   reason: string;
   expires_at: Iso;
   used: boolean;
+  /** The entity the token is bound to; absent for an unbound approval. */
+  bound_type?: string;
+  bound_id?: number;
 }
 
 export interface DbState {

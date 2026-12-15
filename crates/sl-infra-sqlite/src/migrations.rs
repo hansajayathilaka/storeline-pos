@@ -46,6 +46,7 @@ migration_set!(
     "0013_posted_document_guards.sql",
     "0014_indexes_and_ledger_guards.sql",
     "0015_role_permission_implications.sql",
+    "0016_approval_binding.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

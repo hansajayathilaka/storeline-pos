@@ -1338,7 +1338,9 @@ dependencies = [
  "serde",
  "serde_json",
  "sl-app",
+ "sl-contract",
  "sl-domain",
+ "tempfile",
  "thiserror",
 ]
 

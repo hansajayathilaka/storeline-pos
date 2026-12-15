@@ -188,12 +188,21 @@ impl LabelRepo for SqlTx<'_> {
         .app()
     }
 
-    fn mark_printed(&self, id: i64, at: &str) -> AppResult<()> {
+    fn mark_printed(
+        &self,
+        id: i64,
+        at: &str,
+        start_position: i64,
+        printer_profile_id: Option<i64>,
+    ) -> AppResult<()> {
         let n = self
             .conn
             .execute(
-                "UPDATE label_jobs SET printed_at = ?2, status = 'PRINTED' WHERE id = ?1",
-                params![id, at],
+                "UPDATE label_jobs
+                 SET printed_at = ?2, status = 'PRINTED', start_position = ?3,
+                     printer_profile_id = COALESCE(?4, printer_profile_id)
+                 WHERE id = ?1",
+                params![id, at, start_position, printer_profile_id],
             )
             .app()?;
         one_row(n, "Label job")

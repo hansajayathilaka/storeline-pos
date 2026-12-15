@@ -8,10 +8,21 @@
     action: string;
     actionLabel: string;
     details?: string;
+    /** The entity the approval is for (both or neither; required for last-cost). */
+    entityType?: string;
+    entityId?: number;
     onapproved: (token: string, approver: string) => void;
     onclose: () => void;
   }
-  let { action, actionLabel, details = '', onapproved, onclose }: Props = $props();
+  let {
+    action,
+    actionLabel,
+    details = '',
+    entityType,
+    entityId,
+    onapproved,
+    onclose,
+  }: Props = $props();
 
   let code = $state('');
   let secret = $state('');
@@ -37,6 +48,9 @@
         approver_code: code.trim(),
         secret,
         reason: reason.trim(),
+        ...(entityType !== undefined && entityId !== undefined
+          ? { entity_type: entityType, entity_id: entityId }
+          : {}),
       });
       onapproved(res.approval_token, res.approver_name);
     } catch (e) {

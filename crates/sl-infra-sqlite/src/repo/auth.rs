@@ -56,8 +56,8 @@ impl ApprovalRepo for SqlTx<'_> {
         self.conn
             .execute(
                 "INSERT INTO approvals (token_hash, action, approver_id, requested_by, reason,
-                                        created_at, expires_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                                        created_at, expires_at, bound_type, bound_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     token_hash(a.token),
                     a.action,
@@ -65,7 +65,9 @@ impl ApprovalRepo for SqlTx<'_> {
                     a.requested_by,
                     a.reason,
                     a.created_at,
-                    a.expires_at
+                    a.expires_at,
+                    a.bound_type,
+                    a.bound_id
                 ],
             )
             .app()?;
@@ -74,7 +76,8 @@ impl ApprovalRepo for SqlTx<'_> {
 
     fn find_by_token(&self, token: &str) -> AppResult<Option<ApprovalRow>> {
         opt(self.conn.query_row(
-            "SELECT id, action, approver_id, requested_by, expires_at, used_at
+            "SELECT id, action, approver_id, requested_by, expires_at, used_at,
+                    bound_type, bound_id
              FROM approvals WHERE token_hash = ?1",
             [token_hash(token)],
             |r| {
@@ -85,6 +88,8 @@ impl ApprovalRepo for SqlTx<'_> {
                     requested_by: r.get(3)?,
                     expires_at: r.get(4)?,
                     used_at: r.get(5)?,
+                    bound_type: r.get(6)?,
+                    bound_id: r.get(7)?,
                 })
             },
         ))

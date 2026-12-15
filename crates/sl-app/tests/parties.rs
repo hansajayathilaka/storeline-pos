@@ -189,3 +189,64 @@ fn f15_fr_001_mechanic_crud() {
         .unwrap();
     assert!(!deactivated.is_active);
 }
+
+#[test]
+fn f10_fr_002_create_only_user_cannot_set_credit_terms() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "CASH1", "CASHIER", "1111");
+    let cashier = t.login("CASH1", "1111").unwrap();
+    let create = |ctx: &sl_app::Ctx, id: &str, f: &dyn Fn(&mut CustomerCreateRequest)| {
+        let mut req = CustomerCreateRequest {
+            client_request_id: id.into(),
+            name: format!("Credit {id}"),
+            ..Default::default()
+        };
+        f(&mut req);
+        t.app.customers_create(ctx, req)
+    };
+
+    // A cashier (customers.create only) may not set a limit, days or a hold.
+    for (id, f) in [
+        (
+            "limit",
+            Box::new(|r: &mut CustomerCreateRequest| r.credit_limit = Some(100_000))
+                as Box<dyn Fn(&mut CustomerCreateRequest)>,
+        ),
+        ("days", Box::new(|r| r.credit_days = Some(30))),
+        ("hold", Box::new(|r| r.on_hold = Some(true))),
+    ] {
+        assert_eq!(
+            code_of(create(&cashier, id, &*f)),
+            ErrorCode::Forbidden,
+            "{id}"
+        );
+    }
+    // Zero / false / absent are the defaults and fine.
+    let plain = create(&cashier, "plain", &|r| {
+        r.credit_limit = Some(0);
+        r.on_hold = Some(false);
+    })
+    .unwrap();
+    assert_eq!(plain.customer.credit_limit, 0);
+    assert!(!plain.customer.on_hold);
+
+    // The Owner can, but never a negative limit.
+    let ok = create(&owner, "owner-limit", &|r| r.credit_limit = Some(250_000)).unwrap();
+    assert_eq!(ok.customer.credit_limit, 250_000);
+    assert_eq!(
+        code_of(create(&owner, "neg", &|r| r.credit_limit = Some(-1))),
+        ErrorCode::Validation
+    );
+    assert_eq!(
+        code_of(t.app.customers_update(
+            &owner,
+            sl_contract::dto::CustomerUpdateRequest {
+                id: ok.customer.id,
+                credit_limit: Some(-500),
+                ..Default::default()
+            },
+        )),
+        ErrorCode::Validation
+    );
+}

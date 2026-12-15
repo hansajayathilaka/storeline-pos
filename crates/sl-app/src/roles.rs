@@ -53,6 +53,44 @@ fn validate_permissions(list: &[String]) -> AppResult<Vec<String>> {
     Ok(set.into_iter().collect())
 }
 
+/// Owner-only rights (F04-BR-003, users-and-roles §2) belong to the Owner role
+/// alone. A custom role cannot hold them, whether by name or through a wildcard:
+/// `items.*` covers `items.last_cost.approve`, so the wildcard is refused too.
+/// Checked after [`ensure_can_grant`], so a caller who lacks the permissions
+/// still gets the grant error. Called only for roles other than the Owner.
+fn reject_owner_only_grants(perms: &[String]) -> AppResult<()> {
+    for p in perms {
+        let owner_only_name = sl_domain::auth::OWNER_ONLY_PERMISSIONS.contains(&p.as_str());
+        let owner_only_wildcard =
+            p.ends_with(".*") && sl_domain::auth::wildcard_covers_owner_only(p);
+        if owner_only_name || owner_only_wildcard {
+            return Err(AppError::invalid(
+                "permissions",
+                "OWNER_ONLY",
+                format!("`{p}` is held by the Owner role only and cannot be given to another role"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A user cannot give a role a permission they do not hold themselves
+/// (users-and-roles §2): otherwise `roles.edit` would be a way to the Owner's
+/// rights. Holding `area.*` covers every permission under the area.
+pub(crate) fn ensure_can_grant<'a>(
+    actor: &crate::ctx::Actor,
+    perms: impl IntoIterator<Item = &'a String>,
+) -> AppResult<()> {
+    for p in perms {
+        if !actor.allows(p) {
+            return Err(AppError::forbidden(format!(
+                "You cannot grant `{p}` because you do not hold it yourself"
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn validate_limits(idle: i64, backdate: i64) -> AppResult<()> {
     if !(1..=1440).contains(&idle) {
         return Err(AppError::invalid(
@@ -94,6 +132,8 @@ impl App {
         let code = code.as_str().to_string();
         let name = require_text("name", &req.name, "Role name")?;
         let perms = validate_permissions(&req.permissions)?;
+        ensure_can_grant(&actor, &perms)?;
+        reject_owner_only_grants(&perms)?;
         let idle = req.idle_minutes.unwrap_or(60);
         let backdate = req.backdate_days.unwrap_or(0);
         validate_limits(idle, backdate)?;
@@ -151,6 +191,11 @@ impl App {
                     "OWNER_ROLE_FIXED",
                     "The Owner role always holds every permission",
                 ));
+            }
+            ensure_can_grant(&actor, perms.iter().filter(|p| !old_perms.contains(p)))?;
+            // The Owner role keeps its own permissions (checked above: fixed set).
+            if before.code != OWNER_ROLE {
+                reject_owner_only_grants(&perms)?;
             }
             let name = match &req.name {
                 Some(n) => require_text("name", n, "Role name")?,

@@ -157,28 +157,90 @@ fn render_label(label: &LabelView, x: f64, y: f64, layout: &A4SheetLayout) -> Ap
     Ok(out)
 }
 
-/// Render an A4 sheet of labels to an SVG page.
-pub fn render(labels: &[LabelView], layout: &serde_json::Value) -> AppResult<String> {
-    let layout = parse_layout(layout)?;
-    let rows = usize::from(layout.rows);
-    let cols = usize::from(layout.columns).max(1);
-    let [top, _right, _bottom, left] = layout.margins_mm;
+/// Gap between the stacked pages of the preview document, in mm.
+const PREVIEW_GAP_MM: f64 = 10.0;
 
-    let mut groups = String::new();
-    for row in 0..rows {
-        for col in 0..cols {
-            let idx = row * cols + col;
-            let x = left + col as f64 * layout.label_width_mm;
-            let y = top + row as f64 * layout.label_height_mm;
-            if let Some(label) = labels.get(idx) {
-                groups.push_str(&render_label(label, x, y, &layout)?);
+/// The rendered A4 sheets: one standalone SVG document per physical page (what
+/// the sink prints, one file each) and a single preview document in which every
+/// page is stacked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct A4Output {
+    pub pages: Vec<String>,
+    pub preview: String,
+}
+
+/// Render labels to A4 sheets. Labels fill cells from `start_position` on the
+/// first page and continue on further pages, in print order.
+pub fn render(
+    labels: &[LabelView],
+    layout: &serde_json::Value,
+    start_position: i64,
+) -> AppResult<A4Output> {
+    let layout = parse_layout(layout)?;
+    let rows = usize::from(layout.rows).max(1);
+    let cols = usize::from(layout.columns).max(1);
+    let per_page = rows * cols;
+    if start_position < 1 || start_position > per_page as i64 {
+        return Err(AppError::invalid(
+            "start_position",
+            "OUT_OF_RANGE",
+            format!("The start position must be between 1 and {per_page}"),
+        ));
+    }
+    let [top, _right, _bottom, left] = layout.margins_mm;
+    let skipped = (start_position - 1) as usize;
+    let pages = (skipped + labels.len()).div_ceil(per_page).max(1);
+
+    // Each page body is the page's white sheet plus its labels, without the root.
+    let mut bodies = Vec::with_capacity(pages);
+    for page in 0..pages {
+        let mut groups = String::new();
+        for row in 0..rows {
+            for col in 0..cols {
+                let slot = page * per_page + row * cols + col;
+                let Some(idx) = slot.checked_sub(skipped) else {
+                    continue;
+                };
+                let x = left + col as f64 * layout.label_width_mm;
+                let y = top + row as f64 * layout.label_height_mm;
+                if let Some(label) = labels.get(idx) {
+                    groups.push_str(&render_label(label, x, y, &layout)?);
+                }
             }
         }
+        bodies.push(format!(
+            "<rect x=\"0\" y=\"0\" width=\"{PAGE_WIDTH}\" height=\"{PAGE_HEIGHT}\" fill=\"#fff\"/>{groups}"
+        ));
     }
+    let pages = bodies
+        .iter()
+        .map(|body| svg_document(PAGE_WIDTH, PAGE_HEIGHT, body))
+        .collect();
+    Ok(A4Output {
+        pages,
+        preview: preview_document(&bodies),
+    })
+}
 
-    Ok(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{PAGE_WIDTH}mm\" height=\"{PAGE_HEIGHT}mm\" \
-         viewBox=\"0 0 {PAGE_WIDTH} {PAGE_HEIGHT}\">\
-         <rect x=\"0\" y=\"0\" width=\"{PAGE_WIDTH}\" height=\"{PAGE_HEIGHT}\" fill=\"#fff\"/>{groups}</svg>"
-    ))
+/// One standalone `<svg>` document of `width` × `height` mm.
+fn svg_document(width: f64, height: f64, body: &str) -> String {
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}mm\" height=\"{height}mm\" \
+         viewBox=\"0 0 {width} {height}\">{body}</svg>"
+    )
+}
+
+/// A single well-formed `<svg>` document with the pages stacked top to bottom,
+/// each translated to its own position on a grey backdrop.
+fn preview_document(bodies: &[String]) -> String {
+    let count = bodies.len();
+    let total = count as f64 * PAGE_HEIGHT + (count.saturating_sub(1)) as f64 * PREVIEW_GAP_MM;
+    let mut body = format!(
+        "<rect x=\"0\" y=\"0\" width=\"{PAGE_WIDTH}\" height=\"{total}\" fill=\"#d9d9d9\"/>"
+    );
+    for (i, page) in bodies.iter().enumerate() {
+        let y = i as f64 * (PAGE_HEIGHT + PREVIEW_GAP_MM);
+        body.push_str(&format!("<g transform=\"translate(0 {y})\">{page}</g>"));
+    }
+    svg_document(PAGE_WIDTH, total, &body)
 }

@@ -14,7 +14,7 @@ Owner (restore, settings), any user (manual backup), system (scheduled tasks).
 | F20-FR-003 | **Rotation**: keep 7 daily, 4 weekly, 12 monthly (settings). | M |
 | F20-FR-004 | **Targets**: a primary local folder plus up to 2 more (USB drive, network folder, cloud-synced folder such as Google Drive or OneDrive). A missing target gives a warning; the primary backup is still made. | M |
 | F20-FR-005 | "Backup now" (any user) and a "Backup to USB" wizard. | M |
-| F20-FR-006 | **Restore** (Owner): pick a backup → show its manifest → take a safety backup of the current database → restore → restart the app. "Test restore" opens a backup read-only and runs integrity checks. | M |
+| F20-FR-006 | **Restore** (Owner): pick a backup → show its manifest → take a safety backup of the current database → restore → restart the app. "Test restore" opens a backup read-only and runs integrity checks. The current database file is never removed before its replacement is in place, so a crash cannot leave the shop without a database file. | M |
 | F20-FR-007 | Optional backup encryption with an owner passphrase. | C |
 | F20-FR-008 | **Integrity checks** (see data model IC-1…IC-8) on demand and nightly; report with suggested fixes; posted data is never changed automatically. | M |
 | F20-FR-009 | Maintenance: monthly `VACUUM` / `ANALYZE` when idle; search index rebuild; log clean-up. | S |

@@ -255,6 +255,29 @@ impl App {
         let reason = require_text("reason", &req.reason, "A reason")?;
         let (approver, roles) =
             self.verify_login(ctx, &req.approver_code, &req.secret, "auth.approve")?;
+        if approver.id == actor.user_id {
+            return Err(AppError::forbidden(
+                "You cannot approve your own request. Ask another supervisor",
+            ));
+        }
+        let (bound_type, bound_id) = match (req.entity_type.as_deref(), req.entity_id) {
+            (Some(t), Some(id)) if !t.trim().is_empty() => (Some(t.trim().to_string()), Some(id)),
+            (None, None) => (None, None),
+            _ => {
+                return Err(AppError::invalid(
+                    "entity_id",
+                    "REQUIRED",
+                    "Give both the entity type and its id, or neither",
+                ));
+            }
+        };
+        if action == permissions::ITEMS_LAST_COST_APPROVE && bound_id.is_none() {
+            return Err(AppError::invalid(
+                "entity_id",
+                "REQUIRED",
+                "A last-cost approval is for one item",
+            ));
+        }
         let (_, approver_perms, _) = role_summary(&roles);
         if !approver_perms.allows(&action) {
             return Err(AppError::forbidden(format!(
@@ -268,6 +291,7 @@ impl App {
         let created_at = now.to_iso8601();
         let expires_at = now.plus_minutes(APPROVAL_MINUTES).to_iso8601();
         self.write(|tx| {
+            Self::clear_failures_on_success(tx, approver.id)?;
             let id = tx.approvals().insert(&NewApproval {
                 token: &token,
                 action: &action,
@@ -276,6 +300,8 @@ impl App {
                 reason: &reason,
                 created_at: &created_at,
                 expires_at: &expires_at,
+                bound_type: bound_type.as_deref(),
+                bound_id,
             })?;
             let mut rec = self.audit_record(ctx, actor.user_id, "auth.approved", "approval");
             rec.approver_id = Some(approver.id);
@@ -293,12 +319,14 @@ impl App {
 
     /// Use an approval token inside the transaction of the approved action.
     /// Fails with `APPROVAL_REQUIRED` when the token is unknown, already used,
-    /// expired or for another action (F01-FR-007).
+    /// expired, for another action, requested by another user, or bound to a
+    /// different entity than `source` (F01-FR-007).
     pub fn approval_consume(
         &self,
         tx: &dyn Tx,
         token: &str,
         action: &str,
+        requested_by: i64,
         source: Option<(&str, i64)>,
     ) -> AppResult<ApprovalGrant> {
         let refused = || {
@@ -310,8 +338,20 @@ impl App {
         let row = tx.approvals().find_by_token(token)?.ok_or_else(refused)?;
         let now = self.clock.now();
         let expired = parse_ts(Some(&row.expires_at)).is_none_or(|exp| now >= exp);
-        if row.used_at.is_some() || expired || row.action != action {
+        if row.used_at.is_some()
+            || expired
+            || row.action != action
+            || row.requested_by != requested_by
+        {
             return Err(refused());
+        }
+        if row.bound_type.is_some() || row.bound_id.is_some() {
+            let same = source.is_some_and(|(t, id)| {
+                row.bound_type.as_deref() == Some(t) && row.bound_id == Some(id)
+            });
+            if !same {
+                return Err(refused());
+            }
         }
         let at = now.to_iso8601();
         if !tx
@@ -344,16 +384,20 @@ impl App {
         if let Some(p) = &req.new_pin {
             SecretPolicy::validate_pin(p, &actor.code).map_err(|e| secret_error("new_pin", e))?;
         }
-        let user = self.read(|tx| tx.users().get(actor.user_id))?;
+        let user = self
+            .read(|tx| tx.users().get(actor.user_id))?
+            .ok_or_else(|| AppError::auth_required("Please log in"))?;
         let ok = user
-            .as_ref()
-            .and_then(|u| u.password_hash.as_deref())
+            .password_hash
+            .as_deref()
             .is_some_and(|h| self.hasher.verify(&req.current_password, h));
-        if !ok {
-            return Err(AppError::new(
-                ErrorCode::AuthInvalid,
-                "The current password is wrong",
-            ));
+        // A wrong current password counts towards the lockout (SEC-003).
+        if let Some(refused) = self.settle_attempt(ctx, &user, ok, "auth.change_secret_failed")? {
+            return Err(if refused.code == ErrorCode::AuthLocked {
+                refused
+            } else {
+                AppError::new(ErrorCode::AuthInvalid, "The current password is wrong")
+            });
         }
         let password_hash = req
             .new_password
@@ -367,6 +411,7 @@ impl App {
             .transpose()?;
         let at = self.now_iso();
         self.write(|tx| {
+            Self::clear_failures_on_success(tx, actor.user_id)?;
             if let Some(h) = &password_hash {
                 tx.users()
                     .set_password_hash(actor.user_id, h, &at, actor.user_id)?;
@@ -421,18 +466,25 @@ impl App {
         let matched = stored
             .as_ref()
             .is_some_and(|(_, hash)| self.hasher.verify(&typed, hash));
-        if !matched {
-            return Err(self.record_failure(ctx, &user, "auth.recovery_failed")?);
+        if let Some(refused) = self.settle_attempt(ctx, &user, matched, "auth.recovery_failed")? {
+            return Err(refused);
         }
+        let stored_id = stored.as_ref().map(|(id, _)| *id);
 
         let password_hash = self.hasher.hash(&req.new_password)?;
         let new_code = self.new_recovery_code()?;
         let new_hash = self.hasher.hash(&normalise_recovery(&new_code))?;
         let at = now.to_iso8601();
         self.write(|tx| {
+            // The code the caller proved must still be the live one.
+            if tx.recovery().latest_unused()?.map(|(id, _)| id) != stored_id {
+                return Err(invalid_login());
+            }
             tx.users()
                 .set_password_hash(user.id, &password_hash, &at, user.id)?;
             tx.users().set_lock_state(user.id, 0, None)?;
+            // A reset password ends every session of the Owner.
+            self.end_user_sessions(tx, user.id)?;
             tx.recovery().mark_all_used(&at)?;
             tx.recovery().insert(&new_hash, &at)?;
             let mut rec = self.audit_record(ctx, user.id, "auth.owner_recovered", "user");
@@ -449,7 +501,10 @@ impl App {
     // ── helpers ───────────────────────────────────────────────────────────────
 
     /// Check code + secret with the lockout policy. A wrong secret counts a
-    /// failure (and locks at 5); every failure is audited.
+    /// failure (and locks at 5); every failure is audited. Argon2 runs outside
+    /// the write transaction; the lock state is then re-read and updated inside
+    /// one `BEGIN IMMEDIATE`, so parallel attempts cannot all see the same
+    /// counter ([`App::settle_attempt`]).
     fn verify_login(
         &self,
         ctx: &Ctx,
@@ -467,6 +522,9 @@ impl App {
             Ok((user, roles))
         })?;
         let Some(user) = user.filter(|u| u.is_active && !u.is_system) else {
+            // Same Argon2 work as a real user, so timing does not reveal
+            // whether the code exists.
+            self.dummy_verify(secret)?;
             let at = self.now_iso();
             self.write(|tx| {
                 let mut rec =
@@ -496,8 +554,8 @@ impl App {
                     .pin_hash
                     .as_deref()
                     .is_some_and(|h| self.hasher.verify(secret, h)));
-        if !ok {
-            return Err(self.record_failure(ctx, &user, &format!("{action}_failed"))?);
+        if let Some(refused) = self.settle_attempt(ctx, &user, ok, &format!("{action}_failed"))? {
+            return Err(refused);
         }
         if roles.is_empty() {
             return Err(AppError::forbidden("This user has no active role"));
@@ -505,21 +563,63 @@ impl App {
         Ok((user, roles))
     }
 
-    /// Count one failed attempt (SEC-003) and return the error to show.
-    fn record_failure(&self, ctx: &Ctx, user: &UserRow, action: &str) -> AppResult<AppError> {
-        let now = self.clock.now();
-        let current = LockoutPolicy::effective_failed_attempts(
-            now,
-            u32::try_from(user.failed_attempts).unwrap_or(u32::MAX),
-            parse_ts(user.locked_until.as_deref()),
-        );
-        let (count, lock) = LockoutPolicy::record_failure(now, current);
-        let until = lock.map(Timestamp::to_iso8601);
-        let at = now.to_iso8601();
+    /// A correct secret clears earlier wrong-secret failures (SEC-003), as a
+    /// successful login does in `record_login`. Approvals and secret changes do
+    /// the same, inside the caller's write transaction, so a supervisor who
+    /// mistyped twice before a good approval is not one failure away from a lock.
+    fn clear_failures_on_success(tx: &dyn Tx, user_id: i64) -> AppResult<()> {
+        let fresh = tx.users().get(user_id)?.ok_or_else(invalid_login)?;
+        if fresh.failed_attempts > 0 {
+            tx.users().set_lock_state(user_id, 0, None)?;
+        }
+        Ok(())
+    }
+
+    /// Run one Argon2 verification against a throw-away hash.
+    fn dummy_verify(&self, secret: &str) -> AppResult<()> {
+        if self.dummy_hash.get().is_none() {
+            let h = self.hasher.hash("storeline-timing-dummy")?;
+            let _ = self.dummy_hash.set(h);
+        }
+        if let Some(h) = self.dummy_hash.get() {
+            let _ = self.hasher.verify(secret, h);
+        }
+        Ok(())
+    }
+
+    /// Decide one login-like attempt inside a single write transaction: re-read
+    /// the user's lock state, refuse when locked (even for a correct secret),
+    /// and for a wrong secret count the failure (SEC-003). Returns the error to
+    /// show, or `None` when the attempt may proceed.
+    pub(crate) fn settle_attempt(
+        &self,
+        ctx: &Ctx,
+        user: &UserRow,
+        secret_ok: bool,
+        fail_action: &str,
+    ) -> AppResult<Option<AppError>> {
         self.write(|tx| {
+            let fresh = tx.users().get(user.id)?.ok_or_else(invalid_login)?;
+            let now = self.clock.now();
+            if let Some(until) = fresh.locked_until.as_deref()
+                && LockoutPolicy::is_locked(parse_ts(Some(until)), now)
+            {
+                return Ok(Some(locked(until)));
+            }
+            if secret_ok {
+                return Ok(None);
+            }
+            let current = LockoutPolicy::effective_failed_attempts(
+                now,
+                u32::try_from(fresh.failed_attempts).unwrap_or(u32::MAX),
+                parse_ts(fresh.locked_until.as_deref()),
+            );
+            let (count, lock) = LockoutPolicy::record_failure(now, current);
+            let until = lock.map(Timestamp::to_iso8601);
+            let at = now.to_iso8601();
             tx.users()
                 .set_lock_state(user.id, i64::from(count), until.as_deref())?;
-            let mut rec = self.audit_record(ctx, user.id, action, "user");
+            let mut rec = self.audit_record(ctx, user.id, fail_action, "user");
             rec.at = at.clone();
             rec.entity_id = Some(user.id);
             rec.entity_code = Some(user.code.clone());
@@ -533,11 +633,10 @@ impl App {
                 rec.summary = Some(format!("Locked until {until}"));
                 tx.audit().insert(&rec)?;
             }
-            Ok(())
-        })?;
-        Ok(match until {
-            Some(until) => locked(&until),
-            None => invalid_login(),
+            Ok(Some(match until {
+                Some(until) => locked(&until),
+                None => invalid_login(),
+            }))
         })
     }
 

@@ -9,8 +9,8 @@ use crate::error::{AppError, AppResult};
 use crate::ports::{LabelJobLineRow, LabelJobRow, NewLabelJob, NewLabelJobLine, NewPrintLog, Tx};
 use crate::print::company_header;
 use crate::render::{
-    A4SheetRender, LabelView, RenderFormat, RenderJob, RenderedDoc, Renderer, TagSheetRender,
-    TagView, ThermalLabelsRender,
+    A4SheetRender, LabelView, RenderFormat, RenderJob, RenderedDoc, Renderer, SinkJob,
+    TagSheetRender, TagView, ThermalLabelsRender,
 };
 use crate::settings::price_code_key_value;
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,19 @@ use sl_domain::price_code::PriceCodeKey;
 
 const MANAGER_ROLE: &str = "MANAGER";
 const LABEL_DOC_TYPE: &str = "LABEL";
+
+/// Most labels of one item in one job line.
+pub const MAX_LABELS_PER_LINE: i64 = 1_000;
+/// Most labels in one job.
+pub const MAX_LABELS_PER_JOB: i64 = 5_000;
+/// Most lines in one job.
+pub const MAX_JOB_LINES: usize = 500;
+
+/// Renderer defaults for the tag sheet and the A4 sheet; the position maths
+/// here must agree with them.
+const DEFAULT_TAG_POSITIONS: i64 = 55;
+const DEFAULT_A4_ROWS: i64 = 8;
+const DEFAULT_A4_COLUMNS: i64 = 3;
 
 /// The values resolved per label line at job creation, stored in
 /// `label_job_lines.printed_values_json` (F14 §6).
@@ -61,28 +74,233 @@ fn template_has_barcode(template: &LabelTemplate) -> bool {
 }
 
 /// Positions per sheet: `positions_per_sheet` for the tag sheet, `rows × columns`
-/// for an A4 sheet, `None` for a roll (thermal).
+/// for an A4 sheet, `None` for a roll (thermal). Missing keys take the
+/// renderer's defaults.
 fn positions_per_sheet(template: &LabelTemplate) -> Option<i64> {
-    match template.kind {
-        LabelTemplateKind::DotMatrix => template
+    let get = |key: &str, default: i64| {
+        template
             .layout
-            .get("positions_per_sheet")
-            .and_then(serde_json::Value::as_i64),
+            .get(key)
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(default)
+    };
+    match template.kind {
+        LabelTemplateKind::DotMatrix => Some(get("positions_per_sheet", DEFAULT_TAG_POSITIONS)),
         LabelTemplateKind::A4Sheet => {
-            let rows = template
-                .layout
-                .get("rows")
-                .and_then(serde_json::Value::as_i64)
-                .unwrap_or(0);
-            let cols = template
-                .layout
-                .get("columns")
-                .and_then(serde_json::Value::as_i64)
-                .unwrap_or(0);
-            (rows > 0 && cols > 0).then_some(rows * cols)
+            let rows = get("rows", DEFAULT_A4_ROWS);
+            let cols = get("columns", DEFAULT_A4_COLUMNS);
+            rows.checked_mul(cols).filter(|n| *n > 0)
         }
         LabelTemplateKind::Thermal => None,
     }
+}
+
+/// The start position to use: the caller's, else the saved next position of the
+/// template. Rolls have no positions (always 1). A position outside the sheet
+/// is refused (F14-FR-004).
+fn resolve_start(
+    requested: Option<i64>,
+    stored_next: i64,
+    per_sheet: Option<i64>,
+) -> AppResult<i64> {
+    let Some(per) = per_sheet else {
+        return match requested {
+            None | Some(1) => Ok(1),
+            Some(_) => Err(AppError::invalid(
+                "start_position",
+                "OUT_OF_RANGE",
+                "A label roll has no start position",
+            )),
+        };
+    };
+    let start = match requested {
+        Some(r) => r,
+        // The saved position can be stale if the layout shrank; start over.
+        None if (1..=per).contains(&stored_next) => stored_next,
+        None => 1,
+    };
+    if (1..=per).contains(&start) {
+        Ok(start)
+    } else {
+        Err(AppError::invalid(
+            "start_position",
+            "OUT_OF_RANGE",
+            format!("The start position must be between 1 and {per}"),
+        ))
+    }
+}
+
+/// Check one job line quantity (F14-FR-001).
+fn check_line_qty(qty: i64) -> AppResult<()> {
+    if qty <= 0 {
+        return Err(AppError::invalid(
+            "qty",
+            "NEGATIVE",
+            "Label quantity must be at least 1",
+        ));
+    }
+    if qty > MAX_LABELS_PER_LINE {
+        return Err(AppError::invalid(
+            "qty",
+            "TOO_MANY",
+            format!("At most {MAX_LABELS_PER_LINE} labels of one item"),
+        ));
+    }
+    Ok(())
+}
+
+/// Sum of line quantities, checked and capped at [`MAX_LABELS_PER_JOB`].
+fn checked_total(quantities: impl IntoIterator<Item = i64>) -> AppResult<i64> {
+    let mut total = 0i64;
+    for q in quantities {
+        check_line_qty(q)?;
+        total = total
+            .checked_add(q)
+            .filter(|t| *t <= MAX_LABELS_PER_JOB)
+            .ok_or_else(|| {
+                AppError::invalid(
+                    "qty",
+                    "TOO_MANY",
+                    format!("At most {MAX_LABELS_PER_JOB} labels in one job"),
+                )
+            })?;
+    }
+    Ok(total)
+}
+
+fn layout_int(
+    layout: &serde_json::Value,
+    key: &str,
+    default: i64,
+    range: std::ops::RangeInclusive<i64>,
+) -> AppResult<()> {
+    let v = match layout.get(key) {
+        None | Some(serde_json::Value::Null) => default,
+        Some(v) => v.as_i64().ok_or_else(|| {
+            AppError::invalid(
+                "layout",
+                "INVALID_LAYOUT",
+                format!("`{key}` must be a whole number"),
+            )
+        })?,
+    };
+    if range.contains(&v) {
+        Ok(())
+    } else {
+        Err(AppError::invalid(
+            "layout",
+            "INVALID_LAYOUT",
+            format!(
+                "`{key}` must be between {} and {}",
+                range.start(),
+                range.end()
+            ),
+        ))
+    }
+}
+
+fn layout_flag(layout: &serde_json::Value, key: &str) -> AppResult<()> {
+    match layout.get(key) {
+        None | Some(serde_json::Value::Bool(_)) => Ok(()),
+        Some(_) => Err(AppError::invalid(
+            "layout",
+            "INVALID_LAYOUT",
+            format!("`{key}` must be true or false"),
+        )),
+    }
+}
+
+fn layout_fields(layout: &serde_json::Value) -> AppResult<()> {
+    match layout.get("fields") {
+        None => Ok(()),
+        Some(serde_json::Value::Array(a)) if a.iter().all(serde_json::Value::is_string) => Ok(()),
+        Some(_) => Err(AppError::invalid(
+            "layout",
+            "INVALID_LAYOUT",
+            "`fields` must be a list of names",
+        )),
+    }
+}
+
+fn layout_mm(layout: &serde_json::Value, key: &str, default: f64, max: f64) -> AppResult<()> {
+    let v = match layout.get(key) {
+        None => default,
+        Some(v) => v.as_f64().ok_or_else(|| {
+            AppError::invalid(
+                "layout",
+                "INVALID_LAYOUT",
+                format!("`{key}` must be a number"),
+            )
+        })?,
+    };
+    if v > 0.0 && v <= max {
+        Ok(())
+    } else {
+        Err(AppError::invalid(
+            "layout",
+            "INVALID_LAYOUT",
+            format!("`{key}` is out of range"),
+        ))
+    }
+}
+
+/// F19-FR-007: a layout must hold what the renderer and the position maths rely
+/// on, so a bad edit cannot break printing later.
+fn validate_layout(kind: LabelTemplateKind, layout: &serde_json::Value) -> AppResult<()> {
+    if !layout.is_object() {
+        return Err(AppError::invalid(
+            "layout",
+            "INVALID_LAYOUT",
+            "The layout must be a JSON object",
+        ));
+    }
+    match kind {
+        LabelTemplateKind::DotMatrix => {
+            layout_int(
+                layout,
+                "positions_per_sheet",
+                DEFAULT_TAG_POSITIONS,
+                1..=500,
+            )?;
+            layout_int(layout, "tags_across", 5, 1..=20)?;
+            layout_int(layout, "tag_width", 27, 1..=80)?;
+            layout_int(layout, "printer_columns", 136, 40..=200)?;
+            layout_int(layout, "gutter", 0, 0..=10)?;
+            // The tag has four text lines (F14-FR-003).
+            layout_int(layout, "lines_per_tag", 4, 1..=4)?;
+            layout_int(layout, "row_pitch_lines", 6, 1..=20)?;
+            layout_int(layout, "top_margin_lines", 0, 0..=20)?;
+            layout_flag(layout, "condensed")?;
+        }
+        LabelTemplateKind::A4Sheet => {
+            layout_int(layout, "rows", DEFAULT_A4_ROWS, 1..=20)?;
+            layout_int(layout, "columns", DEFAULT_A4_COLUMNS, 1..=10)?;
+            layout_mm(layout, "label_width_mm", 60.0, 210.0)?;
+            layout_mm(layout, "label_height_mm", 35.0, 297.0)?;
+            layout_fields(layout)?;
+            layout_flag(layout, "barcode")?;
+            if let Some(m) = layout.get("margins_mm") {
+                let ok = m.as_array().is_some_and(|a| {
+                    a.len() == 4
+                        && a.iter()
+                            .all(|v| v.as_f64().is_some_and(|x| (0.0..=100.0).contains(&x)))
+                });
+                if !ok {
+                    return Err(AppError::invalid(
+                        "layout",
+                        "INVALID_LAYOUT",
+                        "`margins_mm` must be four numbers: top, right, bottom, left",
+                    ));
+                }
+            }
+        }
+        LabelTemplateKind::Thermal => {
+            layout_int(layout, "width_chars", 42, 20..=80)?;
+            layout_fields(layout)?;
+            layout_flag(layout, "barcode")?;
+        }
+    }
+    Ok(())
 }
 
 /// The next free position after printing `count` labels from `start` on a sheet
@@ -190,8 +408,30 @@ fn parse_printed(values: &Option<String>) -> AppResult<PrintedValues> {
     }
 }
 
-/// Build and render a label job, returning the doc and the sheet position map.
-#[allow(clippy::too_many_arguments)]
+/// A delivery that failed, kept to write the `FAILED` print-log row after the
+/// print transaction has rolled back.
+struct FailedPrint {
+    job_id: i64,
+    template_version: i64,
+    printer_profile_id: Option<i64>,
+    /// True for a reprint, so the FAILED row is logged as a reprint too.
+    is_reprint: bool,
+    message: String,
+}
+
+/// A rendered label job.
+struct RenderedJob {
+    doc: RenderedDoc,
+    /// Sheet positions (1-based, within their sheet) the labels occupy.
+    used: Vec<i64>,
+    /// The next free position after this job.
+    next: i64,
+    /// Labels rendered (the sum of the line quantities).
+    count: i64,
+}
+
+/// Build and render a label job from `start_position` (already validated
+/// against the template by [`resolve_start`]).
 fn render_job(
     renderer: &dyn Renderer,
     template: &LabelTemplate,
@@ -199,19 +439,23 @@ fn render_job(
     key: &str,
     start_position: i64,
     lines: &[LabelJobLineRow],
-) -> AppResult<(RenderedDoc, Vec<i64>, i64)> {
-    let count = lines.iter().map(|l| l.qty).sum::<i64>();
+) -> AppResult<RenderedJob> {
+    let count = checked_total(lines.iter().map(|l| l.qty))?;
     let per_sheet = positions_per_sheet(template);
     let used = used_positions(start_position, count, per_sheet);
-    let next = advance_position(start_position, count, per_sheet);
+    let next = if per_sheet.is_some() {
+        advance_position(start_position, count, per_sheet)
+    } else {
+        1
+    };
 
-    let values: Vec<PrintedValues> = lines
-        .iter()
-        .flat_map(|l| {
-            let v = parse_printed(&l.printed_values_json);
-            std::iter::repeat_with(move || v.clone()).take(l.qty as usize)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut values: Vec<PrintedValues> = Vec::new();
+    for l in lines {
+        let v = parse_printed(&l.printed_values_json)?;
+        for _ in 0..l.qty {
+            values.push(v.clone());
+        }
+    }
 
     let job = match template.kind {
         LabelTemplateKind::DotMatrix => RenderJob::TagSheet(TagSheetRender {
@@ -242,6 +486,7 @@ fn render_job(
                 })
                 .collect(),
             layout: template.layout.clone(),
+            start_position,
         }),
         LabelTemplateKind::Thermal => RenderJob::ThermalLabels(ThermalLabelsRender {
             labels: values
@@ -257,7 +502,19 @@ fn render_job(
         }),
     };
     let doc = renderer.render(&job)?;
-    Ok((doc, used, next))
+    Ok(RenderedJob {
+        doc,
+        used,
+        next,
+        count,
+    })
+}
+
+fn contract_format(f: RenderFormat) -> sl_contract::print::RenderFormat {
+    match f {
+        RenderFormat::Text => sl_contract::print::RenderFormat::Text,
+        RenderFormat::Svg => sl_contract::print::RenderFormat::Svg,
+    }
 }
 
 impl App {
@@ -285,14 +542,8 @@ impl App {
                 .labels()
                 .template_by_id(req.id)?
                 .ok_or_else(|| AppError::not_found("Label template not found"))?;
-            if let Some(layout) = &req.layout
-                && !layout.is_object()
-            {
-                return Err(AppError::invalid(
-                    "layout",
-                    "INVALID_LAYOUT",
-                    "The layout must be a JSON object",
-                ));
+            if let Some(layout) = &req.layout {
+                validate_layout(before.kind, layout)?;
             }
             let patch = crate::ports::LabelTemplatePatch {
                 name: req.name.clone(),
@@ -352,6 +603,15 @@ impl App {
                             "Choose at least one item",
                         ));
                     }
+                    if req.items.len() > MAX_JOB_LINES {
+                        return Err(AppError::invalid(
+                            "items",
+                            "TOO_MANY",
+                            format!("At most {MAX_JOB_LINES} items in one job"),
+                        ));
+                    }
+                    // Checked before any lookup or write.
+                    let total = checked_total(req.items.iter().map(|e| e.qty))?;
                     let template = tx
                         .labels()
                         .template_by_id(req.template_id)?
@@ -359,15 +619,7 @@ impl App {
                     let wants_barcode = template_has_barcode(&template);
 
                     let mut lines = Vec::new();
-                    let mut total = 0i64;
                     for entry in &req.items {
-                        if entry.qty <= 0 {
-                            return Err(AppError::invalid(
-                                "qty",
-                                "NEGATIVE",
-                                "Label quantity must be at least 1",
-                            ));
-                        }
                         let item = tx
                             .items()
                             .get(entry.item_id)?
@@ -390,7 +642,6 @@ impl App {
                         };
                         let json = serde_json::to_string(&values)?;
                         lines.push((entry.item_id, entry.qty, json));
-                        total += entry.qty;
                     }
 
                     let job_id = tx.labels().insert_job(&NewLabelJob {
@@ -448,10 +699,12 @@ impl App {
             let lines = tx.labels().job_lines(row.id)?;
             let key = price_code_key_value(&tx.settings().overrides()?);
             let header = company_header(&tx.company().get()?.unwrap_or_default());
-            let start = req
-                .start_position
-                .unwrap_or(tx.labels().next_position(row.template_id)?);
-            let (doc, used, next) = render_job(
+            let start = resolve_start(
+                req.start_position,
+                tx.labels().next_position(row.template_id)?,
+                positions_per_sheet(&template),
+            )?;
+            let rendered = render_job(
                 self.renderer.as_ref(),
                 &template,
                 &header,
@@ -462,20 +715,33 @@ impl App {
             Ok(LabelPreviewResponse {
                 job_id: row.id,
                 template_id: row.template_id,
-                format: match doc.format {
-                    RenderFormat::Text => sl_contract::print::RenderFormat::Text,
-                    RenderFormat::Svg => sl_contract::print::RenderFormat::Svg,
-                },
-                content: doc.content,
+                format: contract_format(rendered.doc.format),
+                content: rendered.doc.content,
+                pages: i64::from(rendered.doc.pages),
                 start_position: start,
-                used_positions: used,
-                next_position: next,
+                used_positions: rendered.used,
+                next_position: rendered.next,
             })
         })
     }
 
     /// F14-FR-004/006: print a job, advancing the sheet state (F14-AC-003) and
     /// writing the print log (F19-FR-009).
+    ///
+    /// The rendered output goes to the print sink inside the transaction, as
+    /// its last step: when delivery fails nothing commits (the job stays
+    /// unprinted, the sheet position does not move) and a `FAILED` print-log
+    /// row is written separately. A job prints once; printing it again is a
+    /// reprint ([`App::labels_reprint`]).
+    ///
+    /// Trade-off (accepted for v1): delivery happens before commit, so a
+    /// delivery that succeeds followed by a failed commit (disk full, crash)
+    /// leaves labels on paper with no record, and the job is still `DRAFT`, so
+    /// a retry prints it again. The alternative, committing first, would
+    /// record a job as printed when nothing came out of the printer, which is
+    /// worse for a shop: a duplicate sheet is cheaper than a silent gap. A
+    /// `PENDING` log row settled after commit would narrow the window and is
+    /// left for a later slice.
     pub fn labels_print(
         &self,
         ctx: &Ctx,
@@ -483,7 +749,8 @@ impl App {
     ) -> AppResult<LabelPrintResponse> {
         let actor = self.authorize(ctx, Some(LABELS_PRINT))?;
         let at = self.now_iso();
-        self.write(|tx| {
+        let failed: std::cell::RefCell<Option<FailedPrint>> = std::cell::RefCell::new(None);
+        let result = self.write(|tx| {
             idempotent(
                 tx,
                 &req.client_request_id,
@@ -495,6 +762,11 @@ impl App {
                         .labels()
                         .job(req.job_id)?
                         .ok_or_else(|| AppError::not_found("Label job not found"))?;
+                    if row.status == "PRINTED" {
+                        return Err(AppError::conflict(
+                            "This label job was already printed. Use reprint",
+                        ));
+                    }
                     let template = tx
                         .labels()
                         .template_by_id(row.template_id)?
@@ -502,10 +774,13 @@ impl App {
                     let lines = tx.labels().job_lines(row.id)?;
                     let key = price_code_key_value(&tx.settings().overrides()?);
                     let header = company_header(&tx.company().get()?.unwrap_or_default());
-                    let start = req
-                        .start_position
-                        .unwrap_or(tx.labels().next_position(row.template_id)?);
-                    let (_doc, _used, next) = render_job(
+                    let per_sheet = positions_per_sheet(&template);
+                    let start = resolve_start(
+                        req.start_position,
+                        tx.labels().next_position(row.template_id)?,
+                        per_sheet,
+                    )?;
+                    let rendered = render_job(
                         self.renderer.as_ref(),
                         &template,
                         &header,
@@ -514,8 +789,13 @@ impl App {
                         &lines,
                     )?;
 
-                    tx.labels().set_next_position(row.template_id, next)?;
-                    tx.labels().mark_printed(row.id, &at)?;
+                    if per_sheet.is_some() {
+                        tx.labels()
+                            .set_next_position(row.template_id, rendered.next)?;
+                    }
+                    // The start position actually used is what a reprint lays out from.
+                    tx.labels()
+                        .mark_printed(row.id, &at, start, req.printer_profile_id)?;
                     tx.print_log().insert(&NewPrintLog {
                         doc_type: LABEL_DOC_TYPE,
                         doc_id: Some(row.id),
@@ -531,6 +811,22 @@ impl App {
                         status: "OK",
                         error: None,
                     })?;
+                    let name = format!("label-job-{}", row.id);
+                    if let Err(e) = self.print_sink.deliver(&SinkJob {
+                        name: &name,
+                        format: rendered.doc.format,
+                        payloads: &rendered.doc.payloads,
+                        printer_profile_id: req.printer_profile_id,
+                    }) {
+                        *failed.borrow_mut() = Some(FailedPrint {
+                            job_id: row.id,
+                            template_version: template.version,
+                            printer_profile_id: req.printer_profile_id,
+                            is_reprint: false,
+                            message: e.message.clone(),
+                        });
+                        return Err(e);
+                    }
 
                     let updated = tx
                         .labels()
@@ -538,15 +834,21 @@ impl App {
                         .ok_or_else(|| AppError::internal("job vanished"))?;
                     Ok(LabelPrintResponse {
                         job: job_to_dto(tx, &updated)?,
-                        printed_labels: updated.total_labels,
-                        next_position: next,
+                        printed_labels: rendered.count,
+                        pages: i64::from(rendered.doc.pages),
+                        next_position: rendered.next,
                     })
                 },
             )
-        })
+        });
+        if let Some(f) = failed.into_inner() {
+            self.log_failed_print(actor.user_id, &f);
+        }
+        result
     }
 
-    /// F14-FR-006: reprint a past job; does not advance the sheet state.
+    /// F14-FR-006: reprint a printed job from the start position it was printed
+    /// at; does not advance the sheet state.
     pub fn labels_reprint(
         &self,
         ctx: &Ctx,
@@ -554,11 +856,17 @@ impl App {
     ) -> AppResult<LabelPrintResponse> {
         let actor = self.authorize(ctx, Some(LABELS_PRINT))?;
         let at = self.now_iso();
-        self.write(|tx| {
+        let failed: std::cell::RefCell<Option<FailedPrint>> = std::cell::RefCell::new(None);
+        let result = self.write(|tx| {
             let row = tx
                 .labels()
                 .job(req.job_id)?
                 .ok_or_else(|| AppError::not_found("Label job not found"))?;
+            if row.status != "PRINTED" {
+                return Err(AppError::conflict(
+                    "This label job has not been printed yet. Print it first",
+                ));
+            }
             let template = tx
                 .labels()
                 .template_by_id(row.template_id)?
@@ -566,15 +874,24 @@ impl App {
             let lines = tx.labels().job_lines(row.id)?;
             let key = price_code_key_value(&tx.settings().overrides()?);
             let header = company_header(&tx.company().get()?.unwrap_or_default());
-            let (_doc, _used, next) = render_job(
+            // The saved start can fall outside a sheet that was resized since the
+            // print. Start over from position 1 (the same rule as a new print)
+            // instead of failing every reprint with OUT_OF_RANGE.
+            let per_sheet = positions_per_sheet(&template);
+            let saved = match per_sheet {
+                Some(per) if !(1..=per).contains(&row.start_position) => 1,
+                _ => row.start_position,
+            };
+            let start = resolve_start(Some(saved), 1, per_sheet)?;
+            let rendered = render_job(
                 self.renderer.as_ref(),
                 &template,
                 &header,
                 &key,
-                row.start_position,
+                start,
                 &lines,
             )?;
-            tx.print_log().insert(&NewPrintLog {
+            let log_id = tx.print_log().insert(&NewPrintLog {
                 doc_type: LABEL_DOC_TYPE,
                 doc_id: Some(row.id),
                 template_id: None,
@@ -587,12 +904,56 @@ impl App {
                 status: "OK",
                 error: None,
             })?;
+            let name = format!("label-job-{}-reprint-{log_id}", row.id);
+            if let Err(e) = self.print_sink.deliver(&SinkJob {
+                name: &name,
+                format: rendered.doc.format,
+                payloads: &rendered.doc.payloads,
+                printer_profile_id: row.printer_profile_id,
+            }) {
+                *failed.borrow_mut() = Some(FailedPrint {
+                    job_id: row.id,
+                    template_version: template.version,
+                    printer_profile_id: row.printer_profile_id,
+                    is_reprint: true,
+                    message: e.message.clone(),
+                });
+                return Err(e);
+            }
             Ok(LabelPrintResponse {
                 job: job_to_dto(tx, &row)?,
-                printed_labels: row.total_labels,
-                next_position: next,
+                printed_labels: rendered.count,
+                pages: i64::from(rendered.doc.pages),
+                next_position: rendered.next,
             })
-        })
+        });
+        if let Some(f) = failed.into_inner() {
+            self.log_failed_print(actor.user_id, &f);
+        }
+        result
+    }
+
+    /// Record a failed delivery in the print log (F19-FR-009). Best effort: the
+    /// caller already has the real error.
+    fn log_failed_print(&self, user_id: i64, failed: &FailedPrint) {
+        let at = self.now_iso();
+        let _ = self.write(|tx| {
+            tx.print_log()
+                .insert(&NewPrintLog {
+                    doc_type: LABEL_DOC_TYPE,
+                    doc_id: Some(failed.job_id),
+                    template_id: None,
+                    template_version: Some(failed.template_version),
+                    printer_profile_id: failed.printer_profile_id,
+                    user_id,
+                    copy_no: 1,
+                    is_reprint: failed.is_reprint,
+                    at: &at,
+                    status: "FAILED",
+                    error: Some(&failed.message),
+                })
+                .map(|_| ())
+        });
     }
 
     /// F14-FR-008: decode a coded amount. Owner or Manager only (F14-AC-004).

@@ -5,7 +5,7 @@
 use crate::ctx::{Ctx, SessionStore};
 use crate::error::{AppError, AppResult};
 use crate::ports::{AuditRecord, Clock, EndReason, IdGen, SecretHasher, Store, Tx};
-use crate::render::Renderer;
+use crate::render::{PrintSink, Renderer};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
@@ -20,6 +20,7 @@ pub struct AppDeps {
     pub ids: Arc<dyn IdGen>,
     pub hasher: Arc<dyn SecretHasher>,
     pub renderer: Arc<dyn Renderer>,
+    pub print_sink: Arc<dyn PrintSink>,
     pub app_version: String,
 }
 
@@ -29,7 +30,9 @@ pub struct App {
     pub(crate) ids: Arc<dyn IdGen>,
     pub(crate) hasher: Arc<dyn SecretHasher>,
     pub(crate) renderer: Arc<dyn Renderer>,
+    pub(crate) print_sink: Arc<dyn PrintSink>,
     pub(crate) sessions: SessionStore,
+    pub(crate) dummy_hash: std::sync::OnceLock<String>,
     pub(crate) app_version: String,
 }
 
@@ -43,7 +46,9 @@ impl App {
             ids: deps.ids,
             hasher: deps.hasher,
             renderer: deps.renderer,
+            print_sink: deps.print_sink,
             sessions: SessionStore::default(),
+            dummy_hash: std::sync::OnceLock::new(),
             app_version: deps.app_version,
         };
         let at = app.now_iso();

@@ -216,6 +216,49 @@ fn f14_fr_004_start_position_13_skips_12_tags() {
     insta::assert_snapshot!(render(job));
 }
 
+#[test]
+fn f14_fr_004_tag_sheet_overflow_prints_second_sheet() {
+    // 15 positions per sheet, start 13: 3 tags fit on sheet 1, 4 more go to
+    // sheet 2 (nothing is dropped).
+    let tags = (1..=7)
+        .map(|i| {
+            tag(
+                &format!("MBRK CT100 0{i}"),
+                50000 + i * 1000,
+                40000 + i * 1000,
+            )
+        })
+        .collect();
+    let job = RenderJob::TagSheet(TagSheetRender {
+        header: company(),
+        tags,
+        layout: tag_layout(15),
+        price_code_key: "BTUSHARIDK".into(),
+        start_position: 13,
+    });
+    let doc = PrintRenderer.render(&job).unwrap();
+    assert_eq!(doc.pages, 2);
+    for i in 1..=7 {
+        assert!(doc.content.contains(&format!("MBRK CT100 0{i}")), "tag {i}");
+    }
+    assert_eq!(doc.content.matches("<FF>").count(), 1);
+    insta::assert_snapshot!(doc.content);
+}
+
+#[test]
+fn f14_fr_004_tag_start_position_out_of_range_refused() {
+    for start in [0, 16] {
+        let job = RenderJob::TagSheet(TagSheetRender {
+            header: company(),
+            tags: vec![tag("MBRK CT100 01", 50000, 40000)],
+            layout: tag_layout(15),
+            price_code_key: "BTUSHARIDK".into(),
+            start_position: start,
+        });
+        assert!(PrintRenderer.render(&job).is_err(), "start {start}");
+    }
+}
+
 fn a4_layout() -> serde_json::Value {
     serde_json::json!({
         "rows": 8,
@@ -241,8 +284,112 @@ fn f14_fr_003_a4_sheet_3x8_layout() {
     let job = RenderJob::A4Sheet(A4SheetRender {
         labels,
         layout: a4_layout(),
+        start_position: 1,
     });
     insta::assert_snapshot!(render(job));
+}
+
+fn a4_labels(n: i64) -> Vec<LabelView> {
+    (1..=n)
+        .map(|i| LabelView {
+            code: format!("MBRK CT100 {i:02}"),
+            description: format!("Brake shoe set {i}"),
+            selling_price: 50000 + i * 1000,
+            barcode: Some(internal_ean13(ItemId::new(i)).expect("valid ean")),
+        })
+        .collect()
+}
+
+#[test]
+fn f14_fr_004_a4_sheet_start_position_13_skips_12_cells() {
+    let job = RenderJob::A4Sheet(A4SheetRender {
+        labels: a4_labels(3),
+        layout: a4_layout(),
+        start_position: 13,
+    });
+    let doc = PrintRenderer.render(&job).unwrap();
+    assert_eq!(doc.pages, 1);
+    insta::assert_snapshot!(doc.content);
+}
+
+#[test]
+fn f14_fr_004_a4_sheet_overflow_continues_on_second_page() {
+    // 24 cells per page; starting at 23 leaves two cells, the rest go to page 2.
+    let job = RenderJob::A4Sheet(A4SheetRender {
+        labels: a4_labels(5),
+        layout: a4_layout(),
+        start_position: 23,
+    });
+    let doc = PrintRenderer.render(&job).unwrap();
+    assert_eq!(doc.pages, 2);
+    // The preview is one document with both pages stacked.
+    assert_well_formed_svg(doc.content.as_bytes());
+    assert_eq!(doc.content.matches("<g transform=").count(), 2);
+    insta::assert_snapshot!(doc.content);
+}
+
+/// Asserts that `bytes` is one standalone, well-formed SVG document: a single
+/// root `<svg>` element with every element closed in order. Covers only what
+/// the sheet renderer emits (no DOCTYPE, comments or CDATA).
+fn assert_well_formed_svg(bytes: &[u8]) {
+    let text = std::str::from_utf8(bytes).expect("svg is UTF-8");
+    assert!(text.starts_with("<svg "), "root must be <svg>: {text:.40}");
+    let mut stack: Vec<String> = Vec::new();
+    let mut roots = 0;
+    let mut rest = text;
+    while let Some(start) = rest.find('<') {
+        let end = start + rest[start..].find('>').expect("unclosed tag");
+        let tag = &rest[start + 1..end];
+        rest = &rest[end + 1..];
+        if let Some(name) = tag.strip_prefix('/') {
+            let open = stack.pop().expect("closing tag without an open element");
+            assert_eq!(open, name.trim(), "mismatched closing tag");
+        } else if !tag.ends_with('/') {
+            let name = tag.split_whitespace().next().expect("tag name");
+            if stack.is_empty() {
+                roots += 1;
+            }
+            stack.push(name.to_string());
+        }
+    }
+    assert!(stack.is_empty(), "unclosed elements: {stack:?}");
+    assert_eq!(roots, 1, "exactly one root element per document");
+}
+
+#[test]
+fn f14_fr_004_a4_every_page_is_a_standalone_svg_document() {
+    // 24 cells per page; 22 cells skipped + 30 labels = 52 cells = three sheets.
+    let job = RenderJob::A4Sheet(A4SheetRender {
+        labels: a4_labels(30),
+        layout: a4_layout(),
+        start_position: 23,
+    });
+    let doc = PrintRenderer.render(&job).unwrap();
+    assert_eq!(doc.pages, 3);
+    assert_eq!(doc.payloads.len(), 3, "one payload per page");
+    for page in &doc.payloads {
+        assert_well_formed_svg(page);
+    }
+    // The preview is one well-formed document that stacks the three pages.
+    assert_well_formed_svg(doc.content.as_bytes());
+    assert_eq!(doc.content.matches("<g transform=").count(), 3);
+    assert_eq!(
+        doc.content.matches("<svg ").count(),
+        1,
+        "one root in the preview"
+    );
+}
+
+#[test]
+fn f14_fr_004_a4_start_position_out_of_range_refused() {
+    for start in [0, 25] {
+        let job = RenderJob::A4Sheet(A4SheetRender {
+            labels: a4_labels(1),
+            layout: a4_layout(),
+            start_position: start,
+        });
+        assert!(PrintRenderer.render(&job).is_err(), "start {start}");
+    }
 }
 
 fn thermal_layout() -> serde_json::Value {

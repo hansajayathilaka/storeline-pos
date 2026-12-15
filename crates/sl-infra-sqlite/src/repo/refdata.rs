@@ -6,7 +6,7 @@ use crate::fts;
 use rusqlite::params;
 use rusqlite::types::Value;
 use sl_app::error::{AppError, AppResult};
-use sl_app::ports::{RefId, RefRepo, RefValues};
+use sl_app::ports::{RefId, RefMerge, RefRepo, RefValues};
 use sl_contract::dto::{RefEntry, RefKind, RefUsage, RefUsageCount, VehicleType};
 
 fn table(kind: RefKind) -> &'static str {
@@ -333,7 +333,7 @@ impl RefRepo for SqlTx<'_> {
         target: &RefId,
         at: &str,
         by: i64,
-    ) -> AppResult<RefUsage> {
+    ) -> AppResult<RefMerge> {
         let (src, dst) = (key_value(source), key_value(target));
         if kind == RefKind::Category {
             // Children of the source move under the target: keep two levels.
@@ -360,6 +360,67 @@ impl RefRepo for SqlTx<'_> {
                     "The source has sub-categories; merge it into a top-level category",
                 ));
             }
+        }
+        if kind == RefKind::VehicleBrand {
+            // Two models with the same name cannot sit under one brand
+            // (F03-FR-005): report them instead of failing on the index.
+            let mut stmt = self
+                .conn
+                .prepare(
+                    "SELECT s.name FROM vehicle_models s
+                     JOIN vehicle_models d ON d.brand_id = ?2 AND d.name_key = s.name_key
+                     WHERE s.brand_id = ?1 ORDER BY s.name",
+                )
+                .app()?;
+            let names = stmt
+                .query_map(params![src, dst], |r| r.get::<_, String>(0))
+                .app()?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .app()?;
+            if !names.is_empty() {
+                return Err(AppError::conflict(
+                    "Both brands have a model with the same name. Merge those models first",
+                )
+                .with_details(serde_json::json!({
+                    "reason": "NAME_COLLISION",
+                    "names": names,
+                })));
+            }
+        }
+        // An item that already fits the target must not get a second, identical
+        // fitment row: drop the source's row instead of moving it. The count is
+        // returned to the caller, so the merge never removes rows silently.
+        let mut duplicates: i64 = 0;
+        match kind {
+            RefKind::VehicleModel => {
+                let n = self
+                    .conn
+                    .execute(
+                        "DELETE FROM item_fitments
+                         WHERE vehicle_model_id = ?1
+                           AND item_id IN (SELECT item_id FROM item_fitments
+                                           WHERE vehicle_model_id = ?2)",
+                        params![src, dst],
+                    )
+                    .app()?;
+                duplicates = i64::try_from(n).unwrap_or(i64::MAX);
+            }
+            RefKind::VehicleBrand => {
+                let n = self
+                    .conn
+                    .execute(
+                        "DELETE FROM item_fitments
+                         WHERE vehicle_brand_id = ?1 AND vehicle_model_id IS NULL
+                           AND is_universal = 0
+                           AND item_id IN (SELECT item_id FROM item_fitments
+                                           WHERE vehicle_brand_id = ?2
+                                             AND vehicle_model_id IS NULL AND is_universal = 0)",
+                        params![src, dst],
+                    )
+                    .app()?;
+                duplicates = i64::try_from(n).unwrap_or(i64::MAX);
+            }
+            _ => {}
         }
         let mut moved = Vec::new();
         let mut total = 0;
@@ -394,9 +455,12 @@ impl RefRepo for SqlTx<'_> {
             }
         }
         self.refresh_search(kind, target)?;
-        Ok(RefUsage {
-            total,
-            by_entity: moved,
+        Ok(RefMerge {
+            moved: RefUsage {
+                total,
+                by_entity: moved,
+            },
+            duplicate_fitments_removed: duplicates,
         })
     }
 }

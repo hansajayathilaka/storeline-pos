@@ -29,6 +29,26 @@ pub fn tokenize(bytes: &[u8]) -> String {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PrintRenderer;
 
+/// A text document: readable preview plus the raw bytes.
+fn text_doc(bytes: Vec<u8>, pages: u32) -> RenderedDoc {
+    RenderedDoc {
+        content: tokenize(&bytes),
+        format: RenderFormat::Text,
+        payloads: vec![bytes],
+        pages,
+    }
+}
+
+/// Pages of a form-feed separated byte stream (a trailing form feed does not
+/// start another page).
+fn ff_pages(bytes: &[u8]) -> u32 {
+    let n = bytes
+        .split(|&b| b == 0x0C)
+        .filter(|seg| seg.iter().any(|b| !b.is_ascii_whitespace()))
+        .count();
+    u32::try_from(n).unwrap_or(u32::MAX).max(1)
+}
+
 impl Renderer for PrintRenderer {
     fn render(&self, job: &RenderJob) -> AppResult<RenderedDoc> {
         match job {
@@ -39,10 +59,8 @@ impl Renderer for PrintRenderer {
                     req.columns,
                     req.body_lines_per_page,
                 );
-                Ok(RenderedDoc {
-                    content: tokenize(&bytes),
-                    format: RenderFormat::Text,
-                })
+                let pages = ff_pages(&bytes);
+                Ok(text_doc(bytes, pages))
             }
             RenderJob::ThermalReceipt(req) => {
                 let bytes = crate::templates::thermal_receipt::render(
@@ -50,37 +68,34 @@ impl Renderer for PrintRenderer {
                     &req.receipt,
                     usize::from(req.width_chars),
                 );
-                Ok(RenderedDoc {
-                    content: tokenize(&bytes),
-                    format: RenderFormat::Text,
-                })
+                Ok(text_doc(bytes, 1))
             }
             RenderJob::TagSheet(req) => {
-                let bytes = crate::labels::dm_tag_sheet::render(
+                let (bytes, sheets) = crate::labels::dm_tag_sheet::render(
                     &req.header,
                     &req.tags,
                     &req.layout,
                     &req.price_code_key,
                     req.start_position,
                 )?;
-                Ok(RenderedDoc {
-                    content: tokenize(&bytes),
-                    format: RenderFormat::Text,
-                })
+                Ok(text_doc(bytes, sheets))
             }
             RenderJob::A4Sheet(req) => {
-                let svg = crate::labels::sheet::render(&req.labels, &req.layout)?;
+                let sheets =
+                    crate::labels::sheet::render(&req.labels, &req.layout, req.start_position)?;
+                let pages = u32::try_from(sheets.pages.len()).unwrap_or(u32::MAX);
                 Ok(RenderedDoc {
-                    content: svg,
+                    // One valid SVG document with every page stacked; the
+                    // payloads stay one standalone document per page.
+                    content: sheets.preview,
                     format: RenderFormat::Svg,
+                    payloads: sheets.pages.into_iter().map(String::into_bytes).collect(),
+                    pages,
                 })
             }
             RenderJob::ThermalLabels(req) => {
                 let bytes = crate::labels::thermal::render(&req.labels, &req.layout)?;
-                Ok(RenderedDoc {
-                    content: tokenize(&bytes),
-                    format: RenderFormat::Text,
-                })
+                Ok(text_doc(bytes, 1))
             }
         }
     }

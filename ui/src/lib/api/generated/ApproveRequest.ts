@@ -4,4 +4,10 @@
  * `auth_approve` (F01-FR-007): approver code + PIN/password + reason → a
  * single-use token for `action`, valid for 2 minutes.
  */
-export type ApproveRequest = { action: string, approver_code: string, secret: string, reason: string, };
+export type ApproveRequest = { action: string, approver_code: string, secret: string, reason: string, 
+/**
+ * The entity the approval is for (`item` + id for a last-cost change). A
+ * bound token is refused for any other entity. Required for
+ * `items.last_cost.approve`.
+ */
+entity_type?: string, entity_id?: number, };

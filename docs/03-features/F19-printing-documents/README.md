@@ -17,7 +17,7 @@ All users who post or reprint documents; Owner (templates, printer set-up).
 | F19-FR-006 | A4/A5 templates with logo, table layout, "page X of Y", and signature lines where needed (GRN: "Checked by" / "Received by"; vouchers: "Approved by" / "Received by"). | M |
 | F19-FR-007 | Template editor: Owner edits header/footer text and shows/hides fields; advanced mode edits template source (HTML with placeholders for A4/A5/thermal; fixed-width text for dot-matrix). Templates are versioned; preview with sample data. | S |
 | F19-FR-008 | Copies per document type (default: cash invoice 1, credit invoice 2). Reprints are marked "COPY" with a reprint count. | M |
-| F19-FR-009 | Print log: document, template version, printer, user, time, copy no. | M |
+| F19-FR-009 | Print log: document, template version, printer, user, time, copy no. A failed delivery returns `PRINT_FAILED` with a safe message and logs a `FAILED` row, marked as a reprint when it was one. | M |
 | F19-FR-010 | Printing never blocks or undoes posting. Failures show a retry dialog; any document can be reprinted at any time. | M |
 | F19-FR-011 | Open the cash drawer on cash payment (setting). | S |
 | F19-FR-012 | Share PDF by email or WhatsApp. | W |

@@ -4,7 +4,7 @@
 
 use sl_app::ports::SystemClock;
 use sl_app::{App, AppDeps};
-use sl_infra_print::PrintRenderer;
+use sl_infra_print::{FileSink, PrintRenderer};
 use sl_infra_sqlite::{
     Argon2Hasher, Db, OpenMode, OsRandom, SqliteStore, bootstrap, schema_version,
 };
@@ -19,7 +19,13 @@ pub struct Wiring {
 }
 
 /// Open (creating/upgrading if needed) the shop database and build [`App`].
-pub fn build(data_dir: &Path, app_version: &str) -> Result<Wiring, Box<dyn Error>> {
+/// Print jobs are written as `.prn` / `.svg` files into `print_out_dir` until
+/// the Windows spooler sink exists (spike S2).
+pub fn build(
+    data_dir: &Path,
+    print_out_dir: &Path,
+    app_version: &str,
+) -> Result<Wiring, Box<dyn Error>> {
     let db_path = data_dir.join("shop.db");
     if let Some(parent) = db_path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -41,6 +47,7 @@ pub fn build(data_dir: &Path, app_version: &str) -> Result<Wiring, Box<dyn Error
         ids: Arc::new(OsRandom),
         hasher: Arc::new(Argon2Hasher),
         renderer: Arc::new(PrintRenderer),
+        print_sink: Arc::new(FileSink::at(print_out_dir)),
         app_version: app_version.to_string(),
     })?;
 

@@ -318,3 +318,177 @@ fn f03_fr_001_units_and_field_rules() {
         .entries;
     assert_eq!(found.len(), 1);
 }
+
+fn vehicle_brand_named(t: &TestApp, owner: &Ctx, id: &str, name: &str) -> RefEntry {
+    create(t, owner, RefKind::VehicleBrand, id, named(name)).unwrap()
+}
+
+fn model_in(t: &TestApp, owner: &Ctx, id: &str, brand: i64, name: &str) -> RefEntry {
+    create(
+        t,
+        owner,
+        RefKind::VehicleModel,
+        id,
+        RefFields {
+            name: name.into(),
+            brand_id: Some(brand),
+            vehicle_type: Some(VehicleType::M),
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn f03_fr_004_brand_merge_with_same_model_name_is_a_conflict_with_details() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let a = vehicle_brand_named(&t, &owner, "b-a", "Zeta Motors");
+    let b = vehicle_brand_named(&t, &owner, "b-b", "Zeta Cycles");
+    model_in(&t, &owner, "m-a1", a.id.unwrap(), "Pulse 150");
+    model_in(&t, &owner, "m-a2", a.id.unwrap(), "Unique A");
+    model_in(&t, &owner, "m-b1", b.id.unwrap(), "pulse-150");
+
+    let err = t
+        .app
+        .refdata_merge(
+            &owner,
+            RefdataMergeRequest {
+                kind: RefKind::VehicleBrand,
+                source: key(a.id),
+                target: key(b.id),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    let details = err.details.unwrap();
+    assert_eq!(details["reason"], "NAME_COLLISION");
+    assert_eq!(details["names"], serde_json::json!(["PULSE 150"]));
+    // Nothing moved, the source is still active.
+    let models_of_a: i64 = t.sql(|c| {
+        c.query_row(
+            "SELECT count(*) FROM vehicle_models WHERE brand_id = ?1",
+            [a.id.unwrap()],
+            |r| r.get(0),
+        )
+    });
+    assert_eq!(models_of_a, 2);
+    assert!(find(&t, &owner, RefKind::VehicleBrand, "Zeta Motors").is_active);
+}
+
+#[test]
+fn f03_br_003_cross_brand_model_merge_is_refused_and_moves_nothing() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let a = vehicle_brand_named(&t, &owner, "b-ma", "Brand Alpha");
+    let b = vehicle_brand_named(&t, &owner, "b-mb", "Brand Beta");
+    let (aid, bid) = (a.id.unwrap(), b.id.unwrap());
+    let src = model_in(&t, &owner, "m-ca", aid, "Carry").id.unwrap();
+    let dst = model_in(&t, &owner, "m-cb", bid, "Carry Two").id.unwrap();
+    let item: i64 =
+        t.sql(|c| c.query_row("SELECT id FROM items ORDER BY id LIMIT 1", [], |r| r.get(0)));
+    t.sql(|c| {
+        c.execute(
+            "INSERT INTO item_fitments (item_id, vehicle_brand_id, vehicle_model_id)
+             VALUES (?1, ?2, ?3)",
+            rusqlite::params![item, aid, src],
+        )?;
+        Ok(())
+    });
+
+    let err = t
+        .app
+        .refdata_merge(
+            &owner,
+            RefdataMergeRequest {
+                kind: RefKind::VehicleModel,
+                source: key(Some(src)),
+                target: key(Some(dst)),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    assert_eq!(err.details.unwrap()["reason"], "BRAND_MISMATCH");
+    // The fitment keeps its original brand and model; the source stays active.
+    let (brand, model): (i64, i64) = t.sql(|c| {
+        c.query_row(
+            "SELECT vehicle_brand_id, vehicle_model_id FROM item_fitments WHERE item_id = ?1",
+            [item],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    });
+    assert_eq!((brand, model), (aid, src));
+    assert!(find(&t, &owner, RefKind::VehicleModel, "CARRY").is_active);
+}
+
+#[test]
+fn f03_fr_004_model_merge_does_not_duplicate_fitments() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let brand = vehicle_brand_named(&t, &owner, "b-x", "Merge Brand");
+    let bid = brand.id.unwrap();
+    let src = model_in(&t, &owner, "m-src", bid, "Old Name").id.unwrap();
+    let dst = model_in(&t, &owner, "m-dst", bid, "New Name").id.unwrap();
+    let ids: Vec<i64> = t.sql(|c| {
+        let mut s = c.prepare("SELECT id FROM items ORDER BY id LIMIT 3")?;
+        s.query_map([], |r| r.get(0))?.collect()
+    });
+    // item 0 fits both models, item 1 only the source, item 2 only the target.
+    t.sql(|c| {
+        for (item, model) in [(ids[0], src), (ids[0], dst), (ids[1], src), (ids[2], dst)] {
+            c.execute(
+                "INSERT INTO item_fitments (item_id, vehicle_brand_id, vehicle_model_id)
+                 VALUES (?1, ?2, ?3)",
+                rusqlite::params![item, bid, model],
+            )?;
+        }
+        Ok(())
+    });
+
+    let res = t
+        .app
+        .refdata_merge(
+            &owner,
+            RefdataMergeRequest {
+                kind: RefKind::VehicleModel,
+                source: key(Some(src)),
+                target: key(Some(dst)),
+            },
+        )
+        .unwrap();
+    // Item 0's source fitment was dropped (it already fitted the target); the
+    // other source fitment moved. The drop is reported, not silent.
+    assert_eq!(res.duplicate_fitments_removed, 1);
+    assert_eq!(res.moved.total, 1);
+    let summary: String = t.sql(|c| {
+        c.query_row(
+            "SELECT summary FROM audit_log WHERE action = 'refdata.merged'
+             ORDER BY id DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+    });
+    assert!(
+        summary.contains("1 duplicate fitment(s) removed"),
+        "{summary}"
+    );
+
+    let per_item: Vec<(i64, i64)> = t.sql(|c| {
+        let mut s = c.prepare(
+            "SELECT item_id, count(*) FROM item_fitments
+             WHERE vehicle_model_id = ?1 GROUP BY item_id ORDER BY item_id",
+        )?;
+        s.query_map([dst], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+    });
+    assert_eq!(per_item, [(ids[0], 1), (ids[1], 1), (ids[2], 1)]);
+    let left_on_source: i64 = t.sql(|c| {
+        c.query_row(
+            "SELECT count(*) FROM item_fitments WHERE vehicle_model_id = ?1",
+            [src],
+            |r| r.get(0),
+        )
+    });
+    assert_eq!(left_on_source, 0);
+    sl_testkit::assert_integrity(&t.db).unwrap();
+}

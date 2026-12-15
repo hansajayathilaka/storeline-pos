@@ -34,15 +34,15 @@ impl<'c> SqlTx<'c> {
 }
 
 /// Map a SQLite error to the application error: constraint violations are a
-/// `CONFLICT`, everything else `INTERNAL`.
+/// `CONFLICT`, everything else `INTERNAL`. The SQLite text (table and column
+/// names) is not shown to the user; the adapters log `INTERNAL` details under
+/// an `error_id`, and a constraint failure carries its kind in `details`.
 pub(crate) fn db_err(e: rusqlite::Error) -> AppError {
-    if let rusqlite::Error::SqliteFailure(f, msg) = &e
+    if let rusqlite::Error::SqliteFailure(f, _) = &e
         && f.code == rusqlite::ErrorCode::ConstraintViolation
     {
-        return AppError::conflict(format!(
-            "The change conflicts with existing data ({})",
-            msg.as_deref().unwrap_or("constraint")
-        ));
+        return AppError::conflict("The change conflicts with existing data")
+            .with_details(serde_json::json!({ "reason": "CONSTRAINT" }));
     }
     AppError::internal(format!("database: {e}"))
 }

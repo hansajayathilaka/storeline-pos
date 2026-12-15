@@ -92,6 +92,34 @@ impl LockoutPolicy {
     }
 }
 
+/// Owner-only concrete permissions (users-and-roles §2, Owner column only).
+/// A wildcard never matches these: they must be granted by name, so an
+/// `items.*` grant cannot approve a last-cost change (F01-BR-004).
+pub const OWNER_ONLY_PERMISSIONS: &[&str] = &[
+    "items.last_cost.approve",
+    "gl.year.close",
+    "backup.restore",
+    "audit.view",
+];
+
+/// Wildcards that are Owner-only as a whole (users-and-roles §2). A custom role
+/// may not hold them.
+pub const OWNER_ONLY_WILDCARDS: &[&str] = &["settings.*", "users.*", "roles.*"];
+
+/// Whether granting the wildcard `wildcard` (`area.*`) would hand out an
+/// Owner-only right: the wildcard is itself Owner-only, or its area contains an
+/// Owner-only permission.
+#[must_use]
+pub fn wildcard_covers_owner_only(wildcard: &str) -> bool {
+    let Some(prefix) = wildcard.strip_suffix('*') else {
+        return false;
+    };
+    OWNER_ONLY_WILDCARDS.contains(&wildcard)
+        || OWNER_ONLY_PERMISSIONS
+            .iter()
+            .any(|owner_only| owner_only.starts_with(prefix))
+}
+
 /// A set of permissions from the union of all of a user's roles (F01-BR-004).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PermissionSet {
@@ -120,6 +148,9 @@ impl PermissionSet {
     pub fn allows(&self, required: &str) -> bool {
         if self.permissions.contains(required) {
             return true;
+        }
+        if OWNER_ONLY_PERMISSIONS.contains(&required) {
+            return false;
         }
         self.permissions.iter().any(|granted| {
             granted
@@ -312,5 +343,32 @@ mod tests {
         assert!(set.allows("sales.invoice.create"));
         assert!(!set.allows("sales.invoice.void"));
         assert!(!set.contains("settings.edit"));
+    }
+
+    #[test]
+    fn f01_br_004_wildcard_never_matches_owner_only_permission() {
+        let mut set = PermissionSet::new();
+        set.insert("items.*");
+        set.insert("gl.*");
+        assert!(set.allows("items.edit"));
+        assert!(set.allows("items.edit_price"));
+        assert!(!set.allows("items.last_cost.approve"));
+        assert!(!set.allows("gl.year.close"));
+
+        // The Owner holds the permission by name, so it still passes.
+        let mut owner = PermissionSet::new();
+        owner.insert("items.last_cost.approve");
+        assert!(owner.allows("items.last_cost.approve"));
+    }
+
+    #[test]
+    fn f01_br_004_wildcards_reaching_owner_only_are_flagged() {
+        assert!(wildcard_covers_owner_only("items.*"));
+        assert!(wildcard_covers_owner_only("gl.*"));
+        assert!(wildcard_covers_owner_only("settings.*"));
+        assert!(wildcard_covers_owner_only("users.*"));
+        assert!(wildcard_covers_owner_only("roles.*"));
+        assert!(!wildcard_covers_owner_only("sales.quotation.*"));
+        assert!(!wildcard_covers_owner_only("reports.*"));
     }
 }

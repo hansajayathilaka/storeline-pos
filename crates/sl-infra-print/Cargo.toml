@@ -11,11 +11,13 @@ barcoders = { version = "2", default-features = false, features = ["std", "svg"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sl-app = { path = "../sl-app" }
+sl-contract = { path = "../sl-contract" }
 sl-domain = { path = "../sl-domain" }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 insta = "1"
+tempfile = "3"
 
 [lints]
 workspace = true

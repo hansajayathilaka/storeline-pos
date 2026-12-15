@@ -145,6 +145,16 @@ pub trait UserRepo {
     fn set_roles(&self, id: i64, role_ids: &[i64]) -> AppResult<()>;
 }
 
+/// The outcome of a reference merge (F03-FR-004).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefMerge {
+    /// References that now point at the target.
+    pub moved: RefUsage,
+    /// Source fitments dropped because the item already fits the target. They
+    /// are not moved, so they are reported and written to the audit trail.
+    pub duplicate_fitments_removed: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoleRow {
     pub id: i64,
@@ -216,6 +226,9 @@ pub struct ApprovalRow {
     pub requested_by: i64,
     pub expires_at: String,
     pub used_at: Option<String>,
+    /// The entity the approval was issued for, when it was bound to one.
+    pub bound_type: Option<String>,
+    pub bound_id: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -227,6 +240,8 @@ pub struct NewApproval<'a> {
     pub reason: &'a str,
     pub created_at: &'a str,
     pub expires_at: &'a str,
+    pub bound_type: Option<&'a str>,
+    pub bound_id: Option<i64>,
 }
 
 /// Supervisor approvals (F01-FR-007). Tokens are stored hashed.
@@ -338,8 +353,8 @@ pub trait RefRepo {
     fn delete(&self, kind: RefKind, id: &RefId) -> AppResult<()>;
     fn usage(&self, kind: RefKind, id: &RefId) -> AppResult<RefUsage>;
     /// Move every reference from `source` to `target` (F03-FR-004); returns
-    /// what moved. Items that move get a new `row_version`. The caller
-    /// deactivates `source`.
+    /// what moved and how many duplicate fitments were dropped instead. Items
+    /// that move get a new `row_version`. The caller deactivates `source`.
     fn merge(
         &self,
         kind: RefKind,
@@ -347,7 +362,7 @@ pub trait RefRepo {
         target: &RefId,
         at: &str,
         by: i64,
-    ) -> AppResult<RefUsage>;
+    ) -> AppResult<RefMerge>;
 }
 
 // ── Items (F04) ───────────────────────────────────────────────────────────────
@@ -781,7 +796,15 @@ pub trait LabelRepo {
     fn insert_job_line(&self, line: &NewLabelJobLine<'_>) -> AppResult<()>;
     fn job(&self, id: i64) -> AppResult<Option<LabelJobRow>>;
     fn job_lines(&self, job_id: i64) -> AppResult<Vec<LabelJobLineRow>>;
-    fn mark_printed(&self, id: i64, at: &str) -> AppResult<()>;
+    /// Marks the job `PRINTED`, saving the start position it was laid out from
+    /// (a reprint uses it) and the printer, when one was chosen.
+    fn mark_printed(
+        &self,
+        id: i64,
+        at: &str,
+        start_position: i64,
+        printer_profile_id: Option<i64>,
+    ) -> AppResult<()>;
     /// The next free position for a template (F14-FR-004); 1 when unused.
     fn next_position(&self, template_id: i64) -> AppResult<i64>;
     fn set_next_position(&self, template_id: i64, next: i64) -> AppResult<()>;

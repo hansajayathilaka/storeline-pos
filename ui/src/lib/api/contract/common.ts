@@ -26,6 +26,7 @@ export type ApiErrorCode =
   | 'LAST_OWNER'
   | 'PERIOD_CLOSED'
   | 'APPROVAL_REQUIRED'
+  | 'PRINT_FAILED'
   | 'INTERNAL';
 
 export interface ApiError {

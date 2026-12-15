@@ -17,6 +17,8 @@ fn test_router(dev: bool) -> Router {
         app,
         HttpConfig {
             dev,
+            bind: Some("127.0.0.1:8787".parse().unwrap()),
+            allowed_hosts: Vec::new(),
             app_version: "test".to_string(),
             schema_version: 0,
             contract_hash: None,
@@ -34,6 +36,7 @@ async fn call(
     let mut builder = Request::builder()
         .method(method)
         .uri(uri)
+        .header(header::HOST, "127.0.0.1:8787")
         .header(header::CONTENT_TYPE, "application/json");
     if let Some(t) = token {
         builder = builder.header(header::AUTHORIZATION, format!("Bearer {t}"));
@@ -92,6 +95,7 @@ async fn http_cors_only_in_dev() {
     let mut req = Request::builder()
         .method("OPTIONS")
         .uri("/api/items_search")
+        .header(header::HOST, "127.0.0.1:8787")
         .header(header::ORIGIN, "http://localhost:5173")
         .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
         .body(Body::empty())
@@ -108,6 +112,7 @@ async fn http_cors_only_in_dev() {
     req = Request::builder()
         .method("OPTIONS")
         .uri("/api/items_search")
+        .header(header::HOST, "127.0.0.1:8787")
         .header(header::ORIGIN, "http://localhost:5173")
         .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
         .body(Body::empty())
@@ -117,4 +122,221 @@ async fn http_cors_only_in_dev() {
         resp.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
         Some(&header::HeaderValue::from_static("http://localhost:5173"))
     );
+}
+
+/// A raw request with the given headers (no defaults), for the guard tests.
+async fn raw(
+    router: &Router,
+    method: &str,
+    uri: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> (StatusCode, serde_json::Value) {
+    let mut builder = Request::builder().method(method).uri(uri);
+    for (k, v) in headers {
+        builder = builder.header(*k, *v);
+    }
+    let resp = router
+        .clone()
+        .oneshot(builder.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn sec_006_post_must_be_application_json() {
+    let router = test_router(false);
+    for ct in [
+        "text/plain",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data",
+    ] {
+        let (status, body) = raw(
+            &router,
+            "POST",
+            "/api/app_status",
+            &[("host", "127.0.0.1:8787"), ("content-type", ct)],
+            "{}",
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{ct}");
+        assert_eq!(body["code"], "VALIDATION");
+    }
+    // No content type at all.
+    let (status, _) = raw(
+        &router,
+        "POST",
+        "/api/app_status",
+        &[("host", "127.0.0.1:8787")],
+        "{}",
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    // JSON with a charset is fine.
+    let (status, _) = raw(
+        &router,
+        "POST",
+        "/api/app_status",
+        &[
+            ("host", "127.0.0.1:8787"),
+            ("content-type", "application/json; charset=utf-8"),
+        ],
+        "{}",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn sec_012_foreign_host_is_refused_dns_rebinding() {
+    let router = test_router(false);
+    for host in [
+        "evil.example",
+        "evil.example:8787",
+        "192.168.1.5:8787",
+        "localhost.evil.example",
+    ] {
+        let (status, body) = raw(
+            &router,
+            "POST",
+            "/api/app_status",
+            &[("host", host), ("content-type", "application/json")],
+            "{}",
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{host}");
+        assert_eq!(body["code"], "FORBIDDEN");
+    }
+    // No Host header at all.
+    let (status, _) = raw(
+        &router,
+        "POST",
+        "/api/app_status",
+        &[("content-type", "application/json")],
+        "{}",
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    for host in [
+        "localhost:8787",
+        "127.0.0.1:8787",
+        "[::1]:8787",
+        "LOCALHOST",
+    ] {
+        let (status, _) = raw(
+            &router,
+            "POST",
+            "/api/app_status",
+            &[("host", host), ("content-type", "application/json")],
+            "{}",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{host}");
+    }
+}
+
+#[tokio::test]
+async fn sec_012_foreign_origin_is_refused_unless_dev_origin() {
+    let json = |origin: &'static str| {
+        [
+            ("host", "127.0.0.1:8787"),
+            ("content-type", "application/json"),
+            ("origin", origin),
+        ]
+    };
+    let prod = test_router(false);
+    for origin in [
+        "http://evil.example",
+        "null",
+        "http://localhost:5173",
+        "http://127.0.0.1:9999",
+    ] {
+        let (status, body) = raw(&prod, "POST", "/api/app_status", &json(origin), "{}").await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{origin}");
+        assert_eq!(body["code"], "FORBIDDEN");
+    }
+    // The server's own origin is fine.
+    let (status, _) = raw(
+        &prod,
+        "POST",
+        "/api/app_status",
+        &json("http://127.0.0.1:8787"),
+        "{}",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // --dev allows the Vite origins only.
+    let dev = test_router(true);
+    let (status, _) = raw(
+        &dev,
+        "POST",
+        "/api/app_status",
+        &json("http://localhost:5173"),
+        "{}",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = raw(
+        &dev,
+        "POST",
+        "/api/app_status",
+        &json("http://evil.example"),
+        "{}",
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn http_unknown_api_path_is_a_json_error() {
+    let router = test_router(false);
+    for (method, uri) in [("POST", "/api/nope"), ("GET", "/api/also/nope")] {
+        let (status, _, body) = call(&router, method, uri, "{}", None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+        assert_eq!(body["code"], "NOT_FOUND");
+    }
+    // A known path, wrong method.
+    let (status, _, body) = call(&router, "GET", "/api/app_status", "", None).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(body["code"], "VALIDATION");
+}
+
+#[tokio::test]
+async fn sec_006_client_info_reaches_the_audit_trail() {
+    let router = test_router(false);
+    let (status, setup) = raw(
+        &router,
+        "POST",
+        "/api/auth_setup_owner",
+        &[
+            ("host", "127.0.0.1:8787"),
+            ("content-type", "application/json"),
+            ("user-agent", "Till\tBrowser/1.0"),
+        ],
+        r#"{"code":"OWNER1","full_name":"Shop Owner","password":"owner-pass","pin":"9876"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let token = setup["session"]["token"].as_str().unwrap().to_string();
+    let (status, _, page) = call(
+        &router,
+        "POST",
+        "/api/audit_search",
+        r#"{"filter":{"action":"auth.setup_owner"},"limit":5}"#,
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    // No peer address in a oneshot test; the User-Agent is kept, control
+    // characters removed.
+    assert_eq!(page["rows"][0]["client"], "TillBrowser/1.0");
 }

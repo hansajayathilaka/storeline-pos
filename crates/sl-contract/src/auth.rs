@@ -72,6 +72,15 @@ pub struct ApproveRequest {
     pub approver_code: String,
     pub secret: String,
     pub reason: String,
+    /// The entity the approval is for (`item` + id for a last-cost change). A
+    /// bound token is refused for any other entity. Required for
+    /// `items.last_cost.approve`.
+    #[serde(default)]
+    #[ts(optional)]
+    pub entity_type: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub entity_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

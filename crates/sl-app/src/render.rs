@@ -11,8 +11,18 @@ use crate::error::AppResult;
 /// A rendered document, as readable content for preview and goldens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderedDoc {
+    /// Readable text for preview and goldens (control codes shown as tokens).
+    /// For SVG this is one well-formed `<svg>` document that shows every page,
+    /// stacked (the pages themselves are in `payloads`).
     pub content: String,
     pub format: RenderFormat,
+    /// What goes to the printer, as one entry per output unit. Text is a single
+    /// raw ESC/P or ESC/POS stream (form feeds separate its pages). SVG is one
+    /// standalone, well-formed UTF-8 `<svg>` document per physical page, so
+    /// every page can be opened or sent on its own.
+    pub payloads: Vec<Vec<u8>>,
+    /// Physical pages (form feeds for text, one `<svg>` per page for SVG).
+    pub pages: u32,
 }
 
 /// Whether the content is fixed-width text or an SVG page.
@@ -155,6 +165,8 @@ pub struct TagSheetRender {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct A4SheetRender {
     pub labels: Vec<LabelView>,
+    /// 1-based first free position on the first sheet; earlier cells stay blank.
+    pub start_position: i64,
     /// The parsed `layout_json` of an `A4_SHEET` template.
     pub layout: serde_json::Value,
 }
@@ -169,4 +181,25 @@ pub struct ThermalLabelsRender {
 /// Renders documents and labels (implemented by `sl-infra-print`).
 pub trait Renderer: Send + Sync {
     fn render(&self, job: &RenderJob) -> AppResult<RenderedDoc>;
+}
+
+/// One finished print job handed to the output [`PrintSink`].
+#[derive(Debug, Clone, Copy)]
+pub struct SinkJob<'a> {
+    /// A file-name safe stem such as `label-job-12`; the sink adds the
+    /// extension and may make it unique.
+    pub name: &'a str,
+    pub format: RenderFormat,
+    /// Every output unit of the job, in print order (see
+    /// [`RenderedDoc::payloads`]). A sink must deliver all of them.
+    pub payloads: &'a [Vec<u8>],
+    pub printer_profile_id: Option<i64>,
+}
+
+/// Where rendered output goes: a spooler, a file, a test collector.
+/// Implemented by `sl-infra-print`. A failed delivery must be reported as an
+/// error so the caller does not record the job as printed.
+pub trait PrintSink: Send + Sync {
+    /// Deliver the job; returns a short description of where it went.
+    fn deliver(&self, job: &SinkJob<'_>) -> AppResult<String>;
 }

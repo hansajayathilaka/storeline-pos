@@ -92,6 +92,26 @@ fn require_acknowledged(warnings: &[Warning], acknowledged: &[String]) -> AppRes
     }
 }
 
+/// Credit terms are a risk decision (F10): never negative, and only a user who
+/// can edit customers sets them, not one who may only create a customer.
+fn check_credit_terms(limit: Option<i64>, days: Option<i64>) -> AppResult<()> {
+    if limit.is_some_and(|l| l < 0) {
+        return Err(AppError::invalid(
+            "credit_limit",
+            "NEGATIVE",
+            "The credit limit cannot be negative",
+        ));
+    }
+    if days.is_some_and(|d| d < 0) {
+        return Err(AppError::invalid(
+            "credit_days",
+            "NEGATIVE",
+            "Credit days cannot be negative",
+        ));
+    }
+    Ok(())
+}
+
 fn first_letter(name: &str) -> char {
     name.chars()
         .find(|c| c.is_ascii_alphabetic())
@@ -136,6 +156,15 @@ impl App {
     ) -> AppResult<CustomerCreateResponse> {
         let actor = self.authorize(ctx, Some(CUSTOMERS_CREATE))?;
         let name = require_text("name", &req.name, "Name")?;
+        check_credit_terms(req.credit_limit, req.credit_days)?;
+        let sets_terms = req.credit_limit.is_some_and(|l| l != 0)
+            || req.credit_days.is_some_and(|d| d != 0)
+            || req.on_hold == Some(true);
+        if sets_terms && !actor.allows(CUSTOMERS_EDIT) {
+            return Err(AppError::forbidden(
+                "You do not have the permission `customers.edit` to set credit terms",
+            ));
+        }
         let at = self.now_iso();
         self.write(|tx| {
             idempotent(
@@ -220,6 +249,7 @@ impl App {
         if let Some(n) = &req.name {
             require_text("name", n, "Name")?;
         }
+        check_credit_terms(req.credit_limit, req.credit_days)?;
         let at = self.now_iso();
         self.write(|tx| {
             let before = tx

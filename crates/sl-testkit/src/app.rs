@@ -2,15 +2,16 @@
 //! §10): real migrations, real repositories and real Argon2id hashing.
 
 use parking_lot::Mutex;
-use sl_app::error::AppResult;
+use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{Clock, IdGen};
+use sl_app::render::{PrintSink, RenderFormat, SinkJob};
 use sl_app::{App, AppDeps, Ctx};
 use sl_contract::dto::{LoginRequest, SetupOwnerRequest, SetupOwnerResponse, UsersCreateRequest};
 use sl_domain::date::Timestamp;
 use sl_infra_sqlite::seed::{self, SeedOptions};
 use sl_infra_sqlite::{Argon2Hasher, Db, SqliteStore};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// 10:00 in Colombo on 15 December 2026.
 pub const START: &str = "2026-12-15T04:30:00Z";
@@ -77,10 +78,58 @@ impl IdGen for SeqIds {
     }
 }
 
+/// One job a [`MemorySink`] received.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delivered {
+    pub name: String,
+    pub format: RenderFormat,
+    /// One entry per output unit, in print order.
+    pub pages: Vec<Vec<u8>>,
+}
+
+/// A print sink that keeps what it is given; [`MemorySink::fail_next`] makes
+/// the following deliveries fail (a printer that is off).
+#[derive(Debug, Default)]
+pub struct MemorySink {
+    jobs: Mutex<Vec<Delivered>>,
+    failing: AtomicBool,
+}
+
+impl MemorySink {
+    /// Make every delivery fail (`true`) or work again (`false`).
+    pub fn set_failing(&self, failing: bool) {
+        self.failing.store(failing, Ordering::Relaxed);
+    }
+
+    /// Everything delivered so far.
+    #[must_use]
+    pub fn delivered(&self) -> Vec<Delivered> {
+        self.jobs.lock().clone()
+    }
+}
+
+impl PrintSink for MemorySink {
+    fn deliver(&self, job: &SinkJob<'_>) -> AppResult<String> {
+        if self.failing.load(Ordering::Relaxed) {
+            return Err(AppError::new(
+                sl_contract::ErrorCode::PrintFailed,
+                "The print job could not be sent. Check the printer and try again.",
+            ));
+        }
+        self.jobs.lock().push(Delivered {
+            name: job.name.to_string(),
+            format: job.format,
+            pages: job.payloads.to_vec(),
+        });
+        Ok(job.name.to_string())
+    }
+}
+
 pub struct TestApp {
     pub app: App,
     pub db: Arc<Db>,
     pub clock: Arc<FixedClock>,
+    pub sink: Arc<MemorySink>,
 }
 
 impl TestApp {
@@ -122,16 +171,23 @@ impl TestApp {
     #[allow(clippy::expect_used)]
     fn on(db: Arc<Db>) -> Self {
         let clock = Arc::new(FixedClock::at(START));
+        let sink = Arc::new(MemorySink::default());
         let app = App::new(AppDeps {
             store: Arc::new(SqliteStore::from_shared(Arc::clone(&db))),
             clock: clock.clone(),
             ids: Arc::new(SeqIds::default()),
             hasher: Arc::new(Argon2Hasher),
             renderer: Arc::new(sl_infra_print::PrintRenderer),
+            print_sink: sink.clone(),
             app_version: "test".to_string(),
         })
         .expect("app");
-        Self { app, db, clock }
+        Self {
+            app,
+            db,
+            clock,
+            sink,
+        }
     }
 
     /// Run first-run set-up; returns the Owner's context and the response.

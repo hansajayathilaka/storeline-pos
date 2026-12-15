@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 15);
+        assert_eq!(migrations::schema_version(), 16);
         Ok(())
     })
     .unwrap();
@@ -47,7 +47,7 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("user_roles", &["user_id", "role_id"]),
     ("sessions", &["id", "token_hash", "user_id", "client", "started_at", "last_seen_at", "ended_at", "end_reason"]),
     ("owner_recovery", &["id", "code_hash", "created_at", "used_at"]),
-    ("approvals", &["id", "token_hash", "action", "approver_id", "requested_by", "reason", "created_at", "expires_at", "used_at", "used_source_type", "used_source_id"]),
+    ("approvals", &["id", "token_hash", "action", "approver_id", "requested_by", "reason", "created_at", "expires_at", "used_at", "used_source_type", "used_source_id", "bound_type", "bound_id"]),
     ("idempotency_keys", &["client_request_id", "command", "user_id", "response_json", "created_at"]),
     ("company_profile", &["id", "name", "proprietor", "address1", "address2", "address3", "phone1", "phone2", "email", "br_no", "tax_reg_no", "tagline", "footer", "logo", "updated_at", "updated_by", "row_version"]),
     ("settings", &["key", "value_json", "updated_at", "updated_by"]),
@@ -148,7 +148,7 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM banks"), 20);
         assert_eq!(count(conn, "SELECT count(*) FROM customer_groups"), 4);
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
-        assert_eq!(count(conn, "SELECT count(*) FROM role_permissions"), 111);
+        assert_eq!(count(conn, "SELECT count(*) FROM role_permissions"), 112);
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
         let system: (i64, bool, Option<String>, Option<String>) = conn
@@ -184,6 +184,7 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("items.view_cost", "OMSA"),
     ("items.edit", "OMS"),
     ("items.edit_price", "OM"),
+    ("items.last_cost.approve", "O"),
     ("stock.receive", "OMS"),
     ("stock.count", "OMS"),
     ("stock.adjust.approve", "OM"),

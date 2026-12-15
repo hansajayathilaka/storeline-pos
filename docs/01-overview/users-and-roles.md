@@ -30,6 +30,7 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `items.view_cost` | ✔ | ✔ | | ✔ | ✔ |
 | `items.edit` | ✔ | ✔ | | ✔ | |
 | `items.edit_price` | ✔ | ✔ | | | |
+| `items.last_cost.approve` (approve a manual last-cost change) | ✔ | | | | |
 | `stock.receive` (GRN, purchase return) | ✔ | ✔ | | ✔ | |
 | `stock.count` | ✔ | ✔ | | ✔ | |
 | `stock.adjust.approve` | ✔ | ✔ | | | |
@@ -53,8 +54,10 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `backup.restore` | ✔ | | | | |
 | `audit.view` | ✔ | | | | |
 
-A limited (◐) entry is its own permission: `customers.create` and `reports.sales.own_day`. The full permission includes the limited one, so every role with `customers.edit` also holds `customers.create`, and every role with `reports.sales` also holds `reports.sales.own_day`. A wildcard such as `settings.*` grants every permission that starts with `settings.`.
+A limited (◐) entry is its own permission: `customers.create` and `reports.sales.own_day`. The full permission includes the limited one, so every role with `customers.edit` also holds `customers.create`, and every role with `reports.sales` also holds `reports.sales.own_day`. A wildcard such as `settings.*` grants every permission that starts with `settings.`. The permissions marked ✔ in the Owner column alone (`items.last_cost.approve`, `gl.year.close`, `backup.restore`, `audit.view`) and the Owner-only wildcards are held by the Owner role only: a custom role cannot be given them by name or through a wildcard (F01-BR-005).
+
+Granting is limited to what the grantor holds: only an Owner assigns the Owner role or changes an Owner account, and a user who edits roles or assigns roles cannot give a role or user a permission they do not hold themselves.
 
 ## 3. Supervisor approval (override)
 
-Some actions need approval: a price below cost, a return without an invoice, early deposit of a cheque and similar. For these, a user who holds the permission enters their code and PIN plus a reason in a dialog. The cashier stays logged in. The action is recorded with the approver's name (F21).
+Some actions need approval: a price below cost, a return without an invoice, early deposit of a cheque and similar. For these, a user who holds the permission enters their code and PIN plus a reason in a dialog. The cashier stays logged in. The action is recorded with the approver's name (F21). The approver is never the requester, and an approval is valid only for the user who asked for it.

@@ -27,6 +27,9 @@ pub enum ErrorCode {
     PeriodClosed,
     /// A supervisor approval token is missing, expired, used or for another action.
     ApprovalRequired,
+    /// The printer or print output rejected or could not take the job. The
+    /// message is safe to show; the adapter does not log it as an internal error.
+    PrintFailed,
     /// Unexpected failure; `error_id` matches the log line.
     Internal,
 }
@@ -47,6 +50,7 @@ impl ErrorCode {
             Self::LastOwner => "LAST_OWNER",
             Self::PeriodClosed => "PERIOD_CLOSED",
             Self::ApprovalRequired => "APPROVAL_REQUIRED",
+            Self::PrintFailed => "PRINT_FAILED",
             Self::Internal => "INTERNAL",
         }
     }
@@ -80,6 +84,7 @@ mod tests {
             ErrorCode::SetupRequired,
             ErrorCode::LastOwner,
             ErrorCode::ApprovalRequired,
+            ErrorCode::PrintFailed,
             ErrorCode::Internal,
         ] {
             let json = serde_json::to_string(&code).unwrap();

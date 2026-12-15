@@ -50,6 +50,10 @@ pub fn create_backup(
     pace: BackupPace,
 ) -> Result<BackupManifest> {
     remove_file_if_exists(dest_path)?;
+    // A stale -wal/-shm/-journal next to the destination belongs to a file that
+    // is gone; SQLite would replay it onto the new copy.
+    remove_sidecars(dest_path)?;
+    remove_file_if_exists(&BackupManifest::sidecar_path(dest_path))?;
 
     let mut dst = Connection::open(dest_path)?;
     {
@@ -108,18 +112,29 @@ pub fn verify_backup(backup_path: &Path) -> Result<BackupManifest> {
 
 /// Restore a backup file over `dest_path` (F20-FR-006).
 ///
-/// Safe with WAL and against a crash part-way through:
+/// The database file at `dest_path` is never moved away or deleted before its
+/// replacement is in place, so a crash never leaves the shop without a database
+/// file. Steps:
 /// 1. if a sidecar manifest exists, the backup's SHA-256 must match it;
 /// 2. the backup is copied to `<dest>.restore-tmp` next to the target and
-///    fsynced, then checked with `PRAGMA integrity_check`;
-/// 3. the target's `-wal`, `-shm` and `-journal` files are removed, so SQLite
-///    cannot replay a stale log onto the restored file;
-/// 4. the temp file is renamed over the target (atomic on one file system) and
-///    the directory is fsynced.
+///    fsynced, then checked with `PRAGMA integrity_check`; any failure removes
+///    the temp file and its sidecars and leaves the target untouched;
+/// 3. only the target's `-wal`, `-shm` and `-journal` files are renamed to
+///    `<name>.restore-bak`. Without them SQLite cannot replay a stale log onto
+///    the restored file;
+/// 4. the temp file is renamed over the target. `rename` replaces the target
+///    atomically on one file system, so `dest_path` always names either the old
+///    database or the restored one. The directory is then fsynced;
+/// 5. only after that are the `.restore-bak` sidecars deleted. If step 4 fails,
+///    they are renamed back and the target is exactly as it was.
 ///
-/// A crash before step 4 leaves the old target in place and the backup intact,
-/// so the restore can simply be repeated. The caller must ensure no connection
-/// has the target open.
+/// A crash after step 3 but before step 4 leaves the old database file without
+/// its `-wal` content, which sits in `<name>-wal.restore-bak`. Rename those
+/// files back to their live names to recover that content, or run the restore
+/// again, which is safe to repeat. A crash after step 4 leaves only stale
+/// `.restore-bak` sidecars that belong to the old database. They are harmless
+/// and are kept for manual recovery until a later restore overwrites them. The
+/// caller must ensure no connection has the target open.
 pub fn restore_backup(backup_path: &Path, dest_path: &Path) -> Result<()> {
     if let Some(manifest) = BackupManifest::read_sidecar(backup_path)? {
         let actual = sha256_file(backup_path)?;
@@ -132,25 +147,140 @@ pub fn restore_backup(backup_path: &Path, dest_path: &Path) -> Result<()> {
     }
 
     let tmp = sibling_with_suffix(dest_path, ".restore-tmp");
-    remove_file_if_exists(&tmp)?;
-    std::fs::copy(backup_path, &tmp)?;
-    std::fs::File::open(&tmp)?.sync_all()?;
+    remove_temp(&tmp)?;
+    if let Err(e) = stage_copy(backup_path, &tmp) {
+        remove_temp_best_effort(&tmp);
+        return Err(e);
+    }
 
+    let moved = match move_sidecars_aside(dest_path) {
+        Ok(moved) => moved,
+        Err(e) => {
+            remove_temp_best_effort(&tmp);
+            return Err(e);
+        }
+    };
+    if let Err(e) = replace_file(&tmp, dest_path) {
+        remove_temp_best_effort(&tmp);
+        put_back(&moved);
+        return Err(e);
+    }
+
+    // The restored file is durable before the old logs are discarded.
+    sync_parent_dir(dest_path)?;
+    // Best effort: a leftover `.restore-bak` sidecar is harmless and the next
+    // restore removes it, so it must not turn a finished restore into an error.
+    for (_, aside) in &moved {
+        let _ = remove_file_if_exists(aside);
+    }
+    Ok(())
+}
+
+/// Copy the backup to `tmp` and check it. On success `tmp` has no sidecars.
+fn stage_copy(backup_path: &Path, tmp: &Path) -> Result<()> {
+    copy_and_sync(backup_path, tmp)?;
     {
-        let conn = Connection::open_with_flags(&tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let conn = Connection::open_with_flags(tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let integrity = integrity_check(&conn)?;
+        drop(conn);
         if integrity != "ok" {
-            drop(conn);
-            remove_file_if_exists(&tmp)?;
             return Err(BackupError::IntegrityFailed(integrity));
         }
     }
+    // A read-only connection cannot checkpoint, so it may leave `-wal`/`-shm`
+    // next to the temp file. They must not outlive the restore.
+    remove_sidecars(tmp)
+}
 
-    for suffix in ["-wal", "-shm", "-journal"] {
-        remove_file_if_exists(&sibling_with_suffix(dest_path, suffix))?;
+/// The `-wal`, `-shm` and `-journal` files that belong to the database at `path`.
+fn sidecars(path: &Path) -> Vec<PathBuf> {
+    ["-wal", "-shm", "-journal"]
+        .iter()
+        .map(|suffix| sibling_with_suffix(path, suffix))
+        .collect()
+}
+
+/// Rename the sidecars of `dest` (those that exist) to `<name>.restore-bak`.
+/// The database file itself is not touched. Returns `(original, aside)` pairs.
+/// On failure, the sidecars already moved are put back before the error is
+/// returned.
+fn move_sidecars_aside(dest: &Path) -> Result<Vec<(PathBuf, PathBuf)>> {
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for live in sidecars(dest) {
+        if !live.exists() {
+            continue;
+        }
+        let aside = sibling_with_suffix(&live, ".restore-bak");
+        let step = clear_read_only(&live).and_then(|()| {
+            clear_read_only(&aside)?;
+            std::fs::rename(&live, &aside).map_err(BackupError::from)
+        });
+        match step {
+            Ok(()) => moved.push((live, aside)),
+            Err(e) => {
+                put_back(&moved);
+                return Err(e);
+            }
+        }
     }
-    std::fs::rename(&tmp, dest_path)?;
-    sync_parent_dir(dest_path)?;
+    Ok(moved)
+}
+
+/// Undo [`move_sidecars_aside`]: rename every moved file back to its original name.
+fn put_back(moved: &[(PathBuf, PathBuf)]) {
+    for (live, aside) in moved.iter().rev() {
+        let _ = std::fs::rename(aside, live);
+    }
+}
+
+/// Remove a temp file and its sidecars, reporting failures.
+fn remove_temp(tmp: &Path) -> Result<()> {
+    remove_file_if_exists(tmp)?;
+    remove_sidecars(tmp)
+}
+
+/// Remove a temp file and its sidecars when an earlier step already failed, so
+/// the caller's error is the one reported.
+fn remove_temp_best_effort(tmp: &Path) {
+    let _ = remove_temp(tmp);
+}
+
+/// Copy `src` to a new file `dst` and flush it to disk.
+///
+/// The copy is written through a handle opened for writing, so `sync_all` can
+/// call `FlushFileBuffers` on Windows (which needs write access). Unlike
+/// `std::fs::copy`, this does not carry the source's permissions across, so a
+/// read-only backup does not produce a read-only temp file that could not be
+/// replaced or removed later.
+fn copy_and_sync(src: &Path, dst: &Path) -> Result<()> {
+    let mut input = std::fs::File::open(src)?;
+    let mut output = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dst)?;
+    std::io::copy(&mut input, &mut output)?;
+    output.sync_all()?;
+    Ok(())
+}
+
+/// Rename `from` over `to`, replacing `to`.
+///
+/// On Windows the rename is `MoveFileEx(MOVEFILE_REPLACE_EXISTING)`, which
+/// fails with access denied when the destination is read-only. The restore is
+/// an explicit replacement of the target, so its read-only flag is cleared first.
+/// Any other open handle on `to` still makes the rename fail; the caller must
+/// close connections before restoring.
+fn replace_file(from: &Path, to: &Path) -> Result<()> {
+    clear_read_only(to)?;
+    std::fs::rename(from, to)?;
+    Ok(())
+}
+
+/// Remove the `-wal`, `-shm` and `-journal` files next to `path`, if present.
+fn remove_sidecars(path: &Path) -> Result<()> {
+    for suffix in ["-wal", "-shm", "-journal"] {
+        remove_file_if_exists(&sibling_with_suffix(path, suffix))?;
+    }
     Ok(())
 }
 
@@ -213,9 +343,34 @@ fn sync_parent_dir(_path: &Path) -> Result<()> {
 }
 
 fn remove_file_if_exists(path: &Path) -> Result<()> {
+    clear_read_only(path)?;
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(BackupError::Io(e)),
     }
+}
+
+/// On Windows, `DeleteFile` and `MoveFileEx` fail with access denied on a
+/// read-only file. Clear the flag on an existing file so that our own
+/// backup and temp files can be replaced or removed. A missing file is fine.
+#[cfg(windows)]
+fn clear_read_only(path: &Path) -> Result<()> {
+    match std::fs::metadata(path) {
+        Ok(meta) if meta.permissions().readonly() => {
+            let mut perms = meta.permissions();
+            perms.set_readonly(false);
+            std::fs::set_permissions(path, perms)?;
+            Ok(())
+        }
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(BackupError::Io(e)),
+    }
+}
+
+/// Nothing to do on Unix: permissions do not block removal or rename there.
+#[cfg(not(windows))]
+fn clear_read_only(_path: &Path) -> Result<()> {
+    Ok(())
 }

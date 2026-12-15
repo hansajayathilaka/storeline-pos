@@ -169,8 +169,12 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write # create the release and its tag
+    # One group per run, not one shared group: GitHub keeps only one pending
+    # run per group, so a shared group would drop the pre-release of every
+    # push but the last. Concurrent publishes use distinct tags, so they do not
+    # need to be serialised.
     concurrency:
-      group: release-publish
+      group: release-publish-${{ github.run_id }}
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
@@ -211,5 +215,6 @@ jobs:
             --jq '[.[] | select(.isPrerelease and (.tagName | test("-main\\.[0-9]+$"))) | .tagName] | .[10:][]' |
           while read -r old; do
             echo "deleting $old"
-            gh release delete "$old" --cleanup-tag --yes
+            # Another publish may have pruned it already; that is not a failure.
+            gh release delete "$old" --cleanup-tag --yes || echo "already gone: $old"
           done

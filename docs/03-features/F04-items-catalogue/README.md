@@ -29,7 +29,7 @@ Storekeeper, Manager, Owner (edit); Cashier (search; sees selling price and on-h
 ## 4. Business rules
 - F04-BR-001 Item code: 1–20 characters, upper-case, spaces allowed, unique.
 - F04-BR-002 Selling price ≥ 0; minimum price ≤ selling price when set.
-- F04-BR-003 Last cost changes only through goods receiving, purchase returns and the opening stock count; a manual change needs Owner approval.
+- F04-BR-003 Last cost changes only through goods receiving, purchase returns and the opening stock count; a manual change needs Owner approval: an approval of action `items.last_cost.approve` (held by the Owner role only), issued for that item to the user making the change. An Owner makes the change directly.
 - F04-BR-004 Selling price 0 means the price is entered at sale time.
 - F04-BR-005 Non-stock items never create stock movements.
 

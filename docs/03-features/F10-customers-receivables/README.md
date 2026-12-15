@@ -16,6 +16,7 @@ Cashier (create customers, take receipts), Accountant/Manager (notes, statements
 | F10-FR-003 | Duplicate warning on the same mobile number or a very similar name. | S |
 | F10-FR-004 | Customer card: balance, overdue, credit available, last invoice, last receipt, open items, cheques held, ledger, items bought. | M |
 | F10-FR-005 | A customer cannot be deactivated with a non-zero balance or pending cheques. | M |
+| F10-FR-006 | Credit limit, credit days and the on-hold flag are credit terms: never negative, and set only by a user with `customers.edit`. A user who may only create customers (`customers.create`) creates them with no credit and not on hold. | M |
 
 ### 3.2 Receivables ledger
 | ID | Requirement | Pri |

@@ -163,13 +163,17 @@ impl ItemRepo for SqlTx<'_> {
                 "SELECT id, 1 AS r FROM items WHERE code = {}",
                 bind(u.clone().into())
             ));
+            // Codes are stored upper-case, so a prefix is a plain range on the
+            // unique index (no LIKE, so `%` and `_` in the text are literal).
+            let upper_bound = format!("{u}\u{10FFFF}");
             branches.push(format!(
-                "SELECT id, 2 AS r FROM items WHERE code LIKE {} || '%'",
-                bind(u.clone().into())
+                "SELECT id, 2 AS r FROM items WHERE code >= {} AND code < {}",
+                bind(u.clone().into()),
+                bind(upper_bound.into())
             ));
             branches.push(format!(
-                "SELECT id, 3 AS r FROM items WHERE part_no LIKE {} || '%'",
-                bind(u.clone().into())
+                "SELECT id, 3 AS r FROM items WHERE part_no LIKE {} ESCAPE '\\'",
+                bind(format!("{}%", like_escape(&u)).into())
             ));
             if let Some(fts_query) = fts::match_query(t) {
                 branches.push(format!(
@@ -499,12 +503,35 @@ impl ItemRepo for SqlTx<'_> {
             .query_row(
                 "SELECT COALESCE(MAX(CAST(trim(substr(code, length(?1) + 1)) AS INTEGER)), 0)
                  FROM items
-                 WHERE code LIKE ?1 || '%'
+                 WHERE code >= ?1 AND code < ?1 || char(1114111)
                    AND substr(code, length(?1) + 1) NOT GLOB '*[^0-9]*'",
                 [prefix],
                 |r| r.get(0),
             )
             .app()?;
         Ok(u32::try_from(max + 1).unwrap_or(u32::MAX))
+    }
+}
+
+/// Escape `\`, `%` and `_` so user text matches literally in a `LIKE ... ESCAPE '\'`.
+fn like_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::like_escape;
+
+    #[test]
+    fn like_wildcards_are_escaped() {
+        assert_eq!(like_escape("AB_C%D\\E"), "AB\\_C\\%D\\\\E");
+        assert_eq!(like_escape("PLAIN 12"), "PLAIN 12");
     }
 }

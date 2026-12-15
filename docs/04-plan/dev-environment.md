@@ -33,7 +33,7 @@ Linux works for the core crates (`sl-domain`, `sl-app`, `sl-infra-sqlite`) and t
 | Release archive for this OS (UI + `sl-server` + `sl-cli`, with `SHA256SUMS`) | `cargo xtask release` (`--dry-run` to preview; output in `target/release-artifacts/`) |
 | Windows installer (later, slice 8) | `cargo tauri build` |
 
-The UI transport is chosen with `VITE_TRANSPORT` (`mock` by default for the prototype/Firebase preview; `http` talks to the dev backend). `sl-server` listens on `127.0.0.1:8787` and the Vite dev server proxies `/api` to it, so the two are same-origin. Data goes to `target/dev-data/` in dev builds. Release builds use `%ProgramData%\Storeline` unless `--data-dir` is given. Release archives and versioning: [tech-stack.md](tech-stack.md) §9 and [CONTRIBUTING.md](../../CONTRIBUTING.md).
+The UI transport is chosen with `VITE_TRANSPORT` (`mock` by default for the prototype/Firebase preview; `http` talks to the dev backend). `sl-server` listens on `127.0.0.1:8787` and the Vite dev server proxies `/api` to it, so the two are same-origin. Data goes to `target/dev-data/` in dev builds. Release builds use `%ProgramData%\Storeline` on Windows and `$XDG_DATA_HOME/storeline` (else `~/.local/share/storeline`) on Linux, unless `--data-dir` is given. On Windows the installer must give the app's user group Modify rights on that folder (SEC-010): a file created by one Windows user is otherwise not writable by another. The server binds to `127.0.0.1` only; `--allow-lan` is the explicit opt-in for another address and runs plain HTTP until LAN mode (SEC-012) exists. Label output goes to `<data dir>/print-out` (`--print-out-dir`). Release archives and versioning: [tech-stack.md](tech-stack.md) §9 and [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## 3. Local data
 

@@ -53,6 +53,7 @@ permissions! {
     ITEMS_VIEW_COST = "items.view_cost", "items";
     ITEMS_EDIT = "items.edit", "items";
     ITEMS_EDIT_PRICE = "items.edit_price", "items";
+    ITEMS_LAST_COST_APPROVE = "items.last_cost.approve", "items";
     STOCK_RECEIVE = "stock.receive", "stock";
     STOCK_COUNT = "stock.count", "stock";
     STOCK_ADJUST_APPROVE = "stock.adjust.approve", "stock";
@@ -155,6 +156,7 @@ mod tests {
             "items.view_cost",
             "items.edit",
             "items.edit_price",
+            "items.last_cost.approve",
             "stock.receive",
             "stock.count",
             "stock.adjust.approve",

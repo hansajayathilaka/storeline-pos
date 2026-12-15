@@ -18,3 +18,4 @@ pub mod templates;
 pub mod text_layout;
 
 pub use render::PrintRenderer;
+pub use sink::FileSink;

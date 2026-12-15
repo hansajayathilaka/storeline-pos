@@ -19,6 +19,7 @@ const MATRIX: [string, string, string][] = [
   ['items.view_cost', 'OMSA', 'See item cost and margin'],
   ['items.edit', 'OMS', 'Create and edit items'],
   ['items.edit_price', 'OM', 'Change selling prices'],
+  ['items.last_cost.approve', 'O', 'Approve a manual last-cost change'],
   ['stock.receive', 'OMS', 'GRN and purchase returns'],
   ['stock.count', 'OMS', 'Stock counts'],
   ['stock.adjust.approve', 'OM', 'Approve stock adjustments'],

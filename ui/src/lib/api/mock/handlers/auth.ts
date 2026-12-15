@@ -90,6 +90,19 @@ export const authHandlers: HandlerTable = {
     }
     if (req.reason.trim() === '')
       fail('VALIDATION', 'Enter a reason for the approval.', { field: 'reason' });
+    // Same rules as the service: give both the entity type and id, or neither;
+    // a last-cost approval is always for one item (F01-FR-007).
+    const givenType = req.entity_type !== undefined;
+    const givenId = req.entity_id !== undefined;
+    const boundType = (req.entity_type ?? '').trim();
+    if ((givenType || givenId) && (boundType === '' || !givenId)) {
+      fail('VALIDATION', 'Give both the entity type and its id, or neither', {
+        field: 'entity_id',
+      });
+    }
+    if (req.action === 'items.last_cost.approve' && !givenId) {
+      fail('VALIDATION', 'A last-cost approval is for one item', { field: 'entity_id' });
+    }
     const token = `appr-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
     const expires = new Date(ctx.now() + 2 * 60_000).toISOString();
     ctx.db.approvals.push({
@@ -99,6 +112,7 @@ export const authHandlers: HandlerTable = {
       reason: req.reason.trim(),
       expires_at: expires,
       used: false,
+      ...(givenId ? { bound_type: boundType, bound_id: req.entity_id } : {}),
     });
     return { approval_token: token, approver_name: approver.full_name, expires_at: expires };
   },

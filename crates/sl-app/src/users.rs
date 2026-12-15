@@ -91,6 +91,33 @@ fn resolve_roles(tx: &dyn Tx, codes: &[String]) -> AppResult<Vec<RoleRow>> {
     Ok(roles)
 }
 
+fn is_owner(actor: &crate::ctx::Actor) -> bool {
+    actor.roles.iter().any(|r| r == OWNER_ROLE)
+}
+
+/// Only an Owner may hand out the Owner role, or change an Owner's account
+/// (an Owner's password reset by a lesser user would be a take-over).
+fn require_owner_for(actor: &crate::ctx::Actor, owner_involved: bool) -> AppResult<()> {
+    if owner_involved && !is_owner(actor) {
+        return Err(AppError::forbidden(
+            "Only an Owner can assign the Owner role or change an Owner account",
+        ));
+    }
+    Ok(())
+}
+
+/// Roles newly given to a user must not carry permissions the actor lacks.
+fn ensure_can_assign(
+    actor: &crate::ctx::Actor,
+    roles: &[RoleRow],
+    already: &[String],
+) -> AppResult<()> {
+    for r in roles.iter().filter(|r| !already.contains(&r.code)) {
+        crate::roles::ensure_can_grant(actor, &r.permissions)?;
+    }
+    Ok(())
+}
+
 impl App {
     pub fn users_list(&self, ctx: &Ctx, req: UsersListRequest) -> AppResult<UsersListResponse> {
         self.authorize(ctx, Some(USERS_VIEW))?;
@@ -138,6 +165,8 @@ impl App {
                         )));
                     }
                     let roles = resolve_roles(tx, &req.role_codes)?;
+                    require_owner_for(&actor, roles.iter().any(|r| r.code == OWNER_ROLE))?;
+                    ensure_can_assign(&actor, &roles, &[])?;
                     let id = tx.users().insert(&NewUser {
                         code: &code,
                         full_name: &full_name,
@@ -177,6 +206,12 @@ impl App {
                 return Err(AppError::stale("user"));
             }
             let roles = resolve_roles(tx, &req.role_codes)?;
+            require_owner_for(
+                &actor,
+                before.role_codes.iter().any(|r| r == OWNER_ROLE)
+                    || roles.iter().any(|r| r.code == OWNER_ROLE),
+            )?;
+            ensure_can_assign(&actor, &roles, &before.role_codes)?;
             let is_active = req.is_active.unwrap_or(before.is_active);
             let keeps_owner = roles.iter().any(|r| r.code == OWNER_ROLE);
             guard_last_owner(tx, req.id, keeps_owner, is_active)?;
@@ -222,6 +257,7 @@ impl App {
         let at = self.now_iso();
         self.write(|tx| {
             let before = load_user(tx, req.id)?;
+            require_owner_for(&actor, before.role_codes.iter().any(|r| r == OWNER_ROLE))?;
             guard_last_owner(tx, req.id, true, false)?;
             if before.is_active {
                 tx.users().update_profile(
@@ -250,6 +286,7 @@ impl App {
         let actor = self.authorize(ctx, Some(USERS_EDIT))?;
         self.write(|tx| {
             let before = load_user(tx, req.id)?;
+            require_owner_for(&actor, before.role_codes.iter().any(|r| r == OWNER_ROLE))?;
             tx.users().set_lock_state(req.id, 0, None)?;
             let mut rec = self.audit_record(ctx, actor.user_id, "user.unlocked", "user");
             rec.entity_id = Some(req.id);
@@ -270,6 +307,7 @@ impl App {
             ));
         }
         let user = self.read(|tx| load_user(tx, req.id))?;
+        require_owner_for(&actor, user.role_codes.iter().any(|r| r == OWNER_ROLE))?;
         if let Some(p) = &req.password {
             SecretPolicy::validate_password(p).map_err(|e| secret_error("password", e))?;
         }

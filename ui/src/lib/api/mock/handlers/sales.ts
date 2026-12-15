@@ -325,12 +325,23 @@ function canSeeAllDays(ctx: Ctx): boolean {
   return ctx.permissions.includes('reports.sales');
 }
 
-function consumeApproval(ctx: Ctx, token: string | undefined, action: string): string | null {
+function consumeApproval(
+  ctx: Ctx,
+  token: string | undefined,
+  action: string,
+  source?: { type: string; id: number },
+): string | null {
   if (!token) return null;
   const record = ctx.db.approvals.find((a) => a.token === token && !a.used);
   if (!record) return null;
   if (record.action !== action) return null;
   if (record.expires_at <= new Date(ctx.now()).toISOString()) return null;
+  // A bound token is only good for the entity it was approved for.
+  if (
+    record.bound_id !== undefined &&
+    (!source || source.id !== record.bound_id || source.type !== record.bound_type)
+  )
+    return null;
   record.used = true;
   const approver = ctx.db.users.find((u) => u.id === record.approver_id);
   return approver?.full_name ?? 'Supervisor';
