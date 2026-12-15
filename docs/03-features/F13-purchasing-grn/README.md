@@ -17,22 +17,22 @@ Storekeeper (enter), Manager/Owner (post, set prices), Accountant (view).
 | F13-FR-004 | Selling price: when margin > 0 → cost × (1 + margin), with retail rounding if enabled. When margin = 0 → keep the current selling price. The current price and the change (↑/↓ %) are shown. | M |
 | F13-FR-005 | "Update selling price" per line (on by default when the price changes). Changes are written to the item price history. | M |
 | F13-FR-006 | Extra costs (freight, loading) in the header, spread over the lines by value into the landed cost. Payable to the same supplier, another payee, or paid in cash. | S |
-| F13-FR-007 | Totals: gross, discount, net, extra costs, tax (F17), grand total. The difference from the supplier invoice total is shown; posting with a difference > Rs 1 needs confirmation. | M |
+| F13-FR-007 | Totals: gross, discount, net, extra costs, tax (F17), grand total. The difference from the supplier invoice total is shown; posting with a difference > Rs 1 needs confirmation. The totals are costs: they are absent for a user without `items.view_cost` (SEC-009). | M |
 | F13-FR-008 | Save a draft and resume it later. | M |
 | F13-FR-009 | `F9` calculator. | S |
 
 ### 3.2 Posting
 | ID | Requirement | Pri |
 |---|---|---|
-| F13-FR-010 | One transaction: number; header and lines; `Inventory::receive` per stock line (GRN movement, cost layer at landed cost); item last cost, discount %, margin %, last supplier and selling price (if chosen); payable open item (credit) or cash payment; journal; audit. | M |
+| F13-FR-010 | One transaction: number; header and lines; `Inventory::receive` per stock line (GRN movement, cost layer at landed cost); item last cost, discount %, margin %, last supplier and selling price (if chosen); payable open item (credit) or cash payment; journal; audit. Payables: one `GRN` row for the goods when they are on credit (no zero row for a cash GRN), and one `GRN_EXTRA_COST` row per supplier extra. Each payable journal line names its supplier. | M |
 | F13-FR-011 | After posting, offer printing of the GRN and of labels for the label qty (F14). | M |
-| F13-FR-012 | A posted GRN is read-only. Corrections are made by purchase return, or by a GRN reversal (permission) when none of its stock has been sold and no payment is allocated to it. | M |
+| F13-FR-012 | A posted GRN is read-only. Corrections are made by purchase return, or by a GRN reversal (permission) when none of its stock has been sold and no payment is allocated to it. The reversal journal takes its inventory value from the stock movements it reverses; a cent difference from the GRN's own value goes to purchase price variance, so IC-6 holds after other movements. | M |
 
 ### 3.3 Purchase returns
 | ID | Requirement | Pri |
 |---|---|---|
-| F13-FR-020 | Purchase return `PR-` from a GRN (lines pre-filled; qty ≤ received − already returned) or free-form (supplier + items). Value = GRN cost (linked) or last cost. Reason required. | M |
-| F13-FR-021 | Posting: PURCHASE_RETURN movement (uses that GRN's layers first), supplier debit item or cash refund, journal; print "PURCHASE RETURN". | M |
+| F13-FR-020 | Purchase return `PR-` from a GRN (lines pre-filled; qty ≤ received − already returned) or free-form (supplier + items). Value = GRN cost (linked) or last cost. Reason required. Under `stock.negative_policy = BLOCK` a return that would leave stock negative needs an approval token (`stock.adjust.approve`, F05-FR-003). Dates follow the document rule: back-dating needs `documents.backdate`, and a future date is refused when the draft is saved and again when it is posted. | M |
+| F13-FR-021 | Posting: PURCHASE_RETURN movement (uses that GRN's layers first, F05-FR-014; the remainder FIFO), supplier debit item or cash refund, journal; print "PURCHASE RETURN". | M |
 
 ### 3.4 Registers
 GRN register (date range, supplier: date, GRN, supplier invoice, item, qty, price, discount %, margin %, selling price, cost, value) · purchases by supplier / item / category · purchase returns · selling price change report.
@@ -57,7 +57,7 @@ GRN entry (header, grid, totals, price info panel) · Quick item dialog · GRN l
 
 ## 7. Backend commands
 `grn_new_draft`, `grn_save_draft`, `grn_calculate_line(price, discount, margin) → cost, selling`, `grn_validate`, `grn_post`, `grn_get/search/print`, `grn_reverse`, `purchase_return_from_grn`, `purchase_return_post/print`, `grn_register`.
-`supplier_payables_get(supplier_id) → balance, open items` (Σ open `ap_entries` less allocations; visible to stock and payables roles).
+`supplier_payables_get(supplier_id) → balance, open items` (Σ open `ap_entries` less allocations; visible to `payables.payment` and `payables.adjust` only, per users-and-roles §2; `stock.view` alone does not show supplier balances).
 
 ## 8. Accounting entries
 | Event | Debit | Credit |
@@ -84,3 +84,13 @@ GRN entry (header, grid, totals, price info panel) · Quick item dialog · GRN l
 - Deferred: tax engine (F17) stays off, tax lines post 0; dot-matrix GRN print (F19, plain text only for now); label job creation from GRN lines (F14); supplier payment and receipt allocation (F12 payments).
 - Tests: `crates/sl-app/tests/purchasing.rs` (f13_ac_001..007, f13_br_001/002/004/005, f13_fr_008/010/012/020, f13_perm, f13_search).
 
+## 11. Review fixes (slice 12)
+
+- Migration `0020_ap_entry_document_unique.sql`: a unique index on `ap_entries(doc_type, doc_id, supplier_id)` for `GRN` and `PURCHASE_RETURN` rows, so one document's goods value cannot be counted twice.
+- A cash GRN with supplier extras writes only its `GRN_EXTRA_COST` rows (the goods row was written with amount 0 and violated the CHECK).
+- A linked return consumes its GRN's layers before any older layer (`inventory` outbound core with `fifo::allocate_in_order`); the purchase return's cost variance is zero for a plain linked return.
+- GRN reversal takes its value from the reversed movements (see F13-FR-012).
+- GRN and purchase return payable journal lines carry `party_type = SUPPLIER` and the supplier id.
+- Totals are gated by `items.view_cost` (SEC-009): `GrnTotals` money fields are `null` without it. Line-level supplier prices are not yet gated (open for the owner: they are purchase prices, arguably costs).
+- Supplier payables are refused to a `stock.view`-only user.
+- Tests: `crates/sl-app/tests/purchasing.rs` (`f13_fr_010_cash_grn_with_a_supplier_extra…`, `f13_fr_021_linked_return…`, `f13_fr_012_reversing_a_grn_keeps_ic6…`, `f13_fr_020_under_block…`, `f13_sec_009…`, `f13_fr_008_*`, `f13_fr_020_a_return_draft…`), `crates/sl-infra-sqlite/tests/immutability.rs` (`f13_br_ap_entries_hold_one_goods_payable…`).

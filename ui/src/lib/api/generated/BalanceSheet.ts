@@ -3,7 +3,7 @@ import type { StatementSection } from "./StatementSection";
 
 export type BalanceSheet = { as_of_date: string, assets: StatementSection, liabilities: StatementSection, equity: StatementSection, 
 /**
- * Net profit since the start of the fiscal year (not yet closed to
- * retained earnings).
+ * Net profit not yet closed to retained earnings: all income and expense up
+ * to the date (F16-FR-052). Earlier years are included until year-end closing.
  */
 current_year_profit: number, total_assets: number, total_liabilities_and_equity: number, balanced: boolean, };

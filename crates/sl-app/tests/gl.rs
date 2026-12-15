@@ -775,3 +775,161 @@ fn f16_br_001_ic5_balanced_entries_pass_integrity_check() {
     .unwrap();
     assert_integrity(&t.db).unwrap();
 }
+
+// ── Regression tests for the slice 8–11 review (F16) ───────────────────────
+
+/// A tiny deterministic generator (xorshift64*), so the generated set is the same on
+/// every run and a failure can be reproduced.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+#[test]
+fn f16_ac_001_generated_documents_keep_the_trial_balance_balanced() {
+    // 1,000 generated journal documents of 2–3 lines over the year's open months, a
+    // mix of cash receipts, cash payments and split sales. Every one balances by
+    // construction; the trial balance and the integrity checks must hold after all.
+    let (t, owner) = setup();
+    let cash = counter_cash_id_gl(&t);
+    let sales = account_id(&t, "4000");
+    let expense = account_id(&t, "6100");
+    let mut rng = Rng(0x05EE_DF16);
+    for i in 0..1_000u32 {
+        let month = 4 + rng.below(8); // April to November 2026: all before the test clock
+        let day = 1 + rng.below(28);
+        let date = format!("2026-{month:02}-{day:02}");
+        let a = 100 + rng.below(500_000) as i64;
+        let lines = match rng.below(3) {
+            0 => vec![jl(cash, a, 0), jl(sales, 0, a)],
+            1 => vec![jl(expense, a, 0), jl(cash, 0, a)],
+            _ => {
+                let b = 1 + rng.below(a as u64) as i64;
+                vec![jl(cash, a - b, 0), jl(cash, b, 0), jl(sales, 0, a)]
+            }
+        };
+        post_journal(&t, &owner, &format!("gen-{i}"), &date, lines)
+            .unwrap_or_else(|e| panic!("document {i} on {date} refused: {e:?}"));
+    }
+    let tb = t
+        .app
+        .trial_balance(
+            &owner,
+            TrialBalanceRequest {
+                from_date: None,
+                to_date: "2026-12-31".into(),
+            },
+        )
+        .unwrap();
+    assert!(tb.balanced);
+    assert_eq!(tb.totals.closing_debit, tb.totals.closing_credit);
+    assert_eq!(count(&t, "journal_entries"), 1_000);
+    assert_integrity(&t.db).unwrap();
+}
+
+#[test]
+fn f16_ac_005_a_manual_journal_line_on_receivables_is_refused() {
+    let (t, owner) = setup();
+    let ar = account_id(&t, "1200");
+    let res = post_journal(
+        &t,
+        &owner,
+        "j-ar-ac5",
+        "2026-12-10",
+        vec![jl(ar, 500, 0), jl(account_id(&t, "4000"), 0, 500)],
+    );
+    assert_eq!(code_of(res), ErrorCode::Validation);
+    assert_eq!(count(&t, "journal_entries"), 0, "nothing is written");
+    assert_integrity(&t.db).unwrap();
+}
+
+#[test]
+fn f16_br_004_a_journal_party_must_exist() {
+    let (t, owner) = setup();
+    let cash = counter_cash_id_gl(&t);
+    let sales = account_id(&t, "4000");
+    let with_party = |party_id: i64| {
+        let mut credit = jl(sales, 0, 700);
+        credit.party_type = Some("CUSTOMER".into());
+        credit.party_id = Some(party_id);
+        post_journal(
+            &t,
+            &owner,
+            &format!("party-{party_id}"),
+            "2026-12-10",
+            vec![jl(cash, 700, 0), credit],
+        )
+    };
+    assert_eq!(code_of(with_party(999_999)), ErrorCode::Validation);
+    assert_eq!(count(&t, "journal_entries"), 0);
+}
+
+#[test]
+fn f16_rpt_003_balance_sheet_balances_across_two_fiscal_years() {
+    // MAJOR 6: profit of the first fiscal year is not yet closed to equity and must
+    // still appear on a balance sheet dated in the second year.
+    // The test clock starts in December 2026; move it to July 2027 first so that
+    // documents in both years are not future-dated.
+    let t = TestApp::new();
+    t.clock.advance_minutes(200 * 24 * 60);
+    let (owner, _) = t.setup_owner();
+    for (id, year) in [("fy-2026", 2026), ("fy-2027", 2027)] {
+        t.app
+            .periods_setup(
+                &owner,
+                PeriodsSetupRequest {
+                    client_request_id: id.into(),
+                    start_year: year,
+                },
+            )
+            .unwrap();
+    }
+    post_journal(
+        &t,
+        &owner,
+        "fy1-sale",
+        "2026-12-10",
+        vec![
+            jl(counter_cash_id_gl(&t), 50_000, 0),
+            jl(account_id(&t, "4000"), 0, 50_000),
+        ],
+    )
+    .unwrap();
+    post_journal(
+        &t,
+        &owner,
+        "fy2-sale",
+        "2027-06-10",
+        vec![
+            jl(counter_cash_id_gl(&t), 20_000, 0),
+            jl(account_id(&t, "4000"), 0, 20_000),
+        ],
+    )
+    .unwrap();
+    let bs = t
+        .app
+        .balance_sheet(
+            &owner,
+            BalanceSheetRequest {
+                as_of_date: "2027-06-30".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(bs.total_assets, 70_000);
+    assert_eq!(
+        bs.current_year_profit, 70_000,
+        "both years' profit is unclosed"
+    );
+    assert!(bs.balanced, "assets equal liabilities, equity and profit");
+    assert_eq!(bs.total_assets, bs.total_liabilities_and_equity);
+}

@@ -23,9 +23,21 @@ impl Platform {
     }
 }
 
+/// The debug data folder: `target/dev-data` under the workspace root. It is found from
+/// this crate's manifest directory, not the working directory, so `tauri dev` (run from
+/// `src-tauri`) and `sl-server` (run from the root) use the same folder.
+#[must_use]
+pub fn debug_data_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("target")
+        .join("dev-data")
+}
+
 /// The default data directory:
 ///
-/// - debug builds: `target/dev-data`, so a developer never touches a shop database;
+/// - debug builds: [`debug_data_dir`], so a developer never touches a shop database;
 /// - Windows: `%ProgramData%\Storeline`. The installer must grant the app's
 ///   user group Modify on this folder (SEC-010): files created by one Windows
 ///   user are otherwise not writable by another;
@@ -49,7 +61,7 @@ pub fn default_data_dir_for(
 ) -> PathBuf {
     let non_empty = |k: &str| env(k).filter(|v| !v.trim().is_empty());
     if debug {
-        return PathBuf::from("target/dev-data");
+        return debug_data_dir();
     }
     match platform {
         Platform::Windows => {
@@ -130,8 +142,10 @@ mod tests {
         let none = env(&[]);
         assert_eq!(
             default_data_dir_for(true, Platform::Unix, &none),
-            PathBuf::from("target/dev-data")
+            debug_data_dir()
         );
+        assert!(debug_data_dir().is_absolute());
+        assert!(debug_data_dir().ends_with("target/dev-data"));
         let e = env(&[("ProgramData", "D:\\PD")]);
         assert_eq!(
             default_data_dir_for(false, Platform::Windows, &e),

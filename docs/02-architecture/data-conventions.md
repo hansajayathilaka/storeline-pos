@@ -62,7 +62,7 @@ Posted documents also have: `status`, `business_date`, `posted_at`, `posted_by`,
 
 ## 7. Business date
 
-- Defaults to today. Back-dating needs `documents.backdate` and an open accounting period.
+- Defaults to today. Back-dating needs `documents.backdate` and an open accounting period. A future date is refused on every save and on posting. A draft's date is checked again when it is posted, because the day may have passed or the poster may lack `documents.backdate`.
 - Future dates are not allowed, except cheque dates.
 
 ## 8. Parties

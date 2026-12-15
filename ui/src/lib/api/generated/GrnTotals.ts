@@ -3,8 +3,13 @@
 /**
  * GRN totals (F13-FR-007). `tax_total` is 0 while the tax engine is off (F17).
  */
-export type GrnTotals = { gross: number, discount_total: number, net_total: number, extra_cost_total: number, tax_total: number, grand_total: number, 
+export type GrnTotals = { 
 /**
- * Grand total less the supplier's invoice total, when an invoice total was entered.
+ * Cost values are absent (`None`) for a user without `items.view_cost` (SEC-009).
+ */
+gross: number | null, discount_total: number | null, net_total: number | null, extra_cost_total: number | null, tax_total: number | null, grand_total: number | null, 
+/**
+ * Grand total less the supplier's invoice total, when an invoice total was entered
+ * and the user may see costs.
  */
 invoice_difference: number | null, };

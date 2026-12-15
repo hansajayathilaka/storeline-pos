@@ -349,3 +349,34 @@ fn f13_grn_must_be_inserted_as_draft() {
     })
     .unwrap();
 }
+
+/// Migration 0020: one payable row per GRN or purchase return and supplier, so a
+/// document's value cannot be counted twice in a supplier's balance.
+#[test]
+fn f13_br_ap_entries_hold_one_goods_payable_per_document_and_supplier() {
+    let db = setup();
+    db.write(|c| {
+        let row = |supplier: i64, doc_type: &str, doc_id: i64, amount: i64| {
+            format!(
+                "INSERT INTO ap_entries (supplier_id, business_date, doc_type, doc_id, doc_no,
+                                         amount, created_at, created_by)
+                 VALUES ({supplier}, '2026-12-14', '{doc_type}', {doc_id}, 'GRN-1', {amount}, '{TS}', 1)"
+            )
+        };
+        allowed(
+            c,
+            &format!("INSERT INTO suppliers (id, code, name, created_at, created_by)
+                      VALUES (2, 'SUP002', 'Second supplier', '{TS}', 1)"),
+        );
+        allowed(c, &row(1, "GRN", 1, 1000));
+        refused(c, &row(1, "GRN", 1, 1000));
+        // The same GRN may owe a different supplier, and extra costs are one row each.
+        allowed(c, &row(2, "GRN", 1, 500));
+        allowed(c, &row(1, "GRN_EXTRA_COST", 1, 200));
+        allowed(c, &row(1, "GRN_EXTRA_COST", 1, 300));
+        allowed(c, &row(1, "PURCHASE_RETURN", 7, -400));
+        refused(c, &row(1, "PURCHASE_RETURN", 7, -400));
+        Ok(())
+    })
+    .unwrap();
+}

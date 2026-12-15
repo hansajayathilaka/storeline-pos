@@ -104,7 +104,7 @@ Accountant (vouchers, reconciliation, period close), Owner (year close, statemen
 |---|---|---|
 | F16-FR-050 | Trial balance (as of a date or for a period; opening / movement / closing columns). | M |
 | F16-FR-051 | Profit & loss (period, compared with previous period or year): sales − returns − cost of sales = gross profit; − expenses + other income = net profit. | M |
-| F16-FR-052 | Balance sheet as of a date. | M |
+| F16-FR-052 | Balance sheet as of a date. Profit not yet closed to equity (all income and expense up to the date while no year-end closing has run) is shown on its own line, so the sheet balances in every year. | M |
 | F16-FR-053 | Account ledger: any account, date range, entries with running balance, drill-down to the document. | M |
 | F16-FR-054 | Journal register / day book. | M |
 | F16-FR-055 | Monthly comparison: 12 months per account. | S |
@@ -116,6 +116,7 @@ Accountant (vouchers, reconciliation, period close), Owner (year close, statemen
 - F16-BR-003 Entries are immutable; corrections are made by reversing entries.
 - F16-BR-004 Accounts receivable = Σ customer balances; Accounts payable = Σ supplier balances; Inventory = Σ FIFO value; Commission payable = Σ unpaid commission (integrity checks).
 - F16-BR-005 Entry date = document business date; the period is derived from it.
+- F16-BR-006 A manual journal line may name a party only if it exists as a customer, supplier or mechanic.
 
 ## 7. Screens
 Chart of accounts · Posting map · Bank & cash accounts · Payment / receipt voucher · Transfer · General journal · Cash/bank book · Bank reconciliation · Periods · Year-end close · Financial reports.
@@ -171,3 +172,10 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 4. **Owner-only setup:** `gl.accounts.manage` (chart, posting map, bank and cash accounts, fiscal periods) and `gl.period.reopen` are Owner-only. Confirm this for the chart and the posting map.
 5. **Bank-not-reconciled warning** on period close is an acknowledgement, not a block. Confirm.
 
+## 12. Review fixes (slice 12)
+
+- **Balance sheet (F16-FR-052):** `current_year_profit` is the profit not yet closed to equity: every income and expense posting up to the as-of date. Year-end closing does not post closing entries yet, so earlier years' profit is still unclosed; limiting it to the current fiscal year left the sheet unbalanced after the first year.
+- **Period close (F16-FR-041):** refuses while any draft or open document is dated in the period: sales invoices and GRNs (as before), and now purchase returns and stock adjustments in `DRAFT`, and stock counts in `DRAFT` or `COUNTING`.
+- **Party check (F16-BR-006):** a journal line with a party type must name an existing customer, supplier or mechanic.
+- **Dates:** documents posted through `document_date` (GRN, purchase return, stock adjustment and count, voucher, journal) refuse future dates and need `documents.backdate` for a date before today.
+- Tests: `crates/sl-app/tests/gl.rs` (`f16_ac_001_generated_documents_keep_the_trial_balance_balanced`, `f16_ac_005_a_manual_journal_line_on_receivables_is_refused`, `f16_br_004_a_journal_party_must_exist`, `f16_rpt_003_balance_sheet_balances_across_two_fiscal_years`), `crates/sl-app/tests/stock.rs` (period close with open stock documents).

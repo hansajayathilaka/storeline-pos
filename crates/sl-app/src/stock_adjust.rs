@@ -195,8 +195,12 @@ impl App {
         req: StockAdjustmentCreateRequest,
     ) -> AppResult<StockAdjustment> {
         let actor = self.authorize(ctx, Some(STOCK_ADJUST))?;
-        let date =
-            crate::gl_entries::resolve_date(self, "business_date", req.business_date.as_deref())?;
+        let date = crate::gl_entries::document_date(
+            self,
+            &actor,
+            "business_date",
+            req.business_date.as_deref(),
+        )?;
         let note = req
             .note
             .as_deref()
@@ -317,8 +321,15 @@ impl App {
                             "Enter at least one line",
                         ));
                     }
-                    let date = DateYmd::parse(&row.business_date)
+                    let stored = DateYmd::parse(&row.business_date)
                         .map_err(|e| AppError::internal(format!("stored adjustment date: {e}")))?;
+                    // The draft's date is checked again at posting (F05-FR-031).
+                    let date = crate::gl_entries::check_document_date(
+                        self,
+                        &actor,
+                        "business_date",
+                        stored,
+                    )?;
 
                     // A supervisor approval is consumed only when a token is sent.
                     let approved = match req.approval_token.as_deref() {

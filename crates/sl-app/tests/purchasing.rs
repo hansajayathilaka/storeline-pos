@@ -5,10 +5,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use serde_json::json;
 use sl_app::AppError;
 use sl_app::Ctx;
 use sl_app::inventory::{self, Issue, NegativeGate, Source};
 use sl_contract::ErrorCode;
+use sl_contract::dto::{ApproveRequest, RolesCreateRequest, SettingValue, SettingsUpdateRequest};
 use sl_contract::dto::{
     GrnCalculateLineRequest, GrnDetail, GrnIdRequest, GrnLineInput, GrnNewDraftRequest,
     GrnPaymentType, GrnPostRequest, GrnPostResponse, GrnRegisterRequest, GrnReverseRequest,
@@ -19,7 +21,7 @@ use sl_contract::dto::{
 };
 use sl_domain::stock::MovementKind;
 use sl_testkit::app::START;
-use sl_testkit::{TestApp, assert_integrity};
+use sl_testkit::{OWNER_CODE, OWNER_PASSWORD, TestApp, assert_integrity};
 
 struct Fx {
     t: TestApp,
@@ -147,7 +149,7 @@ fn save(
             GrnSaveDraftRequest {
                 grn_id,
                 supplier_id: f.supplier,
-                business_date: Some("2026-12-10".into()),
+                business_date: Some("2026-12-15".into()),
                 supplier_invoice_no: Some(invoice.into()),
                 supplier_invoice_date: None,
                 supplier_invoice_total: None,
@@ -167,7 +169,7 @@ fn draft(f: &Fx, ctx: &Ctx, tag: &str) -> GrnDetail {
             GrnNewDraftRequest {
                 client_request_id: format!("draft-{tag}"),
                 supplier_id: f.supplier,
-                business_date: Some("2026-12-10".into()),
+                business_date: Some("2026-12-15".into()),
             },
         )
         .unwrap()
@@ -347,7 +349,7 @@ fn f13_ac_004_posting_raises_stock_payables_and_the_journal_balances() {
     assert_eq!(stock(&f.t, a), (10_000, 120_000));
     assert_eq!(stock(&f.t, b), (2_000, 10_000));
     // The supplier balance rises by the grand total: 1,200.00 + 100.00.
-    assert_eq!(posted.grn.totals.grand_total, 130_000);
+    assert_eq!(posted.grn.totals.grand_total, Some(130_000));
     assert_eq!(ap_balance(&f.t, f.supplier), 130_000);
     assert_eq!(
         gl_balance(&f.t, "1300"),
@@ -374,7 +376,7 @@ fn f13_ac_005_return_of_three_units_uses_the_grn_layer_cost_and_lowers_the_balan
                 PurchaseReturnFromGrnRequest {
                     client_request_id: "pr-from-5".into(),
                     grn_id: g.grn.id,
-                    business_date: Some("2026-12-11".into()),
+                    business_date: Some("2026-12-15".into()),
                 },
             )
             .unwrap();
@@ -414,6 +416,7 @@ fn f13_ac_005_return_of_three_units_uses_the_grn_layer_cost_and_lowers_the_balan
                     client_request_id: "post-pr-5".into(),
                     return_id: prefilled.id,
                     acknowledged_warnings: vec![],
+                    approval_token: None,
                 },
             )
             .unwrap();
@@ -537,7 +540,7 @@ fn f13_br_001_extra_costs_spread_by_value_exactly_into_landed_layers() {
                 GrnSaveDraftRequest {
                     grn_id: d.id,
                     supplier_id: f.supplier,
-                    business_date: Some("2026-12-10".into()),
+                    business_date: Some("2026-12-15".into()),
                     supplier_invoice_no: Some("BR1".into()),
                     supplier_invoice_date: None,
                     supplier_invoice_total: None,
@@ -558,7 +561,7 @@ fn f13_br_001_extra_costs_spread_by_value_exactly_into_landed_layers() {
                 },
             )
             .unwrap();
-    assert_eq!(saved.totals.extra_cost_total, 1_000);
+    assert_eq!(saved.totals.extra_cost_total, Some(1_000));
     let posted = post(&f, &f.mgr, d.id, "br1", vec![]).unwrap();
     // 1,000 cents over 3,000 : 1,000 : 2,000 → 500, 166.67 and 333.33: 500, 167, 333.
     let shares: Vec<i64> = posted
@@ -671,7 +674,7 @@ fn f13_fr_008_a_draft_is_saved_and_resumed_without_touching_stock_or_payables() 
             .unwrap();
     assert_eq!(resumed.status, GrnStatus::Draft);
     assert_eq!(resumed.lines.len(), 1);
-    assert_eq!(resumed.totals.net_total, 6_000);
+    assert_eq!(resumed.totals.net_total, Some(6_000));
     assert_eq!(stock(&f.t, item), (0, 0));
     assert_eq!(ap_balance(&f.t, f.supplier), 0);
     // A draft that has no stock lines or invoice number cannot be posted.
@@ -695,7 +698,7 @@ fn f13_fr_010_supplier_payables_lists_open_items_and_the_balance() {
                 sl_contract::dto::SupplierIdRequest { id: f.supplier },
             )
             .unwrap();
-    assert_eq!(r.balance, g.grn.totals.grand_total);
+    assert_eq!(Some(r.balance), g.grn.totals.grand_total);
     assert_eq!(r.open_items.len(), 1);
     assert_eq!(r.open_items[0].doc_type, "GRN");
     assert_eq!(r.open_items[0].open_amount, 10_000);
@@ -703,16 +706,20 @@ fn f13_fr_010_supplier_payables_lists_open_items_and_the_balance() {
         r.open_items[0].supplier_invoice_no.as_deref(),
         Some("PAY-1")
     );
-    assert_eq!(
+    let payables = |ctx: &Ctx| {
         f.t.app
-            .supplier_payables_get(
-                &f.sk,
-                sl_contract::dto::SupplierIdRequest { id: f.supplier }
-            )
-            .unwrap()
-            .balance,
+            .supplier_payables_get(ctx, sl_contract::dto::SupplierIdRequest { id: f.supplier })
+    };
+    assert_eq!(
+        payables(&f.mgr).unwrap().balance,
         10_000,
-        "stock viewers see the payables"
+        "payables viewers see the balance"
+    );
+    // F12 / users-and-roles: stock.view is not a payables permission.
+    assert_eq!(
+        payables(&f.sk).unwrap_err().code,
+        ErrorCode::Forbidden,
+        "a storekeeper (stock.view only) cannot see supplier balances"
     );
 }
 
@@ -817,7 +824,7 @@ fn f13_fr_012_a_grn_whose_stock_was_sold_cannot_be_reversed() {
                     item_id: a,
                     kind: MovementKind::Sale,
                     qty: 2_000,
-                    business_date: sl_domain::date::DateYmd::parse("2026-12-11").unwrap(),
+                    business_date: sl_domain::date::DateYmd::parse("2026-12-15").unwrap(),
                     source: Source {
                         source_type: "SALE",
                         source_id: None,
@@ -841,7 +848,7 @@ fn f13_fr_012_a_grn_whose_stock_was_sold_cannot_be_reversed() {
                     client_request_id: "rev-12".into(),
                     grn_id: g.grn.id,
                     reason: "Wrong supplier".into(),
-                    business_date: Some("2026-12-11".into()),
+                    business_date: Some("2026-12-15".into()),
                 },
             )
             .unwrap_err();
@@ -884,7 +891,7 @@ fn f13_fr_012_a_grn_with_allocated_payment_cannot_be_reversed() {
                     client_request_id: "rev-12b".into(),
                     grn_id: g.grn.id,
                     reason: "Paid already".into(),
-                    business_date: Some("2026-12-11".into()),
+                    business_date: Some("2026-12-15".into()),
                 },
             )
             .unwrap_err();
@@ -911,7 +918,7 @@ fn f13_fr_012_an_unsold_grn_reverses_stock_payables_and_the_journal() {
                     client_request_id: "rev-12c".into(),
                     grn_id: g.grn.id,
                     reason: "Entered twice".into(),
-                    business_date: Some("2026-12-11".into()),
+                    business_date: Some("2026-12-15".into()),
                 },
             )
             .unwrap();
@@ -935,7 +942,7 @@ fn f13_fr_020_free_form_return_uses_the_last_cost_and_can_refund_cash() {
                 PurchaseReturnNewDraftRequest {
                     client_request_id: "pr-free-20".into(),
                     supplier_id: f.supplier,
-                    business_date: Some("2026-12-11".into()),
+                    business_date: Some("2026-12-15".into()),
                 },
             )
             .unwrap();
@@ -971,6 +978,7 @@ fn f13_fr_020_free_form_return_uses_the_last_cost_and_can_refund_cash() {
                     client_request_id: "post-pr-20".into(),
                     return_id: d.id,
                     acknowledged_warnings: vec![],
+                    approval_token: None,
                 },
             )
             .unwrap();
@@ -1043,6 +1051,7 @@ fn f13_fr_020_return_quantity_is_capped_and_a_reason_is_required() {
                 client_request_id: "post-no-reason".into(),
                 return_id: d.id,
                 acknowledged_warnings: vec![],
+                approval_token: None,
             },
         )),
         ErrorCode::Validation
@@ -1090,6 +1099,7 @@ fn f13_fr_020_a_posted_return_cannot_change_and_returns_after_posting_see_less()
                 client_request_id: "post-20c".into(),
                 return_id: d.id,
                 acknowledged_warnings: vec![],
+                approval_token: None,
             },
         )
         .unwrap();
@@ -1237,4 +1247,460 @@ fn f13_search_finds_grns_by_invoice_and_status() {
             .unwrap();
     assert!(printed.content.contains("GOODS RECEIVED NOTE GRN-000001"));
     assert_eq!(printed.copy_no, 1);
+}
+
+// ── Regression tests for the slice 8–11 review (F05 / F13) ──────────────────
+
+fn ap_rows(t: &TestApp, doc_type: &str) -> i64 {
+    t.sql(|c| {
+        c.query_row(
+            "SELECT COUNT(*) FROM ap_entries WHERE doc_type = ?1",
+            [doc_type],
+            |r| r.get(0),
+        )
+    })
+}
+
+fn supplier_extra(amount: i64) -> sl_contract::dto::GrnExtraCostInput {
+    sl_contract::dto::GrnExtraCostInput {
+        description: "Freight".into(),
+        amount,
+        payable_to: sl_contract::dto::ExtraCostPayee::Supplier,
+        payee_supplier_id: None,
+        gl_account_id: None,
+    }
+}
+
+/// A credit GRN dated `date` and entered by `ctx`, posted by `ctx`.
+fn receive_dated(
+    f: &Fx,
+    ctx: &Ctx,
+    tag: &str,
+    date: &str,
+    item: i64,
+    qty: i64,
+    price: i64,
+) -> GrnPostResponse {
+    let d =
+        f.t.app
+            .grn_new_draft(
+                ctx,
+                GrnNewDraftRequest {
+                    client_request_id: format!("draft-{tag}"),
+                    supplier_id: f.supplier,
+                    business_date: Some(date.into()),
+                },
+            )
+            .unwrap();
+    f.t.app
+        .grn_save_draft(
+            ctx,
+            GrnSaveDraftRequest {
+                grn_id: d.id,
+                supplier_id: f.supplier,
+                business_date: Some(date.into()),
+                supplier_invoice_no: Some(tag.into()),
+                supplier_invoice_date: None,
+                supplier_invoice_total: None,
+                payment_type: GrnPaymentType::Credit,
+                notes: None,
+                lines: vec![line(item, qty, price)],
+                extra_costs: vec![],
+            },
+        )
+        .unwrap();
+    post(f, ctx, d.id, tag, vec![]).unwrap()
+}
+
+/// A role that can draft and post a GRN but may not back-date (no documents.backdate)
+/// and may not see costs (no items.view_cost).
+fn create_role(f: &Fx, code: &str, permissions: &[&str]) {
+    f.t.app
+        .roles_create(
+            &f.owner,
+            RolesCreateRequest {
+                client_request_id: format!("role-{code}"),
+                code: code.into(),
+                name: code.into(),
+                permissions: permissions.iter().map(|p| (*p).to_string()).collect(),
+                allows_pin: None,
+                idle_minutes: None,
+                backdate_days: None,
+            },
+        )
+        .unwrap();
+}
+
+#[test]
+fn f13_fr_010_cash_grn_with_a_supplier_extra_writes_only_the_extra_payable() {
+    // MAJOR 1: a cash GRN has no payable for its goods, but a supplier extra is owed.
+    // The goods row used to be written with amount 0 and violated the CHECK.
+    let f = fx();
+    let item = new_item(&f, "cash-extra", 0);
+    let d = draft(&f, &f.sk, "cash-extra");
+    f.t.app
+        .grn_save_draft(
+            &f.sk,
+            GrnSaveDraftRequest {
+                grn_id: d.id,
+                supplier_id: f.supplier,
+                business_date: Some("2026-12-15".into()),
+                supplier_invoice_no: Some("CASH-X".into()),
+                supplier_invoice_date: None,
+                supplier_invoice_total: None,
+                payment_type: GrnPaymentType::Cash,
+                notes: None,
+                lines: vec![line(item, 1_000, 5_000)],
+                extra_costs: vec![supplier_extra(1_000)],
+            },
+        )
+        .unwrap();
+    let posted = post(&f, &f.mgr, d.id, "cash-extra", vec![]).unwrap();
+
+    assert_eq!(ap_rows(&f.t, "GRN"), 0, "the cash goods owe nothing");
+    assert_eq!(ap_rows(&f.t, "GRN_EXTRA_COST"), 1, "the freight is owed");
+    assert_eq!(ap_balance(&f.t, f.supplier), 1_000);
+    assert_eq!(gl_balance(&f.t, "1000"), -5_000, "goods paid in cash");
+    // F16 party lines: the payable names the supplier it is owed to.
+    let party: (String, i64) = f.t.sql(|c| {
+        c.query_row(
+            "SELECT l.party_type, l.party_id FROM journal_lines l
+             WHERE l.entry_id = (SELECT journal_entry_id FROM grns WHERE id = ?1)
+               AND l.credit = 1000",
+            [posted.grn.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    });
+    assert_eq!(party, ("SUPPLIER".to_string(), f.supplier));
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f13_fr_021_linked_return_consumes_its_grn_layers_before_an_older_receipt() {
+    // MAJOR 2 (F05-FR-014): an older layer at 80.00 is present. A return of 3 units of
+    // the 120.00 GRN must take those units at 120.00, not FIFO's 80.00.
+    let f = fx();
+    let item = new_item(&f, "layers", 0);
+    receive_dated(&f, &f.mgr, "layers-old", "2026-12-01", item, 5_000, 8_000);
+    let newer = receive_dated(&f, &f.mgr, "layers-new", "2026-12-05", item, 5_000, 12_000);
+    assert_eq!(stock(&f.t, item), (10_000, 100_000));
+    let newer_line = newer.grn.lines[0].id;
+
+    let pr =
+        f.t.app
+            .purchase_return_from_grn(
+                &f.mgr,
+                PurchaseReturnFromGrnRequest {
+                    client_request_id: "pr-layers".into(),
+                    grn_id: newer.grn.id,
+                    business_date: Some("2026-12-15".into()),
+                },
+            )
+            .unwrap();
+    f.t.app
+        .purchase_return_save_draft(
+            &f.mgr,
+            PurchaseReturnSaveDraftRequest {
+                return_id: pr.id,
+                business_date: None,
+                reason: "Damaged in transit".into(),
+                refund_type: RefundType::Payable,
+                notes: None,
+                lines: vec![PurchaseReturnLineInput {
+                    grn_line_id: Some(newer_line),
+                    item_id: item,
+                    qty: 3_000,
+                }],
+            },
+        )
+        .unwrap();
+    f.t.app
+        .purchase_return_post(
+            &f.mgr,
+            PurchaseReturnPostRequest {
+                client_request_id: "post-pr-layers".into(),
+                return_id: pr.id,
+                acknowledged_warnings: vec![],
+                approval_token: None,
+            },
+        )
+        .unwrap();
+
+    // 2 units left of the newer layer at 120.00 (24,000) plus 5 at 80.00 (40,000).
+    // FIFO would have left 2 at 80.00 and 5 at 120.00 = 76,000.
+    assert_eq!(stock(&f.t, item), (7_000, 64_000));
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f13_fr_012_reversing_a_grn_keeps_ic6_after_an_intervening_movement() {
+    // Fractional costs (1.5 units at 3.33) leave rounding remainders in the balance once
+    // another movement on the same item has run. The reversal of the later GRN must still
+    // leave the inventory account equal to stock value (IC-6).
+    let f = fx();
+    let item = new_item(&f, "ic6", 0);
+    let first = receive_dated(&f, &f.mgr, "ic6-a", "2026-12-01", item, 1_500, 333);
+    let second = receive_dated(&f, &f.mgr, "ic6-b", "2026-12-03", item, 1_500, 333);
+    assert_integrity(&f.t.db).unwrap();
+
+    // The intervening movement: a return from the first GRN (its own layers).
+    let pr =
+        f.t.app
+            .purchase_return_from_grn(
+                &f.mgr,
+                PurchaseReturnFromGrnRequest {
+                    client_request_id: "pr-ic6".into(),
+                    grn_id: first.grn.id,
+                    business_date: Some("2026-12-15".into()),
+                },
+            )
+            .unwrap();
+    f.t.app
+        .purchase_return_save_draft(
+            &f.mgr,
+            PurchaseReturnSaveDraftRequest {
+                return_id: pr.id,
+                business_date: None,
+                reason: "Short supply".into(),
+                refund_type: RefundType::Payable,
+                notes: None,
+                lines: vec![PurchaseReturnLineInput {
+                    grn_line_id: Some(first.grn.lines[0].id),
+                    item_id: item,
+                    qty: 500,
+                }],
+            },
+        )
+        .unwrap();
+    f.t.app
+        .purchase_return_post(
+            &f.mgr,
+            PurchaseReturnPostRequest {
+                client_request_id: "post-pr-ic6".into(),
+                return_id: pr.id,
+                acknowledged_warnings: vec![],
+                approval_token: None,
+            },
+        )
+        .unwrap();
+    assert_integrity(&f.t.db).unwrap();
+
+    f.t.app
+        .grn_reverse(
+            &f.mgr,
+            GrnReverseRequest {
+                client_request_id: "rev-ic6".into(),
+                grn_id: second.grn.id,
+                reason: "Entered twice".into(),
+                business_date: None,
+            },
+        )
+        .unwrap();
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f13_fr_020_under_block_a_return_that_leaves_stock_negative_needs_an_approval_token() {
+    let f = fx();
+    let a = new_item(&f, "pr-block", 0);
+    receive(&f, "pr-block", "INV-BLK", vec![line(a, 1_000, 4_000)]);
+    f.t.app
+        .settings_update(
+            &f.owner,
+            SettingsUpdateRequest {
+                values: vec![SettingValue {
+                    key: "stock.negative_policy".into(),
+                    value: json!("BLOCK"),
+                }],
+            },
+        )
+        .unwrap();
+    // A free-form return of 2 units when 1 is on hand.
+    let d =
+        f.t.app
+            .purchase_return_new_draft(
+                &f.mgr,
+                PurchaseReturnNewDraftRequest {
+                    client_request_id: "pr-block".into(),
+                    supplier_id: f.supplier,
+                    business_date: Some("2026-12-15".into()),
+                },
+            )
+            .unwrap();
+    f.t.app
+        .purchase_return_save_draft(
+            &f.mgr,
+            PurchaseReturnSaveDraftRequest {
+                return_id: d.id,
+                business_date: None,
+                reason: "Wrong model".into(),
+                refund_type: RefundType::Payable,
+                notes: None,
+                lines: vec![PurchaseReturnLineInput {
+                    grn_line_id: None,
+                    item_id: a,
+                    qty: 2_000,
+                }],
+            },
+        )
+        .unwrap();
+    let post_with = |token: Option<String>| {
+        f.t.app.purchase_return_post(
+            &f.mgr,
+            PurchaseReturnPostRequest {
+                client_request_id: format!("post-pr-block-{}", token.is_some()),
+                return_id: d.id,
+                acknowledged_warnings: vec![],
+                approval_token: token,
+            },
+        )
+    };
+    // F05-FR-003: APPROVAL_REQUIRED (not a conflict) and nothing is written.
+    assert_eq!(code_of(post_with(None)), ErrorCode::ApprovalRequired);
+    assert_eq!(stock(&f.t, a), (1_000, 4_000));
+
+    let token =
+        f.t.app
+            .auth_approve(
+                &f.mgr,
+                ApproveRequest {
+                    action: "stock.adjust.approve".into(),
+                    approver_code: OWNER_CODE.into(),
+                    secret: OWNER_PASSWORD.into(),
+                    reason: "return short stock".into(),
+                    entity_type: Some("purchase_return".into()),
+                    entity_id: Some(d.id),
+                },
+            )
+            .unwrap()
+            .approval_token;
+    post_with(Some(token)).unwrap();
+    assert_eq!(stock(&f.t, a), (-1_000, -4_000));
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f13_sec_009_grn_totals_are_absent_without_items_view_cost() {
+    let f = fx();
+    let item = new_item(&f, "sec9", 0);
+    let g = receive(&f, "sec9", "INV-SEC9", vec![line(item, 1_000, 4_000)]);
+    create_role(&f, "RECV", &["stock.receive", "stock.view"]);
+    f.t.create_user(&f.owner, "RCV1", "RECV", "4444");
+    let rcv = f.t.login("RCV1", "rcv1-pass").unwrap();
+
+    let hidden =
+        f.t.app
+            .grn_get(&rcv, GrnIdRequest { grn_id: g.grn.id })
+            .unwrap();
+    assert_eq!(hidden.totals.gross, None, "SEC-009: costs are hidden");
+    assert_eq!(hidden.totals.net_total, None);
+    assert_eq!(hidden.totals.discount_total, None);
+    assert_eq!(hidden.totals.grand_total, None);
+    assert_eq!(hidden.lines[0].value, None);
+
+    let shown =
+        f.t.app
+            .grn_get(&f.mgr, GrnIdRequest { grn_id: g.grn.id })
+            .unwrap();
+    assert_eq!(shown.totals.gross, Some(4_000));
+    assert_eq!(shown.totals.net_total, Some(4_000));
+}
+
+#[test]
+fn f13_fr_008_back_dating_a_grn_draft_needs_documents_backdate() {
+    let f = fx();
+    let req = |tag: &str, date: &str| GrnNewDraftRequest {
+        client_request_id: tag.into(),
+        supplier_id: f.supplier,
+        business_date: Some(date.into()),
+    };
+    assert_eq!(
+        code_of(f.t.app.grn_new_draft(&f.sk, req("bd-sk", "2026-12-01"))),
+        ErrorCode::Forbidden,
+        "a storekeeper cannot back-date"
+    );
+    f.t.app
+        .grn_new_draft(&f.mgr, req("bd-mgr", "2026-12-01"))
+        .expect("a manager (documents.backdate) can");
+}
+
+#[test]
+fn f13_fr_008_a_future_dated_grn_draft_is_refused_on_create_and_save() {
+    let f = fx();
+    assert_eq!(
+        code_of(f.t.app.grn_new_draft(
+            &f.mgr,
+            GrnNewDraftRequest {
+                client_request_id: "fut-new".into(),
+                supplier_id: f.supplier,
+                business_date: Some("2026-12-16".into()),
+            },
+        )),
+        ErrorCode::Validation
+    );
+    let d = draft(&f, &f.mgr, "fut-save");
+    assert_eq!(
+        code_of(f.t.app.grn_save_draft(
+            &f.mgr,
+            GrnSaveDraftRequest {
+                grn_id: d.id,
+                supplier_id: f.supplier,
+                business_date: Some("2026-12-16".into()),
+                supplier_invoice_no: None,
+                supplier_invoice_date: None,
+                supplier_invoice_total: None,
+                payment_type: GrnPaymentType::Credit,
+                notes: None,
+                lines: vec![],
+                extra_costs: vec![],
+            },
+        )),
+        ErrorCode::Validation
+    );
+}
+
+#[test]
+fn f13_fr_008_a_draft_date_is_checked_again_when_it_is_posted() {
+    // The draft is dated today by a Manager. The day passes; the draft is now back-dated,
+    // so a poster without documents.backdate is refused, and nothing moves.
+    let f = fx();
+    let item = new_item(&f, "recheck", 0);
+    create_role(&f, "POSTER", &["stock.receive", "stock.receive.post"]);
+    f.t.create_user(&f.owner, "POST1", "POSTER", "3333");
+    let d = draft(&f, &f.mgr, "recheck");
+    save(
+        &f,
+        &f.mgr,
+        d.id,
+        "RECHK",
+        vec![line(item, 1_000, 4_000)],
+        GrnPaymentType::Credit,
+    );
+
+    // A new day: the sessions have idled out, so everyone signs in again.
+    f.t.clock.advance_minutes(24 * 60);
+    let poster = f.t.login("POST1", "post1-pass").unwrap();
+    let mgr = f.t.login("MGR1", "mgr1-pass").unwrap();
+    assert_eq!(
+        code_of(post(&f, &poster, d.id, "recheck-poster", vec![])),
+        ErrorCode::Forbidden
+    );
+    assert_eq!(stock(&f.t, item), (0, 0));
+    post(&f, &mgr, d.id, "recheck-mgr", vec![]).expect("a manager may back-date");
+}
+
+#[test]
+fn f13_fr_020_a_return_draft_is_checked_for_back_dating() {
+    let f = fx();
+    assert_eq!(
+        code_of(f.t.app.purchase_return_new_draft(
+            &f.sk,
+            PurchaseReturnNewDraftRequest {
+                client_request_id: "pr-bd".into(),
+                supplier_id: f.supplier,
+                business_date: Some("2026-12-01".into()),
+            },
+        )),
+        ErrorCode::Forbidden
+    );
 }

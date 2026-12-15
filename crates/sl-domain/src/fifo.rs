@@ -43,13 +43,18 @@ impl Allocation {
     }
 }
 
-/// Allocate `qty` outbound across `layers`, oldest first (F05-BR-003). Mutates the
-/// layers' `qty_remaining`. Any uncovered remainder is costed at `last_cost` and
-/// reported as unfunded (F05-FR-003 negative stock).
-///
-/// Cost is accumulated exactly in `cents × 10⁴` using `i128` integer math; no
-/// decimal/float intermediate is used, so no half-to-even drift can occur.
-pub fn allocate(layers: &mut [Layer], qty: Qty, last_cost: Money) -> Allocation {
+/// Failures of an allocation. Overflow is an error, never a saturated value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum FifoError {
+    #[error("the issued cost is too large to represent")]
+    Overflow,
+}
+
+/// Allocate `qty` outbound across `layers`, oldest first (F05-BR-003). The layers
+/// are sorted by `(date, id)` first. Mutates the layers' `qty_remaining`. Any
+/// uncovered remainder is costed at `last_cost` and reported as unfunded
+/// (F05-FR-003 negative stock).
+pub fn allocate(layers: &mut [Layer], qty: Qty, last_cost: Money) -> Result<Allocation, FifoError> {
     let mut order: Vec<usize> = (0..layers.len()).collect();
     order.sort_by(|&a, &b| {
         layers[a]
@@ -57,12 +62,36 @@ pub fn allocate(layers: &mut [Layer], qty: Qty, last_cost: Money) -> Allocation 
             .cmp(&layers[b].date)
             .then(layers[a].id.cmp(&layers[b].id))
     });
+    consume(layers, &order, qty, last_cost)
+}
 
+/// Allocate `qty` outbound, consuming `layers` in the order given (F05-FR-014: a
+/// caller may put a preferred receipt's layers first). Mutates the layers'
+/// `qty_remaining`. The uncovered remainder is costed at `last_cost`.
+pub fn allocate_in_order(
+    layers: &mut [Layer],
+    qty: Qty,
+    last_cost: Money,
+) -> Result<Allocation, FifoError> {
+    let order: Vec<usize> = (0..layers.len()).collect();
+    consume(layers, &order, qty, last_cost)
+}
+
+/// The shared consumption core: walks `order`, taking from each layer in turn.
+///
+/// Cost is accumulated exactly in `cents × 10⁴` using `i128` integer math; no
+/// decimal/float intermediate is used, so no half-to-even drift can occur.
+fn consume(
+    layers: &mut [Layer],
+    order: &[usize],
+    qty: Qty,
+    last_cost: Money,
+) -> Result<Allocation, FifoError> {
     let mut remaining = qty.0;
     let mut consumptions = Vec::new();
     let mut cost_e4: i128 = 0;
 
-    for &i in &order {
+    for &i in order {
         if remaining <= 0 {
             break;
         }
@@ -87,11 +116,12 @@ pub fn allocate(layers: &mut [Layer], qty: Qty, last_cost: Money) -> Allocation 
         cost_e4 += remaining as i128 * last_cost.0 as i128 * 10;
     }
 
-    Allocation {
+    let cost_e4 = i64::try_from(cost_e4).map_err(|_| FifoError::Overflow)?;
+    Ok(Allocation {
         consumptions,
         unfunded_qty,
-        cost_e4: i64_saturating(cost_e4),
-    }
+        cost_e4,
+    })
 }
 
 /// A provisional (unfunded) issue waiting for an inbound to settle it.
@@ -153,7 +183,8 @@ mod tests {
             &mut layers,
             Qty::from_thousandths(7000),
             Money::from_cents(12000),
-        );
+        )
+        .unwrap();
         assert_eq!(alloc.cost_cents(), Money::from_cents(74000));
         assert_eq!(alloc.unfunded_qty, Qty::ZERO);
         assert_eq!(alloc.consumptions.len(), 2);
@@ -171,7 +202,8 @@ mod tests {
             &mut layers,
             Qty::from_thousandths(3000),
             Money::from_cents(12000),
-        );
+        )
+        .unwrap();
         assert_eq!(alloc.unfunded_qty, Qty::from_thousandths(1000));
 
         let unfunded = Unfunded {
@@ -196,7 +228,8 @@ mod tests {
             &mut layers,
             Qty::from_thousandths(3000),
             Money::from_cents(12000),
-        );
+        )
+        .unwrap();
         assert_eq!(alloc.consumptions[0].layer_id, 1);
         assert_eq!(alloc.consumptions[0].qty, Qty::from_thousandths(3000));
         assert_eq!(alloc.cost_cents(), Money::from_cents(30000));
@@ -248,6 +281,34 @@ mod tests {
         assert_eq!(minus.correction, Money::from_cents(-1));
     }
 
+    #[test]
+    fn f05_fr_014_allocate_in_order_uses_the_given_order_not_fifo() {
+        // The newer layer (id 2) is listed first: a preferred receipt. It must be
+        // consumed before the older layer, which FIFO would pick.
+        let mut layers = vec![layer(2, 5, 12000, 5000), layer(1, 0, 10000, 5000)];
+        let alloc = allocate_in_order(
+            &mut layers,
+            Qty::from_thousandths(3000),
+            Money::from_cents(12000),
+        )
+        .unwrap();
+        assert_eq!(alloc.consumptions[0].layer_id, 2);
+        assert_eq!(alloc.cost_cents(), Money::from_cents(36000));
+        assert_eq!(layers[1].qty_remaining, Qty::from_thousandths(5000));
+    }
+
+    #[test]
+    fn f05_fr_011_overflowing_cost_is_an_error_not_a_saturated_value() {
+        // 10^9 units at 10^9 cents each is 10^18 cents, ×10^4 = 10^22 > i64::MAX.
+        let mut layers = vec![layer(1, 0, 1_000_000_000, 1_000_000_000_000)];
+        let result = allocate(
+            &mut layers,
+            Qty::from_thousandths(1_000_000_000_000),
+            Money::from_cents(0),
+        );
+        assert_eq!(result, Err(FifoError::Overflow));
+    }
+
     proptest! {
         #[test]
         fn f05_br_001_prop_qty_conserved(
@@ -259,7 +320,7 @@ mod tests {
                 .collect();
             let total_before: i64 = layers.iter().map(|l| l.qty_remaining.0).sum();
             let request = qty.min(total_before);
-            let alloc = allocate(&mut layers, Qty::from_thousandths(request), Money::from_cents(12_000));
+            let alloc = allocate(&mut layers, Qty::from_thousandths(request), Money::from_cents(12_000)).unwrap();
             let consumed = alloc.consumed_qty().0;
             let remaining: i64 = layers.iter().map(|l| l.qty_remaining.0).sum();
             prop_assert_eq!(consumed + alloc.unfunded_qty.0, request);
@@ -277,7 +338,7 @@ mod tests {
             let total_before: i64 = layers.iter().map(|l| l.qty_remaining.0).sum();
             let request = qty.min(total_before);
             let last_cost = Money::from_cents(12_000);
-            let alloc = allocate(&mut layers, Qty::from_thousandths(request), last_cost);
+            let alloc = allocate(&mut layers, Qty::from_thousandths(request), last_cost).unwrap();
 
             // Cost equals the weighted sum of consumed qty × unit cost, rounded to cents.
             let expected_e4: i128 = alloc.consumptions.iter()
@@ -310,7 +371,7 @@ mod tests {
             let total_before: i128 = original.iter().map(|&q| q as i128).sum();
 
             let last_cost = Money::from_cents(15_000);
-            let alloc = allocate(&mut layers, Qty::from_thousandths(request), last_cost);
+            let alloc = allocate(&mut layers, Qty::from_thousandths(request), last_cost).unwrap();
 
             // Quantity is conserved (consumed + unfunded == request, layers + consumed == before).
             let remaining: i128 = layers.iter().map(|l| l.qty_remaining.0 as i128).sum();

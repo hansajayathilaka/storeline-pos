@@ -332,6 +332,10 @@ pub struct StockCountPostRequest {
     pub uncounted: UncountedMode,
     #[serde(default)]
     pub acknowledged_warnings: Vec<String>,
+    /// The date the count posts on (F05-FR-023); defaults to today. The count's
+    /// start date does not decide the posting period.
+    #[serde(default)]
+    pub business_date: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

@@ -7,12 +7,13 @@
 use crate::app::{App, idempotent};
 use crate::ctx::Ctx;
 use crate::error::{AppError, AppResult};
-use crate::gl_entries::resolve_date;
+use crate::gl_entries::document_date;
 use crate::inventory::{self, Issue, NegativeGate, Source};
 use crate::ledger::{self, LineAccount, PostEntry, PostLine};
 use crate::number_series::allocate_number;
 use crate::ports::{NewApEntry, NewPurchaseReturn, NewPurchaseReturnLine, PurchaseReturnRow, Tx};
 use crate::purchasing::{money_text, qty_text};
+use sl_contract::ErrorCode;
 use sl_contract::common::Warning;
 use sl_contract::dto::{
     DocumentTextResponse, PurchaseReturnDetail, PurchaseReturnFromGrnRequest,
@@ -20,7 +21,9 @@ use sl_contract::dto::{
     PurchaseReturnNewDraftRequest, PurchaseReturnPostRequest, PurchaseReturnPostResponse,
     PurchaseReturnSaveDraftRequest, PurchaseReturnStatus, RefundType,
 };
-use sl_contract::permissions::{ITEMS_VIEW_COST, STOCK_RECEIVE, STOCK_RECEIVE_POST, STOCK_VIEW};
+use sl_contract::permissions::{
+    ITEMS_VIEW_COST, STOCK_ADJUST_APPROVE, STOCK_RECEIVE, STOCK_RECEIVE_POST, STOCK_VIEW,
+};
 use sl_domain::date::DateYmd;
 use sl_domain::money::Money;
 use sl_domain::purchasing as pur;
@@ -267,7 +270,7 @@ impl App {
         req: PurchaseReturnFromGrnRequest,
     ) -> AppResult<PurchaseReturnDetail> {
         let actor = self.authorize(ctx, Some(STOCK_RECEIVE))?;
-        let date = resolve_date(self, "business_date", req.business_date.as_deref())?;
+        let date = document_date(self, &actor, "business_date", req.business_date.as_deref())?;
         let at = self.now_iso();
         let show = actor.allows(ITEMS_VIEW_COST);
         self.write(|tx| {
@@ -338,7 +341,7 @@ impl App {
         req: PurchaseReturnNewDraftRequest,
     ) -> AppResult<PurchaseReturnDetail> {
         let actor = self.authorize(ctx, Some(STOCK_RECEIVE))?;
-        let date = resolve_date(self, "business_date", req.business_date.as_deref())?;
+        let date = document_date(self, &actor, "business_date", req.business_date.as_deref())?;
         let at = self.now_iso();
         let show = actor.allows(ITEMS_VIEW_COST);
         self.write(|tx| {
@@ -388,9 +391,12 @@ impl App {
         self.write(|tx| {
             let mut row = draft(tx, req.return_id)?;
             if let Some(d) = req.business_date.as_deref() {
-                row.business_date = DateYmd::parse(d)
-                    .map_err(|_| AppError::invalid("business_date", "DATE", "Enter a valid date"))?
-                    .format();
+                let date = DateYmd::parse(d).map_err(|_| {
+                    AppError::invalid("business_date", "DATE", "Enter a valid date")
+                })?;
+                row.business_date =
+                    crate::gl_entries::check_document_date(self, &actor, "business_date", date)?
+                        .format();
             }
             let reason = req.reason.trim().to_string();
             if reason.chars().count() > 200 {
@@ -470,7 +476,21 @@ impl App {
                     let costs = line_costs(tx, row.original_grn_id, &inputs)?;
                     store_lines(tx, &mut row, &inputs, &costs)?;
 
-                    // Stock: a shortfall is negative stock (F05-FR-003), warned under WARN.
+                    // The draft's date is checked again at posting (F13-FR-020): the
+                    // poster must be allowed to back-date it, and it may not be future.
+                    let stored_date = DateYmd::parse(&row.business_date)
+                        .map_err(|e| AppError::internal(format!("stored return date: {e}")))?;
+                    let date = crate::gl_entries::check_document_date(
+                        self,
+                        &actor,
+                        "business_date",
+                        stored_date,
+                    )?;
+
+                    // Stock: a shortfall is negative stock (F05-FR-003). Under WARN the user
+                    // acknowledges each item; under BLOCK a supervisor's approval token for
+                    // stock.adjust.approve is needed, otherwise the call returns
+                    // APPROVAL_REQUIRED. Under ALLOW nothing is asked.
                     let policy = inventory::negative_policy(tx)?;
                     let mut warnings = Vec::new();
                     for l in &inputs {
@@ -478,32 +498,50 @@ impl App {
                             warnings.push(w);
                         }
                     }
-                    if policy == NegativePolicy::Block && !warnings.is_empty() {
-                        return Err(AppError::conflict("This return would leave stock negative")
+                    let approved = match (policy, req.approval_token.as_deref()) {
+                        (NegativePolicy::Block, _) if warnings.is_empty() => false,
+                        (NegativePolicy::Block, Some(token)) => {
+                            self.approval_consume(
+                                tx,
+                                token,
+                                STOCK_ADJUST_APPROVE,
+                                actor.user_id,
+                                Some(("purchase_return", row.id)),
+                            )?;
+                            true
+                        }
+                        (NegativePolicy::Block, None) => {
+                            return Err(AppError::new(
+                                ErrorCode::ApprovalRequired,
+                                "This return would leave stock negative. A supervisor approval is required",
+                            )
                             .with_details(serde_json::json!({ "reason": "NEGATIVE_STOCK" })));
+                        }
+                        _ => false,
+                    };
+                    let mut acknowledged: Vec<Warning> = Vec::new();
+                    if policy == NegativePolicy::Warn {
+                        let unacked: Vec<&Warning> = warnings
+                            .iter()
+                            .filter(|w| !req.acknowledged_warnings.iter().any(|a| a == &w.key))
+                            .collect();
+                        if !unacked.is_empty() {
+                            return Err(AppError::new(
+                                sl_contract::ErrorCode::Validation,
+                                "Please acknowledge the warnings",
+                            )
+                            .with_details(serde_json::json!({ "warnings": unacked })));
+                        }
+                        acknowledged = warnings
+                            .into_iter()
+                            .filter(|w| req.acknowledged_warnings.iter().any(|a| a == &w.key))
+                            .collect();
                     }
-                    let unacked: Vec<&Warning> = warnings
-                        .iter()
-                        .filter(|w| !req.acknowledged_warnings.iter().any(|a| a == &w.key))
-                        .collect();
-                    if !unacked.is_empty() {
-                        return Err(AppError::new(
-                            sl_contract::ErrorCode::Validation,
-                            "Please acknowledge the warnings",
-                        )
-                        .with_details(serde_json::json!({ "warnings": unacked })));
-                    }
-                    let acknowledged: Vec<Warning> = warnings
-                        .into_iter()
-                        .filter(|w| req.acknowledged_warnings.iter().any(|a| a == &w.key))
-                        .collect();
                     let gate = NegativeGate {
                         acknowledged: &req.acknowledged_warnings,
-                        approved: false,
+                        approved,
                     };
 
-                    let date = DateYmd::parse(&row.business_date)
-                        .map_err(|e| AppError::internal(format!("stored return date: {e}")))?;
                     let number = allocate_number(tx, "PR", date.to_time().year())?;
                     let mut inventory_out = 0i64;
                     let mut movements = 0i64;
@@ -564,14 +602,21 @@ impl App {
                     } else {
                         "GRN.PAYABLE"
                     };
+                    // A payable refund names the supplier it reduces (F16 party lines).
+                    let settle = PostLine::debit(
+                        LineAccount::Event {
+                            key: settle_key.into(),
+                            qualifier: None,
+                        },
+                        Money(value),
+                    );
+                    let settle = if settle_key == "GRN.PAYABLE" {
+                        crate::purchasing::with_party(settle, row.supplier_id)
+                    } else {
+                        settle
+                    };
                     let mut lines = vec![
-                        PostLine::debit(
-                            LineAccount::Event {
-                                key: settle_key.into(),
-                                qualifier: None,
-                            },
-                            Money(value),
-                        ),
+                        settle,
                         PostLine::credit(
                             LineAccount::Event {
                                 key: "STOCK.INVENTORY".into(),

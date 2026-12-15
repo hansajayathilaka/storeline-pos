@@ -616,7 +616,14 @@ impl GlRepo for SqlTx<'_> {
                 "SELECT (SELECT COUNT(*) FROM sales_invoices
                            WHERE status = 'DRAFT' AND business_date BETWEEN ?1 AND ?2)
                       + (SELECT COUNT(*) FROM grns
-                           WHERE status = 'DRAFT' AND business_date BETWEEN ?1 AND ?2)",
+                           WHERE status = 'DRAFT' AND business_date BETWEEN ?1 AND ?2)
+                      + (SELECT COUNT(*) FROM purchase_returns
+                           WHERE status = 'DRAFT' AND business_date BETWEEN ?1 AND ?2)
+                      + (SELECT COUNT(*) FROM stock_adjustments
+                           WHERE status = 'DRAFT' AND business_date BETWEEN ?1 AND ?2)
+                      + (SELECT COUNT(*) FROM stock_counts
+                           WHERE status IN ('DRAFT', 'COUNTING')
+                             AND business_date BETWEEN ?1 AND ?2)",
                 params![from, to],
                 |r| r.get(0),
             )

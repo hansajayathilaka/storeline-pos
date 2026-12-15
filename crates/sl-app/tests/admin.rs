@@ -777,6 +777,7 @@ fn f01_br_005_named_owner_only_permission_refused_on_custom_role() {
     };
     for name in [
         "items.last_cost.approve",
+        "stock.opening.approve",
         "gl.year.close",
         "backup.restore",
         "audit.view",

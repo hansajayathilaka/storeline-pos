@@ -10,6 +10,7 @@
 use crate::app::{App, idempotent};
 use crate::ctx::{Actor, Ctx};
 use crate::error::{AppError, AppResult};
+use crate::gl_entries::document_date;
 use crate::inventory::{self, Issue, NegativeGate, Receipt, Source, movement_lines, post_journal};
 use crate::number_series::allocate_number;
 use crate::ports::{CountLineRow, CountRow, CountScopeFilter, NewCount, NewCountLine, Tx};
@@ -19,7 +20,9 @@ use sl_contract::dto::{
     StockCountCreateRequest, StockCountDetail, StockCountIdRequest, StockCountPostRequest,
     StockCountPostResponse, StockCountScanRequest, StockCountVariance, UncountedMode, VarianceRow,
 };
-use sl_contract::permissions::{ITEMS_VIEW_COST, STOCK_COUNT, STOCK_OPENING_APPROVE, STOCK_VIEW};
+use sl_contract::permissions::{
+    ITEMS_VIEW_COST, STOCK_ADJUST_APPROVE, STOCK_COUNT, STOCK_OPENING_APPROVE, STOCK_VIEW,
+};
 use sl_domain::date::DateYmd;
 use sl_domain::fifo::{self, Layer};
 use sl_domain::money::Money;
@@ -290,7 +293,8 @@ fn fifo_loss_cents(tx: &dyn Tx, item_id: i64, qty: i64, last_cost: i64) -> AppRe
             qty_remaining: Qty(row.qty_remaining),
         });
     }
-    let alloc = fifo::allocate(&mut layers, Qty(qty), Money(last_cost));
+    let alloc = fifo::allocate(&mut layers, Qty(qty), Money(last_cost))
+        .map_err(|e| AppError::internal(format!("loss cost: {e}")))?;
     Ok(stock::cents_of_e4(i128::from(alloc.cost_e4)))
 }
 
@@ -312,8 +316,12 @@ impl App {
         req: StockCountCreateRequest,
     ) -> AppResult<StockCountDetail> {
         let actor = self.authorize(ctx, Some(STOCK_COUNT))?;
-        let date =
-            crate::gl_entries::resolve_date(self, "business_date", req.business_date.as_deref())?;
+        let date = crate::gl_entries::document_date(
+            self,
+            &actor,
+            "business_date",
+            req.business_date.as_deref(),
+        )?;
         let note = req
             .note
             .as_deref()
@@ -514,7 +522,10 @@ impl App {
         ctx: &Ctx,
         req: StockCountPostRequest,
     ) -> AppResult<StockCountPostResponse> {
-        let actor = self.authorize(ctx, Some(STOCK_COUNT))?;
+        // F05-FR-023: posting adjusts stock, so it needs stock.adjust.approve (Manager,
+        // Owner). The per-item repeat of an opening count is approved on entry
+        // (stock.opening.approve, F05-BR-004), so posting is the same for both modes.
+        let actor = self.authorize(ctx, Some(STOCK_ADJUST_APPROVE))?;
         let at = self.now_iso();
         let show = actor.allows(ITEMS_VIEW_COST);
         self.write(|tx| {
@@ -526,6 +537,11 @@ impl App {
                 &at,
                 || {
                     let mut count = open_count(tx, req.count_id)?;
+                    // The count is dated when it is posted, not when it was started, so
+                    // a count started in a closed period can still be posted (F05-FR-023).
+                    let date =
+                        document_date(self, &actor, "business_date", req.business_date.as_deref())?;
+                    count.business_date = date.format();
                     let mut lines = tx.stock_docs().count_lines(count.id)?;
                     lines.sort_by_key(|l| l.line_no);
                     if lines.iter().all(|l| l.counted_qty.is_none()) {
@@ -537,8 +553,6 @@ impl App {
                     }
                     let zero = req.uncounted == UncountedMode::Zero;
                     let opening = count.mode == "OPENING";
-                    let date = DateYmd::parse(&count.business_date)
-                        .map_err(|e| AppError::internal(format!("stored count date: {e}")))?;
                     let number = allocate_number(tx, "CNT", date.to_time().year())?;
 
                     let mut gain = 0i64;

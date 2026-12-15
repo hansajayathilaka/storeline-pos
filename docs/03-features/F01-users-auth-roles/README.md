@@ -27,7 +27,7 @@ Owner (manages users and roles); all staff (log in).
 - F01-BR-002 Password at least 6 characters; PIN 4–6 digits and not equal to the user code.
 - F01-BR-003 At least one active user must always hold the Owner role.
 - F01-BR-004 Permissions from all of a user's roles add together.
-- F01-BR-005 Owner-only rights are held by the Owner role alone: `items.last_cost.approve`, `gl.year.close`, `backup.restore`, `audit.view`, and the wildcards `settings.*`, `users.*` and `roles.*`. A custom role cannot be given them by name or through a wildcard; the server refuses the change (`OWNER_ONLY`).
+- F01-BR-005 Owner-only rights are held by the Owner role alone: `items.last_cost.approve`, `stock.opening.approve`, `gl.year.close`, `backup.restore`, `audit.view`, and the wildcards `settings.*`, `users.*` and `roles.*`. A custom role cannot be given them by name or through a wildcard; the server refuses the change (`OWNER_ONLY`).
 
 ## 5. Screens
 Login · Users list / User edit · Roles list / Role edit (permission tree) · Change my password · Approval dialog.

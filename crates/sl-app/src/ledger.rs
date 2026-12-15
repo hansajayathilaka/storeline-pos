@@ -227,6 +227,11 @@ pub(crate) fn require_open(period: &PeriodRow) -> AppResult<()> {
 
 /// Resolve an event key through the posting map: the qualified mapping first,
 /// then the unqualified one.
+/// The account a posting key maps to, unqualified (F16 posting map).
+pub(crate) fn event_account(tx: &dyn Tx, key: &str) -> AppResult<i64> {
+    resolve_event(tx, key, None)
+}
+
 fn resolve_event(tx: &dyn Tx, key: &str, qualifier: Option<&str>) -> AppResult<i64> {
     if gl::posting_key(key).is_none() {
         return Err(AppError::internal(format!("unknown posting key {key}")));
@@ -342,6 +347,22 @@ pub fn reverse_entry(
     user_id: i64,
     at: &str,
 ) -> AppResult<Posted> {
+    let posted_lines = reversed_lines(tx, original)?;
+    post_reversal(
+        tx,
+        original,
+        business_date,
+        reason,
+        user_id,
+        at,
+        posted_lines,
+    )
+}
+
+/// The lines that undo `original`: each debit becomes a credit and each credit a
+/// debit, with the same account, description and party. Callers that must change
+/// an amount (F13-FR-012 reversal of a GRN) edit these lines before posting.
+pub(crate) fn reversed_lines(tx: &dyn Tx, original: &EntryRow) -> AppResult<Vec<PostLine>> {
     if original.status != "POSTED" {
         return Err(AppError::conflict(format!(
             "Entry {} is already reversed",
@@ -355,7 +376,7 @@ pub fn reverse_entry(
         )));
     }
     let lines: Vec<LineRow> = tx.gl().entry_lines(original.id)?;
-    let posted_lines = lines
+    Ok(lines
         .iter()
         .map(|l| PostLine {
             account: LineAccount::Id(l.account_id),
@@ -367,7 +388,20 @@ pub fn reverse_entry(
                 _ => None,
             },
         })
-        .collect();
+        .collect())
+}
+
+/// Post the reversal entry of `original` with `posted_lines` and mark the original
+/// REVERSED (F16-BR-003). The caller has checked the lines balance.
+pub(crate) fn post_reversal(
+    tx: &dyn Tx,
+    original: &EntryRow,
+    business_date: DateYmd,
+    reason: &str,
+    user_id: i64,
+    at: &str,
+    posted_lines: Vec<PostLine>,
+) -> AppResult<Posted> {
     let series = if original.number.starts_with("JV-") {
         "JV"
     } else {

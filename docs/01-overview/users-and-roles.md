@@ -34,18 +34,18 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `stock.receive` (GRN, purchase return) | ✔ | ✔ | | ✔ | |
 | `stock.receive.post` (post a GRN or a purchase return) | ✔ | ✔ | | | |
 | `stock.receive.reverse` (reverse a posted GRN) | ✔ | ✔ | | | |
-| `stock.count` | ✔ | ✔ | | ✔ | |
-| `stock.adjust.approve` (post a stock adjustment) | ✔ | ✔ | | | |
+| `stock.count` (start, enter and cancel a count; posting needs `stock.adjust.approve`) | ✔ | ✔ | | ✔ | |
+| `stock.adjust.approve` (post a stock adjustment or a stock count; approve a negative-stock return or adjustment under BLOCK) | ✔ | ✔ | | | |
 | `stock.adjust` (draft a stock adjustment) | ✔ | ✔ | | ✔ | |
 | `stock.view` (stock card, valuation, integrity check) | ✔ | ✔ | | ✔ | ✔ |
-| `stock.opening.approve` (repeat an opening count) | ✔ | | | | |
+| `stock.opening.approve` (repeat an opening count; Owner-only) | ✔ | | | | |
 | `labels.print` | ✔ | ✔ | ✔ | ✔ | |
 | `customers.edit` | ✔ | ✔ | ◐ create | | ✔ |
 | `receivables.receipt` | ✔ | ✔ | ✔ | | ✔ |
 | `receivables.adjust` | ✔ | ✔ | | | ✔ |
 | `cheques.manage` (deposit, clear, return) | ✔ | ✔ | | | ✔ |
 | `suppliers.edit` | ✔ | ✔ | | ✔ | ✔ |
-| `payables.payment` / `payables.adjust` | ✔ | ✔ | | | ✔ |
+| `payables.payment` / `payables.adjust` (post supplier payments and adjustments; view supplier balances) | ✔ | ✔ | | | ✔ |
 | `mechanics.manage` / `commission.pay` | ✔ | ✔ | | | ✔ |
 | `gl.voucher` / `gl.journal` | ✔ | | | | ✔ |
 | `gl.view` (ledger, trial balance, reports, day book) | ✔ | | | | ✔ |
@@ -53,7 +53,7 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `gl.period.reopen` | ✔ | | | | |
 | `gl.accounts.manage` (chart of accounts, posting map, bank and cash accounts, fiscal periods) | ✔ | | | | |
 | `gl.year.close` | ✔ | | | | |
-| `documents.backdate` | ✔ | ✔ | | | ✔ |
+| `documents.backdate` (date a document before today; a future date is never allowed) | ✔ | ✔ | | | ✔ |
 | `reports.sales` | ✔ | ✔ | ◐ own day | | ✔ |
 | `reports.profit` | ✔ | ✔ | | | ✔ |
 | `reports.export` | ✔ | ✔ | | | ✔ |
@@ -62,7 +62,7 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `backup.restore` | ✔ | | | | |
 | `audit.view` | ✔ | | | | |
 
-A limited (◐) entry is its own permission: `customers.create` and `reports.sales.own_day`. The full permission includes the limited one, so every role with `customers.edit` also holds `customers.create`, and every role with `reports.sales` also holds `reports.sales.own_day`. A wildcard such as `settings.*` grants every permission that starts with `settings.`. The permissions marked ✔ in the Owner column alone (`items.last_cost.approve`, `gl.year.close`, `gl.period.reopen`, `gl.accounts.manage`, `backup.restore`, `audit.view`) and the Owner-only wildcards are held by the Owner role only: a custom role cannot be given them by name or through a wildcard (F01-BR-005).
+A limited (◐) entry is its own permission: `customers.create` and `reports.sales.own_day`. The full permission includes the limited one, so every role with `customers.edit` also holds `customers.create`, and every role with `reports.sales` also holds `reports.sales.own_day`. A wildcard such as `settings.*` grants every permission that starts with `settings.`. The permissions marked ✔ in the Owner column alone (`items.last_cost.approve`, `stock.opening.approve`, `gl.year.close`, `gl.period.reopen`, `gl.accounts.manage`, `backup.restore`, `audit.view`) and the Owner-only wildcards are held by the Owner role only: a custom role cannot be given them by name or through a wildcard (F01-BR-005).
 
 Granting is limited to what the grantor holds: only an Owner assigns the Owner role or changes an Owner account, and a user who edits roles or assigns roles cannot give a role or user a permission they do not hold themselves.
 

@@ -57,8 +57,12 @@
   let grid = $state<GridHandle>();
 
   const draft = $derived(vm.draft);
+  // Costs are absent without items.view_cost (SEC-009): show a dash, not zero.
+  const moneyOrDash = (value: number | null | undefined, sign = '') =>
+    value == null ? '—' : `${sign}${formatMoney(value)}`;
+  // Costs are absent without items.view_cost (SEC-009): so is the difference.
   const difference = $derived(
-    draft && draft.supplier_invoice_total !== null && vm.totals
+    draft && draft.supplier_invoice_total !== null && vm.totals?.grand_total != null
       ? vm.totals.grand_total - draft.supplier_invoice_total
       : null,
   );
@@ -316,28 +320,28 @@
         <dl>
           <div>
             <dt>{t('grnDoc.gross')}</dt>
-            <dd class="num">{formatMoney(vm.totals?.gross ?? 0)}</dd>
+            <dd class="num">{moneyOrDash(vm.totals?.gross)}</dd>
           </div>
           <div>
             <dt>{t('grnDoc.discTotal')}</dt>
-            <dd class="num">−{formatMoney(vm.totals?.discount_total ?? 0)}</dd>
+            <dd class="num">{moneyOrDash(vm.totals?.discount_total, '−')}</dd>
           </div>
           <div>
             <dt>{t('grnDoc.net')}</dt>
-            <dd class="num">{formatMoney(vm.totals?.net_total ?? 0)}</dd>
+            <dd class="num">{moneyOrDash(vm.totals?.net_total)}</dd>
           </div>
           <div>
             <dt>{t('grnDoc.extraTotal')}</dt>
-            <dd class="num">{formatMoney(vm.totals?.extra_cost_total ?? 0)}</dd>
+            <dd class="num">{moneyOrDash(vm.totals?.extra_cost_total)}</dd>
           </div>
           <div>
             <dt>{t('grnDoc.tax')}</dt>
-            <dd class="num">{formatMoney(vm.totals?.tax_total ?? 0)}</dd>
+            <dd class="num">{moneyOrDash(vm.totals?.tax_total)}</dd>
           </div>
         </dl>
         <div class="net">
           <span class="th">{t('grnDoc.grandTotal')}</span>
-          <span class="big num">{formatMoney(vm.totals?.grand_total ?? 0)}</span>
+          <span class="big num">{moneyOrDash(vm.totals?.grand_total)}</span>
         </div>
         <dl class="counts">
           <div>

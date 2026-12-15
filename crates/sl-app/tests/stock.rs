@@ -339,6 +339,17 @@ fn post_count(
     count: i64,
     tag: &str,
 ) -> sl_app::AppResult<StockCountPostResponse> {
+    post_count_on(f, who, count, tag, None)
+}
+
+/// Post a count on `date` (its posting date, F05-FR-023); `None` posts today.
+fn post_count_on(
+    f: &Fx,
+    who: &Ctx,
+    count: i64,
+    tag: &str,
+    date: Option<&str>,
+) -> sl_app::AppResult<StockCountPostResponse> {
     f.t.app.stock_count_post(
         who,
         StockCountPostRequest {
@@ -346,6 +357,7 @@ fn post_count(
             count_id: count,
             uncounted: UncountedMode::Keep,
             acknowledged_warnings: vec![],
+            business_date: date.map(str::to_string),
         },
     )
 }
@@ -363,7 +375,7 @@ fn adjustment_draft(
             StockAdjustmentCreateRequest {
                 client_request_id: tag.into(),
                 reason,
-                business_date: Some("2026-12-10".into()),
+                business_date: Some("2026-12-15".into()),
                 note: None,
                 lines,
             },
@@ -511,7 +523,7 @@ fn f05_ac_003_count_loss_takes_fifo_and_preview_matches_post() {
         "cnt-loss",
         CountMode::Normal,
         vec![item],
-        "2026-12-10",
+        "2026-12-15",
     );
     assert_eq!(count.lines.len(), 1);
     assert_eq!(count.lines[0].system_qty, 10_000);
@@ -529,7 +541,7 @@ fn f05_ac_003_count_loss_takes_fifo_and_preview_matches_post() {
     assert_eq!(preview.rows[0].difference, Some(-2_000));
     assert_eq!(preview.loss_value, Some(20_000));
 
-    let posted = post_count(&f, &f.sk, count.count.id, "post-loss").unwrap();
+    let posted = post_count(&f, &f.mgr, count.count.id, "post-loss").unwrap();
     assert_eq!(posted.movements, 1);
     assert_eq!(posted.loss_value, Some(20_000));
     assert!(posted.count.number.as_deref().unwrap().starts_with("CNT"));
@@ -555,7 +567,7 @@ fn f05_ac_004_failed_count_post_rolls_back_stock_and_number() {
         "cnt-rollback",
         CountMode::Normal,
         vec![item],
-        "2026-06-10",
+        "2026-12-15",
     );
     enter(&f.sk, &f, count.count.id, vec![line(item, 2_000, None)]).unwrap();
 
@@ -578,7 +590,15 @@ fn f05_ac_004_failed_count_post_rolls_back_stock_and_number() {
         .unwrap();
 
     let before_moves = movements(&f.t, item).len();
-    let err = post_count(&f, &f.sk, count.count.id, "post-rollback").unwrap_err();
+    // The count posts on a June date a Manager may back-date to: the June period is closed.
+    let err = post_count_on(
+        &f,
+        &f.mgr,
+        count.count.id,
+        "post-rollback",
+        Some("2026-06-10"),
+    )
+    .unwrap_err();
     assert_eq!(err.code, ErrorCode::PeriodClosed);
     assert_eq!(
         movements(&f.t, item).len(),
@@ -621,7 +641,7 @@ fn f05_ac_005_mixed_operations_keep_integrity_clean() {
         "mix-count",
         CountMode::Normal,
         vec![a, b],
-        "2026-12-06",
+        "2026-12-15",
     );
     enter(
         &f.sk,
@@ -630,7 +650,7 @@ fn f05_ac_005_mixed_operations_keep_integrity_clean() {
         vec![line(a, 500, None), line(b, 3_500, Some(21_000))],
     )
     .unwrap();
-    post_count(&f, &f.sk, count.count.id, "mix-post").unwrap();
+    post_count(&f, &f.mgr, count.count.id, "mix-post").unwrap();
 
     let adj = adjustment_draft(
         &f,
@@ -657,7 +677,7 @@ fn f05_br_002_non_stock_items_never_move_stock_or_count() {
         "cnt-service",
         CountMode::Normal,
         vec![service],
-        "2026-12-10",
+        "2026-12-15",
     );
     assert!(
         count.lines.is_empty(),
@@ -686,7 +706,7 @@ fn f05_br_004_opening_count_repeat_needs_owner_approval() {
         "open-1",
         CountMode::Opening,
         vec![item],
-        "2026-12-01",
+        "2026-12-15",
     );
     assert_eq!(first.lines[0].system_qty, 0);
     enter(
@@ -696,7 +716,7 @@ fn f05_br_004_opening_count_repeat_needs_owner_approval() {
         vec![line(item, 5_000, Some(10_000))],
     )
     .unwrap();
-    let posted = post_count(&f, &f.sk, first.count.id, "open-1-post").unwrap();
+    let posted = post_count(&f, &f.mgr, first.count.id, "open-1-post").unwrap();
     assert_eq!(posted.gain_value, Some(50_000));
     assert_eq!(movements(&f.t, item).last().unwrap().0, "OPENING");
     assert_eq!(balance(&f.t, item), (5_000, 50_000));
@@ -708,7 +728,7 @@ fn f05_br_004_opening_count_repeat_needs_owner_approval() {
         "open-2",
         CountMode::Opening,
         vec![item],
-        "2026-12-02",
+        "2026-12-15",
     );
     let err = enter(
         &f.sk,
@@ -739,7 +759,7 @@ fn f05_br_004_opening_count_repeat_needs_owner_approval() {
     let detail = enter(&f.sk, &f, second.count.id, vec![entry]).unwrap();
     assert!(detail.lines[0].approved);
 
-    post_count(&f, &f.sk, second.count.id, "open-2-post").unwrap();
+    post_count(&f, &f.mgr, second.count.id, "open-2-post").unwrap();
     assert_eq!(balance(&f.t, item), (7_000, 70_000));
     integrity_clean(&f);
 }
@@ -1049,7 +1069,7 @@ fn f05_fr_025_count_post_repeat_returns_first_result() {
         "cnt-idem",
         CountMode::Normal,
         vec![item],
-        "2026-12-10",
+        "2026-12-15",
     );
     enter(
         &f.sk,
@@ -1058,8 +1078,8 @@ fn f05_fr_025_count_post_repeat_returns_first_result() {
         vec![line(item, 2_000, Some(10_000))],
     )
     .unwrap();
-    let first = post_count(&f, &f.sk, count.count.id, "cnt-idem-post").unwrap();
-    let repeat = post_count(&f, &f.sk, count.count.id, "cnt-idem-post").unwrap();
+    let first = post_count(&f, &f.mgr, count.count.id, "cnt-idem-post").unwrap();
+    let repeat = post_count(&f, &f.mgr, count.count.id, "cnt-idem-post").unwrap();
     assert_eq!(first.count.number, repeat.count.number);
     // The receipt, then one COUNT_GAIN of 1 unit: a repeat posts nothing new.
     assert_eq!(
@@ -1084,7 +1104,7 @@ fn f05_fr_020_cancelled_count_changes_nothing() {
         "cnt-cancel",
         CountMode::Normal,
         vec![item],
-        "2026-12-10",
+        "2026-12-15",
     );
     enter(&f.sk, &f, count.count.id, vec![line(item, 0, None)]).unwrap();
     f.t.app
@@ -1095,7 +1115,7 @@ fn f05_fr_020_cancelled_count_changes_nothing() {
             },
         )
         .unwrap();
-    let err = post_count(&f, &f.sk, count.count.id, "cnt-cancel-post").unwrap_err();
+    let err = post_count(&f, &f.mgr, count.count.id, "cnt-cancel-post").unwrap_err();
     assert_eq!(err.code, ErrorCode::Conflict);
     assert_eq!(balance(&f.t, item), (1_000, 10_000));
 }
@@ -1165,8 +1185,201 @@ fn f05_br_006_count_post_needs_a_counted_line() {
         "cnt-empty",
         CountMode::Normal,
         vec![item],
-        "2026-12-10",
+        "2026-12-15",
     );
-    let err = post_count(&f, &f.sk, count.count.id, "cnt-empty-post").unwrap_err();
+    let err = post_count(&f, &f.mgr, count.count.id, "cnt-empty-post").unwrap_err();
     assert_eq!(err.code, ErrorCode::Validation);
+}
+
+// ── Regression tests for the slice 8–11 review (F05) ────────────────────────
+
+#[test]
+fn f05_fr_014_issue_layers_first_takes_the_preferred_receipt_before_fifo() {
+    // MAJOR 2 at the engine: the preferred receipt (newer, 120.00) is consumed first;
+    // FIFO would take the older 80.00 layer.
+    let f = fx();
+    let item = new_item(&f, "prefer", true);
+    receive(&f, item, 5_000, 8_000, "2026-12-01");
+    let newer = receive(&f, item, 5_000, 12_000, "2026-12-05");
+    let day = DateYmd::parse("2026-12-15").unwrap();
+    let posted =
+        f.t.app
+            .write(|tx| {
+                let posted = inventory::issue_layers_first(
+                    tx,
+                    &Issue {
+                        item_id: item,
+                        kind: MovementKind::PurchaseReturn,
+                        qty: 3_000,
+                        business_date: day,
+                        source: source("PURCHASE_RETURN"),
+                        party_name: None,
+                        unit_price: None,
+                        user_id: f.owner_id,
+                        at: START,
+                        gate: NegativeGate::default(),
+                    },
+                    newer.movement_id,
+                )?
+                .expect("stock item");
+                post_journal(
+                    tx,
+                    day,
+                    "Test return".into(),
+                    source("PURCHASE_RETURN"),
+                    movement_lines(MovementKind::PurchaseReturn, posted.total_cost),
+                    f.owner_id,
+                    START,
+                )?;
+                Ok(posted)
+            })
+            .unwrap();
+    assert_eq!(posted.total_cost, -36_000, "3 units at 120.00");
+    assert_eq!(balance(&f.t, item), (7_000, 64_000));
+}
+
+#[test]
+fn f05_fr_023_only_a_stock_adjust_approver_posts_a_count() {
+    // MAJOR 5: posting adjusts stock, so it needs stock.adjust.approve (Manager, Owner).
+    // A storekeeper may start and enter a count; an opening count posts the same way.
+    let f = fx();
+    let item = new_item(&f, "post-perm", true);
+    receive(&f, item, 1_000, 10_000, "2026-12-01");
+    let count = create_count(
+        &f,
+        &f.sk,
+        "perm-count",
+        CountMode::Normal,
+        vec![item],
+        "2026-12-15",
+    );
+    enter(&f.sk, &f, count.count.id, vec![line(item, 800, None)]).unwrap();
+    assert_eq!(
+        code_of_stock(post_count(&f, &f.sk, count.count.id, "perm-sk")),
+        ErrorCode::Forbidden
+    );
+    assert_eq!(balance(&f.t, item), (1_000, 10_000), "nothing posted");
+    post_count(&f, &f.mgr, count.count.id, "perm-mgr").unwrap();
+    assert_eq!(balance(&f.t, item), (800, 8_000));
+    integrity_clean(&f);
+}
+
+fn code_of_stock<T: std::fmt::Debug>(r: sl_app::AppResult<T>) -> ErrorCode {
+    r.expect_err("expected an error").code
+}
+
+#[test]
+fn f05_fr_023_a_count_started_in_a_closed_period_posts_on_its_posting_date() {
+    // MINOR: the count was started in June, which is now closed. The count is dated when
+    // it posts, so posting in December works; posting into June still fails.
+    let f = fx();
+    let item = new_item(&f, "count-date", true);
+    receive(&f, item, 4_000, 10_000, "2026-06-10");
+    let count = create_count(
+        &f,
+        &f.sk,
+        "count-june",
+        CountMode::Normal,
+        vec![item],
+        "2026-12-15",
+    );
+    enter(&f.sk, &f, count.count.id, vec![line(item, 2_000, None)]).unwrap();
+    let june: i64 = f.t.sql(|c| {
+        c.query_row(
+            "SELECT id FROM gl_periods WHERE start_date <= '2026-06-10' AND end_date >= '2026-06-10'",
+            [],
+            |r| r.get(0),
+        )
+    });
+    f.t.app
+        .periods_close(
+            &f.owner,
+            PeriodCloseRequest {
+                period_id: june,
+                acknowledged_warnings: vec![],
+            },
+        )
+        .unwrap();
+    let posted = post_count(&f, &f.mgr, count.count.id, "count-dec").unwrap();
+    assert_eq!(posted.count.business_date, "2026-12-15");
+    assert_eq!(balance(&f.t, item), (2_000, 20_000));
+    integrity_clean(&f);
+}
+
+#[test]
+fn f05_fr_031_a_storekeeper_cannot_back_date_an_adjustment() {
+    let f = fx();
+    let item = new_item(&f, "adj-bd", true);
+    receive(&f, item, 1_000, 10_000, "2026-12-01");
+    let res = f.t.app.stock_adjustment_create(
+        &f.sk,
+        StockAdjustmentCreateRequest {
+            client_request_id: "adj-bd-sk".into(),
+            reason: AdjustmentReason::Lost,
+            business_date: Some("2026-12-01".into()),
+            note: None,
+            lines: vec![adj_line(item, -500)],
+        },
+    );
+    assert_eq!(code_of_stock(res), ErrorCode::Forbidden);
+    let adj = f.t.app.stock_adjustment_create(
+        &f.mgr,
+        StockAdjustmentCreateRequest {
+            client_request_id: "adj-bd-mgr".into(),
+            reason: AdjustmentReason::Lost,
+            business_date: Some("2026-12-01".into()),
+            note: None,
+            lines: vec![adj_line(item, -500)],
+        },
+    );
+    assert!(adj.is_ok(), "a manager may back-date: {adj:?}");
+}
+
+#[test]
+fn f05_fr_031_open_stock_documents_block_the_period_close() {
+    // MINOR: a draft adjustment and an open count dated in the period stop it closing.
+    let f = fx();
+    let item = new_item(&f, "close-drafts", true);
+    receive(&f, item, 1_000, 10_000, "2026-12-01");
+    adjustment_draft(
+        &f,
+        &f.sk,
+        "close-adj",
+        AdjustmentReason::Lost,
+        vec![adj_line(item, -100)],
+    );
+    create_count(
+        &f,
+        &f.sk,
+        "close-count",
+        CountMode::Normal,
+        vec![item],
+        "2026-12-15",
+    );
+    let december: i64 = f.t.sql(|c| {
+        c.query_row(
+            "SELECT id FROM gl_periods WHERE start_date <= '2026-12-15' AND end_date >= '2026-12-15'",
+            [],
+            |r| r.get(0),
+        )
+    });
+    let err =
+        f.t.app
+            .periods_close(
+                &f.owner,
+                PeriodCloseRequest {
+                    period_id: december,
+                    acknowledged_warnings: vec![],
+                },
+            )
+            .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    assert_eq!(
+        err.details
+            .as_ref()
+            .and_then(|d| d.get("count"))
+            .and_then(|c| c.as_i64()),
+        Some(2),
+        "the draft adjustment and the open count"
+    );
 }

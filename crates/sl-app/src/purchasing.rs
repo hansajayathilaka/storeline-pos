@@ -59,6 +59,13 @@ fn not_found() -> AppError {
     AppError::not_found("GRN not found")
 }
 
+/// Tag a payables line with its supplier, so the ledger can run per-party views
+/// later (F16 party lines).
+pub(crate) fn with_party(mut line: PostLine, supplier_id: i64) -> PostLine {
+    line.party = Some(("SUPPLIER".to_string(), supplier_id));
+    line
+}
+
 fn map_pur(e: PurchasingError) -> AppError {
     match e {
         PurchasingError::Discount(_) => AppError::invalid(
@@ -362,22 +369,28 @@ fn totals_of(
     Ok((t.gross, t.discount, t.net, t.extra, t.tax, t.grand))
 }
 
-fn totals_view(
-    gross: i64,
-    discount: i64,
-    net: i64,
-    extra: i64,
-    tax: i64,
-    grand: i64,
-    invoice_total: Option<i64>,
-) -> GrnTotals {
+/// The totals as a user may see them. Money fields are costs (SEC-009): without
+/// `items.view_cost` they are absent, and so is the difference from the invoice.
+fn totals_view(show: bool, money: [i64; 6], invoice_total: Option<i64>) -> GrnTotals {
+    let [gross, discount, net, extra, tax, grand] = money;
+    if !show {
+        return GrnTotals {
+            gross: None,
+            discount_total: None,
+            net_total: None,
+            extra_cost_total: None,
+            tax_total: None,
+            grand_total: None,
+            invoice_difference: None,
+        };
+    }
     GrnTotals {
-        gross,
-        discount_total: discount,
-        net_total: net,
-        extra_cost_total: extra,
-        tax_total: tax,
-        grand_total: grand,
+        gross: Some(gross),
+        discount_total: Some(discount),
+        net_total: Some(net),
+        extra_cost_total: Some(extra),
+        tax_total: Some(tax),
+        grand_total: Some(grand),
         invoice_difference: pur::invoice_difference(Money(grand), invoice_total.map(Money))
             .map(|m| m.cents()),
     }
@@ -458,12 +471,15 @@ pub(crate) fn grn_detail(tx: &dyn Tx, id: i64, show: bool) -> AppResult<GrnDetai
         payment_type: parse_payment_type(&row.payment_type)?,
         notes: row.notes.clone(),
         totals: totals_view(
-            row.gross,
-            row.discount_total,
-            row.net_total,
-            row.extra_cost_total,
-            row.tax_total,
-            row.grand_total,
+            show,
+            [
+                row.gross,
+                row.discount_total,
+                row.net_total,
+                row.extra_cost_total,
+                row.tax_total,
+                row.grand_total,
+            ],
             row.supplier_invoice_total,
         ),
         lines: lines
@@ -503,7 +519,7 @@ fn field_error(field: &str, code: &str, message: &str) -> FieldError {
     }
 }
 
-pub(crate) fn check_grn(tx: &dyn Tx, row: &GrnRow) -> AppResult<Check> {
+pub(crate) fn check_grn(tx: &dyn Tx, row: &GrnRow, show: bool) -> AppResult<Check> {
     let lines = tx.purchasing().grn_lines(row.id)?;
     let extras = tx.purchasing().grn_extra_costs(row.id)?;
     let mut errors = Vec::new();
@@ -552,12 +568,15 @@ pub(crate) fn check_grn(tx: &dyn Tx, row: &GrnRow) -> AppResult<Check> {
         ));
     }
     let totals = totals_view(
-        t.gross.cents(),
-        t.discount.cents(),
-        t.net.cents(),
-        t.extra.cents(),
-        t.tax.cents(),
-        t.grand.cents(),
+        show,
+        [
+            t.gross.cents(),
+            t.discount.cents(),
+            t.net.cents(),
+            t.extra.cents(),
+            t.tax.cents(),
+            t.grand.cents(),
+        ],
         row.supplier_invoice_total,
     );
     let mut warnings = Vec::new();
@@ -628,7 +647,8 @@ impl App {
         ctx: &Ctx,
         req: SupplierIdRequest,
     ) -> AppResult<SupplierPayablesResponse> {
-        self.authorize_any(ctx, &[STOCK_VIEW, PAYABLES_PAYMENT, PAYABLES_ADJUST])?;
+        // F12: supplier balances are a payables view (users-and-roles: payables.*).
+        self.authorize_any(ctx, &[PAYABLES_PAYMENT, PAYABLES_ADJUST])?;
         self.read(|tx| {
             tx.suppliers()
                 .get(req.id)?
@@ -660,8 +680,12 @@ impl App {
     /// F13-FR-001/008: start a draft for a supplier. The number is given on posting.
     pub fn grn_new_draft(&self, ctx: &Ctx, req: GrnNewDraftRequest) -> AppResult<GrnDetail> {
         let actor = self.authorize(ctx, Some(STOCK_RECEIVE))?;
-        let date =
-            crate::gl_entries::resolve_date(self, "business_date", req.business_date.as_deref())?;
+        let date = crate::gl_entries::document_date(
+            self,
+            &actor,
+            "business_date",
+            req.business_date.as_deref(),
+        )?;
         let at = self.now_iso();
         let show = actor.allows(ITEMS_VIEW_COST);
         self.write(|tx| {
@@ -700,7 +724,10 @@ impl App {
             let mut row = draft_grn(tx, req.grn_id)?;
             let supplier = supplier_row(tx, req.supplier_id)?;
             if let Some(d) = req.business_date.as_deref() {
-                row.business_date = parse_date_field("business_date", d)?.format();
+                let date = parse_date_field("business_date", d)?;
+                row.business_date =
+                    crate::gl_entries::check_document_date(self, &actor, "business_date", date)?
+                        .format();
             }
             let resolved = resolve_lines(tx, &req.lines, rounding(tx)?)?;
             let extras = new_extras(tx, supplier.id, &req.extra_costs)?;
@@ -777,10 +804,11 @@ impl App {
 
     /// F13-AC-006 / F13-FR-007: the problems and warnings posting would raise.
     pub fn grn_validate(&self, ctx: &Ctx, req: GrnIdRequest) -> AppResult<GrnValidateResponse> {
-        self.authorize(ctx, Some(STOCK_RECEIVE))?;
+        let actor = self.authorize(ctx, Some(STOCK_RECEIVE))?;
+        let show = actor.allows(ITEMS_VIEW_COST);
         self.read(|tx| {
             let row = tx.purchasing().grn(req.grn_id)?.ok_or_else(not_found)?;
-            let check = check_grn(tx, &row)?;
+            let check = check_grn(tx, &row, show)?;
             Ok(GrnValidateResponse {
                 totals: check.totals,
                 warnings: check.warnings,
@@ -859,7 +887,7 @@ impl App {
                 &at,
                 || {
                     let mut row = draft_grn(tx, req.grn_id)?;
-                    let check = check_grn(tx, &row)?;
+                    let check = check_grn(tx, &row, show)?;
                     if !check.errors.is_empty() {
                         return Err(AppError::invalid(
                             "grn",
@@ -885,7 +913,15 @@ impl App {
                             "Changing selling prices needs items.edit_price",
                         ));
                     }
+                    // The draft's date is checked again: its poster may not be allowed to
+                    // back-date, and the date may have moved into the future.
                     let date = stored_date(&row.business_date)?;
+                    let date = crate::gl_entries::check_document_date(
+                        self,
+                        &actor,
+                        "business_date",
+                        date,
+                    )?;
                     let number = allocate_number(tx, "GRN", date.to_time().year())?;
 
                     // Landed cost: spread the extra costs over the lines by value (exact).
@@ -999,7 +1035,6 @@ impl App {
                     } else {
                         0
                     };
-                    let mut supplier_extras = 0i64;
                     let mut cash_extras = 0i64;
                     let mut lines = vec![PostLine::debit(
                         LineAccount::Event {
@@ -1017,24 +1052,42 @@ impl App {
                             Money(row.tax_total),
                         ));
                     }
+                    // Payables credit per supplier: the goods to the GRN's supplier, each
+                    // supplier extra to its payee (F13 §8, F12 §6).
+                    let mut supplier_extras = 0i64;
+                    if goods > 0 {
+                        lines.push(with_party(
+                            PostLine::credit(
+                                LineAccount::Event {
+                                    key: "GRN.PAYABLE".into(),
+                                    qualifier: None,
+                                },
+                                Money(goods),
+                            ),
+                            row.supplier_id,
+                        ));
+                    }
                     for c in &check.extras {
                         match c.payable_to.as_str() {
-                            "SUPPLIER" => supplier_extras += c.amount,
+                            "SUPPLIER" => {
+                                supplier_extras += c.amount;
+                                lines.push(with_party(
+                                    PostLine::credit(
+                                        LineAccount::Event {
+                                            key: "GRN.PAYABLE".into(),
+                                            qualifier: None,
+                                        },
+                                        Money(c.amount),
+                                    ),
+                                    c.payee_supplier_id.unwrap_or(row.supplier_id),
+                                ));
+                            }
                             "CASH" => cash_extras += c.amount,
                             _ => lines.push(PostLine::credit(
                                 LineAccount::Id(c.gl_account_id.unwrap_or_default()),
                                 Money(c.amount),
                             )),
                         }
-                    }
-                    if goods + supplier_extras > 0 {
-                        lines.push(PostLine::credit(
-                            LineAccount::Event {
-                                key: "GRN.PAYABLE".into(),
-                                qualifier: None,
-                            },
-                            Money(goods + supplier_extras),
-                        ));
                     }
                     if cash_goods + cash_extras > 0 {
                         lines.push(PostLine::credit(
@@ -1089,7 +1142,10 @@ impl App {
                             at: at.clone(),
                         },
                     )?;
-                    if goods + supplier_extras > 0 {
+                    // The GRN's own payable exists only for goods on credit: an amount must be
+                    // non-zero (`ap_entries` CHECK). A cash GRN with supplier extras writes
+                    // only the extra-cost rows below.
+                    if goods > 0 {
                         tx.purchasing().insert_ap_entry(&NewApEntry {
                             supplier_id: row.supplier_id,
                             business_date: &row.business_date,
@@ -1152,8 +1208,12 @@ impl App {
                 "Give a reason (up to 200 characters)",
             ));
         }
-        let date =
-            crate::gl_entries::resolve_date(self, "business_date", req.business_date.as_deref())?;
+        let date = crate::gl_entries::document_date(
+            self,
+            &actor,
+            "business_date",
+            req.business_date.as_deref(),
+        )?;
         let at = self.now_iso();
         let show = actor.allows(ITEMS_VIEW_COST);
         self.write(|tx| {
@@ -1172,16 +1232,66 @@ impl App {
                 }
                 let number = row.number.clone().unwrap_or_default();
                 let lines = tx.purchasing().grn_lines(row.id)?;
+                // The stock side is reversed movement by movement; its value is the
+                // sum of those movements' cents, which can differ by a cent from the
+                // GRN's own inventory line once other movements have run (rounding of
+                // the balance). The journal therefore takes the value the stock ledger
+                // actually removed, and any cent difference goes to purchase price
+                // variance, so the inventory control account still equals stock (IC-6).
+                let mut inventory_out = 0i64;
                 for line in &lines {
                     if let Some(movement_id) = line.stock_movement_id {
-                        inventory::reverse(tx, movement_id, date, actor.user_id, &at, NegativeGate::default())?;
+                        let posted = inventory::reverse(
+                            tx,
+                            movement_id,
+                            date,
+                            actor.user_id,
+                            &at,
+                            NegativeGate::default(),
+                        )?;
+                        inventory_out -= posted.total_cost;
                     }
                 }
                 let original = tx
                     .gl()
                     .entry(row.journal_entry_id.ok_or_else(|| AppError::internal("posted GRN without journal"))?)?
                     .ok_or_else(|| AppError::internal("GRN journal is missing"))?;
-                let reversal = ledger::reverse_entry(tx, &original, date, &format!("Reversal of GRN {number}: {reason}"), actor.user_id, &at)?;
+                let inventory_account = ledger::event_account(tx, "GRN.INVENTORY")?;
+                let mut reversal_lines = ledger::reversed_lines(tx, &original)?;
+                for l in reversal_lines.iter_mut() {
+                    if l.account == LineAccount::Id(inventory_account) {
+                        l.credit = Money(inventory_out);
+                    }
+                }
+                let debits: i64 = reversal_lines.iter().map(|l| l.debit.0).sum();
+                let credits: i64 = reversal_lines.iter().map(|l| l.credit.0).sum();
+                let diff = debits - credits;
+                if diff > 0 {
+                    reversal_lines.push(PostLine::credit(
+                        LineAccount::Event {
+                            key: "GRN.PPV".into(),
+                            qualifier: None,
+                        },
+                        Money(diff),
+                    ));
+                } else if diff < 0 {
+                    reversal_lines.push(PostLine::debit(
+                        LineAccount::Event {
+                            key: "GRN.PPV".into(),
+                            qualifier: None,
+                        },
+                        Money(-diff),
+                    ));
+                }
+                let reversal = ledger::post_reversal(
+                    tx,
+                    &original,
+                    date,
+                    &format!("Reversal of GRN {number}: {reason}"),
+                    actor.user_id,
+                    &at,
+                    reversal_lines,
+                )?;
                 for e in tx.purchasing().grn_ap_entries(row.id)? {
                     tx.purchasing().insert_ap_entry(&NewApEntry {
                         supplier_id: e.supplier_id,
@@ -1331,14 +1441,15 @@ fn render_grn(d: &GrnDetail) -> String {
             pct_text(i64::from(l.discount_bp)),
         ));
     }
-    out.push_str(&format!("Net total: {}\n", money_text(d.totals.net_total)));
-    out.push_str(&format!(
-        "Extra costs: {}\n",
-        money_text(d.totals.extra_cost_total)
-    ));
-    out.push_str(&format!(
-        "Grand total: {}\n",
-        money_text(d.totals.grand_total)
-    ));
+    // Totals are costs: a copy printed for a user without items.view_cost has none.
+    if let Some(net) = d.totals.net_total {
+        out.push_str(&format!("Net total: {}\n", money_text(net)));
+    }
+    if let Some(extra) = d.totals.extra_cost_total {
+        out.push_str(&format!("Extra costs: {}\n", money_text(extra)));
+    }
+    if let Some(grand) = d.totals.grand_total {
+        out.push_str(&format!("Grand total: {}\n", money_text(grand)));
+    }
     out
 }

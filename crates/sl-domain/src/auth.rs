@@ -97,6 +97,7 @@ impl LockoutPolicy {
 /// `items.*` grant cannot approve a last-cost change (F01-BR-004).
 pub const OWNER_ONLY_PERMISSIONS: &[&str] = &[
     "items.last_cost.approve",
+    "stock.opening.approve",
     "gl.year.close",
     "gl.accounts.manage",
     "gl.period.reopen",

@@ -20,11 +20,12 @@ use crate::ledger::{
 use crate::number_series::allocate_number;
 use crate::ports::{EntryRow, NewVoucher, Tx, VoucherRow};
 use serde_json::json;
+use sl_contract::ErrorCode;
 use sl_contract::dto::{
     GlJournalPostRequest, GlJournalReverseRequest, GlVoucher, GlVoucherLine, GlVoucherPostRequest,
     GlVoucherReverseRequest, JournalEntry, JournalLine,
 };
-use sl_contract::permissions::{GL_JOURNAL, GL_VOUCHER};
+use sl_contract::permissions::{DOCUMENTS_BACKDATE, GL_JOURNAL, GL_VOUCHER};
 use sl_domain::date::{DateYmd, check_not_future};
 use sl_domain::gl::{self, Amounts, PaymentMethod, PostingFlags};
 use sl_domain::money::Money;
@@ -94,6 +95,16 @@ fn journal_line_dto(l: &crate::ports::LineRow) -> JournalLine {
         party_id: l.party_id,
         cleared_date: l.cleared_date.clone(),
     }
+}
+
+/// Whether a party line names an existing customer, supplier or mechanic.
+fn party_exists(tx: &dyn Tx, kind: &str, id: i64) -> AppResult<bool> {
+    Ok(match kind {
+        "CUSTOMER" => tx.customers().get(id)?.is_some(),
+        "SUPPLIER" => tx.suppliers().get(id)?.is_some(),
+        "MECHANIC" => tx.mechanics().get(id)?.is_some(),
+        _ => false,
+    })
 }
 
 /// A journal entry with its lines (`total` is Σ debit).
@@ -194,12 +205,50 @@ pub(crate) fn resolve_date(app: &App, field: &str, value: Option<&str>) -> AppRe
     Ok(date)
 }
 
+/// A business date for a document written by `actor` (data-conventions §dates):
+/// defaults to today, is never in the future, and a date before today needs
+/// `documents.backdate`. Used when a draft is saved and again when it is posted,
+/// so a draft cannot carry a date its poster may not use.
+pub(crate) fn document_date(
+    app: &App,
+    actor: &Actor,
+    field: &str,
+    value: Option<&str>,
+) -> AppResult<DateYmd> {
+    let date = match value {
+        Some(v) => parse_date(field, v)?,
+        None => today(app),
+    };
+    check_document_date(app, actor, field, date)
+}
+
+/// The checks of [`document_date`] for a date already parsed (a stored draft date
+/// at posting time).
+pub(crate) fn check_document_date(
+    app: &App,
+    actor: &Actor,
+    field: &str,
+    date: DateYmd,
+) -> AppResult<DateYmd> {
+    let today = today(app);
+    check_not_future(date, today)
+        .map_err(|e| AppError::invalid(field, "FUTURE_DATE", e.to_string()))?;
+    if date < today && !actor.allows(DOCUMENTS_BACKDATE) {
+        return Err(AppError::new(
+            ErrorCode::Forbidden,
+            "Back-dating needs the documents.backdate permission",
+        )
+        .with_details(json!({ "reason": "BACKDATE", "field": field })));
+    }
+    Ok(date)
+}
+
 impl App {
     /// Post a payment voucher (PV), a receipt voucher (RV) or a transfer
     /// (DEP) in one transaction (F16-FR-020..022).
     pub fn gl_voucher_post(&self, ctx: &Ctx, req: GlVoucherPostRequest) -> AppResult<GlVoucher> {
         let actor = self.authorize(ctx, Some(GL_VOUCHER))?;
-        let date = resolve_date(self, "business_date", req.business_date.as_deref())?;
+        let date = document_date(self, &actor, "business_date", req.business_date.as_deref())?;
         let at = self.now_iso();
         self.write(|tx| {
             idempotent(
@@ -592,7 +641,7 @@ impl App {
                 "Give a reason of at least 3 characters",
             ));
         }
-        let date = resolve_date(self, "business_date", req.business_date.as_deref())?;
+        let date = document_date(self, &actor, "business_date", req.business_date.as_deref())?;
         let at = self.now_iso();
         self.write(|tx| {
             let voucher = tx
@@ -633,7 +682,7 @@ impl App {
     /// Post a manual journal entry (`JV-`, F16-FR-023).
     pub fn gl_journal_post(&self, ctx: &Ctx, req: GlJournalPostRequest) -> AppResult<JournalEntry> {
         let actor = self.authorize(ctx, Some(GL_JOURNAL))?;
-        let date = resolve_date(self, "business_date", Some(&req.business_date))?;
+        let date = document_date(self, &actor, "business_date", Some(&req.business_date))?;
         let at = self.now_iso();
         self.write(|tx| {
             idempotent(
@@ -676,6 +725,12 @@ impl App {
                         let party = match (&line.party_type, line.party_id) {
                             (None, None) => None,
                             (Some(kind), Some(id)) if PARTY_TYPES.contains(&kind.as_str()) => {
+                                if !party_exists(tx, kind, id)? {
+                                    field_errors.push(LineIssue {
+                                        line_no: i + 1,
+                                        message: "The party was not found".to_string(),
+                                    });
+                                }
                                 Some((kind.clone(), id))
                             }
                             _ => {
@@ -759,7 +814,7 @@ impl App {
                 "Give a reason of at least 3 characters",
             ));
         }
-        let date = resolve_date(self, "business_date", req.business_date.as_deref())?;
+        let date = document_date(self, &actor, "business_date", req.business_date.as_deref())?;
         let at = self.now_iso();
         self.write(|tx| {
             let entry = tx

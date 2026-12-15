@@ -632,8 +632,8 @@ pub struct BalanceSheet {
     pub assets: StatementSection,
     pub liabilities: StatementSection,
     pub equity: StatementSection,
-    /// Net profit since the start of the fiscal year (not yet closed to
-    /// retained earnings).
+    /// Net profit not yet closed to retained earnings: all income and expense up
+    /// to the date (F16-FR-052). Earlier years are included until year-end closing.
     pub current_year_profit: i64,
     pub total_assets: i64,
     pub total_liabilities_and_equity: i64,

@@ -647,25 +647,34 @@ fn outbound(
     stock::check_movement_qty(kind, -qty).map_err(stock_error)?;
     let before = tx.stock().balance(item.id)?;
 
-    let rows: Vec<LayerRow> = tx
+    // Layers in consumption order: F05-FR-014 puts the preferred movement's layers
+    // first; within each group the order is FIFO (date, then id) (F05-BR-003).
+    let mut ordered: Vec<(LayerRow, Layer)> = Vec::new();
+    for r in tx
         .stock()
         .open_layers(item.id)?
         .into_iter()
         .filter(|l| only_layers_of.is_none_or(|m| l.source_movement_id == m))
-        .collect();
-    // F05-FR-014: layers of the preferred movement come first; the rest keep FIFO order.
-    let mut rows = rows;
-    rows.sort_by_key(|l| u8::from(prefer_layers_of.is_some_and(|m| l.source_movement_id != m)));
-    let mut layers = Vec::with_capacity(rows.len());
-    for r in &rows {
-        layers.push(Layer {
+    {
+        let layer = Layer {
             id: r.id,
             date: parse_stored_date(&r.business_date)?,
             unit_cost: Money(r.unit_cost),
             qty_remaining: Qty(r.qty_remaining),
-        });
+        };
+        ordered.push((r, layer));
     }
-    let alloc = fifo::allocate(&mut layers, Qty(qty), Money(item.last_cost));
+    ordered.sort_by(|(ra, la), (rb, lb)| {
+        let preferred =
+            |r: &LayerRow| u8::from(prefer_layers_of.is_some_and(|m| r.source_movement_id != m));
+        preferred(ra)
+            .cmp(&preferred(rb))
+            .then(la.date.cmp(&lb.date))
+            .then(la.id.cmp(&lb.id))
+    });
+    let (rows, mut layers): (Vec<LayerRow>, Vec<Layer>) = ordered.into_iter().unzip();
+    let alloc = fifo::allocate_in_order(&mut layers, Qty(qty), Money(item.last_cost))
+        .map_err(|e| AppError::internal(format!("issue cost: {e}")))?;
 
     let on_hand_after = before.qty - qty;
     if on_hand_after < 0 {

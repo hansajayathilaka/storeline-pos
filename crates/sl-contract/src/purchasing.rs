@@ -61,13 +61,15 @@ pub enum PurchaseReturnStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct GrnTotals {
-    pub gross: i64,
-    pub discount_total: i64,
-    pub net_total: i64,
-    pub extra_cost_total: i64,
-    pub tax_total: i64,
-    pub grand_total: i64,
-    /// Grand total less the supplier's invoice total, when an invoice total was entered.
+    /// Cost values are absent (`None`) for a user without `items.view_cost` (SEC-009).
+    pub gross: Option<i64>,
+    pub discount_total: Option<i64>,
+    pub net_total: Option<i64>,
+    pub extra_cost_total: Option<i64>,
+    pub tax_total: Option<i64>,
+    pub grand_total: Option<i64>,
+    /// Grand total less the supplier's invoice total, when an invoice total was entered
+    /// and the user may see costs.
     pub invoice_difference: Option<i64>,
 }
 
@@ -468,6 +470,10 @@ pub struct PurchaseReturnPostRequest {
     pub return_id: i64,
     #[serde(default)]
     pub acknowledged_warnings: Vec<String>,
+    /// A supervisor's approval token (`stock.adjust.approve`) when the return would
+    /// leave stock negative under `stock.negative_policy = BLOCK` (F05-FR-003).
+    #[serde(default)]
+    pub approval_token: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

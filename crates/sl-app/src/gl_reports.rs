@@ -294,8 +294,9 @@ impl App {
         })
     }
 
-    /// Balance sheet as of a date (F16-FR-052). Profit since the start of the
-    /// fiscal year is shown separately until the year is closed.
+    /// Balance sheet as of a date (F16-FR-052). Profit not yet closed to equity is
+    /// shown separately (`current_year_profit`): every income and expense posting to
+    /// the date until year-end closing moves it to retained earnings.
     pub fn balance_sheet(&self, ctx: &Ctx, req: BalanceSheetRequest) -> AppResult<BalanceSheet> {
         self.authorize(ctx, Some(REPORTS_PROFIT))?;
         let as_of = parse_date("as_of_date", &req.as_of_date)?;
@@ -314,12 +315,11 @@ impl App {
                     amounts.insert(*id, amount);
                 }
             }
-            let fiscal_start = tx
-                .gl()
-                .fiscal_year_for_date(&as_of.format())?
-                .map(|fy| fy.start_date);
-            let profit_by_account =
-                pl_by_account(tx, &by_id, fiscal_start.as_deref(), Some(&as_of.format()))?;
+            // Profit not yet closed to equity is all income and expense posted up to the
+            // date. Year-end closing does not post closing entries yet, so no earlier
+            // year's profit sits in retained earnings; limiting this to the current
+            // fiscal year left earlier years' profit out and the sheet unbalanced.
+            let profit_by_account = pl_by_account(tx, &by_id, None, Some(&as_of.format()))?;
             let mut current_year_profit = 0i64;
             for (id, amount) in &profit_by_account {
                 let Some(a) = by_id.get(id) else { continue };
