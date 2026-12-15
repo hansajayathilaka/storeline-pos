@@ -1,10 +1,12 @@
 //! Dependency-direction check (architecture rule "adapter → app → domain").
 //!
-//! Reads `cargo metadata`, filters to normal + build dependencies, and enforces
-//! the table in `docs/04-plan/backend-m0-m2-plan.md` §2.
+//! Reads `cargo metadata`, builds the full resolved graph of normal + build
+//! dependencies, and enforces the table in `docs/04-plan/backend-m0-m2-plan.md` §2.
+//! Forbidden dependencies are checked *transitively* (e.g. a crate that pulls
+//! `serde` into `sl-domain` through a default feature is rejected).
 
 use anyhow::{Result, bail};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A simplified package graph, decoupled from `cargo_metadata` so the rules can
 /// be unit-tested against a fake graph.
@@ -16,7 +18,12 @@ pub struct Graph {
 #[derive(Debug, Clone)]
 pub struct CrateInfo {
     pub name: String,
+    /// Whether this crate is a workspace member (only members are checked).
+    pub is_workspace: bool,
+    /// Direct normal + build dependencies (allow-list checks).
     pub deps: Vec<DepInfo>,
+    /// Full transitive closure of normal + build dependencies (forbidden checks).
+    pub transitive_deps: Vec<DepInfo>,
 }
 
 #[derive(Debug, Clone)]
@@ -54,19 +61,21 @@ const fn rule(
     }
 }
 
-/// Backend plan §2 dependency table.
+/// Backend plan §2 dependency table. `forbidden` is checked transitively.
 const RULES: &[CrateRule] = &[
     rule(
         "sl-domain",
         Some(&[]),
-        Some(&["thiserror", "time", "rust_decimal"]),
-        &[],
+        Some(&["thiserror", "time"]),
+        &[
+            "serde", "tauri", "rusqlite", "axum", "tokio", "hyper", "tower",
+        ],
     ),
     rule(
         "sl-contract",
         Some(&[]),
         Some(&["serde", "serde_json", "ts-rs", "uuid", "time"]),
-        &[],
+        &["tauri", "rusqlite", "axum", "tokio", "hyper", "tower"],
     ),
     rule(
         "sl-app",
@@ -108,6 +117,7 @@ const RULES: &[CrateRule] = &[
     rule("sl-server", None, None, &["tauri"]),
     rule("sl-cli", None, None, &[]),
     rule("sl-testkit", None, None, &[]),
+    rule("xtask", None, None, &[]),
 ];
 
 /// Enforce the dependency rules against a graph. `sl-testkit` is dev-only and may
@@ -129,19 +139,34 @@ pub fn check_graph(graph: &Graph) -> Vec<Violation> {
         }
 
         let Some(rule) = RULES.iter().find(|r| r.name == pkg.name) else {
+            if pkg.is_workspace {
+                violations.push(Violation {
+                    package: pkg.name.clone(),
+                    dependency: String::new(),
+                    reason: "workspace crate has no dependency rule".to_string(),
+                });
+            }
             continue;
         };
 
-        for dep in &pkg.deps {
-            if dep.name == "sl-testkit" {
-                continue; // already reported above where applicable
-            }
+        // Forbidden deps are checked over the full transitive closure.
+        for dep in &pkg.transitive_deps {
             if rule.forbidden.iter().any(|f| dep.name.starts_with(f)) {
                 violations.push(Violation {
                     package: pkg.name.clone(),
                     dependency: dep.name.clone(),
                     reason: format!("forbidden dependency (matches `{:#?}`)", rule.forbidden),
                 });
+            }
+        }
+
+        // Allow-list is checked on direct deps only; forbidden deps are already
+        // reported above.
+        for dep in &pkg.deps {
+            if dep.name == "sl-testkit" {
+                continue;
+            }
+            if rule.forbidden.iter().any(|f| dep.name.starts_with(f)) {
                 continue;
             }
             if dep.is_workspace {
@@ -169,14 +194,39 @@ pub fn check_graph(graph: &Graph) -> Vec<Violation> {
     violations
 }
 
-/// Load workspace metadata (members only, but with their dependency edges).
+/// Load workspace metadata with full resolution (so transitive dependencies are
+/// visible). `--no-deps` is *not* used.
 pub fn load_metadata() -> Result<cargo_metadata::Metadata> {
-    let mut cmd = cargo_metadata::MetadataCommand::new();
-    cmd.no_deps();
+    let cmd = cargo_metadata::MetadataCommand::new();
     Ok(cmd.exec()?)
 }
 
-/// Convert `cargo_metadata` into the simplified `Graph`.
+/// Compute the transitive closure of `root` over normal + build dependency edges.
+fn transitive_closure(direct: &BTreeMap<String, Vec<DepInfo>>, root: &str) -> Vec<DepInfo> {
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut result: Vec<DepInfo> = Vec::new();
+    let mut stack: Vec<String> = vec![root.to_string()];
+
+    while let Some(cur) = stack.pop() {
+        if !seen.insert(cur.clone()) {
+            continue;
+        }
+        let Some(deps) = direct.get(&cur) else {
+            continue;
+        };
+        for d in deps {
+            if seen.insert(d.name.clone()) {
+                result.push(d.clone());
+                stack.push(d.name.clone());
+            }
+        }
+    }
+
+    result
+}
+
+/// Convert `cargo_metadata` into the simplified `Graph` (workspace members only,
+/// with both their direct and transitive dependencies).
 pub fn graph_from_metadata(metadata: &cargo_metadata::Metadata) -> Graph {
     let member_names: BTreeSet<String> = metadata
         .workspace_members
@@ -185,26 +235,33 @@ pub fn graph_from_metadata(metadata: &cargo_metadata::Metadata) -> Graph {
         .map(|p| p.name.to_string())
         .collect();
 
-    let packages = metadata
-        .packages
+    // name → direct normal + build deps, for every resolved package.
+    let mut direct: BTreeMap<String, Vec<DepInfo>> = BTreeMap::new();
+    for p in &metadata.packages {
+        let deps: Vec<DepInfo> = p
+            .dependencies
+            .iter()
+            .filter(|d| {
+                matches!(
+                    d.kind,
+                    cargo_metadata::DependencyKind::Normal | cargo_metadata::DependencyKind::Build
+                )
+            })
+            .map(|d| DepInfo {
+                name: d.name.clone(),
+                is_workspace: member_names.contains(&d.name),
+            })
+            .collect();
+        direct.insert(p.name.to_string(), deps);
+    }
+
+    let packages = member_names
         .iter()
-        .map(|p| CrateInfo {
-            name: p.name.to_string(),
-            deps: p
-                .dependencies
-                .iter()
-                .filter(|d| {
-                    matches!(
-                        d.kind,
-                        cargo_metadata::DependencyKind::Normal
-                            | cargo_metadata::DependencyKind::Build
-                    )
-                })
-                .map(|d| DepInfo {
-                    name: d.name.clone(),
-                    is_workspace: member_names.contains(&d.name),
-                })
-                .collect(),
+        .map(|name| CrateInfo {
+            name: name.clone(),
+            is_workspace: true,
+            deps: direct.get(name).cloned().unwrap_or_default(),
+            transitive_deps: transitive_closure(&direct, name),
         })
         .collect();
 
@@ -233,15 +290,18 @@ mod tests {
     use super::*;
 
     fn crate_info(name: &str, deps: &[(&str, bool)]) -> CrateInfo {
+        let deps: Vec<DepInfo> = deps
+            .iter()
+            .map(|(n, w)| DepInfo {
+                name: (*n).to_string(),
+                is_workspace: *w,
+            })
+            .collect();
         CrateInfo {
             name: name.to_string(),
-            deps: deps
-                .iter()
-                .map(|(n, w)| DepInfo {
-                    name: (*n).to_string(),
-                    is_workspace: *w,
-                })
-                .collect(),
+            is_workspace: true,
+            deps: deps.clone(),
+            transitive_deps: deps,
         }
     }
 
@@ -335,5 +395,58 @@ mod tests {
         let v = check_graph(&g);
         assert_eq!(v.len(), 1);
         assert!(v[0].reason.contains("dev-only"));
+    }
+
+    #[test]
+    fn check_deps_forbidden_transitive_dep_is_caught() {
+        // sl-domain directly depends only on `time` (allowed), but `time`
+        // transitively pulls `serde`, which is forbidden for sl-domain.
+        let g = graph(vec![CrateInfo {
+            name: "sl-domain".to_string(),
+            is_workspace: true,
+            deps: vec![DepInfo {
+                name: "time".to_string(),
+                is_workspace: false,
+            }],
+            transitive_deps: vec![
+                DepInfo {
+                    name: "time".to_string(),
+                    is_workspace: false,
+                },
+                DepInfo {
+                    name: "serde".to_string(),
+                    is_workspace: false,
+                },
+            ],
+        }]);
+        let v = check_graph(&g);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].dependency, "serde");
+        assert!(v[0].reason.contains("forbidden"));
+    }
+
+    #[test]
+    fn check_deps_workspace_crate_without_rule_fails() {
+        let g = graph(vec![CrateInfo {
+            name: "sl-future-crate".to_string(),
+            is_workspace: true,
+            deps: vec![],
+            transitive_deps: vec![],
+        }]);
+        let v = check_graph(&g);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].package, "sl-future-crate");
+        assert!(v[0].reason.contains("no dependency rule"));
+    }
+
+    #[test]
+    fn check_deps_non_workspace_crate_without_rule_is_skipped() {
+        let g = graph(vec![CrateInfo {
+            name: "some-external".to_string(),
+            is_workspace: false,
+            deps: vec![],
+            transitive_deps: vec![],
+        }]);
+        assert_eq!(check_graph(&g), vec![]);
     }
 }

@@ -1,10 +1,12 @@
 //! `sl-domain` — pure domain rules and value objects.
 //!
-//! No I/O, no serde, no async. Dependencies are limited to `thiserror`, `time`
-//! and `rust_decimal` (enforced by `cargo xtask check-deps`). Money, quantity and
+//! No I/O, no serde, no async. Dependencies are limited to `thiserror` and
+//! `time` (enforced by `cargo xtask check-deps`). Money, quantity and
 //! percentage are integer-backed; floating point is forbidden (rule 4).
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+// Rule 4: no floating point for money or quantity (backend plan §2).
+#![deny(clippy::float_arithmetic)]
 
 pub mod auth;
 pub mod barcode;

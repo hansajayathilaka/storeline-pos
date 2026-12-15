@@ -9,7 +9,6 @@ authors.workspace = true
 [dependencies]
 thiserror = { workspace = true }
 time = { workspace = true }
-rust_decimal = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }

@@ -41,14 +41,14 @@ impl Money {
     /// rounded half up with ties away from zero (data-conventions §2, D-7).
     pub fn mul_qty(self, qty: Qty) -> Self {
         let n = self.0 as i128 * qty.0 as i128;
-        Self(div_round_half_away(n, 1000) as i64)
+        Self(i64_saturating(div_round_half_away(n, 1000)))
     }
 
     /// Apply a percentage (basis points): `cents × bp / 10000`, rounded half up
     /// with ties away from zero. This is the discount-amount rule of data-conventions §2.
     pub fn apply_bp(self, pct: Pct) -> Self {
         let n = self.0 as i128 * pct.0 as i128;
-        Self(div_round_half_away(n, 10000) as i64)
+        Self(i64_saturating(div_round_half_away(n, 10000)))
     }
 
     /// Truncate to whole rupees (drop paise, toward zero).
@@ -72,6 +72,26 @@ pub(crate) fn div_round_half_away(n: i128, divisor: i128) -> i128 {
         rounded += 1;
     }
     sign * rounded as i128
+}
+
+/// Saturating `i128 → i64` conversion. Money values are contractually bounded,
+/// but the intermediate `i128` product can exceed `i64` at the extremes; saturate
+/// rather than wrap (the unchecked `as` cast truncates the high bits).
+pub(crate) fn i64_saturating(x: i128) -> i64 {
+    match i64::try_from(x) {
+        Ok(v) => v,
+        Err(_) if x < 0 => i64::MIN,
+        Err(_) => i64::MAX,
+    }
+}
+
+/// Saturating `i128 → i32` conversion for basis points (same rationale as above).
+pub(crate) fn i32_saturating(x: i128) -> i32 {
+    match i32::try_from(x) {
+        Ok(v) => v,
+        Err(_) if x < 0 => i32::MIN,
+        Err(_) => i32::MAX,
+    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
-use crate::money::{Money, div_round_half_away};
-use crate::pct::Pct;
+use crate::money::{Money, div_round_half_away, i32_saturating};
+use crate::pct::{Pct, PctError};
 
 /// Retail rounding policy (`pricing.retail_rounding`, F02 §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,10 +9,12 @@ pub enum RetailRounding {
 }
 
 /// Unit cost = supplier price − discount amount, both rounded to cents
-/// (F13-BR-001, data-conventions §2 discount rule).
-pub fn unit_cost(price: Money, discount_bp: Pct) -> Money {
+/// (F13-BR-001, data-conventions §2 discount rule). The discount must be in
+/// `0..=10000` basis points (a discount above 100 % is rejected).
+pub fn unit_cost(price: Money, discount_bp: Pct) -> Result<Money, PctError> {
+    discount_bp.validate_discount()?;
     let discount = price.apply_bp(discount_bp);
-    price.checked_sub(discount).unwrap_or(Money::ZERO)
+    Ok(price.checked_sub(discount).unwrap_or(Money::ZERO))
 }
 
 /// The discount percent implied by a price and its discounted cost, in basis points.
@@ -24,8 +26,8 @@ pub fn discount_from_cost(price: Money, cost: Money) -> Pct {
     let bp = div_round_half_away(
         (price.cents() - cost.cents()) as i128 * 10_000,
         price.cents() as i128,
-    ) as i32;
-    Pct::from_bp(bp)
+    );
+    Pct::from_bp(i32_saturating(bp))
 }
 
 /// F13-BR-003: retail rounding bands on whole rupees — last digit 0–3 → 0,
@@ -70,8 +72,8 @@ pub fn margin_bp_of(cost: Money, price: Money) -> Pct {
     let bp = div_round_half_away(
         (price.cents() - cost.cents()) as i128 * 10_000,
         cost.cents() as i128,
-    ) as i32;
-    Pct::from_bp(bp)
+    );
+    Pct::from_bp(i32_saturating(bp))
 }
 
 #[cfg(test)]
@@ -145,10 +147,27 @@ mod tests {
     #[test]
     fn f13_ac_001_price_500_disc_10_margin_35_sells_605() {
         // Cost 450.00; 607.5 → trunc 607 → retail round 605.
-        let cost = unit_cost(Money::from_cents(50000), Pct::from_bp(1000));
+        let cost = unit_cost(Money::from_cents(50000), Pct::from_bp(1000)).unwrap();
         assert_eq!(cost, Money::from_cents(45000));
         let selling = selling_from_margin(cost, Pct::from_bp(3500), RetailRounding::Nearest5);
         assert_eq!(selling, Money::from_cents(60500));
+    }
+
+    #[test]
+    fn f13_br_001_unit_cost_rejects_discount_above_100_percent() {
+        assert_eq!(
+            unit_cost(Money::from_cents(50000), Pct::from_bp(10001)),
+            Err(PctError::DiscountOutOfRange)
+        );
+        assert_eq!(
+            unit_cost(Money::from_cents(50000), Pct::from_bp(-1)),
+            Err(PctError::DiscountOutOfRange)
+        );
+        // 100 % discount is a valid zero cost.
+        assert_eq!(
+            unit_cost(Money::from_cents(50000), Pct::from_bp(10000)).unwrap(),
+            Money::ZERO
+        );
     }
 
     #[test]

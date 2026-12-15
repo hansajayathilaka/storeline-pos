@@ -1,7 +1,6 @@
 use crate::date::DateYmd;
-use crate::money::{Money, div_round_half_away};
+use crate::money::{Money, div_round_half_away, i64_saturating};
 use crate::qty::Qty;
-use rust_decimal::prelude::*;
 
 /// A FIFO cost layer: an inbound quantity at a unit cost, partially consumable.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,9 +30,12 @@ pub struct Allocation {
 }
 
 impl Allocation {
-    /// Total cost rounded to cents.
+    /// Total cost rounded to cents, half away from zero.
     pub fn cost_cents(&self) -> Money {
-        Money::from_cents(div_round_half_away(self.cost_e4 as i128, 10_000) as i64)
+        Money::from_cents(i64_saturating(div_round_half_away(
+            self.cost_e4 as i128,
+            10_000,
+        )))
     }
 
     pub fn consumed_qty(&self) -> Qty {
@@ -44,6 +46,9 @@ impl Allocation {
 /// Allocate `qty` outbound across `layers`, oldest first (F05-BR-003). Mutates the
 /// layers' `qty_remaining`. Any uncovered remainder is costed at `last_cost` and
 /// reported as unfunded (F05-FR-003 negative stock).
+///
+/// Cost is accumulated exactly in `cents × 10⁴` using `i128` integer math; no
+/// decimal/float intermediate is used, so no half-to-even drift can occur.
 pub fn allocate(layers: &mut [Layer], qty: Qty, last_cost: Money) -> Allocation {
     let mut order: Vec<usize> = (0..layers.len()).collect();
     order.sort_by(|&a, &b| {
@@ -55,7 +60,7 @@ pub fn allocate(layers: &mut [Layer], qty: Qty, last_cost: Money) -> Allocation 
 
     let mut remaining = qty.0;
     let mut consumptions = Vec::new();
-    let mut total_cost = Decimal::ZERO;
+    let mut cost_e4: i128 = 0;
 
     for &i in &order {
         if remaining <= 0 {
@@ -66,8 +71,8 @@ pub fn allocate(layers: &mut [Layer], qty: Qty, last_cost: Money) -> Allocation 
             continue;
         }
         let take = remaining.min(avail);
-        let cost = Decimal::from(layers[i].unit_cost.0) * Decimal::from(take) / Decimal::from(1000);
-        total_cost += cost;
+        // cost in cents × 10⁴ = unit_cost_cents × qty_thousandths × 10.
+        cost_e4 += take as i128 * layers[i].unit_cost.0 as i128 * 10;
         consumptions.push(Consumption {
             layer_id: layers[i].id,
             qty: Qty(take),
@@ -79,18 +84,13 @@ pub fn allocate(layers: &mut [Layer], qty: Qty, last_cost: Money) -> Allocation 
 
     let unfunded_qty = Qty(remaining);
     if remaining > 0 {
-        total_cost += Decimal::from(last_cost.0) * Decimal::from(remaining) / Decimal::from(1000);
+        cost_e4 += remaining as i128 * last_cost.0 as i128 * 10;
     }
-
-    let cost_e4 = (total_cost * Decimal::from(10_000)).round();
-    let cost_e4 = cost_e4
-        .to_i64()
-        .unwrap_or_else(|| unreachable!("FIFO cost exceeds i64"));
 
     Allocation {
         consumptions,
         unfunded_qty,
-        cost_e4,
+        cost_e4: i64_saturating(cost_e4),
     }
 }
 
@@ -118,21 +118,15 @@ pub struct Settlement {
 }
 
 /// Settle unfunded issues oldest-first against an inbound; the cost difference is
-/// posted as a correction (F05-AC-002). Uses `rust_decimal` for the intermediate.
+/// posted as a correction (F05-AC-002). Correction is rounded half away from zero.
 pub fn settle_unfunded(unfunded: &Unfunded, inbound: &Inbound) -> Settlement {
     let settled = unfunded.qty.0.min(inbound.qty.0);
-    let diff_cents = inbound.unit_cost.0 - unfunded.provisional_cost.0;
-    let correction = Decimal::from(diff_cents) * Decimal::from(settled) / Decimal::from(1000);
-    let correction = correction.round();
-    let correction = Money::from_cents(
-        correction
-            .to_i64()
-            .unwrap_or_else(|| unreachable!("correction exceeds i64")),
-    );
+    let diff_cents = inbound.unit_cost.0 as i128 - unfunded.provisional_cost.0 as i128;
+    let correction = div_round_half_away(diff_cents * settled as i128, 1000);
 
     Settlement {
         settled_qty: Qty(settled),
-        correction,
+        correction: Money::from_cents(i64_saturating(correction)),
         remaining_inbound: Qty(inbound.qty.0 - settled),
     }
 }
@@ -141,6 +135,7 @@ pub fn settle_unfunded(unfunded: &Unfunded, inbound: &Inbound) -> Settlement {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use std::collections::BTreeMap;
 
     fn layer(id: i64, day: i64, cost: i64, qty: i64) -> Layer {
         Layer {
@@ -207,6 +202,52 @@ mod tests {
         assert_eq!(alloc.cost_cents(), Money::from_cents(30000));
     }
 
+    #[test]
+    fn f05_dc2_cost_cents_rounds_half_away_from_zero() {
+        // cost_e4 = 5000 → 0.5 cent → rounds up to 1 cent (half away from zero).
+        let alloc = Allocation {
+            consumptions: vec![],
+            unfunded_qty: Qty::ZERO,
+            cost_e4: 5000,
+        };
+        assert_eq!(alloc.cost_cents(), Money::from_cents(1));
+        // cost_e4 = -5000 → −0.5 cent → rounds to −1 cent.
+        let alloc = Allocation {
+            consumptions: vec![],
+            unfunded_qty: Qty::ZERO,
+            cost_e4: -5000,
+        };
+        assert_eq!(alloc.cost_cents(), Money::from_cents(-1));
+    }
+
+    #[test]
+    fn f05_dc2_settle_correction_rounds_half_away_from_zero() {
+        // 0.5 cent correction rounds to 1 cent, and −0.5 rounds to −1 cent.
+        let plus = settle_unfunded(
+            &Unfunded {
+                qty: Qty::from_thousandths(500),
+                provisional_cost: Money::from_cents(10000),
+            },
+            &Inbound {
+                qty: Qty::from_thousandths(1000),
+                unit_cost: Money::from_cents(10001),
+            },
+        );
+        assert_eq!(plus.correction, Money::from_cents(1));
+
+        let minus = settle_unfunded(
+            &Unfunded {
+                qty: Qty::from_thousandths(500),
+                provisional_cost: Money::from_cents(10000),
+            },
+            &Inbound {
+                qty: Qty::from_thousandths(1000),
+                unit_cost: Money::from_cents(9999),
+            },
+        );
+        assert_eq!(minus.correction, Money::from_cents(-1));
+    }
+
     proptest! {
         #[test]
         fn f05_br_001_prop_qty_conserved(
@@ -243,8 +284,101 @@ mod tests {
                 .map(|c| c.qty.0 as i128 * c.unit_cost.0 as i128 * 10)
                 .sum::<i128>()
                 + alloc.unfunded_qty.0 as i128 * last_cost.0 as i128 * 10;
-            let expected = div_round_half_away(expected_e4, 10_000) as i64;
+            let expected = i64_saturating(div_round_half_away(expected_e4, 10_000));
             prop_assert_eq!(alloc.cost_cents().cents(), expected);
+        }
+
+        #[test]
+        fn f05_br_003_prop_random_layers_oldest_first_and_conserved(
+            raw in prop::collection::vec((0i64..500i64, 0i64..1_000_000i64, 0i64..1_000_000i64), 1..20),
+            request in 0i64..3_000_000i64,
+        ) {
+            let date_of: BTreeMap<i64, i64> = raw.iter().enumerate()
+                .map(|(i, &(day, _, _))| (i as i64 + 1, day))
+                .collect();
+            let mut layers: Vec<Layer> = raw.iter().enumerate().map(|(i, &(day, cost, qty))| {
+                Layer {
+                    id: i as i64 + 1,
+                    date: DateYmd::parse("2026-01-01").unwrap().add_days(day).unwrap(),
+                    unit_cost: Money::from_cents(cost),
+                    qty_remaining: Qty::from_thousandths(qty),
+                }
+            }).collect();
+            // Reverse so the input order is not the sorted order.
+            layers.reverse();
+            let original: Vec<i64> = layers.iter().map(|l| l.qty_remaining.0).collect();
+            let total_before: i128 = original.iter().map(|&q| q as i128).sum();
+
+            let last_cost = Money::from_cents(15_000);
+            let alloc = allocate(&mut layers, Qty::from_thousandths(request), last_cost);
+
+            // Quantity is conserved (consumed + unfunded == request, layers + consumed == before).
+            let remaining: i128 = layers.iter().map(|l| l.qty_remaining.0 as i128).sum();
+            prop_assert_eq!(alloc.consumed_qty().0 as i128 + alloc.unfunded_qty.0 as i128, request as i128);
+            prop_assert_eq!(total_before, alloc.consumed_qty().0 as i128 + remaining);
+
+            // Value matches an independent weighted sum (cents × 10⁴ → cents).
+            let mut expected_e4: i128 = 0;
+            for c in &alloc.consumptions {
+                expected_e4 += c.qty.0 as i128 * c.unit_cost.0 as i128 * 10;
+            }
+            expected_e4 += alloc.unfunded_qty.0 as i128 * last_cost.0 as i128 * 10;
+            let expected_cents = i64_saturating(div_round_half_away(expected_e4, 10_000));
+            prop_assert_eq!(alloc.cost_cents().cents(), expected_cents);
+
+            // Consumption order is oldest-first: (date, id) non-decreasing.
+            let mut prev: Option<(i64, i64)> = None;
+            for c in &alloc.consumptions {
+                let day = date_of[&c.layer_id];
+                if let Some((pday, pid)) = prev {
+                    prop_assert!((pday, pid) <= (day, c.layer_id), "consumed out of order");
+                }
+                prev = Some((day, c.layer_id));
+            }
+
+            // Emptying is oldest-first: a layer is emptied before a newer layer is touched.
+            for c in &alloc.consumptions {
+                let cday = date_of[&c.layer_id];
+                for l in &layers {
+                    let lday = date_of[&l.id];
+                    // Any layer strictly older than a touched layer must be fully emptied.
+                    if (lday, l.id) < (cday, c.layer_id) {
+                        prop_assert_eq!(l.qty_remaining.0, 0, "older layer {} not emptied", l.id);
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn f05_ac_002_prop_settle_unfunded_conserves_qty_and_value(
+            provisional in 0i64..1_000_000i64,
+            actual in 0i64..1_000_000i64,
+            unfunded_qty in 0i64..1_000_000i64,
+            inbound_qty in 0i64..1_000_000i64,
+        ) {
+            let u = Unfunded {
+                qty: Qty::from_thousandths(unfunded_qty),
+                provisional_cost: Money::from_cents(provisional),
+            };
+            let inbound = Inbound {
+                qty: Qty::from_thousandths(inbound_qty),
+                unit_cost: Money::from_cents(actual),
+            };
+            let s = settle_unfunded(&u, &inbound);
+
+            // Quantity conservation.
+            prop_assert_eq!(s.settled_qty.0, unfunded_qty.min(inbound_qty));
+            prop_assert_eq!(s.remaining_inbound.0, inbound_qty - s.settled_qty.0);
+
+            // Value: provisional cost of settled + correction×1000 ≈ actual cost of settled
+            // (cents × thousandths; the only residual is the rounding embedded in `correction`).
+            let diff = actual as i128 - provisional as i128;
+            let expected = i64_saturating(div_round_half_away(diff * s.settled_qty.0 as i128, 1000));
+            prop_assert_eq!(s.correction.cents(), expected);
+
+            let left = provisional as i128 * s.settled_qty.0 as i128 + s.correction.cents() as i128 * 1000;
+            let right = actual as i128 * s.settled_qty.0 as i128;
+            prop_assert!((left - right).abs() <= 500, "value not conserved within rounding");
         }
     }
 }

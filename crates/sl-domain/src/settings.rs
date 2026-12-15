@@ -18,6 +18,8 @@ pub enum SettingType {
     IntList,
     /// Ten distinct letters (validated as a `PriceCodeKey`).
     PriceCodeKey,
+    /// `HH:MM` wall-clock time (F20 §4 `backup.auto_time`).
+    Time,
     /// Free text (non-empty).
     Text,
 }
@@ -64,6 +66,8 @@ pub enum SettingsError {
     InvalidList { key: &'static str },
     #[error("setting `{key}`: not a valid price code key")]
     InvalidPriceCodeKey { key: &'static str },
+    #[error("setting `{key}`: expected a time in HH:MM (24-hour) format")]
+    InvalidTime { key: &'static str },
     #[error("setting `{key}`: text must not be empty")]
     EmptyText { key: &'static str },
 }
@@ -133,11 +137,69 @@ impl SettingKey {
         }
     }
 
+    /// Every key, in catalogue order.
+    pub const ALL: &'static [SettingKey] = &[
+        SettingKey::StockNegativePolicy,
+        SettingKey::SalesPriceFloor,
+        SettingKey::SalesMaxInvoiceDiscountPct,
+        SettingKey::SalesInvoiceRounding,
+        SettingKey::SalesCopiesCash,
+        SettingKey::SalesCopiesCredit,
+        SettingKey::SalesRequireMechanic,
+        SettingKey::SalesMergeDuplicateLines,
+        SettingKey::SalesCardPaymentsEnabled,
+        SettingKey::PricingGroupDiscountsEnabled,
+        SettingKey::PricingRetailRounding,
+        SettingKey::CreditLimitPolicy,
+        SettingKey::CreditDefaultDays,
+        SettingKey::PayablesDefaultTermsDays,
+        SettingKey::AgeingBuckets,
+        SettingKey::ReturnsMaxDays,
+        SettingKey::QuotationsValidDays,
+        SettingKey::CommissionEnabled,
+        SettingKey::LabelsPriceCodeKey,
+        SettingKey::TaxEnabled,
+        SettingKey::GlFiscalYearStartMonth,
+        SettingKey::BackupAutoTime,
+        SettingKey::BackupKeepDaily,
+        SettingKey::BackupKeepWeekly,
+        SettingKey::BackupKeepMonthly,
+        SettingKey::SessionIdleMinutesCashier,
+        SettingKey::SessionIdleMinutesOther,
+    ];
+
+    /// The catalogue entry for this key. Match-based (exhaustive), so a missing
+    /// spec is a compile error, never a runtime panic.
     pub fn spec(self) -> &'static SettingSpec {
-        SETTINGS
-            .iter()
-            .find(|s| s.key == self.key())
-            .unwrap_or_else(|| unreachable!("every SettingKey must be present in the catalogue"))
+        match self {
+            SettingKey::StockNegativePolicy => &STOCK_NEGATIVE_POLICY,
+            SettingKey::SalesPriceFloor => &SALES_PRICE_FLOOR,
+            SettingKey::SalesMaxInvoiceDiscountPct => &SALES_MAX_INVOICE_DISCOUNT_PCT,
+            SettingKey::SalesInvoiceRounding => &SALES_INVOICE_ROUNDING,
+            SettingKey::SalesCopiesCash => &SALES_COPIES_CASH,
+            SettingKey::SalesCopiesCredit => &SALES_COPIES_CREDIT,
+            SettingKey::SalesRequireMechanic => &SALES_REQUIRE_MECHANIC,
+            SettingKey::SalesMergeDuplicateLines => &SALES_MERGE_DUPLICATE_LINES,
+            SettingKey::SalesCardPaymentsEnabled => &SALES_CARD_PAYMENTS_ENABLED,
+            SettingKey::PricingGroupDiscountsEnabled => &PRICING_GROUP_DISCOUNTS_ENABLED,
+            SettingKey::PricingRetailRounding => &PRICING_RETAIL_ROUNDING,
+            SettingKey::CreditLimitPolicy => &CREDIT_LIMIT_POLICY,
+            SettingKey::CreditDefaultDays => &CREDIT_DEFAULT_DAYS,
+            SettingKey::PayablesDefaultTermsDays => &PAYABLES_DEFAULT_TERMS_DAYS,
+            SettingKey::AgeingBuckets => &AGEING_BUCKETS,
+            SettingKey::ReturnsMaxDays => &RETURNS_MAX_DAYS,
+            SettingKey::QuotationsValidDays => &QUOTATIONS_VALID_DAYS,
+            SettingKey::CommissionEnabled => &COMMISSION_ENABLED,
+            SettingKey::LabelsPriceCodeKey => &LABELS_PRICE_CODE_KEY,
+            SettingKey::TaxEnabled => &TAX_ENABLED,
+            SettingKey::GlFiscalYearStartMonth => &GL_FISCAL_YEAR_START_MONTH,
+            SettingKey::BackupAutoTime => &BACKUP_AUTO_TIME,
+            SettingKey::BackupKeepDaily => &BACKUP_KEEP_DAILY,
+            SettingKey::BackupKeepWeekly => &BACKUP_KEEP_WEEKLY,
+            SettingKey::BackupKeepMonthly => &BACKUP_KEEP_MONTHLY,
+            SettingKey::SessionIdleMinutesCashier => &SESSION_IDLE_MINUTES_CASHIER,
+            SettingKey::SessionIdleMinutesOther => &SESSION_IDLE_MINUTES_OTHER,
+        }
     }
 
     pub fn is_owner_only(self) -> bool {
@@ -146,230 +208,271 @@ impl SettingKey {
 }
 
 const ENUM_ALLOW_WARN_BLOCK: &[&str] = &["ALLOW", "WARN", "BLOCK"];
+const ENUM_NONE_WARN_BLOCK: &[&str] = &["NONE", "WARN", "BLOCK"];
 const ENUM_PRICE_FLOOR: &[&str] = &["NONE", "LAST_COST", "FIFO_COST"];
 const ENUM_INVOICE_ROUNDING: &[&str] = &["NONE", "RS1", "CENTS50"];
 const ENUM_RETAIL_ROUNDING: &[&str] = &["NONE", "NEAREST_5"];
 
-/// The full settings catalogue (F02 §4). Defaults are the launch values
-/// (owner decisions D1–D13).
+const STOCK_NEGATIVE_POLICY: SettingSpec = SettingSpec {
+    key: "stock.negative_policy",
+    module: "stock",
+    ty: SettingType::Enum,
+    default: SettingValue::Str("WARN"),
+    options: ENUM_ALLOW_WARN_BLOCK,
+    owner_only: false,
+};
+const SALES_PRICE_FLOOR: SettingSpec = SettingSpec {
+    key: "sales.price_floor",
+    module: "sales",
+    ty: SettingType::Enum,
+    default: SettingValue::Str("LAST_COST"),
+    options: ENUM_PRICE_FLOOR,
+    owner_only: false,
+};
+const SALES_MAX_INVOICE_DISCOUNT_PCT: SettingSpec = SettingSpec {
+    key: "sales.max_invoice_discount_pct",
+    module: "sales",
+    ty: SettingType::Pct,
+    default: SettingValue::Int(1000),
+    options: &[],
+    owner_only: false,
+};
+const SALES_INVOICE_ROUNDING: SettingSpec = SettingSpec {
+    key: "sales.invoice_rounding",
+    module: "sales",
+    ty: SettingType::Enum,
+    default: SettingValue::Str("NONE"),
+    options: ENUM_INVOICE_ROUNDING,
+    owner_only: false,
+};
+const SALES_COPIES_CASH: SettingSpec = SettingSpec {
+    key: "sales.copies_cash",
+    module: "sales",
+    ty: SettingType::Int { min: 1, max: 10 },
+    default: SettingValue::Int(1),
+    options: &[],
+    owner_only: false,
+};
+const SALES_COPIES_CREDIT: SettingSpec = SettingSpec {
+    key: "sales.copies_credit",
+    module: "sales",
+    ty: SettingType::Int { min: 1, max: 10 },
+    default: SettingValue::Int(2),
+    options: &[],
+    owner_only: false,
+};
+const SALES_REQUIRE_MECHANIC: SettingSpec = SettingSpec {
+    key: "sales.require_mechanic",
+    module: "sales",
+    ty: SettingType::Bool,
+    default: SettingValue::Bool(false),
+    options: &[],
+    owner_only: false,
+};
+const SALES_MERGE_DUPLICATE_LINES: SettingSpec = SettingSpec {
+    key: "sales.merge_duplicate_lines",
+    module: "sales",
+    ty: SettingType::Bool,
+    default: SettingValue::Bool(false),
+    options: &[],
+    owner_only: false,
+};
+const SALES_CARD_PAYMENTS_ENABLED: SettingSpec = SettingSpec {
+    key: "sales.card_payments_enabled",
+    module: "sales",
+    ty: SettingType::Bool,
+    default: SettingValue::Bool(true),
+    options: &[],
+    owner_only: false,
+};
+const PRICING_GROUP_DISCOUNTS_ENABLED: SettingSpec = SettingSpec {
+    key: "pricing.group_discounts_enabled",
+    module: "pricing",
+    ty: SettingType::Bool,
+    default: SettingValue::Bool(false),
+    options: &[],
+    owner_only: false,
+};
+const PRICING_RETAIL_ROUNDING: SettingSpec = SettingSpec {
+    key: "pricing.retail_rounding",
+    module: "pricing",
+    ty: SettingType::Enum,
+    default: SettingValue::Str("NEAREST_5"),
+    options: ENUM_RETAIL_ROUNDING,
+    owner_only: false,
+};
+const CREDIT_LIMIT_POLICY: SettingSpec = SettingSpec {
+    key: "credit.limit_policy",
+    module: "credit",
+    ty: SettingType::Enum,
+    default: SettingValue::Str("WARN"),
+    options: ENUM_NONE_WARN_BLOCK,
+    owner_only: false,
+};
+const CREDIT_DEFAULT_DAYS: SettingSpec = SettingSpec {
+    key: "credit.default_days",
+    module: "credit",
+    ty: SettingType::Int { min: 0, max: 365 },
+    default: SettingValue::Int(30),
+    options: &[],
+    owner_only: false,
+};
+const PAYABLES_DEFAULT_TERMS_DAYS: SettingSpec = SettingSpec {
+    key: "payables.default_terms_days",
+    module: "payables",
+    ty: SettingType::Int { min: 0, max: 365 },
+    default: SettingValue::Int(30),
+    options: &[],
+    owner_only: false,
+};
+const AGEING_BUCKETS: SettingSpec = SettingSpec {
+    key: "ageing.buckets",
+    module: "credit",
+    ty: SettingType::IntList,
+    default: SettingValue::IntList(&[30, 60, 90, 120]),
+    options: &[],
+    owner_only: false,
+};
+const RETURNS_MAX_DAYS: SettingSpec = SettingSpec {
+    key: "returns.max_days",
+    module: "sales",
+    ty: SettingType::Int { min: 0, max: 365 },
+    default: SettingValue::Int(0),
+    options: &[],
+    owner_only: false,
+};
+const QUOTATIONS_VALID_DAYS: SettingSpec = SettingSpec {
+    key: "quotations.valid_days",
+    module: "sales",
+    ty: SettingType::Int { min: 1, max: 365 },
+    default: SettingValue::Int(7),
+    options: &[],
+    owner_only: false,
+};
+const COMMISSION_ENABLED: SettingSpec = SettingSpec {
+    key: "commission.enabled",
+    module: "commission",
+    ty: SettingType::Bool,
+    default: SettingValue::Bool(true),
+    options: &[],
+    owner_only: false,
+};
+const LABELS_PRICE_CODE_KEY: SettingSpec = SettingSpec {
+    key: "labels.price_code_key",
+    module: "labels",
+    ty: SettingType::PriceCodeKey,
+    default: SettingValue::Str("BTUSHARIDK"),
+    options: &[],
+    owner_only: true,
+};
+const TAX_ENABLED: SettingSpec = SettingSpec {
+    key: "tax.enabled",
+    module: "tax",
+    ty: SettingType::Bool,
+    default: SettingValue::Bool(false),
+    options: &[],
+    owner_only: false,
+};
+const GL_FISCAL_YEAR_START_MONTH: SettingSpec = SettingSpec {
+    key: "gl.fiscal_year_start_month",
+    module: "gl",
+    ty: SettingType::Int { min: 1, max: 12 },
+    default: SettingValue::Int(4),
+    options: &[],
+    owner_only: false,
+};
+const BACKUP_AUTO_TIME: SettingSpec = SettingSpec {
+    key: "backup.auto_time",
+    module: "backup",
+    ty: SettingType::Time,
+    default: SettingValue::Str("13:00"),
+    options: &[],
+    owner_only: false,
+};
+const BACKUP_KEEP_DAILY: SettingSpec = SettingSpec {
+    key: "backup.keep_daily",
+    module: "backup",
+    ty: SettingType::Int { min: 0, max: 365 },
+    default: SettingValue::Int(7),
+    options: &[],
+    owner_only: false,
+};
+const BACKUP_KEEP_WEEKLY: SettingSpec = SettingSpec {
+    key: "backup.keep_weekly",
+    module: "backup",
+    ty: SettingType::Int { min: 0, max: 120 },
+    default: SettingValue::Int(4),
+    options: &[],
+    owner_only: false,
+};
+const BACKUP_KEEP_MONTHLY: SettingSpec = SettingSpec {
+    key: "backup.keep_monthly",
+    module: "backup",
+    ty: SettingType::Int { min: 0, max: 120 },
+    default: SettingValue::Int(12),
+    options: &[],
+    owner_only: false,
+};
+const SESSION_IDLE_MINUTES_CASHIER: SettingSpec = SettingSpec {
+    key: "session.idle_minutes.cashier",
+    module: "session",
+    ty: SettingType::Int { min: 1, max: 1440 },
+    default: SettingValue::Int(15),
+    options: &[],
+    owner_only: false,
+};
+const SESSION_IDLE_MINUTES_OTHER: SettingSpec = SettingSpec {
+    key: "session.idle_minutes.other",
+    module: "session",
+    ty: SettingType::Int { min: 1, max: 1440 },
+    default: SettingValue::Int(60),
+    options: &[],
+    owner_only: false,
+};
+
+/// The full settings catalogue (F02 §4), in catalogue order. Defaults are the
+/// launch values (owner decisions D1–D13).
 pub const SETTINGS: &[SettingSpec] = &[
-    SettingSpec {
-        key: "stock.negative_policy",
-        module: "stock",
-        ty: SettingType::Enum,
-        default: SettingValue::Str("WARN"),
-        options: ENUM_ALLOW_WARN_BLOCK,
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "sales.price_floor",
-        module: "sales",
-        ty: SettingType::Enum,
-        default: SettingValue::Str("LAST_COST"),
-        options: ENUM_PRICE_FLOOR,
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "sales.max_invoice_discount_pct",
-        module: "sales",
-        ty: SettingType::Pct,
-        default: SettingValue::Int(1000),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "sales.invoice_rounding",
-        module: "sales",
-        ty: SettingType::Enum,
-        default: SettingValue::Str("NONE"),
-        options: ENUM_INVOICE_ROUNDING,
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "sales.copies_cash",
-        module: "sales",
-        ty: SettingType::Int { min: 1, max: 10 },
-        default: SettingValue::Int(1),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "sales.copies_credit",
-        module: "sales",
-        ty: SettingType::Int { min: 1, max: 10 },
-        default: SettingValue::Int(2),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "sales.require_mechanic",
-        module: "sales",
-        ty: SettingType::Bool,
-        default: SettingValue::Bool(false),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "sales.merge_duplicate_lines",
-        module: "sales",
-        ty: SettingType::Bool,
-        default: SettingValue::Bool(false),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "sales.card_payments_enabled",
-        module: "sales",
-        ty: SettingType::Bool,
-        default: SettingValue::Bool(true),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "pricing.group_discounts_enabled",
-        module: "pricing",
-        ty: SettingType::Bool,
-        default: SettingValue::Bool(false),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "pricing.retail_rounding",
-        module: "pricing",
-        ty: SettingType::Enum,
-        default: SettingValue::Str("NEAREST_5"),
-        options: ENUM_RETAIL_ROUNDING,
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "credit.limit_policy",
-        module: "credit",
-        ty: SettingType::Enum,
-        default: SettingValue::Str("WARN"),
-        options: ENUM_ALLOW_WARN_BLOCK,
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "credit.default_days",
-        module: "credit",
-        ty: SettingType::Int { min: 0, max: 365 },
-        default: SettingValue::Int(30),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "payables.default_terms_days",
-        module: "payables",
-        ty: SettingType::Int { min: 0, max: 365 },
-        default: SettingValue::Int(30),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "ageing.buckets",
-        module: "credit",
-        ty: SettingType::IntList,
-        default: SettingValue::IntList(&[30, 60, 90, 120]),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "returns.max_days",
-        module: "sales",
-        ty: SettingType::Int { min: 0, max: 365 },
-        default: SettingValue::Int(0),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "quotations.valid_days",
-        module: "sales",
-        ty: SettingType::Int { min: 1, max: 365 },
-        default: SettingValue::Int(7),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "commission.enabled",
-        module: "commission",
-        ty: SettingType::Bool,
-        default: SettingValue::Bool(true),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "labels.price_code_key",
-        module: "labels",
-        ty: SettingType::PriceCodeKey,
-        default: SettingValue::Str("BTUSHARIDK"),
-        options: &[],
-        owner_only: true,
-    },
-    SettingSpec {
-        key: "tax.enabled",
-        module: "tax",
-        ty: SettingType::Bool,
-        default: SettingValue::Bool(false),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "gl.fiscal_year_start_month",
-        module: "gl",
-        ty: SettingType::Int { min: 1, max: 12 },
-        default: SettingValue::Int(4),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "backup.auto_time",
-        module: "backup",
-        ty: SettingType::Text,
-        default: SettingValue::Str("13:00"),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "backup.keep_daily",
-        module: "backup",
-        ty: SettingType::Int { min: 0, max: 365 },
-        default: SettingValue::Int(7),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "backup.keep_weekly",
-        module: "backup",
-        ty: SettingType::Int { min: 0, max: 120 },
-        default: SettingValue::Int(4),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "backup.keep_monthly",
-        module: "backup",
-        ty: SettingType::Int { min: 0, max: 120 },
-        default: SettingValue::Int(12),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "session.idle_minutes.cashier",
-        module: "session",
-        ty: SettingType::Int { min: 1, max: 1440 },
-        default: SettingValue::Int(15),
-        options: &[],
-        owner_only: false,
-    },
-    SettingSpec {
-        key: "session.idle_minutes.other",
-        module: "session",
-        ty: SettingType::Int { min: 1, max: 1440 },
-        default: SettingValue::Int(60),
-        options: &[],
-        owner_only: false,
-    },
+    STOCK_NEGATIVE_POLICY,
+    SALES_PRICE_FLOOR,
+    SALES_MAX_INVOICE_DISCOUNT_PCT,
+    SALES_INVOICE_ROUNDING,
+    SALES_COPIES_CASH,
+    SALES_COPIES_CREDIT,
+    SALES_REQUIRE_MECHANIC,
+    SALES_MERGE_DUPLICATE_LINES,
+    SALES_CARD_PAYMENTS_ENABLED,
+    PRICING_GROUP_DISCOUNTS_ENABLED,
+    PRICING_RETAIL_ROUNDING,
+    CREDIT_LIMIT_POLICY,
+    CREDIT_DEFAULT_DAYS,
+    PAYABLES_DEFAULT_TERMS_DAYS,
+    AGEING_BUCKETS,
+    RETURNS_MAX_DAYS,
+    QUOTATIONS_VALID_DAYS,
+    COMMISSION_ENABLED,
+    LABELS_PRICE_CODE_KEY,
+    TAX_ENABLED,
+    GL_FISCAL_YEAR_START_MONTH,
+    BACKUP_AUTO_TIME,
+    BACKUP_KEEP_DAILY,
+    BACKUP_KEEP_WEEKLY,
+    BACKUP_KEEP_MONTHLY,
+    SESSION_IDLE_MINUTES_CASHIER,
+    SESSION_IDLE_MINUTES_OTHER,
 ];
+
+fn is_valid_hh_mm(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 5
+        && b[2] == b':'
+        && b[0].is_ascii_digit()
+        && b[1].is_ascii_digit()
+        && b[3].is_ascii_digit()
+        && b[4].is_ascii_digit()
+        && (b[0] - b'0') * 10 + (b[1] - b'0') <= 23
+        && (b[3] - b'0') * 10 + (b[4] - b'0') <= 59
+}
 
 impl SettingSpec {
     /// Validate a value against this setting's type (F02-FR-003).
@@ -412,6 +515,10 @@ impl SettingSpec {
                 SettingValue::Str(s) if PriceCodeKey::parse(s).is_ok() => Ok(()),
                 _ => Err(SettingsError::InvalidPriceCodeKey { key: self.key }),
             },
+            SettingType::Time => match value {
+                SettingValue::Str(s) if is_valid_hh_mm(s) => Ok(()),
+                _ => Err(SettingsError::InvalidTime { key: self.key }),
+            },
             SettingType::Text => match value {
                 SettingValue::Str(s) if !s.trim().is_empty() => Ok(()),
                 _ => Err(SettingsError::EmptyText { key: self.key }),
@@ -430,26 +537,85 @@ mod tests {
     use super::*;
 
     #[test]
-    fn f02_fr_003_every_setting_has_default_and_validates() {
-        for spec in SETTINGS {
-            // Every setting validates against its own default.
+    fn f02_fr_003_every_key_has_spec_and_default_validates() {
+        for &key in SettingKey::ALL {
+            let spec = key.spec();
+            assert_eq!(spec.key, key.key(), "spec/key mismatch for {key:?}");
             assert!(
                 spec.validate(spec.default).is_ok(),
                 "default for `{}` must validate",
                 spec.key
             );
-            // Every key must be present in the SettingKey enum.
+        }
+    }
+
+    #[test]
+    fn f02_fr_003_keys_and_catalogue_match_in_both_directions() {
+        // Keys → catalogue: every SettingKey has exactly one matching spec.
+        for &key in SettingKey::ALL {
+            let matches: Vec<&SettingSpec> =
+                SETTINGS.iter().filter(|s| s.key == key.key()).collect();
+            assert_eq!(
+                matches.len(),
+                1,
+                "key {} has {} catalogue entries",
+                key.key(),
+                matches.len()
+            );
+        }
+        // Catalogue → keys: every catalogue entry is a known key.
+        for spec in SETTINGS {
             assert!(
-                SETTINGS.iter().any(|s| s.key == spec.key),
-                "duplicate or missing key `{}`",
+                SettingKey::ALL.iter().any(|&k| k.key() == spec.key),
+                "catalogue entry `{}` is not a SettingKey",
                 spec.key
             );
         }
-        // No duplicate keys in the catalogue.
+        // No duplicates in either list.
         let mut keys: Vec<&str> = SETTINGS.iter().map(|s| s.key).collect();
         keys.sort_unstable();
         keys.dedup();
         assert_eq!(keys.len(), SETTINGS.len(), "catalogue has duplicate keys");
+        assert_eq!(
+            SettingKey::ALL.len(),
+            SETTINGS.len(),
+            "key/catalogue count mismatch"
+        );
+    }
+
+    #[test]
+    fn f02_fr_003_option_lists_match_f02_section_4() {
+        // credit.limit_policy is NONE/WARN/BLOCK (never ALLOW).
+        assert_eq!(
+            SettingKey::CreditLimitPolicy.spec().options,
+            ENUM_NONE_WARN_BLOCK
+        );
+        assert!(
+            SettingKey::CreditLimitPolicy
+                .spec()
+                .options
+                .contains(&"NONE")
+        );
+        assert!(
+            !SettingKey::CreditLimitPolicy
+                .spec()
+                .options
+                .contains(&"ALLOW")
+        );
+        // stock.negative_policy remains ALLOW/WARN/BLOCK.
+        assert_eq!(
+            SettingKey::StockNegativePolicy.spec().options,
+            ENUM_ALLOW_WARN_BLOCK
+        );
+        // Defaults validate and match F02 §4 defaults.
+        assert_eq!(
+            SettingKey::CreditLimitPolicy.spec().default,
+            SettingValue::Str("WARN")
+        );
+        assert_eq!(
+            SettingKey::StockNegativePolicy.spec().default,
+            SettingValue::Str("WARN")
+        );
     }
 
     #[test]
@@ -471,6 +637,12 @@ mod tests {
                 allowed: ENUM_ALLOW_WARN_BLOCK
             })
         );
+        // Credit limit rejects the obsolete ALLOW option.
+        let credit = SettingKey::CreditLimitPolicy.spec();
+        assert!(credit.validate(SettingValue::Str("ALLOW")).is_err());
+        assert!(credit.validate(SettingValue::Str("NONE")).is_ok());
+        assert!(credit.validate(SettingValue::Str("WARN")).is_ok());
+        assert!(credit.validate(SettingValue::Str("BLOCK")).is_ok());
     }
 
     #[test]
@@ -496,5 +668,44 @@ mod tests {
         assert!(spec.validate(SettingValue::Str("BTUSHARIDK")).is_ok());
         assert!(spec.validate(SettingValue::Str("AAAAAAAAAA")).is_err());
         assert!(spec.validate(SettingValue::Str("SHORT")).is_err());
+    }
+
+    #[test]
+    fn f20_fr_004_backup_auto_time_validates_hh_mm() {
+        let spec = SettingKey::BackupAutoTime.spec();
+        assert_eq!(spec.ty, SettingType::Time);
+        assert!(spec.validate(SettingValue::Str("00:00")).is_ok());
+        assert!(spec.validate(SettingValue::Str("13:00")).is_ok());
+        assert!(spec.validate(SettingValue::Str("23:59")).is_ok());
+        assert_eq!(
+            spec.validate(SettingValue::Str("24:00")),
+            Err(SettingsError::InvalidTime {
+                key: "backup.auto_time"
+            })
+        );
+        assert_eq!(
+            spec.validate(SettingValue::Str("13:60")),
+            Err(SettingsError::InvalidTime {
+                key: "backup.auto_time"
+            })
+        );
+        assert_eq!(
+            spec.validate(SettingValue::Str("1300")),
+            Err(SettingsError::InvalidTime {
+                key: "backup.auto_time"
+            })
+        );
+        assert_eq!(
+            spec.validate(SettingValue::Str("13:0")),
+            Err(SettingsError::InvalidTime {
+                key: "backup.auto_time"
+            })
+        );
+        assert_eq!(
+            spec.validate(SettingValue::Str("1:00")),
+            Err(SettingsError::InvalidTime {
+                key: "backup.auto_time"
+            })
+        );
     }
 }

@@ -72,7 +72,7 @@ impl Timestamp {
     pub fn from_iso8601(s: &str) -> Result<Self, DateError> {
         use time::format_description::well_known::Rfc3339;
         OffsetDateTime::parse(s, &Rfc3339)
-            .map(Self)
+            .map(|t| Self(t.to_offset(UtcOffset::UTC)))
             .map_err(|_| DateError::InvalidFormat)
     }
 
@@ -155,5 +155,18 @@ mod tests {
         assert_eq!(t.plus_minutes(5).to_iso8601(), "2026-12-14T10:05:00Z");
         let local = t.in_colombo();
         assert_eq!(local.to_iso8601(), "2026-12-14T15:30:00+05:30");
+    }
+
+    #[test]
+    fn timestamp_from_iso8601_normalizes_offset_to_utc() {
+        // +05:30 is normalised to UTC on parse, so equality and ISO output are
+        // independent of the original offset.
+        let t = Timestamp::from_iso8601("2026-12-14T10:00:00+05:30").unwrap();
+        assert_eq!(t.to_iso8601(), "2026-12-14T04:30:00Z");
+        assert_eq!(t, Timestamp::from_iso8601("2026-12-14T04:30:00Z").unwrap());
+        assert_eq!(
+            Timestamp::from_iso8601("2026-12-14T10:00:00+05:30").unwrap(),
+            Timestamp::from_iso8601("2026-12-14T10:00:00+05:30").unwrap()
+        );
     }
 }

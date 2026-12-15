@@ -17,6 +17,8 @@ pub enum PriceCodeError {
     DuplicateLetter,
     #[error("coded amount contains an unknown letter")]
     UnknownLetter,
+    #[error("cannot code a negative amount")]
+    NegativeAmount,
 }
 
 impl PriceCodeKey {
@@ -44,22 +46,27 @@ impl PriceCodeKey {
     }
 
     /// F14-BR-001: each digit of `trunc(n)` replaced by its letter in the key.
-    pub fn encode(&self, money: Money) -> String {
-        let rupees = money.trunc_rupees().cents() / 100;
+    /// Returns `NegativeAmount` for a negative value rather than panicking.
+    pub fn encode(&self, money: Money) -> Result<String, PriceCodeError> {
+        if money.cents() < 0 {
+            return Err(PriceCodeError::NegativeAmount);
+        }
+        let cents = money.trunc_rupees().cents();
+        let rupees = cents / 100;
         let digits = rupees.to_string();
-        digits
+        Ok(digits
             .chars()
             .map(|c| self.letters[(c as u8 - b'0') as usize])
-            .collect()
+            .collect())
     }
 
     /// Coded selling price = code(retail_round(trunc(selling price))) (F14-BR-002).
-    pub fn coded_selling_price(&self, money: Money) -> String {
+    pub fn coded_selling_price(&self, money: Money) -> Result<String, PriceCodeError> {
         self.encode(retail_round(money))
     }
 
     /// Coded cost = code(trunc(unit cost)) (F14-BR-002).
-    pub fn coded_cost(&self, money: Money) -> String {
+    pub fn coded_cost(&self, money: Money) -> Result<String, PriceCodeError> {
         self.encode(money)
     }
 
@@ -109,14 +116,33 @@ mod tests {
     #[test]
     fn f14_ac_001_price_605_cost_450_reads_rba_hab() {
         let key = PriceCodeKey::parse("BTUSHARIDK").unwrap();
-        assert_eq!(key.coded_selling_price(Money::from_cents(60500)), "RBA");
-        assert_eq!(key.coded_cost(Money::from_cents(45000)), "HAB");
+        assert_eq!(
+            key.coded_selling_price(Money::from_cents(60500)).unwrap(),
+            "RBA"
+        );
+        assert_eq!(key.coded_cost(Money::from_cents(45000)).unwrap(), "HAB");
     }
 
     #[test]
     fn f14_ac_002_price_607_rounds_to_605_rba() {
         let key = PriceCodeKey::parse("BTUSHARIDK").unwrap();
-        assert_eq!(key.coded_selling_price(Money::from_cents(60700)), "RBA");
+        assert_eq!(
+            key.coded_selling_price(Money::from_cents(60700)).unwrap(),
+            "RBA"
+        );
+    }
+
+    #[test]
+    fn f14_br_001_encode_negative_is_an_error() {
+        let key = PriceCodeKey::parse("BTUSHARIDK").unwrap();
+        assert_eq!(
+            key.encode(Money::from_cents(-1)),
+            Err(PriceCodeError::NegativeAmount)
+        );
+        assert_eq!(
+            key.encode(Money::from_cents(-10000)),
+            Err(PriceCodeError::NegativeAmount)
+        );
     }
 
     #[test]
@@ -131,8 +157,18 @@ mod tests {
         fn f14_br_001_decode_encode_roundtrip(rupees in 0i64..1_000_000i64) {
             let key = PriceCodeKey::parse("BTUSHARIDK").unwrap();
             let money = Money::from_cents(rupees * 100);
-            let encoded = key.encode(money);
+            let encoded = key.encode(money).unwrap();
             prop_assert_eq!(key.decode(&encoded).unwrap(), money);
+        }
+
+        #[test]
+        fn f14_br_001_encode_never_panics_over_full_i64(cents in i64::MIN..i64::MAX) {
+            let key = PriceCodeKey::parse("BTUSHARIDK").unwrap();
+            let money = Money::from_cents(cents);
+            // Must not panic for any i64; negatives are a clean error.
+            let _ = key.encode(money);
+            let _ = key.coded_selling_price(money);
+            let _ = key.coded_cost(money);
         }
     }
 }

@@ -75,6 +75,21 @@ impl LockoutPolicy {
     pub fn reset_failures() -> u32 {
         0
     }
+
+    /// SEC-003: once the lock has expired the failure counter starts over. Returns
+    /// the effective failed-attempt count for the next attempt (0 if the lock has
+    /// lapsed, otherwise the stored count).
+    pub fn effective_failed_attempts(
+        now: Timestamp,
+        failed_attempts: u32,
+        locked_until: Option<Timestamp>,
+    ) -> u32 {
+        if Self::is_locked(locked_until, now) {
+            failed_attempts
+        } else {
+            0
+        }
+    }
 }
 
 /// A set of permissions from the union of all of a user's roles (F01-BR-004).
@@ -181,7 +196,7 @@ mod tests {
 
     #[test]
     fn f01_ac_003_locked_after_5_failures_for_5_minutes() {
-        let start = Timestamp::now_utc();
+        let start = Timestamp::from_iso8601("2026-12-14T10:00:00Z").unwrap();
         let (count, locked_until) = LockoutPolicy::record_failure(start, 4);
         assert_eq!(count, 5);
         let locked_until = locked_until.unwrap();
@@ -204,6 +219,30 @@ mod tests {
         ));
         // No lock before the threshold.
         assert!(!LockoutPolicy::is_locked(None, start));
+    }
+
+    #[test]
+    fn f01_ac_003_lockout_resets_counter_after_expiry() {
+        let start = Timestamp::from_iso8601("2026-12-14T10:00:00Z").unwrap();
+        let (count, locked_until) = LockoutPolicy::record_failure(start, 4);
+        assert_eq!(count, 5);
+        let locked_until = locked_until.unwrap();
+
+        // While locked, the stored counter is preserved.
+        assert_eq!(
+            LockoutPolicy::effective_failed_attempts(start, 5, Some(locked_until)),
+            5
+        );
+        // Once the lock lapses, the counter resets to zero.
+        let after = start.plus_minutes(5);
+        assert_eq!(
+            LockoutPolicy::effective_failed_attempts(after, 5, Some(locked_until)),
+            0
+        );
+        // A single failure after expiry does not immediately re-lock.
+        let (count2, lock2) = LockoutPolicy::record_failure(after, 0);
+        assert_eq!(count2, 1);
+        assert_eq!(lock2, None);
     }
 
     #[test]

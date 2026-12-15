@@ -20,9 +20,10 @@ fn run_step(label: &str, args: &[&str]) -> Result<()> {
 pub fn run() -> Result<()> {
     run_step("cargo fmt --all --check", &["fmt", "--all", "--check"])?;
     run_step(
-        "cargo clippy --workspace --all-targets -- -D warnings",
+        "cargo clippy --locked --workspace --all-targets -- -D warnings",
         &[
             "clippy",
+            "--locked",
             "--workspace",
             "--all-targets",
             "--",
@@ -32,8 +33,8 @@ pub fn run() -> Result<()> {
     )?;
     crate::check_deps::run()?;
     run_step(
-        "cargo nextest run --workspace",
-        &["nextest", "run", "--workspace"],
+        "cargo nextest run --locked --workspace",
+        &["nextest", "run", "--locked", "--workspace"],
     )?;
     println!("ci: all checks passed");
     Ok(())
