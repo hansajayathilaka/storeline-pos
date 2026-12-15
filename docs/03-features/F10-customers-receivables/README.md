@@ -88,3 +88,8 @@ Customer list · Customer edit · Customer card · Receipt (tenders + allocation
 - F10-AC-003 Statement: opening + debits − credits = closing, and matches the ledger.
 - F10-AC-004 Ageing total = Σ customer balances = receivables control account.
 - F10-AC-005 Reversing a receipt whose cheque has been deposited is refused.
+
+## 10. Implementation status (F06 slice)
+- Built so far: `ar_entries` (SALE and SALE_VOID, written by F06 posting and voids) and `ar_allocations` (append-only; no writer yet). The open balance is Σ `ar_entries` less Σ `ar_allocations`.
+- Not built: receipts and allocation (§3, §4), `ar_open_items`, statements, ageing, customer notes. A sale's credit-limit check (F06-FR-024) reads the balance from `ar_entries`.
+- Integrity: IC-3 holds after every F06 posting test (`ic3_violations`).

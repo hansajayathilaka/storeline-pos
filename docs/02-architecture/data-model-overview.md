@@ -66,3 +66,10 @@ Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `
 | IC-9 | Stock balance value (`stock_balances.value_e4`, cents × 10⁴) = Σ layer value + unfunded at cost; `value` = rounded `value_e4`; Σ movement cents (`total_cost` + `settlement_cost`) = `value` (slice 10) |
 | IC-10 | Consumption totals agree with movements and layers: each issue's consumed + unfunded = issued; each inbound's settled = its settlements; each layer's loss = its consumptions (slice 10) |
 | IC-11 | An unfunded consumption is settled at most once and its settlement fields are set together (slice 10) |
+
+## 5. Implementation status (F06 counter sales, slice 12)
+
+- Migration `0022_sales_invoicing.sql`: `sales_invoices.journal_entry_id` and `void_journal_entry_id`; `sales_invoice_lines.price_reason`; `sales_tenders` gains `bank_id`, `branch`, `cheque_no`, `cheque_date` (table rebuilt, rows kept); `cheques` (minimal F11) with identity frozen after insert; `ar_entries` (append-only; SALE > 0, SALE_VOID < 0) and `ar_allocations` (append-only, amount > 0). A posted invoice may change only `printed_count` and the void fields; lines and tenders are editable only while DRAFT.
+- Posting map: `SALE.SERVICE` → account 4200 (non-stock sales income).
+- IC-3 is implemented in `sl_infra_sqlite::integrity::ic3_violations`: Σ (debit − credit) on accounts with control kind `AR` = Σ `ar_entries.amount`, and each on-account SALE entry equals its invoice's amount on account. Allocations do not change the GL. IC-3 is part of `violations()`, so `assert_integrity` checks it after every posting test.
+- Deferred: `ar_open_items` (the open balance is derived from `ar_entries` less `ar_allocations` until F10 receipts are built); `cash_ups`; `sales_drafts` (unused).

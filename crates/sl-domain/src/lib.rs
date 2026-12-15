@@ -25,5 +25,6 @@ pub mod price_code;
 pub mod pricing;
 pub mod purchasing;
 pub mod qty;
+pub mod sales;
 pub mod settings;
 pub mod stock;

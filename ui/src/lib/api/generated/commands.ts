@@ -135,6 +135,20 @@ import type { RoleCodeRequest } from './RoleCodeRequest';
 import type { RolesCreateRequest } from './RolesCreateRequest';
 import type { RolesListResponse } from './RolesListResponse';
 import type { RolesUpdateRequest } from './RolesUpdateRequest';
+import type { SalesDaySummaryRequest } from './SalesDaySummaryRequest';
+import type { SalesDaySummaryResponse } from './SalesDaySummaryResponse';
+import type { SalesDiscardResponse } from './SalesDiscardResponse';
+import type { SalesDraftsResponse } from './SalesDraftsResponse';
+import type { SalesInvoiceDetail } from './SalesInvoiceDetail';
+import type { SalesInvoiceIdRequest } from './SalesInvoiceIdRequest';
+import type { SalesInvoiceSearchRequest } from './SalesInvoiceSearchRequest';
+import type { SalesInvoiceSearchResponse } from './SalesInvoiceSearchResponse';
+import type { SalesNewDraftRequest } from './SalesNewDraftRequest';
+import type { SalesPostRequest } from './SalesPostRequest';
+import type { SalesPostResponse } from './SalesPostResponse';
+import type { SalesSaveDraftRequest } from './SalesSaveDraftRequest';
+import type { SalesValidateResponse } from './SalesValidateResponse';
+import type { SalesVoidRequest } from './SalesVoidRequest';
 import type { Session } from './Session';
 import type { SettingsResponse } from './SettingsResponse';
 import type { SettingsUpdateRequest } from './SettingsUpdateRequest';
@@ -275,6 +289,17 @@ export interface Commands {
   grn_reverse: { req: GrnReverseRequest; res: GrnDetail; access: 'SESSION' };
   grn_print: { req: GrnIdRequest; res: DocumentTextResponse; access: 'SESSION' };
   grn_register: { req: GrnRegisterRequest; res: GrnRegisterResponse; access: 'SESSION' };
+  sales_invoice_new_draft: { req: SalesNewDraftRequest; res: SalesInvoiceDetail; access: 'SESSION' };
+  sales_invoice_save_draft: { req: SalesSaveDraftRequest; res: SalesInvoiceDetail; access: 'SESSION' };
+  sales_invoice_list_drafts: { req: Empty; res: SalesDraftsResponse; access: 'SESSION' };
+  sales_invoice_discard_draft: { req: SalesInvoiceIdRequest; res: SalesDiscardResponse; access: 'SESSION' };
+  sales_invoice_validate: { req: SalesInvoiceIdRequest; res: SalesValidateResponse; access: 'SESSION' };
+  sales_invoice_post: { req: SalesPostRequest; res: SalesPostResponse; access: 'SESSION' };
+  sales_invoice_get: { req: SalesInvoiceIdRequest; res: SalesInvoiceDetail; access: 'SESSION' };
+  sales_invoice_search: { req: SalesInvoiceSearchRequest; res: SalesInvoiceSearchResponse; access: 'SESSION' };
+  sales_invoice_void: { req: SalesVoidRequest; res: SalesInvoiceDetail; access: 'SESSION' };
+  sales_invoice_print: { req: SalesInvoiceIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  sales_day_summary: { req: SalesDaySummaryRequest; res: SalesDaySummaryResponse; access: 'SESSION' };
   supplier_payables_get: { req: SupplierIdRequest; res: SupplierPayablesResponse; access: 'SESSION' };
   purchase_return_from_grn: { req: PurchaseReturnFromGrnRequest; res: PurchaseReturnDetail; access: 'SESSION' };
   purchase_return_new_draft: { req: PurchaseReturnNewDraftRequest; res: PurchaseReturnDetail; access: 'SESSION' };
@@ -409,6 +434,17 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   grn_reverse: 'SESSION',
   grn_print: 'SESSION',
   grn_register: 'SESSION',
+  sales_invoice_new_draft: 'SESSION',
+  sales_invoice_save_draft: 'SESSION',
+  sales_invoice_list_drafts: 'SESSION',
+  sales_invoice_discard_draft: 'SESSION',
+  sales_invoice_validate: 'SESSION',
+  sales_invoice_post: 'SESSION',
+  sales_invoice_get: 'SESSION',
+  sales_invoice_search: 'SESSION',
+  sales_invoice_void: 'SESSION',
+  sales_invoice_print: 'SESSION',
+  sales_day_summary: 'SESSION',
   supplier_payables_get: 'SESSION',
   purchase_return_from_grn: 'SESSION',
   purchase_return_new_draft: 'SESSION',

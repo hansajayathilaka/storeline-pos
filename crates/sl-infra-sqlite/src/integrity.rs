@@ -1,6 +1,7 @@
 //! Integrity checks IC-1…IC-11 (data-model-overview §4, F20-FR-008).
 //!
-//! Implemented: IC-1 (stock balance = Σ movements), IC-4 (payables control account =
+//! Implemented: IC-1 (stock balance = Σ movements), IC-3 (receivables control account =
+//! Σ open receivables), IC-4 (payables control account =
 //! Σ open payables), IC-2 (Σ open FIFO layers
 //! = on-hand, or 0 when on-hand is negative), IC-5 (balanced journal entries),
 //! IC-6 (inventory control account = Σ stock value), IC-8 (no gaps in the number
@@ -48,6 +49,7 @@ pub fn violations(conn: &Connection) -> Result<Vec<String>> {
     v.extend(ic11_violations(conn)?);
     v.extend(ic6_violations(conn)?);
     v.extend(ic4_violations(conn)?);
+    v.extend(ic3_violations(conn)?);
     v.extend(ic8_violations(conn)?);
     Ok(v)
 }
@@ -312,6 +314,42 @@ pub fn ic6_violations(conn: &Connection) -> Result<Vec<String>> {
             "IC-6: inventory control account {gl} cents != stock value {stock} cents"
         )]
     })
+}
+
+/// IC-3: the receivables control account (`control_kind = AR`) holds the open
+/// receivables (Σ `ar_entries`), and every credit sale's receivable equals the
+/// amount on account of its invoice.
+pub fn ic3_violations(conn: &Connection) -> Result<Vec<String>> {
+    let gl: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(l.debit - l.credit), 0)
+         FROM journal_lines l
+         JOIN gl_accounts a ON a.id = l.account_id
+         WHERE a.control_kind = 'AR'",
+        [],
+        |r| r.get(0),
+    )?;
+    let open: i64 = conn.query_row("SELECT COALESCE(SUM(amount), 0) FROM ar_entries", [], |r| {
+        r.get(0)
+    })?;
+    let mut out = Vec::new();
+    if gl != open {
+        out.push(format!(
+            "IC-3: receivables control account {gl} cents != open receivables {open} cents"
+        ));
+    }
+    let mismatched: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM ar_entries e
+         JOIN sales_invoices i ON i.id = e.doc_id
+         WHERE e.doc_type = 'SALE' AND e.amount <> i.on_account",
+        [],
+        |r| r.get(0),
+    )?;
+    if mismatched > 0 {
+        out.push(format!(
+            "IC-3: {mismatched} credit sale receivable(s) differ from the invoice amount on account"
+        ));
+    }
+    Ok(out)
 }
 
 /// IC-4: the payables control account (`control_kind = AP`) holds the payables

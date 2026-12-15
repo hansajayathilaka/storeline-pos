@@ -11,6 +11,7 @@ mod labels;
 mod parties;
 mod purchasing;
 mod refdata;
+mod sales;
 mod stock;
 mod users;
 
@@ -20,8 +21,8 @@ use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{
     ApprovalRepo, AuditRepo, CompanyRepo, CustomerRepo, GlRepo, IdempotencyRepo, ItemRepo,
     LabelRepo, MechanicRepo, PrintLogRepo, PrinterRepo, PurchasingRepo, RecoveryRepo, RefRepo,
-    RoleRepo, SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo, StockRepo, SupplierRepo, Tx,
-    UserRepo,
+    RoleRepo, SalesRepo, SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo, StockRepo,
+    SupplierRepo, Tx, UserRepo,
 };
 
 /// Repositories bound to one connection or transaction.
@@ -159,6 +160,9 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn purchasing(&self) -> &dyn PurchasingRepo {
+        self
+    }
+    fn sales(&self) -> &dyn SalesRepo {
         self
     }
 }

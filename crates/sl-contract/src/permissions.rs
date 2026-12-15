@@ -49,6 +49,8 @@ permissions! {
     SALES_QUOTATION_ALL = "sales.quotation.*", "sales";
     SALES_INSURANCE_BILL_ALL = "sales.insurance_bill.*", "sales";
     SALES_REPRINT = "sales.reprint", "sales";
+    SALES_INVOICE_DISCOUNT_ABOVE_MAX = "sales.invoice.discount_above_max", "sales";
+    SALES_DRAFT_VIEW_ALL = "sales.draft.view_all", "sales";
     // Items and stock (F04, F05, F13, F14)
     ITEMS_VIEW_COST = "items.view_cost", "items";
     ITEMS_EDIT = "items.edit", "items";

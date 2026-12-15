@@ -36,6 +36,7 @@ pub mod purchasing;
 pub mod refdata;
 pub mod render;
 pub mod roles;
+pub mod sales;
 pub mod seed;
 pub mod settings;
 pub mod stock_adjust;

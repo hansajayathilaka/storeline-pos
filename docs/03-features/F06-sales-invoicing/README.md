@@ -50,7 +50,7 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 
 ## 4. Business rules
 - F06-BR-001 Net unit price = unit price − discount; line amount = round(qty × net unit, 2).
-- F06-BR-002 Quantity ≠ 0. A line with price 0 needs the reason "FREE".
+- F06-BR-002 Quantity is greater than 0. Negative quantities are returns (F07) and are refused on a sales invoice. A line with price 0 needs the reason "FREE".
 - F06-BR-003 The price floor applies to stock items only.
 - F06-BR-004 Cash sale ⇔ amount on account = 0. A credit sale needs an account customer.
 - F06-BR-005 The invoice keeps a snapshot of customer details, item code/description, price, FIFO cost, salesperson and mechanic.
@@ -64,8 +64,9 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 ## 6. Data
 `sales_invoices` (id, number UNIQUE, business_date, status DRAFT/POSTED/VOID, customer_id NULL, customer_name, customer_address, customer_phone, salesperson_user_id, mechanic_id NULL, gross, line_discount_total, invoice_discount, tax_total, rounding, net_total, paid_total, on_account, change_given, cost_total, vehicle_no NULL, notes, printed_count, void_reason NULL, voided_by NULL, approval_id NULL, client_request_id UNIQUE)
 `sales_invoice_lines` (id, invoice_id, line_no, item_id, item_code, description, qty, unit, unit_price, discount_bp, discount_amount, net_unit_price, amount, tax_code_id, tax_amount, cost_amount, stock_movement_id, approval_id NULL)
-`sales_tenders` (id, invoice_id, kind CASH/CHEQUE/CARD/ON_ACCOUNT, amount, cheque_id NULL, reference)
-`sales_drafts` (id, user_id, payload_json, updated_at)
+`sales_tenders` (id, invoice_id, kind CASH/CHEQUE/CARD/ON_ACCOUNT, amount, cheque_id NULL, reference, bank_id NULL, branch NULL, cheque_no NULL, cheque_date NULL)
+`sales_drafts` (id, user_id, payload_json, updated_at) — not used. A draft is a DRAFT row in `sales_invoices` (§10).
+`sales_invoices` also has `journal_entry_id` (set on posting) and `void_journal_entry_id` (set on void); `sales_invoice_lines` has `price_reason` (the FREE or below-cost reason).
 `cash_ups` (id, business_date, user_id, expected_cash, counted_cash, difference, denominations_json, approved_by)
 
 ## 7. Posting transaction
@@ -73,14 +74,14 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 2. Write the header, lines and tenders.
 3. Stock lines → `Inventory::issue` (SALE movements, FIFO cost on each line).
 4. Cheque tenders → cheques (F11).
-5. Amount on account → receivables open item and ledger entry (F10).
+5. Amount on account → `ar_entries` row (SALE, positive); the open balance is the entries less `ar_allocations` (§10).
 6. Mechanic set and commission enabled → commission entry (F15).
 7. Tax lines (F17) if enabled.
 8. Journal entry (F16):
 
 | Debit | Credit |
 |---|---|
-| Cash in hand (cash − change) | Sales (by category mapping) |
+| Cash in hand (cash − change) | Sales (by category mapping); non-stock lines → SALE.SERVICE (account 4200) |
 | Cheques in hand | Service / other sales (non-stock lines) |
 | Card / transfer clearing | Tax payable (if any) |
 | Accounts receivable (on account) | Rounding (±) |
@@ -89,7 +90,7 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 9. Audit record → commit → print. A print failure never undoes the posting.
 
 ## 8. Backend commands
-`sales_invoice_new_draft`, `sales_invoice_save_draft`, `sales_invoice_list_drafts`, `sales_invoice_validate → {totals, warnings, errors}`, `sales_invoice_post(draft, acknowledged_warnings, client_request_id, approval?)`, `sales_invoice_get`, `sales_invoice_search`, `sales_invoice_void`, `sales_invoice_print`, `sales_day_summary`, `cash_up_create/post`.
+`sales_invoice_new_draft`, `sales_invoice_save_draft`, `sales_invoice_list_drafts`, `sales_invoice_validate → {totals, warnings, errors}`, `sales_invoice_post(draft, acknowledged_warnings, client_request_id, approval?)`, `sales_invoice_get`, `sales_invoice_search`, `sales_invoice_void`, `sales_invoice_print`, `sales_day_summary`. `cash_up_create/post` is deferred (§10).
 
 ## 9. Acceptance criteria
 - F06-AC-001 Cash invoice with 3 stock lines → 1 header, 3 lines, 3 SALE movements, 1 balanced journal entry; stock reduced.
@@ -100,3 +101,17 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 - F06-AC-006 Limit 50,000, balance 48,000, new 5,000 on account → warning, sale can proceed.
 - F06-AC-007 Void after a receipt allocation is refused.
 - F06-AC-008 With `pricing.group_discounts_enabled` off, a mechanic-group customer gets no automatic discount.
+
+## 10. Implementation status (F06 counter sales, slice 12)
+- Implemented: migration `0022_sales_invoicing.sql`; domain rules in `sl_domain::sales` (line pricing, price floor, tender settlement, invoice spread and rounding, discount limit, credit states); services in `sl_app::sales` (draft, validate, post, get, search, void, print, day summary); contract DTOs in `sl_contract::sales`.
+- Drafts: a draft is a DRAFT invoice. The cashier sees own drafts; `sales.draft.view_all` shows all (F06-FR-010). Discard removes the draft. The `sales_drafts` table is unused.
+- Approvals: price below cost (F06-FR-004), invoice discount above `sales.max_invoice_discount_pct` (F06-FR-007) and negative stock with `stock.negative_policy` BLOCK each take their own single-use approval token, bound to the invoice. The `sales.invoice.discount_above_max` permission applies an invoice discount above the limit without approval.
+- Receivables: an on-account sale writes an `ar_entries` row. Credit checks (F06-FR-024) run only for on-account sales. Receipts and allocation (F10) are not built; a void after an allocation is refused with `ALLOCATED`.
+- Cheques: a cheque tender writes a minimal `cheques` row (F11, status `RECEIVED`, or `PDC` when the cheque date is after the business date). Deposit, clearing and return are not built. A void with a deposited cheque is refused with `CHEQUE_DEPOSITED`.
+- Void (F06-FR-033): same business day only, reason required, reverses stock, receivable and journal. The number is not reused.
+- Reprint (F06-FR-034): `printed_count` increases; copy 2 and later are marked COPY.
+- Decision: negative quantities are refused on the invoice (F06-BR-002), not treated as returns. This is recorded for owner confirmation.
+- Business date: a user without `documents.backdate` posts on today's date (F06-BR-006).
+- Tax: tax lines post 0 (F17 off). Commission (F15): not built; `mechanic_id` is stored only.
+- Deferred: cash-up (F06-FR-041, `cash_up_create/post`, `cash_ups`); commission entry (F15); tax lines (F17); dot-matrix layout (F19); the customer-facing "Balance to account" key (ui-guidelines, UI slice).
+- Tests: `crates/sl-app/tests/sales.rs` (f06_ac_001..008, f06_br_001..007, plan_6_3_*, and the void, reprint, day summary, search, draft, permission and rollback tests). Integrity IC-1..IC-11 is checked after each posting test.

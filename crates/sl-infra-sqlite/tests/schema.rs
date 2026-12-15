@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 21);
+        assert_eq!(migrations::schema_version(), 22);
         Ok(())
     })
     .unwrap();
@@ -82,10 +82,13 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("stock_balances", &["item_id", "qty", "value", "last_in_date", "last_out_date", "value_e4"]),
     ("cost_layers", &["id", "item_id", "business_date", "source_movement_id", "unit_cost", "qty_in", "qty_remaining"]),
     ("cost_layer_consumptions", &["id", "movement_id", "layer_id", "qty", "unit_cost", "unit_cost_e4", "is_unfunded", "settled_by_layer_id", "settled_at"]),
-    ("sales_invoices", &["id", "number", "business_date", "status", "customer_id", "customer_name", "customer_address", "customer_phone", "salesperson_user_id", "mechanic_id", "gross", "line_discount_total", "invoice_discount", "tax_total", "rounding", "net_total", "paid_total", "on_account", "change_given", "cost_total", "vehicle_no", "notes", "posted_at", "posted_by", "printed_count", "void_reason", "voided_by", "voided_at", "approval_id", "client_request_id", "created_at", "created_by"]),
-    ("sales_invoice_lines", &["id", "invoice_id", "line_no", "item_id", "item_code", "description", "qty", "unit", "unit_price", "discount_bp", "discount_amount", "net_unit_price", "amount", "tax_code_id", "tax_amount", "cost_amount", "stock_movement_id", "approval_id"]),
-    ("sales_tenders", &["id", "invoice_id", "kind", "amount", "cheque_id", "reference"]),
+    ("sales_invoices", &["id", "number", "business_date", "status", "customer_id", "customer_name", "customer_address", "customer_phone", "salesperson_user_id", "mechanic_id", "gross", "line_discount_total", "invoice_discount", "tax_total", "rounding", "net_total", "paid_total", "on_account", "change_given", "cost_total", "vehicle_no", "notes", "posted_at", "posted_by", "printed_count", "void_reason", "voided_by", "voided_at", "approval_id", "client_request_id", "created_at", "created_by", "journal_entry_id", "void_journal_entry_id"]),
+    ("sales_invoice_lines", &["id", "invoice_id", "line_no", "item_id", "item_code", "description", "qty", "unit", "unit_price", "discount_bp", "discount_amount", "net_unit_price", "amount", "tax_code_id", "tax_amount", "cost_amount", "stock_movement_id", "approval_id", "price_reason"]),
+    ("sales_tenders", &["id", "invoice_id", "kind", "amount", "cheque_id", "reference", "bank_id", "branch", "cheque_no", "cheque_date"]),
     ("sales_drafts", &["id", "user_id", "kind", "payload_json", "updated_at"]),
+    ("cheques", &["id", "direction", "status", "customer_id", "supplier_id", "payee", "bank_id", "branch", "cheque_no", "cheque_date", "amount", "source_type", "source_id", "return_reason", "charges", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("ar_entries", &["id", "customer_id", "business_date", "doc_type", "doc_id", "doc_no", "amount", "created_at", "created_by"]),
+    ("ar_allocations", &["id", "entry_id", "amount", "allocated_at", "allocated_by"]),
     ("grns", &["id", "number", "business_date", "supplier_id", "supplier_name", "supplier_invoice_no", "supplier_invoice_date", "supplier_invoice_total", "payment_type", "gross", "discount_total", "net_total", "extra_cost_total", "tax_total", "grand_total", "status", "notes", "posted_at", "posted_by", "printed_count", "client_request_id", "created_at", "created_by", "journal_entry_id", "reversal_journal_entry_id", "reversed_at", "reversed_by", "reversal_reason"]),
     ("purchase_returns", &["id", "number", "status", "business_date", "supplier_id", "supplier_name", "original_grn_id", "reason", "refund_type", "total", "journal_entry_id", "notes", "printed_count", "client_request_id", "created_at", "created_by", "updated_at", "updated_by", "posted_at", "posted_by", "row_version"]),
     ("purchase_return_lines", &["id", "return_id", "line_no", "grn_line_id", "item_id", "qty", "unit_cost", "value", "stock_movement_id"]),
@@ -171,7 +174,7 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
         assert_eq!(
             count(conn, "SELECT count(*) FROM role_permissions"),
-            116 + 8 + 4 // F13: stock.receive.post and stock.receive.reverse for Owner and Manager
+            116 + 8 + 4 + 4 // F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager
         );
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
@@ -205,6 +208,8 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("sales.quotation.*", "OMC"),
     ("sales.insurance_bill.*", "OMC"),
     ("sales.reprint", "OMCA"),
+    ("sales.invoice.discount_above_max", "OM"),
+    ("sales.draft.view_all", "OM"),
     ("items.view_cost", "OMSA"),
     ("items.edit", "OMS"),
     ("items.edit_price", "OM"),

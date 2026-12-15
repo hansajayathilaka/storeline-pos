@@ -58,3 +58,8 @@ Cheque list (filters by status/date/party) · PDC register · Deposit · Return 
 - F11-AC-001 A cheque dated +10 days shows in the PDC register and is not offered for deposit until due.
 - F11-AC-002 Returning a deposited cheque of 15,000 creates a 15,000 debit item for the customer and lowers the bank balance.
 - F11-AC-003 An issued cheque shows as uncleared in bank reconciliation until it is ticked.
+
+## 11. Implementation status (F06 slice)
+- Built so far: a `cheques` row is created for each cheque tender on a counter sale (F06-FR-025). Status is `RECEIVED`, or `PDC` when the cheque date is after the business date. Identity fields are frozen after insert. A duplicate bank and number pair on another cheque is a warning.
+- Not built: deposit, clearing, return, cancel and the `cheque_events` history; bank deposits; the cheque register screen.
+- A void of a sale whose cheque is `DEPOSITED` is refused (`CHEQUE_DEPOSITED`); otherwise the cheque is set to `CANCELLED`.

@@ -85,6 +85,7 @@ pub trait Tx {
     fn gl(&self) -> &dyn GlRepo;
     fn stock_docs(&self) -> &dyn StockDocRepo;
     fn purchasing(&self) -> &dyn PurchasingRepo;
+    fn sales(&self) -> &dyn SalesRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -1968,4 +1969,266 @@ pub trait PurchasingRepo {
 pub struct PurchaseDefaults {
     pub last_supplier_price: Option<i64>,
     pub category_margin_bp: Option<i64>,
+}
+
+// ── Counter sales (F06), receivables ledger (F10), cheques (F11) ────────────
+
+/// A counter-sale invoice header (`sales_invoices`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SalesInvoiceRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub status: String,
+    pub business_date: String,
+    pub customer_id: Option<i64>,
+    pub customer_name: Option<String>,
+    pub customer_address: Option<String>,
+    pub customer_phone: Option<String>,
+    pub salesperson_user_id: i64,
+    pub mechanic_id: Option<i64>,
+    pub vehicle_no: Option<String>,
+    pub notes: Option<String>,
+    pub gross: i64,
+    pub line_discount_total: i64,
+    pub invoice_discount: i64,
+    pub tax_total: i64,
+    pub rounding: i64,
+    pub net_total: i64,
+    pub paid_total: i64,
+    pub on_account: i64,
+    pub change_given: i64,
+    pub cost_total: Option<i64>,
+    pub posted_at: Option<String>,
+    pub posted_by: Option<i64>,
+    pub printed_count: i64,
+    pub void_reason: Option<String>,
+    pub voided_by: Option<i64>,
+    pub voided_at: Option<String>,
+    pub approval_id: Option<i64>,
+    pub client_request_id: Option<String>,
+    pub journal_entry_id: Option<i64>,
+    pub void_journal_entry_id: Option<i64>,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+/// A new DRAFT invoice header.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSalesInvoice<'a> {
+    pub business_date: &'a str,
+    pub customer_id: Option<i64>,
+    pub salesperson_user_id: i64,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// A sales invoice line (`sales_invoice_lines`), joined with its item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SalesLineRow {
+    pub id: i64,
+    pub invoice_id: i64,
+    pub line_no: i64,
+    pub item_id: i64,
+    pub item_code: String,
+    pub description: String,
+    pub is_stock: bool,
+    pub qty: i64,
+    pub unit: String,
+    pub unit_price: i64,
+    pub discount_bp: i64,
+    pub discount_amount: i64,
+    pub net_unit_price: i64,
+    pub amount: i64,
+    pub cost_amount: Option<i64>,
+    pub stock_movement_id: Option<i64>,
+    pub approval_id: Option<i64>,
+    pub price_reason: Option<String>,
+    /// The item's category, for the revenue posting key (`SALE.REVENUE[category]`).
+    pub category_id: Option<i64>,
+    /// Last cost of the item (for the price floor and the cost estimate).
+    pub last_cost: i64,
+}
+
+/// A line to write. Pricing is already computed by the service.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSalesLine {
+    pub line_no: i64,
+    pub item_id: i64,
+    pub description: String,
+    pub qty: i64,
+    pub unit_price: i64,
+    pub discount_bp: i64,
+    pub discount_amount: i64,
+    pub net_unit_price: i64,
+    pub amount: i64,
+    pub price_reason: Option<String>,
+    pub approval_id: Option<i64>,
+}
+
+/// A tender (`sales_tenders`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SalesTenderRow {
+    pub id: i64,
+    pub invoice_id: i64,
+    pub kind: String,
+    pub amount: i64,
+    pub cheque_id: Option<i64>,
+    pub reference: Option<String>,
+    pub bank_id: Option<i64>,
+    pub branch: Option<String>,
+    pub cheque_no: Option<String>,
+    pub cheque_date: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSalesTender<'a> {
+    pub kind: &'a str,
+    pub amount: i64,
+    pub reference: Option<&'a str>,
+    /// The cheque record of a cheque tender, written before the tenders on posting.
+    pub cheque_id: Option<i64>,
+    pub bank_id: Option<i64>,
+    pub branch: Option<&'a str>,
+    pub cheque_no: Option<&'a str>,
+    pub cheque_date: Option<&'a str>,
+}
+
+/// Search criteria of `sales_invoice_search` (all optional, combined).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SalesSearch {
+    pub number: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub customer_id: Option<i64>,
+    pub amount_min: Option<i64>,
+    pub amount_max: Option<i64>,
+    pub status: Option<String>,
+    pub limit: i64,
+}
+
+/// One salesperson's totals for a day (`sales_day_summary`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DaySummaryRow {
+    pub user_id: i64,
+    pub user_name: String,
+    pub invoice_count: i64,
+    pub void_count: i64,
+    pub cash_sales: i64,
+    pub credit_sales: i64,
+    pub cheques: i64,
+    pub card: i64,
+}
+
+/// A cheque record (`cheques`, F11 §7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChequeRow {
+    pub id: i64,
+    pub direction: String,
+    pub status: String,
+    pub customer_id: Option<i64>,
+    pub bank_id: i64,
+    pub branch: String,
+    pub cheque_no: String,
+    pub cheque_date: String,
+    pub amount: i64,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewCheque<'a> {
+    pub status: &'a str,
+    pub customer_id: Option<i64>,
+    pub bank_id: i64,
+    pub branch: &'a str,
+    pub cheque_no: &'a str,
+    pub cheque_date: &'a str,
+    pub amount: i64,
+    pub source_type: &'a str,
+    pub source_id: Option<i64>,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// One entry of the receivables ledger (`ar_entries`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArEntryRow {
+    pub id: i64,
+    pub customer_id: i64,
+    pub business_date: String,
+    pub doc_type: String,
+    pub doc_id: i64,
+    pub doc_no: String,
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewArEntry<'a> {
+    pub customer_id: i64,
+    pub business_date: &'a str,
+    pub doc_type: &'a str,
+    pub doc_id: i64,
+    pub doc_no: &'a str,
+    pub amount: i64,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// Counter sales, their tenders and cheques, and the receivables ledger
+/// (F06 §6, F10 §6, F11 §7). Writes run inside the caller's transaction.
+pub trait SalesRepo {
+    /// The reserved Sundry item for typed non-stock lines (F04).
+    fn sundry_item_id(&self) -> AppResult<i64>;
+    /// Whether a unit of measure takes decimal quantities.
+    fn unit_allows_decimal(&self, unit: &str) -> AppResult<bool>;
+    /// The default discount of a customer group, in basis points.
+    fn group_discount_bp(&self, group_code: &str) -> AppResult<i64>;
+
+    fn insert_invoice(&self, h: &NewSalesInvoice<'_>) -> AppResult<i64>;
+    fn invoice(&self, id: i64) -> AppResult<Option<SalesInvoiceRow>>;
+    /// Writes every mutable header column. Posted rows are protected by triggers.
+    fn save_invoice(&self, h: &SalesInvoiceRow) -> AppResult<()>;
+    /// Deletes a DRAFT invoice with its lines and tenders.
+    fn delete_draft(&self, id: i64) -> AppResult<()>;
+    fn list_drafts(&self, user_id: Option<i64>) -> AppResult<Vec<SalesInvoiceRow>>;
+    fn search_invoices(&self, q: &SalesSearch) -> AppResult<Vec<SalesInvoiceRow>>;
+    fn line_count(&self, invoice_id: i64) -> AppResult<i64>;
+
+    /// Replaces the lines of a DRAFT invoice.
+    fn replace_lines(&self, invoice_id: i64, lines: &[NewSalesLine]) -> AppResult<()>;
+    fn lines(&self, invoice_id: i64) -> AppResult<Vec<SalesLineRow>>;
+    /// Records the stock movement and FIFO cost of a posted line.
+    fn set_line_posting(
+        &self,
+        line_id: i64,
+        movement_id: Option<i64>,
+        cost_amount: Option<i64>,
+        approval_id: Option<i64>,
+    ) -> AppResult<()>;
+
+    /// Replaces the tenders of a DRAFT invoice.
+    fn replace_tenders(&self, invoice_id: i64, tenders: &[NewSalesTender<'_>]) -> AppResult<()>;
+    fn tenders(&self, invoice_id: i64) -> AppResult<Vec<SalesTenderRow>>;
+
+    fn insert_cheque(&self, c: &NewCheque<'_>) -> AppResult<i64>;
+    fn cheque(&self, id: i64) -> AppResult<Option<ChequeRow>>;
+    fn set_cheque_status(&self, id: i64, status: &str, at: &str, by: i64) -> AppResult<()>;
+    /// Cheques with the same bank and number, other than `exclude_id` (F11-FR-002).
+    fn duplicate_cheques(&self, bank_id: i64, cheque_no: &str, exclude_id: i64) -> AppResult<i64>;
+
+    fn insert_ar_entry(&self, e: &NewArEntry<'_>) -> AppResult<i64>;
+    fn ar_entry_for_doc(&self, doc_type: &str, doc_id: i64) -> AppResult<Option<ArEntryRow>>;
+    /// Σ allocations against an entry (F10; zero until receipts exist).
+    fn ar_entry_allocated(&self, entry_id: i64) -> AppResult<i64>;
+    /// Σ open receivables of a customer.
+    fn ar_balance(&self, customer_id: i64) -> AppResult<i64>;
+    /// Open sale items of a customer as `(business_date, open amount)`.
+    fn ar_open_sales(&self, customer_id: i64) -> AppResult<Vec<(String, i64)>>;
+
+    /// `sales_day_summary` rows for a business date, one per salesperson.
+    fn day_summary(
+        &self,
+        business_date: &str,
+        user_id: Option<i64>,
+    ) -> AppResult<Vec<DaySummaryRow>>;
 }

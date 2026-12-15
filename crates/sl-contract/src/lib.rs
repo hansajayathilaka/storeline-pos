@@ -28,6 +28,7 @@ pub mod permissions;
 pub mod print;
 pub mod purchasing;
 pub mod refdata;
+pub mod sales;
 pub mod stock;
 
 pub use commands::{Access, COMMANDS, CommandInfo};
@@ -49,5 +50,6 @@ pub mod dto {
     pub use crate::print::*;
     pub use crate::purchasing::*;
     pub use crate::refdata::*;
+    pub use crate::sales::*;
     pub use crate::stock::*;
 }

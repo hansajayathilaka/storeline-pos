@@ -326,6 +326,12 @@ pub const POSTING_KEYS: &[PostingKeySpec] = &[
         control: None,
     },
     PostingKeySpec {
+        key: "SALE.SERVICE",
+        expected: AccountType::Income,
+        bank_linked: false,
+        control: None,
+    },
+    PostingKeySpec {
         key: "SALE.RETURN",
         expected: AccountType::Income,
         bank_linked: false,
