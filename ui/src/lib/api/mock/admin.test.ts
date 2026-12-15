@@ -133,7 +133,7 @@ describe('slice 5 reports and administration', () => {
       address1: 'No. 45, Dambulla Road',
       address2: 'Kurunegala',
       address3: '',
-      phone1: '037 222 0145',
+      phone1: '037 555 0145',
       phone2: '071 555 0145',
       email: 'sales@sumudumotors.example',
       registration_no: 'WC/KU/1234',

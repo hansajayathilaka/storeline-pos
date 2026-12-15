@@ -9,6 +9,7 @@ authors.workspace = true
 [dependencies]
 anyhow = { workspace = true }
 cargo_metadata = { workspace = true }
+sl-app = { path = "../crates/sl-app" }
 
 [lints]
 workspace = true

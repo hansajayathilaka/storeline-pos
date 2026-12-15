@@ -1,0 +1,554 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Storeline master-data seed fixture, version 1",
+  "description": "Money in cents, quantities in thousandths, percentages in basis points. Records refer to each other by business key.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "generated_from",
+    "company",
+    "categories",
+    "makes",
+    "vehicle_brands",
+    "vehicle_models",
+    "countries",
+    "units",
+    "banks",
+    "suppliers",
+    "customers",
+    "mechanics",
+    "items",
+    "demo_users"
+  ],
+  "properties": {
+    "format": {
+      "const": "storeline-seed"
+    },
+    "version": {
+      "const": 1
+    },
+    "generated_from": {
+      "type": "string"
+    },
+    "company": {
+      "$ref": "#/$defs/company"
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/category"
+      }
+    },
+    "makes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "vehicle_brands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "vehicle_models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/vehicle_model"
+      }
+    },
+    "countries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "units": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/unit"
+      }
+    },
+    "banks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bank"
+      }
+    },
+    "suppliers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/supplier"
+      }
+    },
+    "customers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/customer"
+      }
+    },
+    "mechanics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/mechanic"
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "demo_users": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/demo_user"
+      }
+    }
+  },
+  "$defs": {
+    "company": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "proprietor",
+        "address1",
+        "address2",
+        "address3",
+        "phone1",
+        "phone2",
+        "email",
+        "br_no",
+        "tax_reg_no",
+        "tagline",
+        "footer"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "proprietor": {
+          "type": "string"
+        },
+        "address1": {
+          "type": "string"
+        },
+        "address2": {
+          "type": "string"
+        },
+        "address3": {
+          "type": "string"
+        },
+        "phone1": {
+          "type": "string"
+        },
+        "phone2": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "br_no": {
+          "type": "string"
+        },
+        "tax_reg_no": {
+          "type": "string"
+        },
+        "tagline": {
+          "type": "string"
+        },
+        "footer": {
+          "type": "string"
+        }
+      }
+    },
+    "category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "short_code",
+        "name",
+        "default_margin_bp"
+      ],
+      "properties": {
+        "short_code": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "default_margin_bp": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "vehicle_model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "brand",
+        "name",
+        "short_code",
+        "vehicle_type"
+      ],
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "short_code": {
+          "type": "string"
+        },
+        "vehicle_type": {
+          "enum": [
+            "M",
+            "T"
+          ]
+        }
+      }
+    },
+    "unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "name",
+        "allows_decimal"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "allows_decimal": {
+          "type": "boolean"
+        }
+      }
+    },
+    "bank": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "name"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "supplier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "name",
+        "short_name",
+        "city",
+        "mobile",
+        "terms_days",
+        "is_active"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "short_name": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "mobile": {
+          "type": "string"
+        },
+        "terms_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "customer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "name",
+        "address1",
+        "address2",
+        "address3",
+        "city",
+        "mobile",
+        "phone",
+        "group",
+        "credit_limit",
+        "credit_days",
+        "on_hold",
+        "is_active"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "address1": {
+          "type": "string"
+        },
+        "address2": {
+          "type": "string"
+        },
+        "address3": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "mobile": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "group": {
+          "enum": [
+            "RETAIL",
+            "MECHANIC",
+            "TRADE",
+            "OTHER"
+          ]
+        },
+        "credit_limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "credit_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "on_hold": {
+          "type": "boolean"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "mechanic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "name",
+        "garage_name",
+        "mobile",
+        "commission_rate_bp",
+        "is_active"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "garage_name": {
+          "type": "string"
+        },
+        "mobile": {
+          "type": "string"
+        },
+        "commission_rate_bp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "fitment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "universal": {
+          "type": "boolean"
+        },
+        "brand": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "part_no",
+        "description",
+        "category",
+        "unit",
+        "is_stock",
+        "bin_location",
+        "selling_price",
+        "last_cost",
+        "margin_bp",
+        "last_supplier_discount_bp",
+        "reorder_level",
+        "reorder_qty",
+        "barcodes",
+        "fitments",
+        "equivalents",
+        "is_active"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "part_no": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string"
+        },
+        "make": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "is_stock": {
+          "type": "boolean"
+        },
+        "bin_location": {
+          "type": "string"
+        },
+        "selling_price": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "min_price": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_cost": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "margin_bp": {
+          "type": "integer"
+        },
+        "last_supplier_discount_bp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reorder_level": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reorder_qty": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "preferred_supplier": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "barcodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fitments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fitment"
+          }
+        },
+        "equivalents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "demo_user": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "full_name",
+        "role",
+        "pin"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "full_name": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "OWNER",
+            "MANAGER",
+            "CASHIER",
+            "STOREKEEPER",
+            "ACCOUNTANT"
+          ]
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^[0-9]{4,6}$"
+        }
+      }
+    }
+  }
+}

@@ -6,14 +6,20 @@
 //! Slice 2a delivers the data layer: connection management (`db`), the migration
 //! set (`migrations`), start-up bootstrap with pre-upgrade backup (`bootstrap`),
 //! the transaction boundary (`tx`), the audit hash chain (`audit`) and the
-//! integrity checks (`integrity`). Repositories land in later slices.
+//! integrity checks (`integrity`). Slice 2b adds the seed importer (`seed`), the
+//! search index (`fts`), PIN hashing (`secret`) and the checks behind `sl-cli`
+//! (`maintenance`). Repositories land in later slices.
 
 pub mod audit;
 pub mod bootstrap;
 pub mod db;
 pub mod error;
+pub mod fts;
 pub mod integrity;
+pub mod maintenance;
 pub mod migrations;
+pub mod secret;
+pub mod seed;
 pub mod tx;
 
 pub use bootstrap::{BootstrapReport, bootstrap};

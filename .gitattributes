@@ -3,3 +3,5 @@
 # their bytes and break the hashes.
 *.sql text eol=lf
 CHECKSUMS text eol=lf
+# The seed fixture is compared byte for byte by the exporter check.
+fixtures/seed/*.json text eol=lf

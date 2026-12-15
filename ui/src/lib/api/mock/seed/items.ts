@@ -3,7 +3,7 @@ import { createPrng, randInt } from '../prng';
 import { marginBpOf, priceFromMargin } from '../rules/rounding';
 
 /** Vehicle keys used by the generator: [type letter, short code, brand, model, genuine make]. */
-const V = {
+export const V = {
   CT100: ['M', 'CT100', 'Bajaj', 'CT100', 'Bajaj Genuine'],
   DI125: ['M', 'DI125', 'Bajaj', 'Discover 125', 'Bajaj Genuine'],
   PU150: ['M', 'PU150', 'Bajaj', 'Pulsar 150', 'Bajaj Genuine'],
@@ -37,7 +37,7 @@ interface Spec {
   genuine?: boolean;
 }
 
-const MARGIN_BP: Record<string, number> = {
+export const MARGIN_BP: Record<string, number> = {
   BRK: 3800,
   CLU: 3500,
   CHN: 3200,

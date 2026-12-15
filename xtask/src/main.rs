@@ -5,6 +5,7 @@
 mod check_deps;
 mod check_migrations;
 mod ci;
+mod seed_export;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -13,6 +14,7 @@ fn main() {
         "check-deps" => check_deps::run(),
         "check-migrations" => check_migrations::run(),
         "ci" => ci::run(),
+        "seed-export" => seed_export::run(&args[1..]),
         "help" | "--help" | "-h" => {
             print_help();
             Ok(())
@@ -38,6 +40,8 @@ fn print_help() {
          COMMANDS:\n\
          \x20 check-deps        verify workspace dependency direction\n\
          \x20 check-migrations  verify applied migrations are unchanged since main\n\
-         \x20 ci                run local CI (fmt, clippy, check-deps, check-migrations, nextest)\n"
+         \x20 ci                run local CI (fmt, clippy, check-deps, check-migrations,\n\
+         \x20                   seed-export --check, nextest)\n\
+         \x20 seed-export       regenerate the seed fixture (--check: only verify it)\n"
     );
 }

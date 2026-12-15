@@ -1,5 +1,6 @@
 //! Local CI: runs the same checks as GitHub CI, in order (backend plan §9 slice 1):
-//! `fmt --check`, `clippy -D warnings`, `check-deps`, `check-migrations`, `nextest`.
+//! `fmt --check`, `clippy -D warnings`, `check-deps`, `check-migrations`,
+//! `seed-export --check`, `nextest`.
 
 use anyhow::{Result, bail};
 use std::process::Command;
@@ -33,6 +34,7 @@ pub fn run() -> Result<()> {
     )?;
     crate::check_deps::run()?;
     crate::check_migrations::run()?;
+    crate::seed_export::run(&["--check".to_string()])?;
     run_step(
         "cargo nextest run --locked --workspace",
         &["nextest", "run", "--locked", "--workspace"],

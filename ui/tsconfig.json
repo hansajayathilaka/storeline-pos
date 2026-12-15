@@ -21,6 +21,7 @@
     "src/**/*.ts",
     "src/**/*.svelte",
     "e2e/**/*.ts",
+    "scripts/**/*.ts",
     "vite.config.ts",
     "playwright.config.ts"
   ]

@@ -1,0 +1,4161 @@
+{
+  "format": "storeline-seed",
+  "version": 1,
+  "generated_from": "ui mock seed @ b3f03dd",
+  "company": {
+    "name": "Sumudu Motor Spares",
+    "proprietor": "W. A. Sumudu Perera",
+    "address1": "No. 45, Dambulla Road",
+    "address2": "Kurunegala",
+    "address3": "",
+    "phone1": "037 555 0145",
+    "phone2": "071 555 0145",
+    "email": "sales@sumudumotors.example",
+    "br_no": "WC/KU/1234",
+    "tax_reg_no": "",
+    "tagline": "Dealers of Motorcycle & Three-Wheeler Parts",
+    "footer": "Goods once sold cannot be returned without the invoice. Thank you!"
+  },
+  "categories": [
+    {
+      "short_code": "BRK",
+      "name": "BRAKES",
+      "default_margin_bp": 3800
+    },
+    {
+      "short_code": "CLU",
+      "name": "CLUTCH",
+      "default_margin_bp": 3500
+    },
+    {
+      "short_code": "CHN",
+      "name": "CHAIN & SPROCKET",
+      "default_margin_bp": 3200
+    },
+    {
+      "short_code": "SPK",
+      "name": "SPARK PLUGS",
+      "default_margin_bp": 4000
+    },
+    {
+      "short_code": "CAB",
+      "name": "CABLES",
+      "default_margin_bp": 5500
+    },
+    {
+      "short_code": "BLB",
+      "name": "BULBS & LAMPS",
+      "default_margin_bp": 5000
+    },
+    {
+      "short_code": "FLT",
+      "name": "FILTERS",
+      "default_margin_bp": 4500
+    },
+    {
+      "short_code": "PST",
+      "name": "PISTON & ENGINE",
+      "default_margin_bp": 3000
+    },
+    {
+      "short_code": "BRG",
+      "name": "BEARINGS",
+      "default_margin_bp": 4500
+    },
+    {
+      "short_code": "MIR",
+      "name": "MIRRORS",
+      "default_margin_bp": 4000
+    },
+    {
+      "short_code": "OIL",
+      "name": "LUBRICANTS",
+      "default_margin_bp": 1800
+    },
+    {
+      "short_code": "ELE",
+      "name": "ELECTRICAL",
+      "default_margin_bp": 3500
+    },
+    {
+      "short_code": "TYR",
+      "name": "TYRES & TUBES",
+      "default_margin_bp": 2200
+    },
+    {
+      "short_code": "LEV",
+      "name": "LEVERS & GRIPS",
+      "default_margin_bp": 5000
+    },
+    {
+      "short_code": "SUS",
+      "name": "SUSPENSION",
+      "default_margin_bp": 3300
+    },
+    {
+      "short_code": "LAB",
+      "name": "LABOUR",
+      "default_margin_bp": 0
+    },
+    {
+      "short_code": "SND",
+      "name": "SUNDRY",
+      "default_margin_bp": 0
+    }
+  ],
+  "makes": [
+    "BAJAJ GENUINE",
+    "TVS GENUINE",
+    "HONDA GENUINE",
+    "YAMAHA GENUINE",
+    "NGK",
+    "CASTROL",
+    "VALVOLINE",
+    "MOTUL",
+    "CEAT",
+    "MRF",
+    "DSI",
+    "EXIDE",
+    "PHILIPS",
+    "MINDA",
+    "ROLON",
+    "LOCAL"
+  ],
+  "vehicle_brands": [
+    "Bajaj",
+    "TVS",
+    "Honda",
+    "Yamaha"
+  ],
+  "vehicle_models": [
+    {
+      "brand": "Bajaj",
+      "name": "CT100",
+      "short_code": "CT100",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "Bajaj",
+      "name": "DISCOVER 125",
+      "short_code": "DI125",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "Bajaj",
+      "name": "PULSAR 150",
+      "short_code": "PU150",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "Bajaj",
+      "name": "PLATINA",
+      "short_code": "PLT",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "Bajaj",
+      "name": "BOXER",
+      "short_code": "BOXR",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "TVS",
+      "name": "APACHE",
+      "short_code": "APCH",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "Honda",
+      "name": "DIO",
+      "short_code": "DIO",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "Honda",
+      "name": "CD 125",
+      "short_code": "CD125",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "Yamaha",
+      "name": "FZ",
+      "short_code": "FZ",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "Yamaha",
+      "name": "RAY ZR",
+      "short_code": "RAYZR",
+      "vehicle_type": "M"
+    },
+    {
+      "brand": "Bajaj",
+      "name": "RE",
+      "short_code": "RE205",
+      "vehicle_type": "T"
+    },
+    {
+      "brand": "Bajaj",
+      "name": "RE 4S",
+      "short_code": "RE4S",
+      "vehicle_type": "T"
+    },
+    {
+      "brand": "TVS",
+      "name": "KING",
+      "short_code": "KING",
+      "vehicle_type": "T"
+    }
+  ],
+  "countries": [
+    "China",
+    "India",
+    "Japan",
+    "Sri Lanka",
+    "Thailand"
+  ],
+  "units": [
+    {
+      "code": "PCS",
+      "name": "Pieces",
+      "allows_decimal": false
+    },
+    {
+      "code": "SET",
+      "name": "Set",
+      "allows_decimal": false
+    },
+    {
+      "code": "PAIR",
+      "name": "Pair",
+      "allows_decimal": false
+    },
+    {
+      "code": "L",
+      "name": "Litre",
+      "allows_decimal": true
+    },
+    {
+      "code": "M",
+      "name": "Metre",
+      "allows_decimal": true
+    },
+    {
+      "code": "KG",
+      "name": "Kilogram",
+      "allows_decimal": true
+    },
+    {
+      "code": "HR",
+      "name": "Hour",
+      "allows_decimal": true
+    }
+  ],
+  "banks": [
+    {
+      "code": "BOC",
+      "name": "Bank of Ceylon"
+    },
+    {
+      "code": "PEOPLES",
+      "name": "People's Bank"
+    },
+    {
+      "code": "COMBANK",
+      "name": "Commercial Bank of Ceylon"
+    },
+    {
+      "code": "HNB",
+      "name": "Hatton National Bank"
+    },
+    {
+      "code": "SAMPATH",
+      "name": "Sampath Bank"
+    },
+    {
+      "code": "SEYLAN",
+      "name": "Seylan Bank"
+    },
+    {
+      "code": "NTB",
+      "name": "Nations Trust Bank"
+    },
+    {
+      "code": "DFCC",
+      "name": "DFCC Bank"
+    }
+  ],
+  "suppliers": [
+    {
+      "code": "S001",
+      "name": "Ceylon Auto Distributors",
+      "short_name": "CEYLON",
+      "city": "Colombo",
+      "mobile": "011 555 0201",
+      "terms_days": 45,
+      "is_active": true
+    },
+    {
+      "code": "S002",
+      "name": "Pettah Motor Traders",
+      "short_name": "PETTAH",
+      "city": "Colombo",
+      "mobile": "011 555 0202",
+      "terms_days": 30,
+      "is_active": true
+    },
+    {
+      "code": "S003",
+      "name": "Kandy Spares Importers",
+      "short_name": "KANDY",
+      "city": "Kandy",
+      "mobile": "081 555 0203",
+      "terms_days": 60,
+      "is_active": true
+    },
+    {
+      "code": "S004",
+      "name": "Rolon Lanka Agencies",
+      "short_name": "ROLON",
+      "city": "Colombo",
+      "mobile": "011 555 0204",
+      "terms_days": 45,
+      "is_active": true
+    },
+    {
+      "code": "S005",
+      "name": "Island Lubricants",
+      "short_name": "ISLAND",
+      "city": "Colombo",
+      "mobile": "011 555 0205",
+      "terms_days": 30,
+      "is_active": true
+    },
+    {
+      "code": "S006",
+      "name": "NGK Lanka Distribution",
+      "short_name": "NGK",
+      "city": "Colombo",
+      "mobile": "011 555 0206",
+      "terms_days": 30,
+      "is_active": true
+    },
+    {
+      "code": "S007",
+      "name": "Kurunegala Parts Depot",
+      "short_name": "KURUNEGA",
+      "city": "Kurunegala",
+      "mobile": "037 555 0207",
+      "terms_days": 30,
+      "is_active": true
+    },
+    {
+      "code": "S008",
+      "name": "Samarasinghe Tyre Traders",
+      "short_name": "SAMARASI",
+      "city": "Kandy",
+      "mobile": "081 555 0208",
+      "terms_days": 60,
+      "is_active": true
+    },
+    {
+      "code": "S009",
+      "name": "Metro Bearings Co",
+      "short_name": "METRO",
+      "city": "Colombo",
+      "mobile": "011 555 0209",
+      "terms_days": 45,
+      "is_active": true
+    },
+    {
+      "code": "S010",
+      "name": "Lanka Battery House",
+      "short_name": "LANKA",
+      "city": "Colombo",
+      "mobile": "011 555 0210",
+      "terms_days": 30,
+      "is_active": true
+    },
+    {
+      "code": "S011",
+      "name": "Hillside Auto Imports",
+      "short_name": "HILLSIDE",
+      "city": "Kandy",
+      "mobile": "081 555 0211",
+      "terms_days": 60,
+      "is_active": true
+    },
+    {
+      "code": "S012",
+      "name": "Wayamba Motor Spares",
+      "short_name": "WAYAMBA",
+      "city": "Kurunegala",
+      "mobile": "037 555 0212",
+      "terms_days": 30,
+      "is_active": true
+    },
+    {
+      "code": "S013",
+      "name": "Orient Electricals",
+      "short_name": "ORIENT",
+      "city": "Colombo",
+      "mobile": "011 555 0213",
+      "terms_days": 45,
+      "is_active": true
+    },
+    {
+      "code": "S014",
+      "name": "Sathosa Cable Works",
+      "short_name": "SATHOSA",
+      "city": "Colombo",
+      "mobile": "011 555 0214",
+      "terms_days": 30,
+      "is_active": true
+    },
+    {
+      "code": "S015",
+      "name": "Mahaweli Filter Centre",
+      "short_name": "MAHAWELI",
+      "city": "Kandy",
+      "mobile": "081 555 0215",
+      "terms_days": 45,
+      "is_active": true
+    }
+  ],
+  "customers": [
+    {
+      "code": "L0001",
+      "name": "Lakmal Auto Garage",
+      "address1": "10, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "071 555 0111",
+      "phone": "",
+      "group": "MECHANIC",
+      "credit_limit": 5000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "A0001",
+      "name": "Ajith Kumara",
+      "address1": "17, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "077 555 0112",
+      "phone": "",
+      "group": "RETAIL",
+      "credit_limit": 0,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "B0001",
+      "name": "Bandara Motor Works",
+      "address1": "24, Main Street",
+      "address2": "Kuliyapitiya",
+      "address3": "",
+      "city": "Kuliyapitiya",
+      "mobile": "071 555 0113",
+      "phone": "",
+      "group": "MECHANIC",
+      "credit_limit": 10000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "C0001",
+      "name": "Chaminda Perera",
+      "address1": "31, Main Street",
+      "address2": "Wariyapola",
+      "address3": "",
+      "city": "Wariyapola",
+      "mobile": "070 555 0114",
+      "phone": "",
+      "group": "RETAIL",
+      "credit_limit": 0,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "D0001",
+      "name": "Dinesh Cycle Centre",
+      "address1": "38, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "077 555 0115",
+      "phone": "",
+      "group": "TRADE",
+      "credit_limit": 25000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "F0001",
+      "name": "Fazil Motors",
+      "address1": "45, Main Street",
+      "address2": "Puttalam",
+      "address3": "",
+      "city": "Puttalam",
+      "mobile": "072 555 0116",
+      "phone": "",
+      "group": "TRADE",
+      "credit_limit": 20000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "G0001",
+      "name": "Gamini Three-Wheel Service",
+      "address1": "52, Main Street",
+      "address2": "Narammala",
+      "address3": "",
+      "city": "Narammala",
+      "mobile": "071 555 0117",
+      "phone": "",
+      "group": "MECHANIC",
+      "credit_limit": 7500000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "H0001",
+      "name": "Hasitha Weerasinghe",
+      "address1": "59, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "076 555 0118",
+      "phone": "",
+      "group": "RETAIL",
+      "credit_limit": 0,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "I0001",
+      "name": "Imran Auto Care",
+      "address1": "66, Main Street",
+      "address2": "Chilaw",
+      "address3": "",
+      "city": "Chilaw",
+      "mobile": "077 555 0119",
+      "phone": "",
+      "group": "MECHANIC",
+      "credit_limit": 6000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "J0001",
+      "name": "Janaka Garage",
+      "address1": "73, Main Street",
+      "address2": "Polgahawela",
+      "address3": "",
+      "city": "Polgahawela",
+      "mobile": "071 555 0120",
+      "phone": "",
+      "group": "MECHANIC",
+      "credit_limit": 8000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "K0001",
+      "name": "Kumar Tyre House",
+      "address1": "80, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "037 555 0121",
+      "phone": "",
+      "group": "TRADE",
+      "credit_limit": 15000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "L0002",
+      "name": "Lasantha Silva",
+      "address1": "87, Main Street",
+      "address2": "Alawwa",
+      "address3": "",
+      "city": "Alawwa",
+      "mobile": "070 555 0122",
+      "phone": "",
+      "group": "RETAIL",
+      "credit_limit": 0,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "M0001",
+      "name": "Mohamed Rizwan",
+      "address1": "94, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "077 555 0123",
+      "phone": "",
+      "group": "RETAIL",
+      "credit_limit": 0,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "N0001",
+      "name": "Nadeeka Motor Garage",
+      "address1": "11, Main Street",
+      "address2": "Mawathagama",
+      "address3": "",
+      "city": "Mawathagama",
+      "mobile": "071 555 0124",
+      "phone": "",
+      "group": "MECHANIC",
+      "credit_limit": 6000000,
+      "credit_days": 30,
+      "on_hold": true,
+      "is_active": true
+    },
+    {
+      "code": "O0001",
+      "name": "Oshada Rathnayake",
+      "address1": "18, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "076 555 0125",
+      "phone": "",
+      "group": "RETAIL",
+      "credit_limit": 0,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "P0001",
+      "name": "Pradeep Bike Mart",
+      "address1": "25, Main Street",
+      "address2": "Kegalle",
+      "address3": "",
+      "city": "Kegalle",
+      "mobile": "077 555 0126",
+      "phone": "",
+      "group": "TRADE",
+      "credit_limit": 30000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "R0001",
+      "name": "Rajan Auto Parts",
+      "address1": "32, Main Street",
+      "address2": "Dambulla",
+      "address3": "",
+      "city": "Dambulla",
+      "mobile": "077 555 0127",
+      "phone": "",
+      "group": "TRADE",
+      "credit_limit": 12000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "S0001",
+      "name": "Saman Kumara",
+      "address1": "39, Main Street",
+      "address2": "Maho",
+      "address3": "",
+      "city": "Maho",
+      "mobile": "071 555 0128",
+      "phone": "",
+      "group": "RETAIL",
+      "credit_limit": 0,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "T0001",
+      "name": "Thilak Service Station",
+      "address1": "46, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "037 555 0129",
+      "phone": "",
+      "group": "MECHANIC",
+      "credit_limit": 7000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "U0001",
+      "name": "Upul Jayawardena",
+      "address1": "53, Main Street",
+      "address2": "Ibbagamuwa",
+      "address3": "",
+      "city": "Ibbagamuwa",
+      "mobile": "070 555 0130",
+      "phone": "",
+      "group": "OTHER",
+      "credit_limit": 0,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "V0001",
+      "name": "Vimal Motor Repairs",
+      "address1": "60, Main Street",
+      "address2": "Bingiriya",
+      "address3": "",
+      "city": "Bingiriya",
+      "mobile": "071 555 0131",
+      "phone": "",
+      "group": "MECHANIC",
+      "credit_limit": 5000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "W0001",
+      "name": "Wijesekara Transport",
+      "address1": "67, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "037 555 0132",
+      "phone": "",
+      "group": "OTHER",
+      "credit_limit": 10000000,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "Y0001",
+      "name": "Yasantha Perera",
+      "address1": "74, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "077 555 0133",
+      "phone": "",
+      "group": "RETAIL",
+      "credit_limit": 0,
+      "credit_days": 0,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "Z0001",
+      "name": "Zubair Hardware & Spares",
+      "address1": "81, Main Street",
+      "address2": "Puttalam",
+      "address3": "",
+      "city": "Puttalam",
+      "mobile": "072 555 0134",
+      "phone": "",
+      "group": "TRADE",
+      "credit_limit": 18000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    },
+    {
+      "code": "A0002",
+      "name": "Ariyaratne Auto",
+      "address1": "88, Main Street",
+      "address2": "Kurunegala",
+      "address3": "",
+      "city": "Kurunegala",
+      "mobile": "071 555 0135",
+      "phone": "",
+      "group": "MECHANIC",
+      "credit_limit": 6000000,
+      "credit_days": 30,
+      "on_hold": false,
+      "is_active": true
+    }
+  ],
+  "mechanics": [
+    {
+      "code": "A-01",
+      "name": "Sunil Fernando",
+      "garage_name": "Sunil Motors",
+      "mobile": "071 555 0311",
+      "commission_rate_bp": 500,
+      "is_active": true
+    },
+    {
+      "code": "A-02",
+      "name": "Ravi Chandran",
+      "garage_name": "Ravi Bike Works",
+      "mobile": "077 555 0312",
+      "commission_rate_bp": 500,
+      "is_active": true
+    },
+    {
+      "code": "A-03",
+      "name": "Mohamed Nazeer",
+      "garage_name": "Nazeer Auto",
+      "mobile": "072 555 0313",
+      "commission_rate_bp": 400,
+      "is_active": true
+    },
+    {
+      "code": "A-04",
+      "name": "Tissa Kumara",
+      "garage_name": "Tissa Garage",
+      "mobile": "071 555 0314",
+      "commission_rate_bp": 500,
+      "is_active": true
+    },
+    {
+      "code": "A-05",
+      "name": "Anura Silva",
+      "garage_name": "Silva Three-Wheel Service",
+      "mobile": "070 555 0315",
+      "commission_rate_bp": 600,
+      "is_active": true
+    },
+    {
+      "code": "A-06",
+      "name": "Kamal Perera",
+      "garage_name": "Kamal Motor House",
+      "mobile": "076 555 0316",
+      "commission_rate_bp": 0,
+      "is_active": true
+    },
+    {
+      "code": "A-07",
+      "name": "Wasantha Bandara",
+      "garage_name": "Bandara Repairs",
+      "mobile": "071 555 0317",
+      "commission_rate_bp": 500,
+      "is_active": true
+    },
+    {
+      "code": "A-08",
+      "name": "Priyantha Jayalath",
+      "garage_name": "Jayalath Motors",
+      "mobile": "077 555 0318",
+      "commission_rate_bp": 0,
+      "is_active": true
+    }
+  ],
+  "items": [
+    {
+      "code": "MBRK CT100 01",
+      "part_no": "BA82480",
+      "description": "Brake shoe set rear - CT100",
+      "category": "BRK",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-04-3",
+      "selling_price": 89500,
+      "min_price": null,
+      "last_cost": 65000,
+      "margin_bp": 3769,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 7000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S006",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [
+        "MBRK CT100 02"
+      ],
+      "is_active": true
+    },
+    {
+      "code": "MBRK DI125 01",
+      "part_no": "BA32251",
+      "description": "Brake shoe set rear - Discover 125",
+      "category": "BRK",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-05-1",
+      "selling_price": 99000,
+      "min_price": null,
+      "last_cost": 72000,
+      "margin_bp": 3750,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 7000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S005",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "DISCOVER 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MBRK PU150 01",
+      "part_no": "BA40881",
+      "description": "Brake shoe set rear - Pulsar 150",
+      "category": "BRK",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-10-1",
+      "selling_price": 107500,
+      "min_price": null,
+      "last_cost": 78000,
+      "margin_bp": 3782,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 7000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S014",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MBRK PLT 01",
+      "part_no": "BA95346",
+      "description": "Brake shoe set rear - Platina",
+      "category": "BRK",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-05-4",
+      "selling_price": 88000,
+      "min_price": null,
+      "last_cost": 64000,
+      "margin_bp": 3750,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 6000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S006",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MBRK BOXR 01",
+      "part_no": "BA29435",
+      "description": "Brake shoe set rear - Boxer",
+      "category": "BRK",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-12-2",
+      "selling_price": 95000,
+      "min_price": null,
+      "last_cost": 69000,
+      "margin_bp": 3768,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 4000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "BOXER"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MBRK CD125 01",
+      "part_no": "HO59424",
+      "description": "Brake shoe set rear - CD 125",
+      "category": "BRK",
+      "make": "HONDA GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-04-2",
+      "selling_price": 83000,
+      "min_price": null,
+      "last_cost": 60000,
+      "margin_bp": 3833,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 2000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S012",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Honda",
+          "model": "CD 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "TBRK RE205 01",
+      "part_no": "BA21855",
+      "description": "Brake shoe set rear - RE",
+      "category": "BRK",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-05-2",
+      "selling_price": 145000,
+      "min_price": null,
+      "last_cost": 105000,
+      "margin_bp": 3810,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 6000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S008",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "RE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MBRK PU150 02",
+      "part_no": "BA39696",
+      "description": "Disc pad front - Pulsar 150",
+      "category": "BRK",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-12-1",
+      "selling_price": 145000,
+      "min_price": null,
+      "last_cost": 120000,
+      "margin_bp": 2083,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 3000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MBRK FZ 01",
+      "part_no": "YA31400",
+      "description": "Disc pad front - FZ",
+      "category": "BRK",
+      "make": "YAMAHA GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-10-1",
+      "selling_price": 227500,
+      "min_price": null,
+      "last_cost": 165000,
+      "margin_bp": 3788,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 8000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S007",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Yamaha",
+          "model": "FZ"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MBRK APCH 01",
+      "part_no": "TV88264",
+      "description": "Disc pad front - Apache",
+      "category": "BRK",
+      "make": "TVS GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-01-1",
+      "selling_price": 214000,
+      "min_price": null,
+      "last_cost": 155000,
+      "margin_bp": 3806,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 7000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S015",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "TVS",
+          "model": "APACHE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MBRK CT100 02",
+      "part_no": "",
+      "description": "Brake shoe set rear - CT100 (Rolon)",
+      "category": "BRK",
+      "make": "ROLON",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-08-2",
+      "selling_price": 71500,
+      "min_price": null,
+      "last_cost": 52000,
+      "margin_bp": 3750,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 4000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [
+        "MBRK CT100 01"
+      ],
+      "is_active": true
+    },
+    {
+      "code": "MCLU CT100 01",
+      "part_no": "BA11452",
+      "description": "Clutch plate set - CT100",
+      "category": "CLU",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-05-4",
+      "selling_price": 182000,
+      "min_price": null,
+      "last_cost": 135000,
+      "margin_bp": 3481,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 7000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S009",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCLU DI125 01",
+      "part_no": "BA86329",
+      "description": "Clutch plate set - Discover 125",
+      "category": "CLU",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-07-4",
+      "selling_price": 195500,
+      "min_price": null,
+      "last_cost": 145000,
+      "margin_bp": 3483,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "DISCOVER 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCLU PU150 01",
+      "part_no": "BA81768",
+      "description": "Clutch plate set - Pulsar 150",
+      "category": "CLU",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-12-3",
+      "selling_price": 236000,
+      "min_price": null,
+      "last_cost": 175000,
+      "margin_bp": 3486,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 5000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCLU PLT 01",
+      "part_no": "BA85410",
+      "description": "Clutch plate set - Platina",
+      "category": "CLU",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-07-2",
+      "selling_price": 175500,
+      "min_price": null,
+      "last_cost": 130000,
+      "margin_bp": 3500,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 6000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S011",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "TCLU RE205 01",
+      "part_no": "BA66284",
+      "description": "Clutch plate set - RE",
+      "category": "CLU",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "A-03-2",
+      "selling_price": 357500,
+      "min_price": null,
+      "last_cost": 265000,
+      "margin_bp": 3491,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 6000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "RE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCLU CT100 02",
+      "part_no": "BA40450",
+      "description": "Clutch cable - CT100",
+      "category": "CLU",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "A-07-1",
+      "selling_price": 29500,
+      "min_price": null,
+      "last_cost": 22000,
+      "margin_bp": 3409,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 8000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCLU PU150 02",
+      "part_no": "BA57914",
+      "description": "Clutch cable - Pulsar 150",
+      "category": "CLU",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "A-02-3",
+      "selling_price": 35000,
+      "min_price": null,
+      "last_cost": 26000,
+      "margin_bp": 3462,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 7000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S008",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCLU PLT 02",
+      "part_no": "BA15081",
+      "description": "Clutch cable - Platina",
+      "category": "CLU",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "A-06-2",
+      "selling_price": 31000,
+      "min_price": null,
+      "last_cost": 23000,
+      "margin_bp": 3478,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 8000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S009",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCLU BOXR 01",
+      "part_no": "BA68131",
+      "description": "Clutch cable - Boxer",
+      "category": "CLU",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "A-05-2",
+      "selling_price": 32500,
+      "min_price": null,
+      "last_cost": 24000,
+      "margin_bp": 3542,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 6000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "BOXER"
+        }
+      ],
+      "equivalents": [],
+      "is_active": false
+    },
+    {
+      "code": "MCLU CD125 01",
+      "part_no": "HO57283",
+      "description": "Clutch cable - CD 125",
+      "category": "CLU",
+      "make": "HONDA GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "A-01-4",
+      "selling_price": 29000,
+      "min_price": null,
+      "last_cost": 21500,
+      "margin_bp": 3488,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 3000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S013",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Honda",
+          "model": "CD 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCHN CT100 01",
+      "part_no": "BA29739",
+      "description": "Chain sprocket kit - CT100",
+      "category": "CHN",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "B-12-1",
+      "selling_price": 323500,
+      "min_price": null,
+      "last_cost": 245000,
+      "margin_bp": 3204,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 5000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S001",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [
+        "MCHN CT100 02"
+      ],
+      "is_active": true
+    },
+    {
+      "code": "MCHN DI125 01",
+      "part_no": "BA17759",
+      "description": "Chain sprocket kit - Discover 125",
+      "category": "CHN",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "B-04-1",
+      "selling_price": 350000,
+      "min_price": null,
+      "last_cost": 265000,
+      "margin_bp": 3208,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "DISCOVER 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCHN PU150 01",
+      "part_no": "BA42536",
+      "description": "Chain sprocket kit - Pulsar 150",
+      "category": "CHN",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "B-11-1",
+      "selling_price": 416000,
+      "min_price": null,
+      "last_cost": 315000,
+      "margin_bp": 3206,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 6000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S013",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCHN PLT 01",
+      "part_no": "BA17571",
+      "description": "Chain sprocket kit - Platina",
+      "category": "CHN",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "B-04-4",
+      "selling_price": 330000,
+      "min_price": null,
+      "last_cost": 250000,
+      "margin_bp": 3200,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 2000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S013",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCHN BOXR 01",
+      "part_no": "BA96728",
+      "description": "Chain sprocket kit - Boxer",
+      "category": "CHN",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "B-09-1",
+      "selling_price": 343000,
+      "min_price": null,
+      "last_cost": 260000,
+      "margin_bp": 3192,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 8000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "BOXER"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCHN APCH 01",
+      "part_no": "TV23604",
+      "description": "Chain sprocket kit - Apache",
+      "category": "CHN",
+      "make": "TVS GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "B-09-4",
+      "selling_price": 435500,
+      "min_price": null,
+      "last_cost": 330000,
+      "margin_bp": 3197,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S013",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "TVS",
+          "model": "APACHE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCHN CD125 01",
+      "part_no": "HO52285",
+      "description": "Chain sprocket kit - CD 125",
+      "category": "CHN",
+      "make": "HONDA GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "B-07-3",
+      "selling_price": 356500,
+      "min_price": null,
+      "last_cost": 270000,
+      "margin_bp": 3204,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 5000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S005",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Honda",
+          "model": "CD 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCHN FZ 01",
+      "part_no": "YA47217",
+      "description": "Chain sprocket kit - FZ",
+      "category": "CHN",
+      "make": "YAMAHA GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "B-04-4",
+      "selling_price": 462000,
+      "min_price": null,
+      "last_cost": 350000,
+      "margin_bp": 3200,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 6000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Yamaha",
+          "model": "FZ"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCHN CT100 02",
+      "part_no": "",
+      "description": "Chain sprocket kit - CT100 (Rolon)",
+      "category": "CHN",
+      "make": "ROLON",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "B-08-2",
+      "selling_price": 257500,
+      "min_price": null,
+      "last_cost": 195000,
+      "margin_bp": 3205,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 6000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [
+        "MCHN CT100 01"
+      ],
+      "is_active": true
+    },
+    {
+      "code": "MSPK CT100 01",
+      "part_no": "",
+      "description": "Spark plug NGK D8EA - CT100",
+      "category": "SPK",
+      "make": "NGK",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-10-2",
+      "selling_price": 53000,
+      "min_price": null,
+      "last_cost": 38000,
+      "margin_bp": 3947,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 6000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S015",
+      "barcodes": [
+        "4791000241604"
+      ],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSPK DI125 01",
+      "part_no": "",
+      "description": "Spark plug NGK CR7HSA - Discover 125",
+      "category": "SPK",
+      "make": "NGK",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-09-2",
+      "selling_price": 63000,
+      "min_price": null,
+      "last_cost": 45000,
+      "margin_bp": 4000,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 8000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "DISCOVER 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSPK PU150 01",
+      "part_no": "",
+      "description": "Spark plug NGK CR8EIX - Pulsar 150",
+      "category": "SPK",
+      "make": "NGK",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-02-3",
+      "selling_price": 161000,
+      "min_price": null,
+      "last_cost": 115000,
+      "margin_bp": 4000,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 4000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S007",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSPK PLT 01",
+      "part_no": "",
+      "description": "Spark plug NGK C7HSA - Platina",
+      "category": "SPK",
+      "make": "NGK",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-10-3",
+      "selling_price": 54500,
+      "min_price": null,
+      "last_cost": 39000,
+      "margin_bp": 3974,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 8000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSPK APCH 01",
+      "part_no": "",
+      "description": "Spark plug NGK CR8E - Apache",
+      "category": "SPK",
+      "make": "NGK",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-12-1",
+      "selling_price": 73000,
+      "min_price": null,
+      "last_cost": 52000,
+      "margin_bp": 4038,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 2000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "TVS",
+          "model": "APACHE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSPK FZ 01",
+      "part_no": "",
+      "description": "Spark plug NGK CR7HIX - FZ",
+      "category": "SPK",
+      "make": "NGK",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-06-4",
+      "selling_price": 147000,
+      "min_price": null,
+      "last_cost": 105000,
+      "margin_bp": 4000,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 3000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S014",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Yamaha",
+          "model": "FZ"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSPK DIO 01",
+      "part_no": "",
+      "description": "Spark plug NGK CR7HSA - Dio",
+      "category": "SPK",
+      "make": "NGK",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-04-3",
+      "selling_price": 60000,
+      "min_price": null,
+      "last_cost": 43000,
+      "margin_bp": 3953,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 3000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S001",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Honda",
+          "model": "DIO"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "TSPK RE205 01",
+      "part_no": "",
+      "description": "Spark plug NGK B6HS - RE",
+      "category": "SPK",
+      "make": "NGK",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-05-1",
+      "selling_price": 50500,
+      "min_price": null,
+      "last_cost": 36000,
+      "margin_bp": 4028,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 2000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "RE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCAB CT100 01",
+      "part_no": "BA26982",
+      "description": "Throttle cable - CT100",
+      "category": "CAB",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-05-2",
+      "selling_price": 32500,
+      "min_price": null,
+      "last_cost": 21000,
+      "margin_bp": 5476,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 8000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCAB DI125 01",
+      "part_no": "BA77484",
+      "description": "Throttle cable - Discover 125",
+      "category": "CAB",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-09-3",
+      "selling_price": 35500,
+      "min_price": null,
+      "last_cost": 23000,
+      "margin_bp": 5435,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 8000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S005",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "DISCOVER 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": false
+    },
+    {
+      "code": "MCAB PU150 01",
+      "part_no": "BA27944",
+      "description": "Throttle cable - Pulsar 150",
+      "category": "CAB",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-02-3",
+      "selling_price": 38500,
+      "min_price": null,
+      "last_cost": 25000,
+      "margin_bp": 5400,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 7000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S005",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCAB PLT 01",
+      "part_no": "BA98362",
+      "description": "Throttle cable - Platina",
+      "category": "CAB",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-11-1",
+      "selling_price": 33000,
+      "min_price": null,
+      "last_cost": 21500,
+      "margin_bp": 5349,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 8000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S008",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCAB CT100 02",
+      "part_no": "BA50875",
+      "description": "Speedometer cable - CT100",
+      "category": "CAB",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-04-4",
+      "selling_price": 40000,
+      "min_price": null,
+      "last_cost": 26000,
+      "margin_bp": 5385,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 4000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S001",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MCAB PU150 02",
+      "part_no": "BA96523",
+      "description": "Speedometer cable - Pulsar 150",
+      "category": "CAB",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-05-2",
+      "selling_price": 45000,
+      "min_price": null,
+      "last_cost": 29000,
+      "margin_bp": 5517,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 4000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S005",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBLB H4 01",
+      "part_no": "",
+      "description": "Headlamp bulb 12V 35/35W",
+      "category": "BLB",
+      "make": "PHILIPS",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-06-3",
+      "selling_price": 25500,
+      "min_price": null,
+      "last_cost": 17000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 4000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S006",
+      "barcodes": [
+        "4791000322617"
+      ],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBLB LEDH4 01",
+      "part_no": "",
+      "description": "LED headlamp bulb H4 12V",
+      "category": "BLB",
+      "make": "PHILIPS",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-05-2",
+      "selling_price": 367500,
+      "min_price": null,
+      "last_cost": 245000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 2000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S005",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBLB IND10 01",
+      "part_no": "",
+      "description": "Indicator bulb 12V 10W",
+      "category": "BLB",
+      "make": "PHILIPS",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-01-4",
+      "selling_price": 18000,
+      "min_price": null,
+      "last_cost": 12000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 3000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S003",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBLB TL521 01",
+      "part_no": "",
+      "description": "Tail lamp bulb 12V 5/21W",
+      "category": "BLB",
+      "make": "PHILIPS",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-07-4",
+      "selling_price": 19500,
+      "min_price": null,
+      "last_cost": 13000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S014",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "TBLB RE6055 01",
+      "part_no": "",
+      "description": "Headlamp bulb halogen 12V 60/55W - three-wheeler",
+      "category": "BLB",
+      "make": "PHILIPS",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "C-05-3",
+      "selling_price": 57000,
+      "min_price": null,
+      "last_cost": 38000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 3000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT CT100 01",
+      "part_no": "BA38953",
+      "description": "Air filter - CT100",
+      "category": "FLT",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-09-3",
+      "selling_price": 69500,
+      "min_price": null,
+      "last_cost": 48000,
+      "margin_bp": 4479,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 3000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S006",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT DI125 01",
+      "part_no": "BA44400",
+      "description": "Air filter - Discover 125",
+      "category": "FLT",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-02-1",
+      "selling_price": 75500,
+      "min_price": null,
+      "last_cost": 52000,
+      "margin_bp": 4519,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 6000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S011",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "DISCOVER 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT PU150 01",
+      "part_no": "BA14934",
+      "description": "Air filter - Pulsar 150",
+      "category": "FLT",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-12-1",
+      "selling_price": 94000,
+      "min_price": null,
+      "last_cost": 65000,
+      "margin_bp": 4462,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 5000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S006",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT PLT 01",
+      "part_no": "BA92190",
+      "description": "Air filter - Platina",
+      "category": "FLT",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-11-4",
+      "selling_price": 71000,
+      "min_price": null,
+      "last_cost": 49000,
+      "margin_bp": 4490,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S005",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT APCH 01",
+      "part_no": "TV99565",
+      "description": "Air filter - Apache",
+      "category": "FLT",
+      "make": "TVS GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-10-2",
+      "selling_price": 90000,
+      "min_price": null,
+      "last_cost": 62000,
+      "margin_bp": 4516,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "TVS",
+          "model": "APACHE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT FZ 01",
+      "part_no": "YA74501",
+      "description": "Air filter - FZ",
+      "category": "FLT",
+      "make": "YAMAHA GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-01-4",
+      "selling_price": 113000,
+      "min_price": null,
+      "last_cost": 78000,
+      "margin_bp": 4487,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 2000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S015",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Yamaha",
+          "model": "FZ"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT DIO 01",
+      "part_no": "HO99061",
+      "description": "Air filter - Dio",
+      "category": "FLT",
+      "make": "HONDA GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-07-1",
+      "selling_price": 78000,
+      "min_price": null,
+      "last_cost": 54000,
+      "margin_bp": 4444,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 3000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Honda",
+          "model": "DIO"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT PU150 02",
+      "part_no": "BA78469",
+      "description": "Oil filter - Pulsar 150",
+      "category": "FLT",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-11-3",
+      "selling_price": 40500,
+      "min_price": null,
+      "last_cost": 28000,
+      "margin_bp": 4464,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 7000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S015",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT FZ 02",
+      "part_no": "YA51565",
+      "description": "Oil filter - FZ",
+      "category": "FLT",
+      "make": "YAMAHA GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-09-4",
+      "selling_price": 52000,
+      "min_price": null,
+      "last_cost": 36000,
+      "margin_bp": 4444,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 6000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Yamaha",
+          "model": "FZ"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MFLT APCH 02",
+      "part_no": "TV49125",
+      "description": "Oil filter - Apache",
+      "category": "FLT",
+      "make": "TVS GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "D-08-2",
+      "selling_price": 48000,
+      "min_price": null,
+      "last_cost": 33000,
+      "margin_bp": 4545,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 4000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "TVS",
+          "model": "APACHE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST CT100 01",
+      "part_no": "BA49679",
+      "description": "Piston kit STD - CT100",
+      "category": "PST",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-04-4",
+      "selling_price": 370500,
+      "min_price": null,
+      "last_cost": 285000,
+      "margin_bp": 3000,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 2000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST DI125 01",
+      "part_no": "BA35542",
+      "description": "Piston kit STD - Discover 125",
+      "category": "PST",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-04-2",
+      "selling_price": 403000,
+      "min_price": null,
+      "last_cost": 310000,
+      "margin_bp": 3000,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 8000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "DISCOVER 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST PU150 01",
+      "part_no": "BA55676",
+      "description": "Piston kit STD - Pulsar 150",
+      "category": "PST",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-08-2",
+      "selling_price": 468000,
+      "min_price": null,
+      "last_cost": 360000,
+      "margin_bp": 3000,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 5000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S008",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST PLT 01",
+      "part_no": "BA65540",
+      "description": "Piston kit STD - Platina",
+      "category": "PST",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-05-2",
+      "selling_price": 377000,
+      "min_price": null,
+      "last_cost": 290000,
+      "margin_bp": 3000,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 4000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S003",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST BOXR 01",
+      "part_no": "BA64553",
+      "description": "Piston kit STD - Boxer",
+      "category": "PST",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-06-3",
+      "selling_price": 390000,
+      "min_price": null,
+      "last_cost": 300000,
+      "margin_bp": 3000,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 4000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S012",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "BOXER"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST APCH 01",
+      "part_no": "TV28031",
+      "description": "Piston kit STD - Apache",
+      "category": "PST",
+      "make": "TVS GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-07-4",
+      "selling_price": 494000,
+      "min_price": null,
+      "last_cost": 380000,
+      "margin_bp": 3000,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 2000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "TVS",
+          "model": "APACHE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST CT100 02",
+      "part_no": "BA76257",
+      "description": "Head gasket set - CT100",
+      "category": "PST",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-07-3",
+      "selling_price": 58500,
+      "min_price": null,
+      "last_cost": 45000,
+      "margin_bp": 3000,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 5000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST DI125 02",
+      "part_no": "BA97851",
+      "description": "Head gasket set - Discover 125",
+      "category": "PST",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-07-3",
+      "selling_price": 67500,
+      "min_price": null,
+      "last_cost": 52000,
+      "margin_bp": 2981,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 5000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S001",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "DISCOVER 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST PU150 02",
+      "part_no": "BA69539",
+      "description": "Head gasket set - Pulsar 150",
+      "category": "PST",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-03-4",
+      "selling_price": 88500,
+      "min_price": null,
+      "last_cost": 68000,
+      "margin_bp": 3015,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 5000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S012",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MPST PLT 02",
+      "part_no": "BA26385",
+      "description": "Head gasket set - Platina",
+      "category": "PST",
+      "make": "BAJAJ GENUINE",
+      "unit": "SET",
+      "is_stock": true,
+      "bin_location": "E-12-3",
+      "selling_price": 60000,
+      "min_price": null,
+      "last_cost": 46000,
+      "margin_bp": 3043,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 3000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S015",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBRG 6201 01",
+      "part_no": "",
+      "description": "Ball bearing 6201-2RS",
+      "category": "BRG",
+      "make": "LOCAL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "F-02-4",
+      "selling_price": 27500,
+      "min_price": null,
+      "last_cost": 19000,
+      "margin_bp": 4474,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 2000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBRG 6202 01",
+      "part_no": "",
+      "description": "Ball bearing 6202-2RS",
+      "category": "BRG",
+      "make": "LOCAL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "F-07-2",
+      "selling_price": 30500,
+      "min_price": null,
+      "last_cost": 21000,
+      "margin_bp": 4524,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 4000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S007",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBRG 6203 01",
+      "part_no": "",
+      "description": "Ball bearing 6203-2RS",
+      "category": "BRG",
+      "make": "LOCAL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "F-05-2",
+      "selling_price": 35000,
+      "min_price": null,
+      "last_cost": 24000,
+      "margin_bp": 4583,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 4000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S012",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBRG 6301 01",
+      "part_no": "",
+      "description": "Ball bearing 6301-2RS",
+      "category": "BRG",
+      "make": "LOCAL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "F-08-1",
+      "selling_price": 48000,
+      "min_price": null,
+      "last_cost": 33000,
+      "margin_bp": 4545,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 2000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S015",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBRG 6004 01",
+      "part_no": "",
+      "description": "Ball bearing 6004-2RS",
+      "category": "BRG",
+      "make": "LOCAL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "F-02-4",
+      "selling_price": 55000,
+      "min_price": null,
+      "last_cost": 38000,
+      "margin_bp": 4474,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 2000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GBRG 6205 01",
+      "part_no": "",
+      "description": "Ball bearing 6205-2RS",
+      "category": "BRG",
+      "make": "LOCAL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "F-08-3",
+      "selling_price": 62000,
+      "min_price": null,
+      "last_cost": 43000,
+      "margin_bp": 4419,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 2000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S014",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MMIR CT100 01",
+      "part_no": "",
+      "description": "Rear view mirror pair - CT100",
+      "category": "MIR",
+      "make": "MINDA",
+      "unit": "PAIR",
+      "is_stock": true,
+      "bin_location": "G-07-1",
+      "selling_price": 109000,
+      "min_price": null,
+      "last_cost": 78000,
+      "margin_bp": 3974,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 3000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S007",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MMIR PU150 01",
+      "part_no": "",
+      "description": "Rear view mirror pair - Pulsar 150",
+      "category": "MIR",
+      "make": "MINDA",
+      "unit": "PAIR",
+      "is_stock": true,
+      "bin_location": "G-12-2",
+      "selling_price": 133000,
+      "min_price": null,
+      "last_cost": 95000,
+      "margin_bp": 4000,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 3000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S014",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MMIR DIO 01",
+      "part_no": "",
+      "description": "Rear view mirror pair - Dio",
+      "category": "MIR",
+      "make": "MINDA",
+      "unit": "PAIR",
+      "is_stock": true,
+      "bin_location": "G-09-1",
+      "selling_price": 115000,
+      "min_price": null,
+      "last_cost": 82000,
+      "margin_bp": 4024,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Honda",
+          "model": "DIO"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "TMIR RE205 01",
+      "part_no": "",
+      "description": "Side mirror - three-wheeler",
+      "category": "MIR",
+      "make": "LOCAL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "G-10-2",
+      "selling_price": 87000,
+      "min_price": null,
+      "last_cost": 62000,
+      "margin_bp": 4032,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 6000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S008",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "RE"
+        },
+        {
+          "brand": "Bajaj",
+          "model": "RE 4S"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MOIL 4T2050 01",
+      "part_no": "",
+      "description": "Engine oil 4T 20W-50 1 L - Castrol GTX",
+      "category": "OIL",
+      "make": "CASTROL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "H-04-1",
+      "selling_price": 139000,
+      "min_price": null,
+      "last_cost": 118000,
+      "margin_bp": 1780,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 6000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S008",
+      "barcodes": [
+        "4791000010408"
+      ],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [
+        "MOIL 4T2050 02",
+        "MOIL 4T2050 03"
+      ],
+      "is_active": true
+    },
+    {
+      "code": "MOIL 4T2050 02",
+      "part_no": "",
+      "description": "Engine oil 4T 20W-50 1 L - Valvoline",
+      "category": "OIL",
+      "make": "VALVOLINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "H-12-4",
+      "selling_price": 128500,
+      "min_price": null,
+      "last_cost": 109000,
+      "margin_bp": 1789,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 5000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S004",
+      "barcodes": [
+        "4791000089725"
+      ],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [
+        "MOIL 4T2050 01",
+        "MOIL 4T2050 03"
+      ],
+      "is_active": true
+    },
+    {
+      "code": "MOIL 4T2050 03",
+      "part_no": "",
+      "description": "Engine oil 4T 20W-50 1 L - Motul 3000",
+      "category": "OIL",
+      "make": "MOTUL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "H-03-1",
+      "selling_price": 194500,
+      "min_price": null,
+      "last_cost": 165000,
+      "margin_bp": 1788,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 5000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S008",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [
+        "MOIL 4T2050 01",
+        "MOIL 4T2050 02"
+      ],
+      "is_active": true
+    },
+    {
+      "code": "MOIL 4T1030 01",
+      "part_no": "",
+      "description": "Engine oil 4T 10W-30 1 L - Castrol Activ",
+      "category": "OIL",
+      "make": "CASTROL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "H-01-2",
+      "selling_price": 147500,
+      "min_price": null,
+      "last_cost": 125000,
+      "margin_bp": 1800,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 5000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S001",
+      "barcodes": [
+        "4791000169175"
+      ],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MOIL 2T 01",
+      "part_no": "",
+      "description": "Two-stroke oil 500 ml",
+      "category": "OIL",
+      "make": "CASTROL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "H-07-4",
+      "selling_price": 45000,
+      "min_price": null,
+      "last_cost": 38000,
+      "margin_bp": 1842,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 6000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S009",
+      "barcodes": [
+        "4791000486067"
+      ],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GOIL GEAR80 01",
+      "part_no": "",
+      "description": "Gear oil 80W-90 1 L",
+      "category": "OIL",
+      "make": "CASTROL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "H-08-2",
+      "selling_price": 81500,
+      "min_price": null,
+      "last_cost": 69000,
+      "margin_bp": 1812,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 3000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S012",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GOIL GEARLS 01",
+      "part_no": "",
+      "description": "Gear oil 80W-90 loose (per litre)",
+      "category": "OIL",
+      "make": "CASTROL",
+      "unit": "L",
+      "is_stock": true,
+      "bin_location": "H-12-1",
+      "selling_price": 73000,
+      "min_price": null,
+      "last_cost": 62000,
+      "margin_bp": 1774,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 4000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GOIL DOT3 01",
+      "part_no": "",
+      "description": "Brake fluid DOT 3 350 ml",
+      "category": "OIL",
+      "make": "CASTROL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "H-05-1",
+      "selling_price": 49500,
+      "min_price": null,
+      "last_cost": 42000,
+      "margin_bp": 1786,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 7000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S010",
+      "barcodes": [
+        "4791000565649"
+      ],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GOIL CHLUBE 01",
+      "part_no": "",
+      "description": "Chain lube spray 250 ml",
+      "category": "OIL",
+      "make": "MOTUL",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "H-09-3",
+      "selling_price": 92000,
+      "min_price": null,
+      "last_cost": 78000,
+      "margin_bp": 1795,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 8000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S011",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GOIL GRS500 01",
+      "part_no": "",
+      "description": "Multi-purpose grease 500 g",
+      "category": "OIL",
+      "make": "VALVOLINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "H-03-2",
+      "selling_price": 61000,
+      "min_price": null,
+      "last_cost": 52000,
+      "margin_bp": 1731,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 3000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S009",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MELE CT100 01",
+      "part_no": "BA73264",
+      "description": "CDI unit - CT100",
+      "category": "ELE",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-12-2",
+      "selling_price": 222500,
+      "min_price": null,
+      "last_cost": 165000,
+      "margin_bp": 3485,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 4000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S013",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MELE DI125 01",
+      "part_no": "BA97659",
+      "description": "CDI unit - Discover 125",
+      "category": "ELE",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-05-4",
+      "selling_price": 263000,
+      "min_price": null,
+      "last_cost": 195000,
+      "margin_bp": 3487,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 7000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "DISCOVER 125"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MELE PU150 01",
+      "part_no": "BA10729",
+      "description": "CDI unit - Pulsar 150",
+      "category": "ELE",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-02-4",
+      "selling_price": 330500,
+      "min_price": null,
+      "last_cost": 245000,
+      "margin_bp": 3490,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S013",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MELE CT100 02",
+      "part_no": "BA51636",
+      "description": "Ignition coil - CT100",
+      "category": "ELE",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-04-2",
+      "selling_price": 121500,
+      "min_price": null,
+      "last_cost": 90000,
+      "margin_bp": 3500,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 7000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MELE PU150 02",
+      "part_no": "BA21959",
+      "description": "Ignition coil - Pulsar 150",
+      "category": "ELE",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-03-2",
+      "selling_price": 182000,
+      "min_price": null,
+      "last_cost": 135000,
+      "margin_bp": 3481,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S011",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MELE CT100 03",
+      "part_no": "BA20781",
+      "description": "Regulator rectifier - CT100",
+      "category": "ELE",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-11-4",
+      "selling_price": 132000,
+      "min_price": null,
+      "last_cost": 98000,
+      "margin_bp": 3469,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 5000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MELE PU150 03",
+      "part_no": "BA99394",
+      "description": "Regulator rectifier - Pulsar 150",
+      "category": "ELE",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-07-1",
+      "selling_price": 195500,
+      "min_price": null,
+      "last_cost": 145000,
+      "margin_bp": 3483,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 8000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S008",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "TELE RE205 01",
+      "part_no": "BA85589",
+      "description": "Regulator rectifier - RE",
+      "category": "ELE",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-07-1",
+      "selling_price": 236000,
+      "min_price": null,
+      "last_cost": 175000,
+      "margin_bp": 3486,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 6000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S014",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "RE"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MELE 12V5AH 01",
+      "part_no": "",
+      "description": "Battery 12V 5Ah maintenance free",
+      "category": "ELE",
+      "make": "EXIDE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-12-2",
+      "selling_price": 729000,
+      "min_price": null,
+      "last_cost": 540000,
+      "margin_bp": 3500,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 4000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S001",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "TELE 12V9AH 01",
+      "part_no": "",
+      "description": "Battery 12V 9Ah - three-wheeler",
+      "category": "ELE",
+      "make": "EXIDE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-02-2",
+      "selling_price": 1323000,
+      "min_price": null,
+      "last_cost": 980000,
+      "margin_bp": 3500,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 7000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "RE"
+        },
+        {
+          "brand": "Bajaj",
+          "model": "RE 4S"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GELE HORN12 01",
+      "part_no": "",
+      "description": "Horn 12V electric",
+      "category": "ELE",
+      "make": "MINDA",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-02-2",
+      "selling_price": 38000,
+      "min_price": null,
+      "last_cost": 28000,
+      "margin_bp": 3571,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 3000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GELE FLSH12 01",
+      "part_no": "",
+      "description": "Flasher relay 12V",
+      "category": "ELE",
+      "make": "MINDA",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "I-12-1",
+      "selling_price": 25500,
+      "min_price": null,
+      "last_cost": 19000,
+      "margin_bp": 3421,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 8000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S009",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MTYR T27517 01",
+      "part_no": "",
+      "description": "Tube 2.75-17",
+      "category": "TYR",
+      "make": "CEAT",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "J-11-3",
+      "selling_price": 79000,
+      "min_price": null,
+      "last_cost": 65000,
+      "margin_bp": 2154,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 5000,
+      "reorder_qty": 6000,
+      "preferred_supplier": "S008",
+      "barcodes": [
+        "4791000409219"
+      ],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [
+        "MTYR T27517 02"
+      ],
+      "is_active": true
+    },
+    {
+      "code": "MTYR T27517 02",
+      "part_no": "",
+      "description": "Tube 2.75-17",
+      "category": "TYR",
+      "make": "MRF",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "J-12-3",
+      "selling_price": 84000,
+      "min_price": null,
+      "last_cost": 69000,
+      "margin_bp": 2174,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 3000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S006",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [
+        "MTYR T27517 01"
+      ],
+      "is_active": true
+    },
+    {
+      "code": "MTYR T30017 01",
+      "part_no": "",
+      "description": "Tube 3.00-17",
+      "category": "TYR",
+      "make": "CEAT",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "J-10-2",
+      "selling_price": 91500,
+      "min_price": null,
+      "last_cost": 75000,
+      "margin_bp": 2200,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 2000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S003",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MTYR R27517 01",
+      "part_no": "",
+      "description": "Tyre 2.75-17 4PR",
+      "category": "TYR",
+      "make": "CEAT",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "J-03-3",
+      "selling_price": 469500,
+      "min_price": null,
+      "last_cost": 385000,
+      "margin_bp": 2195,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 3000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S003",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MTYR R30018 01",
+      "part_no": "",
+      "description": "Tyre 3.00-18 6PR",
+      "category": "TYR",
+      "make": "DSI",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "J-09-3",
+      "selling_price": 537000,
+      "min_price": null,
+      "last_cost": 440000,
+      "margin_bp": 2205,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 3000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S012",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "TTYR R4008 01",
+      "part_no": "",
+      "description": "Tyre 4.00-8 6PR - three-wheeler",
+      "category": "TYR",
+      "make": "DSI",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "J-11-3",
+      "selling_price": 598000,
+      "min_price": null,
+      "last_cost": 490000,
+      "margin_bp": 2204,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 2000,
+      "reorder_qty": 5000,
+      "preferred_supplier": "S013",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "RE"
+        },
+        {
+          "brand": "Bajaj",
+          "model": "RE 4S"
+        },
+        {
+          "brand": "TVS",
+          "model": "KING"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MLEV CT100 01",
+      "part_no": "BA17186",
+      "description": "Brake lever - CT100",
+      "category": "LEV",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "G-08-4",
+      "selling_price": 36000,
+      "min_price": null,
+      "last_cost": 24000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 3000,
+      "reorder_qty": 7000,
+      "preferred_supplier": "S002",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MLEV PU150 01",
+      "part_no": "BA15523",
+      "description": "Brake lever - Pulsar 150",
+      "category": "LEV",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "G-09-4",
+      "selling_price": 49500,
+      "min_price": null,
+      "last_cost": 33000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 5000,
+      "reorder_qty": 12000,
+      "preferred_supplier": "S009",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MLEV CT100 02",
+      "part_no": "BA90730",
+      "description": "Clutch lever - CT100",
+      "category": "LEV",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "G-07-2",
+      "selling_price": 34500,
+      "min_price": null,
+      "last_cost": 23000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 2000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S004",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MLEV PU150 02",
+      "part_no": "BA70433",
+      "description": "Clutch lever - Pulsar 150",
+      "category": "LEV",
+      "make": "BAJAJ GENUINE",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "G-03-2",
+      "selling_price": 48000,
+      "min_price": null,
+      "last_cost": 32000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 4000,
+      "reorder_qty": 8000,
+      "preferred_supplier": "S013",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GLEV GRIP 01",
+      "part_no": "",
+      "description": "Handle grip pair",
+      "category": "LEV",
+      "make": "LOCAL",
+      "unit": "PAIR",
+      "is_stock": true,
+      "bin_location": "G-07-4",
+      "selling_price": 42000,
+      "min_price": null,
+      "last_cost": 28000,
+      "margin_bp": 5000,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 4000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S014",
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSUS PU150 01",
+      "part_no": "BA54503",
+      "description": "Front fork oil seal pair - Pulsar 150",
+      "category": "SUS",
+      "make": "BAJAJ GENUINE",
+      "unit": "PAIR",
+      "is_stock": true,
+      "bin_location": "K-07-3",
+      "selling_price": 64000,
+      "min_price": null,
+      "last_cost": 48000,
+      "margin_bp": 3333,
+      "last_supplier_discount_bp": 1000,
+      "reorder_level": 8000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S001",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PULSAR 150"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSUS CT100 01",
+      "part_no": "BA86241",
+      "description": "Front fork oil seal pair - CT100",
+      "category": "SUS",
+      "make": "BAJAJ GENUINE",
+      "unit": "PAIR",
+      "is_stock": true,
+      "bin_location": "K-09-3",
+      "selling_price": 56000,
+      "min_price": null,
+      "last_cost": 42000,
+      "margin_bp": 3333,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 8000,
+      "reorder_qty": 11000,
+      "preferred_supplier": "S003",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSUS CT100 02",
+      "part_no": "BA18646",
+      "description": "Rear shock absorber pair - CT100",
+      "category": "SUS",
+      "make": "BAJAJ GENUINE",
+      "unit": "PAIR",
+      "is_stock": true,
+      "bin_location": "K-10-4",
+      "selling_price": 558500,
+      "min_price": null,
+      "last_cost": 420000,
+      "margin_bp": 3298,
+      "last_supplier_discount_bp": 1500,
+      "reorder_level": 7000,
+      "reorder_qty": 9000,
+      "preferred_supplier": "S010",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "CT100"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "MSUS PLT 01",
+      "part_no": "BA84854",
+      "description": "Rear shock absorber pair - Platina",
+      "category": "SUS",
+      "make": "BAJAJ GENUINE",
+      "unit": "PAIR",
+      "is_stock": true,
+      "bin_location": "K-07-2",
+      "selling_price": 572000,
+      "min_price": null,
+      "last_cost": 430000,
+      "margin_bp": 3302,
+      "last_supplier_discount_bp": 0,
+      "reorder_level": 4000,
+      "reorder_qty": 4000,
+      "preferred_supplier": "S007",
+      "barcodes": [],
+      "fitments": [
+        {
+          "brand": "Bajaj",
+          "model": "PLATINA"
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GLAB SERV 01",
+      "part_no": "",
+      "description": "Labour - general service",
+      "category": "LAB",
+      "make": null,
+      "unit": "HR",
+      "is_stock": false,
+      "bin_location": "",
+      "selling_price": 50000,
+      "min_price": null,
+      "last_cost": 0,
+      "margin_bp": 0,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 0,
+      "reorder_qty": 0,
+      "preferred_supplier": null,
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GLAB TUNE 01",
+      "part_no": "",
+      "description": "Labour - engine tuning",
+      "category": "LAB",
+      "make": null,
+      "unit": "PCS",
+      "is_stock": false,
+      "bin_location": "",
+      "selling_price": 120000,
+      "min_price": null,
+      "last_cost": 0,
+      "margin_bp": 0,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 0,
+      "reorder_qty": 0,
+      "preferred_supplier": null,
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GLAB TYRFIT 01",
+      "part_no": "",
+      "description": "Labour - tyre fitting",
+      "category": "LAB",
+      "make": null,
+      "unit": "PCS",
+      "is_stock": false,
+      "bin_location": "",
+      "selling_price": 25000,
+      "min_price": null,
+      "last_cost": 0,
+      "margin_bp": 0,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 0,
+      "reorder_qty": 0,
+      "preferred_supplier": null,
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    },
+    {
+      "code": "GSND SUNDRY 01",
+      "part_no": "",
+      "description": "Sundry item (enter price)",
+      "category": "SND",
+      "make": "LOCAL",
+      "unit": "PCS",
+      "is_stock": false,
+      "bin_location": "",
+      "selling_price": 0,
+      "min_price": null,
+      "last_cost": 0,
+      "margin_bp": 0,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 0,
+      "reorder_qty": 0,
+      "preferred_supplier": null,
+      "barcodes": [],
+      "fitments": [
+        {
+          "universal": true
+        }
+      ],
+      "equivalents": [],
+      "is_active": true
+    }
+  ],
+  "demo_users": [
+    {
+      "code": "OWNER",
+      "full_name": "Sumudu Perera",
+      "role": "OWNER",
+      "pin": "1111"
+    },
+    {
+      "code": "MGR",
+      "full_name": "Nimali Fernando",
+      "role": "MANAGER",
+      "pin": "2222"
+    },
+    {
+      "code": "CASH",
+      "full_name": "Kasun Jayasinghe",
+      "role": "CASHIER",
+      "pin": "3333"
+    },
+    {
+      "code": "STORE",
+      "full_name": "Ranjith Bandara",
+      "role": "STOREKEEPER",
+      "pin": "4444"
+    },
+    {
+      "code": "ACC",
+      "full_name": "Dilani Wickramasinghe",
+      "role": "ACCOUNTANT",
+      "pin": "5555"
+    }
+  ]
+}

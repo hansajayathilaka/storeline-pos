@@ -31,6 +31,7 @@ export const CATEGORIES: RefData['categories'] = [
   { code: 'ELE', name: 'Electrical' },
   { code: 'TYR', name: 'Tyres & tubes' },
   { code: 'LEV', name: 'Levers & grips' },
+  { code: 'SUS', name: 'Suspension' },
   { code: 'LAB', name: 'Labour' },
   { code: 'SND', name: 'Sundry' },
 ];

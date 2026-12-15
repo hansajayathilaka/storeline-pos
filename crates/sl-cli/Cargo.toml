@@ -7,6 +7,14 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+sl-app = { path = "../sl-app" }
+sl-infra-backup = { path = "../sl-infra-backup" }
+sl-infra-sqlite = { path = "../sl-infra-sqlite" }
+anyhow.workspace = true
+clap = { version = "4.6.10", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true
