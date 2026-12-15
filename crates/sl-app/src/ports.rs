@@ -85,6 +85,8 @@ pub trait Tx {
     fn gl(&self) -> &dyn GlRepo;
     fn stock_docs(&self) -> &dyn StockDocRepo;
     fn purchasing(&self) -> &dyn PurchasingRepo;
+    fn cheques(&self) -> &dyn ChequeRepo;
+    fn payables(&self) -> &dyn PayablesRepo;
     fn sales(&self) -> &dyn SalesRepo;
     fn returns(&self) -> &dyn ReturnsRepo;
     fn receivables(&self) -> &dyn ReceivablesRepo;
@@ -1828,12 +1830,14 @@ pub struct ApEntryRow {
     pub id: i64,
     pub supplier_id: i64,
     pub business_date: String,
+    /// Due date of an owed item (F12-BR-002); `None` for a settling item.
+    pub due_date: Option<String>,
     pub doc_type: String,
     pub doc_id: i64,
     pub doc_no: String,
     pub supplier_invoice_no: Option<String>,
     pub amount: i64,
-    /// Σ `ap_allocations` against this entry (cents).
+    /// Net settled so far (cents): owed-side − settle-side allocations. Open = amount − allocated.
     pub allocated: i64,
 }
 
@@ -1841,6 +1845,8 @@ pub struct ApEntryRow {
 pub struct NewApEntry<'a> {
     pub supplier_id: i64,
     pub business_date: &'a str,
+    /// Required for an owed item (amount > 0), absent for a settling item.
+    pub due_date: Option<&'a str>,
     pub doc_type: &'a str,
     pub doc_id: i64,
     pub doc_no: &'a str,
@@ -2482,4 +2488,420 @@ pub trait ReceivablesRepo {
     fn receipt_tenders(&self, receipt_id: i64) -> AppResult<Vec<ReceiptTenderRow>>;
     /// The allocations a receipt made (source RECEIPT), oldest first.
     fn receipt_allocations(&self, receipt_id: i64) -> AppResult<Vec<ArAllocationRow>>;
+}
+
+// ── F11 cheques, bank deposits and cheque history (slice 14) ──────────────────
+
+/// One cheque with the names its party and bank carry (`cheques`, F11 §7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChequeRecord {
+    pub id: i64,
+    pub direction: String,
+    pub status: String,
+    pub customer_id: Option<i64>,
+    pub customer_name: Option<String>,
+    pub supplier_id: Option<i64>,
+    pub supplier_name: Option<String>,
+    pub payee: Option<String>,
+    pub bank_id: i64,
+    pub bank_name: String,
+    pub branch: String,
+    pub cheque_no: String,
+    pub cheque_date: String,
+    pub amount: i64,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub deposit_id: Option<i64>,
+    pub cleared_date: Option<String>,
+    pub return_reason: Option<String>,
+    pub charges: i64,
+    pub notes: Option<String>,
+    pub created_at: String,
+    pub row_version: i64,
+}
+
+/// Filters of a cheque search. `None` = no filter.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChequeSearch {
+    pub direction: Option<String>,
+    pub status: Option<String>,
+    pub customer_id: Option<i64>,
+    pub supplier_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub deposit_id: Option<i64>,
+    /// Matches the cheque number (prefix).
+    pub cheque_no: Option<String>,
+    pub limit: i64,
+}
+
+/// A cheque issued to a supplier (direction OUT, status ISSUED) (F11-FR-008).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewIssuedCheque<'a> {
+    pub supplier_id: i64,
+    pub payee: &'a str,
+    pub bank_id: i64,
+    pub bank_account_id: i64,
+    pub branch: &'a str,
+    pub cheque_no: &'a str,
+    pub cheque_date: &'a str,
+    pub amount: i64,
+    pub source_id: Option<i64>,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// A status change of one cheque with the fields it sets (F11 §3). Fields that are `None`
+/// keep their stored value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChequeStateUpdate<'a> {
+    pub id: i64,
+    pub status: &'a str,
+    /// Set on a deposit; keeps the old value when `None`.
+    pub deposit_id: Option<i64>,
+    /// Set on a deposit or an issue; keeps the old value when `None`.
+    pub bank_account_id: Option<i64>,
+    pub cleared_date: Option<&'a str>,
+    pub return_reason: Option<&'a str>,
+    /// Set on a return; keeps the old value when `None`.
+    pub charges: Option<i64>,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// One row of the cheque history (`cheque_events`, F11 §7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChequeEventRow {
+    pub id: i64,
+    pub cheque_id: i64,
+    pub event: String,
+    pub business_date: String,
+    pub at: String,
+    pub user_id: i64,
+    pub deposit_id: Option<i64>,
+    pub journal_entry_id: Option<i64>,
+    pub ar_entry_id: Option<i64>,
+    pub return_reason: Option<String>,
+    pub charges: i64,
+    pub recovered: Option<bool>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewChequeEvent<'a> {
+    pub cheque_id: i64,
+    pub event: &'a str,
+    pub business_date: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+    pub deposit_id: Option<i64>,
+    pub journal_entry_id: Option<i64>,
+    pub ar_entry_id: Option<i64>,
+    pub return_reason: Option<&'a str>,
+    pub charges: i64,
+    pub recovered: Option<bool>,
+    pub reason: Option<&'a str>,
+}
+
+/// A bank deposit slip (`bank_deposits`, F11-FR-004). A draft has no number yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BankDepositRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub status: String,
+    pub business_date: String,
+    pub bank_account_id: i64,
+    pub bank_account_name: String,
+    pub cash_account_id: Option<i64>,
+    pub cheque_total: i64,
+    pub cash_total: i64,
+    pub approval_id: Option<i64>,
+    pub journal_entry_id: Option<i64>,
+    pub notes: Option<String>,
+    pub client_request_id: String,
+    pub printed_count: i64,
+    pub posted_at: Option<String>,
+    pub posted_by: Option<i64>,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewBankDeposit<'a> {
+    pub business_date: &'a str,
+    pub bank_account_id: i64,
+    pub cash_account_id: Option<i64>,
+    pub cheque_total: i64,
+    pub cash_total: i64,
+    pub notes: Option<&'a str>,
+    pub client_request_id: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// The posting of a draft deposit: its number, journal and approval (F11-FR-004).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BankDepositPosting<'a> {
+    pub id: i64,
+    pub number: &'a str,
+    pub journal_entry_id: i64,
+    pub approval_id: Option<i64>,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// Cheques, bank deposits and the cheque history (F11 §6/§7). Writes run inside the
+/// caller's transaction; the triggers of migration 0024 keep posted rows final.
+pub trait ChequeRepo {
+    fn insert_issued_cheque(&self, c: &NewIssuedCheque<'_>) -> AppResult<i64>;
+    fn cheque_record(&self, id: i64) -> AppResult<Option<ChequeRecord>>;
+    fn search_cheques(&self, q: &ChequeSearch) -> AppResult<Vec<ChequeRecord>>;
+    fn set_cheque_state(&self, u: &ChequeStateUpdate<'_>) -> AppResult<()>;
+    /// A cheque (not cancelled) with this bank, number and amount, other than `exclude_id`.
+    fn duplicate_cheque(
+        &self,
+        bank_id: i64,
+        cheque_no: &str,
+        amount: i64,
+        exclude_id: i64,
+    ) -> AppResult<Option<i64>>;
+    fn insert_cheque_event(&self, e: &NewChequeEvent<'_>) -> AppResult<i64>;
+    fn cheque_events(&self, cheque_id: i64) -> AppResult<Vec<ChequeEventRow>>;
+
+    fn insert_deposit(&self, d: &NewBankDeposit<'_>) -> AppResult<i64>;
+    fn insert_deposit_cheque(&self, deposit_id: i64, cheque_id: i64) -> AppResult<()>;
+    fn deposit(&self, id: i64) -> AppResult<Option<BankDepositRow>>;
+    fn deposit_by_client_request(&self, client_request_id: &str) -> AppResult<Option<i64>>;
+    fn deposit_cheque_ids(&self, deposit_id: i64) -> AppResult<Vec<i64>>;
+    fn post_deposit(&self, p: &BankDepositPosting<'_>) -> AppResult<()>;
+    fn set_deposit_printed(&self, id: i64, printed_count: i64) -> AppResult<()>;
+    /// Deposits of a bank account dated on or after `from`, oldest first (the deposit register).
+    fn deposits_since(&self, bank_account_id: i64, from: &str) -> AppResult<Vec<BankDepositRow>>;
+}
+
+// ── F12 payables: ledger, payments, bills and notes (slice 14) ───────────────
+
+/// `ap_allocations`: one owed item linked to one settling item of one supplier (F12-FR-011).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApAllocationRow {
+    pub id: i64,
+    pub owed_entry_id: i64,
+    pub settle_entry_id: i64,
+    pub amount: i64,
+    pub source_type: String,
+    pub source_id: i64,
+    pub business_date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewApAllocation<'a> {
+    pub owed_entry_id: i64,
+    pub settle_entry_id: i64,
+    pub amount: i64,
+    pub source_type: &'a str,
+    pub source_id: i64,
+    pub business_date: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// A supplier payment header (`supplier_payments`, F12-FR-020).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupplierPaymentRow {
+    pub id: i64,
+    pub number: String,
+    pub status: String,
+    pub business_date: String,
+    pub supplier_id: i64,
+    pub supplier_name: String,
+    pub method: String,
+    pub cash_account_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub cheque_id: Option<i64>,
+    pub amount: i64,
+    pub allocated_total: i64,
+    pub advance_amount: i64,
+    pub ledger_entry_id: Option<i64>,
+    pub reversal_entry_id: Option<i64>,
+    pub notes: Option<String>,
+    pub journal_entry_id: Option<i64>,
+    pub reversal_journal_entry_id: Option<i64>,
+    pub reversal_reason: Option<String>,
+    pub reversed_at: Option<String>,
+    pub reversed_by: Option<i64>,
+    pub client_request_id: String,
+    pub printed_count: i64,
+    pub posted_at: String,
+    pub posted_by: i64,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSupplierPayment<'a> {
+    pub number: &'a str,
+    pub business_date: &'a str,
+    pub supplier_id: i64,
+    pub supplier_name: &'a str,
+    pub method: &'a str,
+    pub cash_account_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub cheque_id: Option<i64>,
+    pub amount: i64,
+    pub allocated_total: i64,
+    pub advance_amount: i64,
+    pub notes: Option<&'a str>,
+    pub client_request_id: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// A supplier bill header (`supplier_bills`, F12 §6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupplierBillRow {
+    pub id: i64,
+    pub number: String,
+    pub business_date: String,
+    pub due_date: String,
+    pub supplier_id: i64,
+    pub supplier_name: String,
+    pub supplier_invoice_no: String,
+    pub total: i64,
+    pub ap_entry_id: Option<i64>,
+    pub journal_entry_id: Option<i64>,
+    pub notes: Option<String>,
+    pub client_request_id: String,
+    pub printed_count: i64,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSupplierBill<'a> {
+    pub number: &'a str,
+    pub business_date: &'a str,
+    pub due_date: &'a str,
+    pub supplier_id: i64,
+    pub supplier_name: &'a str,
+    pub supplier_invoice_no: &'a str,
+    pub total: i64,
+    pub notes: Option<&'a str>,
+    pub client_request_id: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupplierBillLineRow {
+    pub id: i64,
+    pub bill_id: i64,
+    pub line_no: i64,
+    pub description: String,
+    pub gl_account_id: i64,
+    pub gl_account_code: String,
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSupplierLine<'a> {
+    pub line_no: i64,
+    /// The supplier invoice a credit note line applies to (F12-FR-030); `None` otherwise.
+    pub owed_entry_id: Option<i64>,
+    pub description: &'a str,
+    pub gl_account_id: i64,
+    pub amount: i64,
+}
+
+/// A supplier credit or debit note header (`supplier_notes`, F12-FR-030/031).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupplierNoteRow {
+    pub id: i64,
+    pub number: String,
+    pub kind: String,
+    pub business_date: String,
+    pub supplier_id: i64,
+    pub supplier_name: String,
+    pub reason: String,
+    pub total: i64,
+    pub ap_entry_id: Option<i64>,
+    pub journal_entry_id: Option<i64>,
+    pub client_request_id: String,
+    pub printed_count: i64,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSupplierNote<'a> {
+    pub number: &'a str,
+    pub kind: &'a str,
+    pub business_date: &'a str,
+    pub supplier_id: i64,
+    pub supplier_name: &'a str,
+    pub reason: &'a str,
+    pub total: i64,
+    pub client_request_id: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupplierNoteLineRow {
+    pub id: i64,
+    pub note_id: i64,
+    pub line_no: i64,
+    pub owed_entry_id: Option<i64>,
+    pub description: String,
+    pub gl_account_id: i64,
+    pub gl_account_code: String,
+    pub amount: i64,
+}
+
+/// Payables ledger writes and reads, payments, bills and notes (F12 §6). Writes run
+/// inside the caller's transaction; the triggers of migration 0024 keep posted rows final.
+pub trait PayablesRepo {
+    fn insert_ap_item(&self, e: &NewApEntry<'_>) -> AppResult<i64>;
+    fn ap_item(&self, id: i64) -> AppResult<Option<ApEntryRow>>;
+    /// Every item of a supplier, oldest first, with its open amount in `allocated`.
+    fn supplier_items(&self, supplier_id: i64) -> AppResult<Vec<ApEntryRow>>;
+    /// Every item with a non-zero open amount, oldest first (open items and ageing).
+    fn all_open_items(&self) -> AppResult<Vec<ApEntryRow>>;
+    /// Suppliers with at least one item.
+    fn suppliers_with_items(&self) -> AppResult<Vec<i64>>;
+    /// Σ amounts of a supplier's items (F12-BR-001): the balance.
+    fn supplier_balance(&self, supplier_id: i64) -> AppResult<i64>;
+    /// Σ of the payables control account (control kind AP), credit − debit.
+    fn ap_control_balance(&self) -> AppResult<i64>;
+    fn insert_ap_allocation(&self, a: &NewApAllocation<'_>) -> AppResult<i64>;
+    fn ap_allocations_of(&self, item_id: i64) -> AppResult<Vec<ApAllocationRow>>;
+    fn ap_allocations_by_source(
+        &self,
+        source_type: &str,
+        source_id: i64,
+    ) -> AppResult<Vec<ApAllocationRow>>;
+
+    fn insert_payment(&self, p: &NewSupplierPayment<'_>) -> AppResult<i64>;
+    fn payment(&self, id: i64) -> AppResult<Option<SupplierPaymentRow>>;
+    fn payment_by_client_request(&self, client_request_id: &str) -> AppResult<Option<i64>>;
+    fn save_payment(&self, p: &SupplierPaymentRow) -> AppResult<()>;
+    /// Every payment of a supplier, oldest first (the supplier ledger).
+    fn payments_of_supplier(&self, supplier_id: i64) -> AppResult<Vec<SupplierPaymentRow>>;
+    /// The payment that issued this cheque, if any.
+    fn payment_of_cheque(&self, cheque_id: i64) -> AppResult<Option<i64>>;
+
+    fn insert_bill(&self, b: &NewSupplierBill<'_>) -> AppResult<i64>;
+    fn bill(&self, id: i64) -> AppResult<Option<SupplierBillRow>>;
+    fn bill_by_client_request(&self, client_request_id: &str) -> AppResult<Option<i64>>;
+    fn save_bill(&self, b: &SupplierBillRow) -> AppResult<()>;
+    fn insert_bill_line(&self, bill_id: i64, l: &NewSupplierLine<'_>) -> AppResult<i64>;
+    fn bill_lines(&self, bill_id: i64) -> AppResult<Vec<SupplierBillLineRow>>;
+    /// Number of a supplier bill with this invoice number (F12-FR-012), if any.
+    fn bill_for_invoice(&self, supplier_id: i64, invoice_no: &str) -> AppResult<Option<String>>;
+
+    fn insert_note(&self, n: &NewSupplierNote<'_>) -> AppResult<i64>;
+    fn note(&self, id: i64) -> AppResult<Option<SupplierNoteRow>>;
+    fn note_by_client_request(&self, client_request_id: &str) -> AppResult<Option<i64>>;
+    fn save_note(&self, n: &SupplierNoteRow) -> AppResult<()>;
+    fn insert_note_line(&self, note_id: i64, l: &NewSupplierLine<'_>) -> AppResult<i64>;
+    fn note_lines(&self, note_id: i64) -> AppResult<Vec<SupplierNoteLineRow>>;
 }

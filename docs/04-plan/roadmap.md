@@ -14,6 +14,8 @@ Build order for v1. Each milestone ends with working, tested software. A feature
 | M5 | **Money** | F10 receivables (receipts, allocation, statements, ageing), F11 cheques, F15 commission, F16 cash & bank + financial statements, F17 tax (built, off) | Trial balance balances; control accounts equal sub-ledgers (IC-3, IC-4, IC-6, IC-7) |
 | M6 | **Reports & go-live** | F18 reports & dashboard, F22 data import, parallel run, cut-over | Import reconciliation matches; owner signs off a parallel-run week; old system archived read-only |
 
+**Note (M4 status, slice 14):** F11 cheque lifecycle and F12 supplier payables core are built: cheque deposit, clear, return, redeposit, close and issued-cheque cancel; supplier payments with allocation, reversal and printing, the AP ledger, ageing and balances, supplier bills, and credit and debit notes. Screens, bank reconciliation and the F11 creation events are not built. See [F11 §11](../03-features/F11-cheques/README.md) and [F12 §10](../03-features/F12-suppliers-payables/README.md).
+
 **Note (M4 status, slice 13):** F07 sales returns and the F10 receivables core are built: returns from an invoice or without one, receipts with auto-allocation and advances, reversal, apply credits, the ledger, statements and ageing. Customer notes, cheques (F11) and the screens are not built. See [F07 §10](../03-features/F07-sales-returns/README.md) and [F10 §10](../03-features/F10-customers-receivables/README.md).
 
 **Note (M4 status):** F06 counter sales core is built (slice 12): drafts, validate, post, void, reprint, day summary and search, with the stock, receivable and GL posting. F07, F08, F09 and F19 full layouts, and the F06 cash-up, are not built. See [F06 §10](../03-features/F06-sales-invoicing/README.md).

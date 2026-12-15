@@ -1207,9 +1207,12 @@ impl App {
                     // non-zero (`ap_entries` CHECK). A cash GRN with supplier extras writes
                     // only the extra-cost rows below.
                     if goods > 0 {
+                        let due =
+                            crate::payables::due_for(tx, row.supplier_id, &row.business_date)?;
                         tx.purchasing().insert_ap_entry(&NewApEntry {
                             supplier_id: row.supplier_id,
                             business_date: &row.business_date,
+                            due_date: Some(&due),
                             doc_type: "GRN",
                             doc_id: row.id,
                             doc_no: &number,
@@ -1220,9 +1223,12 @@ impl App {
                         })?;
                     }
                     for c in check.extras.iter().filter(|c| c.payable_to == "SUPPLIER") {
+                        let payee = c.payee_supplier_id.unwrap_or(row.supplier_id);
+                        let due = crate::payables::due_for(tx, payee, &row.business_date)?;
                         tx.purchasing().insert_ap_entry(&NewApEntry {
-                            supplier_id: c.payee_supplier_id.unwrap_or(row.supplier_id),
+                            supplier_id: payee,
                             business_date: &row.business_date,
+                            due_date: Some(&due),
                             doc_type: "GRN_EXTRA_COST",
                             doc_id: row.id,
                             doc_no: &number,
@@ -1376,6 +1382,7 @@ impl App {
                     tx.purchasing().insert_ap_entry(&NewApEntry {
                         supplier_id: e.supplier_id,
                         business_date: &date.format(),
+                        due_date: None,
                         doc_type: "GRN_REVERSAL",
                         doc_id: row.id,
                         doc_no: &number,

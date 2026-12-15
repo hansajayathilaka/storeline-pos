@@ -20,7 +20,7 @@ Column-level definitions are in each feature spec. This page lists every table, 
 | `ar_open_items`, `ar_allocations`, `ar_entries`, `receipts`, `receipt_tenders`, `customer_notes`, `customer_note_lines` | F10 | Receivables |
 | `cheques`, `cheque_events`, `bank_deposits` | F11 | Cheques |
 | `suppliers` | F12 | Supplier master |
-| `ap_open_items`, `ap_allocations`, `ap_entries`, `supplier_payments`, `supplier_bills`, `supplier_bill_lines`, `supplier_notes`, `supplier_note_lines` | F12 | Payables |
+| `ap_entries`, `ap_allocations`, `supplier_payments`, `supplier_bills`, `supplier_bill_lines`, `supplier_notes`, `supplier_note_lines` | F12 | Payables |
 | `grns`, `grn_lines`, `grn_extra_costs`, `purchase_returns`, `purchase_return_lines` | F13 | Goods receiving and returns |
 | `label_templates`, `label_jobs`, `label_job_lines`, `label_sheet_state` | F14 | Labels |
 | `mechanics`, `commission_schemes`, `commission_rules`, `commission_tiers`, `commission_entries`, `commission_payments` | F15 | Mechanics and commission |
@@ -43,7 +43,7 @@ sales_invoices 1─* sales_tenders ─► cheques
 sales_invoices 0─1 ar_open_items           sales_invoices *─0..1 mechanics ─► commission_entries
 grns 1─* grn_lines ─► stock_movements (GRN) ─► cost_layers ; grns 0─1 ap_open_items
 customers 1─* ar_open_items *─* (receipts, credit notes) via ar_allocations
-suppliers 1─* ap_open_items *─* (payments, credit notes) via ap_allocations
+suppliers 1─* ap_entries *─* (payments, credit notes) via ap_allocations
 every posted document ─► journal_entries 1─* journal_lines ─► gl_accounts
 ```
 

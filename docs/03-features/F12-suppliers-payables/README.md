@@ -50,8 +50,7 @@ Supplier list / edit / card · Supplier bill · Supplier payment · Credit/debit
 
 ## 6. Data
 `suppliers` (id, code UNIQUE, name, short_name, address1..3, city, contact_person, mobile, phone, email, terms_days, bank_name, bank_account_no, notes, is_active). `short_name` is shown on price-tag line 3 (F14) and defaults to the first 8 characters of the code.
-`ap_open_items` (id, supplier_id, doc_type, doc_id, doc_no, supplier_invoice_no, doc_date, due_date, original_amount (+ owed / − debit), open_amount, status)
-`ap_allocations`, `ap_entries` — same structure as F10.
+`ap_entries` (id, supplier_id, business_date, due_date (owed items only), doc_type, doc_id, doc_no, supplier_invoice_no, amount (+ owed / − settling), created_at, created_by). Open items are derived: open amount = amount − Σ owed-side allocations + Σ settle-side allocations. `ap_allocations` (owed_entry_id, settle_entry_id, amount, source_type, source_id, business_date, allocated_at, allocated_by) — same structure as the receivables ledger (F10).
 `supplier_payments` (id, number, business_date, supplier_id, method, cash_account_id NULL, bank_account_id NULL, cheque_id NULL, amount, advance_amount, status, notes)
 `supplier_bills` (id, number, supplier_id, supplier_invoice_no, business_date, due_date, total) · `supplier_bill_lines` (bill_id, description, gl_account_id, amount, tax_code_id)
 `supplier_notes` (id, number, kind CREDIT/DEBIT, business_date, supplier_id, reason, total) · `supplier_note_lines` (note_id, ap_open_item_id NULL, description, amount, gl_account_id)
@@ -73,3 +72,10 @@ Supplier list / edit / card · Supplier bill · Supplier payment · Credit/debit
 - F12-AC-001 GRN of 50,000 from a supplier on 30-day terms → payable due in 30 days; balance +50,000.
 - F12-AC-002 Cheque payment of 30,000 allocated to it → 20,000 open; issued cheque recorded; bank credited in the ledger.
 - F12-AC-003 Supplier credit note of 5 % on 20,000 → 1,000 allocated; 19,000 open; Discount received 1,000.
+
+## 10. Implementation status (slice 14)
+- Built: migration `0024_cheques_payables.sql` (`ap_entries.due_date`, `ap_allocations` owed/settle links, `supplier_payments`, `supplier_bills`, `supplier_notes` and their lines). Domain rules in `sl_domain::payables` (due date, open amount, oldest-first allocation, ageing buckets, percentages). Services in `sl_app::payables`; DTOs in `sl_contract::payables`.
+- Built services: `ap_open_items`, `ap_ledger`, `ap_ageing`, `ap_balances`, `ap_payment_proposal`, `supplier_payment_validate`, `supplier_payment_post` (cash, cheque or bank transfer), `supplier_payment_reverse`, `supplier_payment_print`, `supplier_bill_post`, `supplier_note_post` (credit notes allocate to the invoices they name; debit notes are owed items).
+- Allocation model: an allocation links one owed item (positive) to one settling item (negative) of the same supplier; open amount = amount − Σ owed-side + Σ settle-side. Reversals add negative allocation rows and never edit history.
+- IC-4 is Σ `ap_entries.amount` = the payables control account. IC-8 covers the SB, SP, DEP, SCN and SDN series.
+- Deferred: settlement discount on a payment (the discount is taken with a credit note only); bank transfer payments have no separate reference screen; supplier payment and bill screens; payment proposal does not create payments; the reversal of a supplier note is not built (a correcting note is posted instead).

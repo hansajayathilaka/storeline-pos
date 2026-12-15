@@ -2,6 +2,7 @@
 //! ([`sl_app::ports::PurchasingRepo`]). Guards for posted rows live in the
 //! migrations (0013, 0019), so a repository write that breaks them fails there.
 
+use super::payables::{AP_ITEM_COLS, NET_SETTLED, ap_item_of};
 use super::{SqlResultExt, SqlTx, one_row, opt};
 use rusqlite::{Row, params};
 use sl_app::error::AppResult;
@@ -413,7 +414,7 @@ impl PurchasingRepo for SqlTx<'_> {
     fn grn_has_allocations(&self, grn_id: i64) -> AppResult<bool> {
         self.conn
             .query_row(
-                "SELECT EXISTS (SELECT 1 FROM ap_allocations a JOIN ap_entries e ON e.id = a.entry_id
+                "SELECT EXISTS (SELECT 1 FROM ap_allocations a JOIN ap_entries e ON e.id = a.owed_entry_id
                  WHERE e.doc_type IN ('GRN', 'GRN_EXTRA_COST') AND e.doc_id = ?1)",
                 params![grn_id],
                 |r| r.get::<_, i64>(0),
@@ -451,12 +452,13 @@ impl PurchasingRepo for SqlTx<'_> {
         self.conn
             .execute(
                 "INSERT INTO ap_entries
-                    (supplier_id, business_date, doc_type, doc_id, doc_no, supplier_invoice_no,
-                     amount, created_at, created_by)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    (supplier_id, business_date, due_date, doc_type, doc_id, doc_no,
+                     supplier_invoice_no, amount, created_at, created_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     e.supplier_id,
                     e.business_date,
+                    e.due_date,
                     e.doc_type,
                     e.doc_id,
                     e.doc_no,
@@ -473,40 +475,19 @@ impl PurchasingRepo for SqlTx<'_> {
     fn ap_entries(&self, supplier_id: i64) -> AppResult<Vec<ApEntryRow>> {
         let mut stmt = self
             .conn
-            .prepare(
-                "SELECT e.id, e.supplier_id, e.business_date, e.doc_type, e.doc_id, e.doc_no,
-                        e.supplier_invoice_no, e.amount,
-                        COALESCE((SELECT SUM(a.amount) FROM ap_allocations a
-                                  WHERE a.entry_id = e.id), 0)
-                 FROM ap_entries e WHERE e.supplier_id = ?1 ORDER BY e.id",
-            )
+            .prepare(&format!(
+                "SELECT {AP_ITEM_COLS}, {NET_SETTLED} FROM ap_entries e
+                     WHERE e.supplier_id = ?1 ORDER BY e.id"
+            ))
             .app()?;
-        let rows = stmt
-            .query_map(params![supplier_id], |r| {
-                Ok(ApEntryRow {
-                    id: r.get(0)?,
-                    supplier_id: r.get(1)?,
-                    business_date: r.get(2)?,
-                    doc_type: r.get(3)?,
-                    doc_id: r.get(4)?,
-                    doc_no: r.get(5)?,
-                    supplier_invoice_no: r.get(6)?,
-                    amount: r.get(7)?,
-                    allocated: r.get(8)?,
-                })
-            })
-            .app()?;
+        let rows = stmt.query_map(params![supplier_id], ap_item_of).app()?;
         rows.collect::<rusqlite::Result<Vec<_>>>().app()
     }
 
     fn ap_balance(&self, supplier_id: i64) -> AppResult<i64> {
         self.conn
             .query_row(
-                "SELECT COALESCE(SUM(e.amount), 0)
-                        - COALESCE((SELECT SUM(a.amount) FROM ap_allocations a
-                                    JOIN ap_entries x ON x.id = a.entry_id
-                                    WHERE x.supplier_id = ?1), 0)
-                 FROM ap_entries e WHERE e.supplier_id = ?1",
+                "SELECT COALESCE(SUM(e.amount), 0) FROM ap_entries e WHERE e.supplier_id = ?1",
                 params![supplier_id],
                 |r| r.get(0),
             )
@@ -672,31 +653,13 @@ impl PurchasingRepo for SqlTx<'_> {
     fn grn_ap_entries(&self, grn_id: i64) -> AppResult<Vec<ApEntryRow>> {
         let mut stmt = self
             .conn
-            .prepare(
-                "SELECT e.id, e.supplier_id, e.business_date, e.doc_type, e.doc_id, e.doc_no,
-                        e.supplier_invoice_no, e.amount,
-                        COALESCE((SELECT SUM(a.amount) FROM ap_allocations a
-                                  WHERE a.entry_id = e.id), 0)
-                 FROM ap_entries e
-                 WHERE e.doc_id = ?1 AND e.doc_type IN ('GRN', 'GRN_EXTRA_COST')
-                 ORDER BY e.id",
-            )
+            .prepare(&format!(
+                "SELECT {AP_ITEM_COLS}, {NET_SETTLED} FROM ap_entries e
+                     WHERE e.doc_id = ?1 AND e.doc_type IN ('GRN', 'GRN_EXTRA_COST')
+                     ORDER BY e.id"
+            ))
             .app()?;
-        let rows = stmt
-            .query_map(params![grn_id], |r| {
-                Ok(ApEntryRow {
-                    id: r.get(0)?,
-                    supplier_id: r.get(1)?,
-                    business_date: r.get(2)?,
-                    doc_type: r.get(3)?,
-                    doc_id: r.get(4)?,
-                    doc_no: r.get(5)?,
-                    supplier_invoice_no: r.get(6)?,
-                    amount: r.get(7)?,
-                    allocated: r.get(8)?,
-                })
-            })
-            .app()?;
+        let rows = stmt.query_map(params![grn_id], ap_item_of).app()?;
         rows.collect::<rusqlite::Result<Vec<_>>>().app()
     }
 }

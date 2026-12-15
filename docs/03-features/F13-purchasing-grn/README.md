@@ -53,7 +53,7 @@ GRN entry (header, grid, totals, price info panel) · Quick item dialog · GRN l
 `grn_extra_costs` (grn_id, description, amount, payable_to SUPPLIER/OTHER/CASH, payee_supplier_id NULL, gl_account_id)
 `purchase_returns` (id, number, business_date, supplier_id, original_grn_id NULL, reason, total, refund_type PAYABLE/CASH, status)
 `purchase_return_lines` (id, return_id, grn_line_id NULL, item_id, qty, unit_cost, value, stock_movement_id)
-`ap_entries` (append-only supplier payables rows: doc_type GRN / GRN_EXTRA_COST / GRN_REVERSAL / PURCHASE_RETURN, signed amount; `ap_allocations` holds settlements). Control account IC-4 checks Σ entries − Σ allocations against the GL `AP` balance.
+`ap_entries` (append-only supplier payables rows: doc_type GRN / GRN_EXTRA_COST / GRN_REVERSAL / PURCHASE_RETURN, signed amount; `ap_allocations` holds settlements). Control account IC-4 checks Σ `ap_entries.amount` against the GL `AP` balance (allocations net to zero across the ledger).
 
 ## 7. Backend commands
 `grn_new_draft`, `grn_save_draft`, `grn_calculate_line(price, discount, margin) → cost, selling`, `grn_validate`, `grn_post`, `grn_get/search/print`, `grn_reverse`, `purchase_return_from_grn`, `purchase_return_post/print`, `grn_register`.

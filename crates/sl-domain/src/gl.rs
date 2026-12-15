@@ -512,6 +512,18 @@ pub const POSTING_KEYS: &[PostingKeySpec] = &[
         control: Some("AP"),
     },
     PostingKeySpec {
+        key: "SUPPLIER.PAYABLE",
+        expected: AccountType::Liability,
+        bank_linked: false,
+        control: Some("AP"),
+    },
+    PostingKeySpec {
+        key: "CHEQUE.RETURN_AR",
+        expected: AccountType::Asset,
+        bank_linked: false,
+        control: Some("AR"),
+    },
+    PostingKeySpec {
         key: "DISCOUNT.ALLOWED",
         expected: AccountType::Expense,
         bank_linked: false,

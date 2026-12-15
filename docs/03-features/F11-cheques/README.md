@@ -59,7 +59,10 @@ Cheque list (filters by status/date/party) · PDC register · Deposit · Return 
 - F11-AC-002 Returning a deposited cheque of 15,000 creates a 15,000 debit item for the customer and lowers the bank balance.
 - F11-AC-003 An issued cheque shows as uncleared in bank reconciliation until it is ticked.
 
-## 11. Implementation status (F06 slice)
-- Built so far: a `cheques` row is created for each cheque tender on a counter sale (F06-FR-025). Status is `RECEIVED`, or `PDC` when the cheque date is after the business date. Identity fields are frozen after insert. A duplicate bank and number pair on another cheque is a warning.
-- Not built: deposit, clearing, return, cancel and the `cheque_events` history; bank deposits; the cheque register screen.
+## 11. Implementation status (slice 14)
+- Built: migration `0024_cheques_payables.sql` (`cheques` lifecycle columns and status-by-direction checks, `cheque_events`, `bank_deposits` and `bank_deposit_cheques`). Domain rules in `sl_domain::cheques` (status steps, early-deposit test, PDC filters, return posting plan, duplicate test). Services in `sl_app::cheques`; DTOs in `sl_contract::cheques`.
+- Built services: `cheques_search`, `cheque_get`, `pdc_register`, `bank_deposit_create`, `bank_deposit_post` (an early deposit needs an approval for `cheques.deposit.early`), `bank_deposit_print`, `cheque_clear`, `cheque_return` (with or without recovery from the customer), `cheque_redeposit`, `cheque_close`, `cheque_issued_cancel`. Each one posts in one transaction with its audit row.
+- Issued cheques are created by supplier payments (F12-FR-020) and cancelled by reversing the payment (F12-FR-023).
+- Built earlier (slice 12/13): a `cheques` row is created for each cheque tender on a counter sale (F06-FR-025) and on a receipt (F10). Status is `RECEIVED`, or `PDC` when the cheque date is after the business date. Identity fields are frozen after insert. A duplicate bank and number pair on another cheque is a warning. A void of a sale whose cheque is `DEPOSITED` is refused (`CHEQUE_DEPOSITED`).
+- Not built: the `cheque_events` rows for creation (`RECEIVED`/`PDC`) on the F06 and F10 paths (only the events of slice 14 actions are recorded); bank reconciliation (`bank_reconciliation_id` exists but is not used, so issued cheques stay `ISSUED` until cleared by the cheque clear command); the cheque register and deposit screens; the deposit print layout beyond the text voucher.
 - A void of a sale whose cheque is `DEPOSITED` is refused (`CHEQUE_DEPOSITED`); otherwise the cheque is set to `CANCELLED`.

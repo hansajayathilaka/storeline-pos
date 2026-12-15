@@ -451,7 +451,8 @@ pub fn ic12_violations(conn: &Connection) -> Result<Vec<String>> {
 }
 
 /// IC-4: the payables control account (`control_kind = AP`) holds the payables
-/// ledger: Σ `ap_entries` less Σ `ap_allocations`, credit-positive (F12 §6, F13-FR-010).
+/// ledger: Σ `ap_entries.amount`. Allocations net to zero across the ledger (owed side +a,
+/// settle side −a), so the open total equals the sum of the items (F12-BR-001, F13-FR-010).
 pub fn ic4_violations(conn: &Connection) -> Result<Vec<String>> {
     let gl: i64 = conn.query_row(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
@@ -462,8 +463,7 @@ pub fn ic4_violations(conn: &Connection) -> Result<Vec<String>> {
         |r| r.get(0),
     )?;
     let open: i64 = conn.query_row(
-        "SELECT COALESCE((SELECT SUM(amount) FROM ap_entries), 0)
-              - COALESCE((SELECT SUM(amount) FROM ap_allocations), 0)",
+        "SELECT COALESCE((SELECT SUM(amount) FROM ap_entries), 0)",
         [],
         |r| r.get(0),
     )?;
@@ -484,6 +484,15 @@ const NUMBERED_DOCUMENTS: &[(&str, &str, &str)] = &[
     ("CNT", "stock_counts", "status = 'POSTED'"),
     ("ADJ", "stock_adjustments", "status = 'POSTED'"),
     ("PR", "purchase_returns", "status = 'POSTED'"),
+    ("SB", "supplier_bills", "1 = 1"),
+    (
+        "SP",
+        "supplier_payments",
+        "status IN ('POSTED', 'REVERSED')",
+    ),
+    ("DEP", "bank_deposits", "status = 'POSTED'"),
+    ("SCN", "supplier_notes", "kind = 'CREDIT'"),
+    ("SDN", "supplier_notes", "kind = 'DEBIT'"),
 ];
 
 /// IC-8: the numbers of posted documents in each series are contiguous and end

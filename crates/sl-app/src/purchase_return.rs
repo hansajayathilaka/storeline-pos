@@ -660,6 +660,7 @@ impl App {
                         tx.purchasing().insert_ap_entry(&NewApEntry {
                             supplier_id: row.supplier_id,
                             business_date: &row.business_date,
+                            due_date: None,
                             doc_type: "PURCHASE_RETURN",
                             doc_id: row.id,
                             doc_no: &number,

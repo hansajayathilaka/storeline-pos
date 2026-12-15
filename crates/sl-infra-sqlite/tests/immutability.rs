@@ -445,10 +445,12 @@ fn f13_br_ap_entries_hold_one_goods_payable_per_document_and_supplier() {
     let db = setup();
     db.write(|c| {
         let row = |supplier: i64, doc_type: &str, doc_id: i64, amount: i64| {
+            // An owed item (amount > 0) carries its due date (F12-BR-002); a settling one does not.
+            let due = if amount > 0 { "'2027-01-13'" } else { "NULL" };
             format!(
-                "INSERT INTO ap_entries (supplier_id, business_date, doc_type, doc_id, doc_no,
+                "INSERT INTO ap_entries (supplier_id, business_date, due_date, doc_type, doc_id, doc_no,
                                          amount, created_at, created_by)
-                 VALUES ({supplier}, '2026-12-14', '{doc_type}', {doc_id}, 'GRN-1', {amount}, '{TS}', 1)"
+                 VALUES ({supplier}, '2026-12-14', {due}, '{doc_type}', {doc_id}, 'GRN-1', {amount}, '{TS}', 1)"
             )
         };
         allowed(

@@ -190,6 +190,7 @@ fn receive(f: &Fx, item: i64, qty: i64, cost: i64, date: &str) -> StockPosted {
             tx.purchasing().insert_ap_entry(&NewApEntry {
                 supplier_id: f.supplier,
                 business_date: &day.format(),
+                due_date: Some(&day.format()),
                 doc_type: "GRN",
                 doc_id: posted.movement_id,
                 doc_no: "TEST-RECEIPT",

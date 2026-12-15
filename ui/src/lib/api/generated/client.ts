@@ -17,6 +17,13 @@ function bind<C extends CommandName>(t: CommandTransport, cmd: C): CommandCall<C
 /** `api.<area>.<method>(req)` for every command. */
 export function createClient(t: CommandTransport) {
   return {
+    ap: {
+      openItems: bind(t, 'ap_open_items'),
+      ledger: bind(t, 'ap_ledger'),
+      ageing: bind(t, 'ap_ageing'),
+      balances: bind(t, 'ap_balances'),
+      paymentProposal: bind(t, 'ap_payment_proposal'),
+    },
     app: {
       status: bind(t, 'app_status'),
     },
@@ -46,6 +53,9 @@ export function createClient(t: CommandTransport) {
       sheet: bind(t, 'balance_sheet'),
     },
     bank: {
+      depositCreate: bind(t, 'bank_deposit_create'),
+      depositPost: bind(t, 'bank_deposit_post'),
+      depositPrint: bind(t, 'bank_deposit_print'),
       accountsList: bind(t, 'bank_accounts_list'),
       accountsCreate: bind(t, 'bank_accounts_create'),
       accountsUpdate: bind(t, 'bank_accounts_update'),
@@ -54,6 +64,17 @@ export function createClient(t: CommandTransport) {
       accountsList: bind(t, 'cash_accounts_list'),
       accountsCreate: bind(t, 'cash_accounts_create'),
       accountsUpdate: bind(t, 'cash_accounts_update'),
+    },
+    cheque: {
+      get: bind(t, 'cheque_get'),
+      clear: bind(t, 'cheque_clear'),
+      return: bind(t, 'cheque_return'),
+      redeposit: bind(t, 'cheque_redeposit'),
+      close: bind(t, 'cheque_close'),
+      issuedCancel: bind(t, 'cheque_issued_cancel'),
+    },
+    cheques: {
+      search: bind(t, 'cheques_search'),
     },
     company: {
       get: bind(t, 'company_get'),
@@ -127,6 +148,9 @@ export function createClient(t: CommandTransport) {
     numberSeries: {
       list: bind(t, 'number_series_list'),
       update: bind(t, 'number_series_update'),
+    },
+    pdc: {
+      register: bind(t, 'pdc_register'),
     },
     periods: {
       list: bind(t, 'periods_list'),
@@ -226,6 +250,12 @@ export function createClient(t: CommandTransport) {
     },
     supplier: {
       payablesGet: bind(t, 'supplier_payables_get'),
+      paymentValidate: bind(t, 'supplier_payment_validate'),
+      paymentPost: bind(t, 'supplier_payment_post'),
+      paymentReverse: bind(t, 'supplier_payment_reverse'),
+      paymentPrint: bind(t, 'supplier_payment_print'),
+      billPost: bind(t, 'supplier_bill_post'),
+      notePost: bind(t, 'supplier_note_post'),
     },
     suppliers: {
       search: bind(t, 'suppliers_search'),

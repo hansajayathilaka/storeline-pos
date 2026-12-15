@@ -10,6 +10,7 @@
 
 pub mod auth;
 pub mod barcode;
+pub mod cheques;
 pub mod code;
 pub mod date;
 pub mod fifo;
@@ -20,6 +21,7 @@ pub mod line_math;
 pub mod money;
 pub mod numbering;
 pub mod party_rules;
+pub mod payables;
 pub mod pct;
 pub mod price_code;
 pub mod pricing;

@@ -14,6 +14,7 @@
 pub mod app;
 pub mod audit;
 pub mod auth;
+pub mod cheques;
 pub mod company;
 pub mod ctx;
 pub mod customers;
@@ -28,6 +29,7 @@ pub mod labels;
 pub mod ledger;
 pub mod mechanics;
 pub mod number_series;
+pub mod payables;
 pub mod ports;
 pub mod print;
 pub mod printers;

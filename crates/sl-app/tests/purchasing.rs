@@ -879,10 +879,17 @@ fn f13_fr_012_a_grn_with_allocated_payment_cannot_be_reversed() {
             |r| r.get(0),
         )
     });
-    // A payment allocated to the open item (payments are deferred; the table is the rule).
+    // A payment of 500 allocated to the open item (payments are deferred; the table is the rule).
     f.t.sql(|c| {
         c.execute(
-            "INSERT INTO ap_allocations (entry_id, amount, allocated_at, allocated_by) VALUES (?1, 500, ?2, 1)",
+            "INSERT INTO ap_entries (supplier_id, business_date, due_date, doc_type, doc_id, doc_no, amount, created_at, created_by)
+             SELECT supplier_id, '2026-12-15', NULL, 'SUPPLIER_PAYMENT', 9001, 'SP-TEST', -500, ?2, 1
+             FROM ap_entries WHERE id = ?1",
+            rusqlite::params![entry, START],
+        )?;
+        c.execute(
+            "INSERT INTO ap_allocations (owed_entry_id, settle_entry_id, amount, source_type, source_id, business_date, allocated_at, allocated_by)
+             VALUES (?1, (SELECT id FROM ap_entries WHERE doc_type = 'SUPPLIER_PAYMENT'), 500, 'SUPPLIER_PAYMENT', 9001, '2026-12-15', ?2, 1)",
             rusqlite::params![entry, START],
         )
         .map(|_| ())
