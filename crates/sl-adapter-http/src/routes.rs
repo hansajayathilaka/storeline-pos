@@ -58,10 +58,21 @@ where
     match outcome {
         Ok(Ok(Ok(res))) => (axum::http::StatusCode::OK, axum::Json(res)).into_response(),
         Ok(Ok(Err(err))) => api_error_response(&err),
-        // A panic (caught here) or a JoinError both become INTERNAL.
-        Ok(Err(_)) | Err(_) => {
+        // A panic (caught here) is logged with its message under the error id; a
+        // JoinError (task cancelled) becomes INTERNAL without a payload.
+        Ok(Err(payload)) => {
             let error_id = uuid::Uuid::new_v4().to_string();
-            tracing::error!(error_id = %error_id, "command panicked");
+            let detail = payload
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "non-text panic payload".to_string());
+            tracing::error!(error_id = %error_id, detail = %detail, "command panicked");
+            internal_response(&error_id)
+        }
+        Err(join) => {
+            let error_id = uuid::Uuid::new_v4().to_string();
+            tracing::error!(error_id = %error_id, error = %join, "command task failed");
             internal_response(&error_id)
         }
     }

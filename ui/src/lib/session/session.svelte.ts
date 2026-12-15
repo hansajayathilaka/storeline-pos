@@ -110,11 +110,16 @@ class SessionStore {
     this.adopt(await api.auth.login({ user_code: u.code, secret }));
   }
 
-  /** Quick switch: sign in as another user from the lock screen. The previous session is closed. */
+  /**
+   * Quick switch: sign in as another user from the lock screen. The previous session is closed.
+   * A token-holding client (mock, HTTP) ends the previous session itself, with its old token.
+   * The Tauri shell already did that in Rust when the login succeeded (it replaces the stored
+   * token), so calling logout here would end the new session. Hence the check.
+   */
   async switchUser(userCode: string, secret: string): Promise<void> {
     const previous = this.current;
     const next = await api.auth.login({ user_code: userCode, secret });
-    if (previous) {
+    if (previous && api.holdsSessionToken()) {
       api.setToken(previous.token);
       await api.auth.logout().catch(() => undefined);
     }

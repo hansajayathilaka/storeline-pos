@@ -6,7 +6,11 @@
   "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "vite",
+    "dev:tauri": "vite --mode tauri",
     "build": "vite build && node scripts/check-budget.mjs",
+    "build:tauri": "vite build --mode tauri && node scripts/check-budget.mjs dist-tauri",
+    "tauri:dev": "cd ../src-tauri && tauri dev",
+    "tauri:build": "cd ../src-tauri && tauri build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint . && prettier --check .",
@@ -23,6 +27,7 @@
     "@lucide/svelte": "^1.89.0",
     "@playwright/test": "^1.66.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/svelte": "^5.4.2",
     "@testing-library/user-event": "^14.6.15",
@@ -43,6 +48,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "firebase": "^13.5.0"
   }
 }

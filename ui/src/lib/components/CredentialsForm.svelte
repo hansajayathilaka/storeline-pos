@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from '../api/client';
+  import { api, prototypeTools } from '../api/client';
   import { isApiError } from '../api/transport';
   import type { DemoUser } from '../api/types';
   import { t } from '../i18n';
@@ -25,26 +25,31 @@
 
   onMount(() => {
     code = initialCode;
-    api.auth
-      .demoUsers()
-      .then((u) => (demoUsers = u))
-      .catch(() => undefined);
+    // Demo accounts exist only in the prototype (VITE_PROTOTYPE); the desktop build never asks.
+    if (prototypeTools) {
+      api.auth
+        .demoUsers()
+        .then((u) => (demoUsers = u))
+        .catch(() => undefined);
+    }
     (initialCode ? secretEl : codeEl)?.focus();
   });
 
   // Alt+1…5 picks a demo user (prototype convenience; the PINs are printed below).
   $effect(() =>
-    keys.mount(
-      scope,
-      Array.from({ length: 5 }, (_, i) => ({
-        keys: `alt+${i + 1}`,
-        handler: () => pick(i),
-        legend: i === 0 ? 'legend.pickUser' : undefined,
-        display: 'Alt+1…5',
-      })),
-      // A lock dialog must be modal so nothing behind it reacts; the login page has no layers below it.
-      { modal: scope === 'dialog' },
-    ),
+    prototypeTools
+      ? keys.mount(
+          scope,
+          Array.from({ length: 5 }, (_, i) => ({
+            keys: `alt+${i + 1}`,
+            handler: () => pick(i),
+            legend: i === 0 ? 'legend.pickUser' : undefined,
+            display: 'Alt+1…5',
+          })),
+          // A lock dialog must be modal so nothing behind it reacts; the login page has no layers below it.
+          { modal: scope === 'dialog' },
+        )
+      : undefined,
   );
 
   function pick(i: number): void {

@@ -79,8 +79,10 @@ jobs:
       - name: cargo fmt
         run: cargo fmt --all --check
 
+      # storeline-desktop is excluded here: it needs the webview libraries and a built
+      # UI for Tauri. The `desktop` job below checks it on both OSes.
       - name: cargo clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --exclude storeline-desktop --all-targets --locked -- -D warnings
 
       - name: Dependency direction
         run: cargo xtask check-deps
@@ -100,7 +102,7 @@ jobs:
         run: cargo deny check
 
       - name: cargo nextest
-        run: cargo nextest run --workspace --locked --profile ci
+        run: cargo nextest run --workspace --exclude storeline-desktop --locked --profile ci
 
       # The embedded-UI server test compiles `ui/dist` into the binary, so the UI
       # is built first. Linux only: Node is not set up on the Windows runner.
@@ -147,6 +149,68 @@ jobs:
         run: >
           cargo nextest run -p sl-infra-sqlite --release --locked
           --profile ci --run-ignored only -E 'test(nfr_per_001)'
+
+  # The Tauri desktop shell (backend plan slice 8). Builds the UI for Tauri
+  # (`ui/dist-tauri`, embedded at compile time), then clippy-checks `storeline-desktop`
+  # with `-D warnings` on Linux and Windows. No installer is built here (see release.yml).
+  desktop:
+    name: desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: desktop-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
+
+      # WebKitGTK and GTK for the Tauri webview (Ubuntu 24.04 runner package names).
+      - name: Install Tauri system packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev libxdo-dev patchelf
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Install UI dependencies
+        run: pnpm -C ui install --frozen-lockfile
+
+      # Compile-time embed of ui/dist-tauri (tauri::generate_context!).
+      - name: Build the UI for Tauri
+        run: pnpm -C ui build:tauri
+
+      - name: cargo clippy (storeline-desktop)
+        run: cargo clippy -p storeline-desktop --locked --all-targets -- -D warnings
+
+      # The build script above wrote the generated permissions; they must match sl-contract.
+      - name: Desktop command permissions match the contract
+        run: cargo xtask check-tauri
 
   ui:
     name: ui

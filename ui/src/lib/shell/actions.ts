@@ -1,4 +1,4 @@
-import { demoControls } from '../api/client';
+import { demoControls, prototypeTools } from '../api/client';
 import { t } from '../i18n';
 import { session } from '../session/session.svelte';
 import { theme } from '../theme/theme.svelte';
@@ -8,7 +8,8 @@ import type { PaletteEntry } from './palette';
 import { toasts } from './toasts.svelte';
 import { ui } from './ui.svelte';
 
-export const PROTOTYPE_TOOLS = import.meta.env.VITE_PROTOTYPE !== 'false';
+/** The prototype tools (demo panel, demo reset, feedback). Set by VITE_PROTOTYPE in api/runtime. */
+export const PROTOTYPE_TOOLS = prototypeTools;
 
 export async function resetDemoData(): Promise<void> {
   const yes = await ui.confirm(t('demo.resetTitle'), t('demo.resetMessage'), false);

@@ -1,5 +1,5 @@
 import type { DemoControls, DemoState } from '../demo';
-import { ApiFault, type TokenTransport } from '../transport';
+import { ApiFault, type PrototypeTransport, type TokenTransport } from '../transport';
 import { COMMAND_NAMES, type CommandName, type ImplementedCommand } from '../types';
 import { alignToToday, buildSeed, SEED_VERSION, type DbState } from './db';
 import type { Ctx, Handler } from './handlers/context';
@@ -29,7 +29,9 @@ function loadDemoState(): Pick<DemoState, 'latency' | 'printerOffline'> {
 }
 
 /** In-memory backend for the UI-first prototype (plan §7). Same shape as the future Tauri/HTTP transports. */
-export class MockTransport implements TokenTransport, DemoControls {
+export class MockTransport implements TokenTransport, DemoControls, PrototypeTransport {
+  /** Marks the prototype backend: only it may be sent the `proto_*` helpers. */
+  readonly isPrototype = true as const;
   private db: DbState;
   private token: string | null = null;
   private demo: DemoState;

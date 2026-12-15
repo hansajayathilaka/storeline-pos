@@ -6,7 +6,14 @@ import svelteParser from 'svelte-eslint-parser';
 
 export default tseslint.config(
   {
-    ignores: ['dist', 'node_modules', 'src/lib/api/generated', 'playwright-report', 'test-results'],
+    ignores: [
+      'dist',
+      'dist-tauri',
+      'node_modules',
+      'src/lib/api/generated',
+      'playwright-report',
+      'test-results',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

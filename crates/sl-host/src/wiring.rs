@@ -1,6 +1,6 @@
 //! Builds the application from the real infrastructure (backend plan §4.6):
 //! SQLite store + bootstrap, Argon2 hasher, the real clock and the print
-//! renderer. `sl-server` is a composition root, so it may touch every crate.
+//! renderer. Host crates are composition roots, so they may touch every infra crate.
 
 use sl_app::ports::SystemClock;
 use sl_app::{App, AppDeps};
@@ -21,6 +21,10 @@ pub struct Wiring {
 /// Open (creating/upgrading if needed) the shop database and build [`App`].
 /// Print jobs are written as `.prn` / `.svg` files into `print_out_dir` until
 /// the Windows spooler sink exists (spike S2).
+///
+/// # Errors
+/// When the folders cannot be created, the database cannot be opened or
+/// migrated, or the application cannot be assembled.
 pub fn build(
     data_dir: &Path,
     print_out_dir: &Path,

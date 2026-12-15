@@ -1,4 +1,5 @@
 dist
+dist-tauri
 node_modules
 pnpm-lock.yaml
 src/lib/api/generated

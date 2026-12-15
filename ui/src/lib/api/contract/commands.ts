@@ -149,6 +149,7 @@ export const COMMAND_NAMES = [
   // F01
   'auth_login',
   'auth_logout',
+  'auth_session',
   'auth_approve',
   'users_list',
   'users_get',
@@ -269,6 +270,8 @@ export type CommandName = (typeof COMMAND_NAMES)[number];
 export interface CommandMap {
   auth_login: { req: LoginRequest; res: Session };
   auth_logout: { req: Record<string, never>; res: null };
+  /** The current session (Tauri and HTTP; the mock answers with `proto_session_get`). */
+  auth_session: { req: Record<string, never>; res: Session };
   auth_approve: { req: ApproveRequest; res: ApproveResponse };
   users_list: { req: Record<string, never>; res: User[] };
   users_create: { req: UsersCreateRequest; res: User };

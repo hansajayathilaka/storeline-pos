@@ -107,14 +107,24 @@ const RULES: &[CrateRule] = &[
         None,
         &["sl-infra", "tauri", "rusqlite"],
     ),
+    // The Tauri command layer: tauri (core only, no wry) and the app/contract, never infra.
     rule(
         "sl-adapter-tauri",
         Some(&["sl-app", "sl-contract"]),
         None,
-        &["sl-infra", "axum", "rusqlite"],
+        &["sl-infra", "sl-host", "axum", "rusqlite"],
+    ),
+    // Shared start-up composition (data folder, logging, wiring). Used by both hosts,
+    // so it must stay free of tauri: sl-server depends on it and must not reach tauri.
+    rule(
+        "sl-host",
+        Some(&["sl-app", "sl-infra-print", "sl-infra-sqlite"]),
+        None,
+        &["tauri", "axum"],
     ),
     // Composition roots may depend on anything; sl-server must never depend on tauri.
     rule("sl-server", None, None, &["tauri"]),
+    rule("storeline-desktop", None, None, &[]),
     rule("sl-cli", None, None, &[]),
     rule("sl-testkit", None, None, &[]),
     rule("xtask", None, None, &[]),

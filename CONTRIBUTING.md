@@ -18,8 +18,10 @@ A PR can merge only when these pass (GitHub branch protection, "require status c
 
 | Check | What it runs |
 |---|---|
-| `rust (ubuntu-latest)` | fmt, clippy `-D warnings`, `check-deps`, `check-migrations`, `seed-export --check`, `codegen --check`, `cargo deny`, nextest |
+| `rust (ubuntu-latest)` | fmt, clippy `-D warnings` (workspace minus `storeline-desktop`), `check-deps`, `check-migrations`, `seed-export --check`, `codegen --check`, `cargo deny`, nextest |
 | `rust (windows-latest)` | the same, minus `seed-export --check` and `cargo deny` |
+| `desktop (ubuntu-latest)` | the UI for Tauri (`build:tauri`), then clippy `-D warnings` on `storeline-desktop` (WebKitGTK packages installed first) |
+| `desktop (windows-latest)` | the same on Windows |
 | `ui` | `pnpm -C ui` lint, check, test, build (with the bundle budget) |
 
 `perf (search 20k items)` also runs on every PR; add it to the required list once it has proven stable on GitHub's runners.

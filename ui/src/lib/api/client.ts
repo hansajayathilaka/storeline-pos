@@ -1,6 +1,10 @@
-import { demo as runtimeDemo, transport as runtimeTransport } from './runtime';
-import { isTokenTransport, type Transport } from './transport';
-import type { CommandMap, ImplementedCommand } from './types';
+import {
+  demo as runtimeDemo,
+  prototypeTools as runtimePrototypeTools,
+  transport as runtimeTransport,
+} from './runtime';
+import { isPrototypeTransport, isTokenTransport, type Transport } from './transport';
+import type { CommandMap, DemoUser, ImplementedCommand, Session } from './types';
 
 function invoke<C extends ImplementedCommand>(
   tr: Transport,
@@ -18,12 +22,28 @@ export function createApi(tr: Transport) {
     setToken(token: string | null): void {
       if (isTokenTransport(tr)) tr.setToken(token);
     },
+    /**
+     * True when this client keeps the session token itself (mock, HTTP). The Tauri
+     * shell keeps it in Rust, so the webview never holds a token to send or revoke.
+     */
+    holdsSessionToken(): boolean {
+      return isTokenTransport(tr);
+    },
     auth: {
       login: (req: CommandMap['auth_login']['req']) => invoke(tr, 'auth_login', req),
       logout: () => invoke(tr, 'auth_logout', none),
       approve: (req: CommandMap['auth_approve']['req']) => invoke(tr, 'auth_approve', req),
-      restoreSession: () => invoke(tr, 'proto_session_get', none),
-      demoUsers: () => invoke(tr, 'proto_demo_users', none),
+      /**
+       * The current session after a reload. The prototype backend answers through its own
+       * helper; Tauri and HTTP use the contract command `auth_session`.
+       */
+      restoreSession: (): Promise<Session> =>
+        isPrototypeTransport(tr)
+          ? invoke(tr, 'proto_session_get', none)
+          : invoke(tr, 'auth_session', none),
+      /** Demo accounts for the login form. Only the prototype backend has them (no other transport calls the helper). */
+      demoUsers: (): Promise<DemoUser[]> =>
+        isPrototypeTransport(tr) ? invoke(tr, 'proto_demo_users', none) : Promise.resolve([]),
     },
     admin: {
       users: () => invoke(tr, 'users_list', none),
@@ -181,3 +201,6 @@ export const api: Api = createApi(runtimeTransport);
 
 /** Prototype-only handle for the demo panel and the "reset demo data" action. */
 export const demoControls = runtimeDemo;
+
+/** False in the desktop build (`VITE_PROTOTYPE=false`): no demo accounts, panel or badge. */
+export const prototypeTools: boolean = runtimePrototypeTools;

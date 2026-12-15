@@ -8,13 +8,11 @@
 
 mod config;
 mod embed;
-mod wiring;
 
 use clap::Parser;
 use std::error::Error;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
-use tracing_appender::non_blocking::WorkerGuard;
+use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
@@ -59,23 +57,6 @@ struct Cli {
     ui_dir: Option<PathBuf>,
 }
 
-/// Daily rolling logs under `data-dir/logs` (30-day retention is a slice-7
-/// concern; `tracing-appender` rolls daily here).
-fn init_tracing(data_dir: &Path) -> WorkerGuard {
-    let log_dir = data_dir.join("logs");
-    std::fs::create_dir_all(&log_dir).expect("create log directory");
-    let file_appender = tracing_appender::rolling::daily(&log_dir, "server.log");
-    let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(non_blocking)
-        .with_ansi(false)
-        .init();
-    guard
-}
-
 async fn shutdown_signal() {
     let ctrl_c = async {
         tokio::signal::ctrl_c().await.expect("ctrl-c handler");
@@ -108,7 +89,7 @@ async fn main() {
         }
         std::process::exit(2);
     }
-    let data_dir = cli.data_dir.unwrap_or_else(config::default_data_dir);
+    let data_dir = cli.data_dir.unwrap_or_else(sl_host::default_data_dir);
     let config = config::Config {
         print_out_dir: cli
             .print_out_dir
@@ -120,7 +101,8 @@ async fn main() {
         allowed_hosts: cli.allowed_hosts,
     };
     std::fs::create_dir_all(&config.data_dir).expect("create data directory");
-    let _log_guard = init_tracing(&config.data_dir);
+    let _log_guard =
+        sl_host::init_file_logging(&config.data_dir, "server.log").expect("start logging");
 
     if let Err(err) = run(config).await {
         tracing::error!(error = %err, "server failed");
@@ -135,7 +117,7 @@ async fn run(config: config::Config) -> Result<(), Box<dyn Error>> {
             "LAN bind without TLS (SEC-012): traffic is plain HTTP and visible on the network"
         );
     }
-    let wiring = wiring::build(
+    let wiring = sl_host::build(
         &config.data_dir,
         &config.print_out_dir,
         config::LONG_VERSION,

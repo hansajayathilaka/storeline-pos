@@ -5,7 +5,9 @@ import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const BUDGET = 500 * 1024;
-const root = fileURLToPath(new URL('../dist', import.meta.url));
+// `node scripts/check-budget.mjs dist-tauri` checks the desktop build; default is `dist`.
+const outDir = process.argv[2] ?? 'dist';
+const root = fileURLToPath(new URL(`../${outDir}`, import.meta.url));
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -21,7 +23,7 @@ for (const f of walk(root)) {
 }
 const kb = (total / 1024).toFixed(1);
 if (total > BUDGET) {
-  console.error(`Bundle budget exceeded: ${kb} KB gzip > 500 KB`);
+  console.error(`Bundle budget exceeded in ${outDir}: ${kb} KB gzip > 500 KB`);
   process.exit(1);
 }
-console.log(`Bundle budget OK: ${kb} KB gzip (limit 500 KB, fonts excluded)`);
+console.log(`Bundle budget OK (${outDir}): ${kb} KB gzip (limit 500 KB, fonts excluded)`);

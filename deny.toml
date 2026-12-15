@@ -17,6 +17,18 @@ allow = [
     "Unicode-DFS-2016",
     "Zlib",
 ]
+# Per-crate exceptions, not a wider allow-list. These come only from Tauri's own
+# dependency tree (the desktop shell, backend plan slice 8): the MPL-2.0 crates are
+# file-level copyleft and are used unmodified; `target-lexicon` is Apache-2.0 with the
+# LLVM exception. Review when Tauri changes its dependencies.
+exceptions = [
+    { crate = "cssparser", allow = ["MPL-2.0"] },
+    { crate = "cssparser-macros", allow = ["MPL-2.0"] },
+    { crate = "dtoa-short", allow = ["MPL-2.0"] },
+    { crate = "option-ext", allow = ["MPL-2.0"] },
+    { crate = "selectors", allow = ["MPL-2.0"] },
+    { crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] },
+]
 
 [bans]
 multiple-versions = "warn"

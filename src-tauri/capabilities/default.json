@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Storeline main window: core window and event permissions, plus every Storeline command (app-commands.json, generated from sl-contract). Plugins grant nothing to the webview: fs, shell, sql, http and updater are not registered.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

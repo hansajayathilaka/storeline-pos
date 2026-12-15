@@ -14,6 +14,19 @@ export function isTokenTransport(t: Transport): t is TokenTransport {
   return typeof (t as Partial<TokenTransport>).setToken === 'function';
 }
 
+/**
+ * The in-memory prototype backend (MockTransport). Only this transport answers the
+ * prototype-only `proto_*` commands. Tauri and HTTP never see them: the contract has
+ * no handler for them, so a call would fail.
+ */
+export interface PrototypeTransport extends Transport {
+  readonly isPrototype: true;
+}
+
+export function isPrototypeTransport(t: Transport): t is PrototypeTransport {
+  return (t as Partial<PrototypeTransport>).isPrototype === true;
+}
+
 /** Rejection value of Transport.call. Carries the backend ApiError. */
 export class ApiFault extends Error implements ApiError {
   readonly code: ApiErrorCode;

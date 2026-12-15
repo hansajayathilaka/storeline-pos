@@ -1,0 +1,18 @@
+[package]
+name = "sl-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+sl-app = { path = "../sl-app" }
+sl-infra-print = { path = "../sl-infra-print" }
+sl-infra-sqlite = { path = "../sl-infra-sqlite" }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+
+[lints]
+workspace = true

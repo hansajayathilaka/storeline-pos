@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api } from '../api/client';
+  import { api, prototypeTools } from '../api/client';
   import { formatDate, formatTimestamp } from '../format';
   import { t } from '../i18n';
   import { keys } from '../keyboard/manager.svelte';
@@ -36,7 +36,9 @@
       {t('status.printer')}: {demo.state.printerOffline ? t('status.offline') : t('status.ready')}
     </span>
     <span class="seg">{t('status.backup')}: {lastBackup || t('status.never')}</span>
-    <span class="badge" title={t('status.prototypeHint')}>{t('status.prototype')}</span>
+    {#if prototypeTools}
+      <span class="badge" title={t('status.prototypeHint')}>{t('status.prototype')}</span>
+    {/if}
   </div>
   <div class="right">
     <KeyLegend items={legend} compact />

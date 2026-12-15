@@ -1,25 +1,58 @@
-//! `sl-adapter-tauri` — one `#[tauri::command]` per contract command (placeholder).
+//! `sl-adapter-tauri` — the Tauri command layer (backend plan §4.6, tech-stack §4).
 //!
-//! The real command generation lands in slice 8, before the M0 exit demo
-//! (see `docs/04-plan/backend-m0-m2-plan.md` §4.6). This crate deliberately has
-//! **no `tauri` dependency** so CI stays fast, but it proves the command list
-//! expands into the handler names that slice 8's macro will emit (each named
-//! `handle_<command>`, calling `App::<command>` through the shared [`Ctx`]).
+//! [`sl_contract::for_each_command!`] generates one `#[tauri::command]` per contract
+//! command, named exactly like the command (`auth_login`, `items_search`, …). Each
+//! one calls the same `sl-app` method as the HTTP route, through [`dispatch::run`],
+//! so permissions, validation and error codes are identical over both adapters.
+//!
+//! The UI calls `invoke("<command>", { req })`. Session tokens never reach the
+//! webview: [`ApiState`] keeps them (see [`state`]).
+//!
+//! This crate depends on `tauri` with default features off, so it compiles and
+//! its tests run without a display. The window and webview live in `src-tauri`.
 
-use sl_contract::{Access, for_each_command};
+pub mod dispatch;
+pub mod state;
 
-/// The command list as `(name, access)` pairs, in contract order — the shape the
-/// slice-8 command macro will walk to generate one Tauri handler each.
-macro_rules! handler_names {
+pub use dispatch::{api_error, internal_error};
+pub use state::ApiState;
+
+use sl_contract::Access;
+use sl_contract::dto::*;
+
+/// Generates the command functions, [`HANDLER_NAMES`] and [`invoke_handler`].
+macro_rules! tauri_commands {
     ($( ($name:ident, $req:ident, $res:ident, $access:ident) ),* $(,)?) => {
-        /// One entry per contract command.
-        pub const HANDLERS: &[(&str, Access)] = &[
-            $( (stringify!($name), Access::$access), )*
-        ];
+        $(
+            #[doc = concat!("The `", stringify!($name), "` command (`sl-app` `", stringify!($name), "`).")]
+            #[tauri::command]
+            async fn $name(
+                state: tauri::State<'_, ApiState>,
+                req: Option<serde_json::Value>,
+            ) -> Result<serde_json::Value, sl_contract::ApiError> {
+                dispatch::run::<$req, $res, _>(
+                    &state,
+                    stringify!($name),
+                    Access::$access,
+                    req,
+                    |app, ctx, req| app.$name(ctx, req),
+                )
+                .await
+            }
+        )*
+
+        /// Every command name, in contract order (one per generated handler).
+        pub const HANDLER_NAMES: &[&str] = &[ $( stringify!($name), )* ];
+
+        /// The handler for `tauri::Builder::invoke_handler`, with every command registered.
+        pub fn invoke_handler<R: tauri::Runtime>()
+        -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+            tauri::generate_handler![ $( $name ),* ]
+        }
     };
 }
 
-for_each_command!(handler_names);
+sl_contract::for_each_command!(tauri_commands);
 
 #[cfg(test)]
 mod tests {
@@ -27,10 +60,14 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn every_command_has_a_handler_name() {
-        let names: BTreeSet<&str> = HANDLERS.iter().map(|(n, _)| *n).collect();
-        assert_eq!(names.len(), HANDLERS.len(), "handler names must be unique");
-        for (name, _) in HANDLERS {
+    fn handler_names_are_unique_snake_case() {
+        let names: BTreeSet<&str> = HANDLER_NAMES.iter().copied().collect();
+        assert_eq!(
+            names.len(),
+            HANDLER_NAMES.len(),
+            "handler names must be unique"
+        );
+        for name in HANDLER_NAMES {
             assert!(
                 name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
                 "{name}"
@@ -39,9 +76,9 @@ mod tests {
     }
 
     #[test]
-    fn handler_names_match_contract_commands() {
+    fn every_contract_command_has_a_handler() {
         let mut contract: Vec<&str> = sl_contract::COMMANDS.iter().map(|c| c.name).collect();
-        let mut handlers: Vec<&str> = HANDLERS.iter().map(|(n, _)| *n).collect();
+        let mut handlers: Vec<&str> = HANDLER_NAMES.to_vec();
         contract.sort_unstable();
         handlers.sort_unstable();
         assert_eq!(contract, handlers);
