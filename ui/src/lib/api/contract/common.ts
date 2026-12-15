@@ -21,9 +21,12 @@ export type ApiErrorCode =
   | 'CONFLICT'
   | 'AUTH_INVALID'
   | 'AUTH_LOCKED'
+  | 'AUTH_REQUIRED'
+  | 'SETUP_REQUIRED'
   | 'LAST_OWNER'
   | 'PERIOD_CLOSED'
-  | 'APPROVAL_REQUIRED';
+  | 'APPROVAL_REQUIRED'
+  | 'INTERNAL';
 
 export interface ApiError {
   code: ApiErrorCode;

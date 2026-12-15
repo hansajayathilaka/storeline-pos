@@ -1,5 +1,6 @@
 // The only place that chooses a concrete transport. Everything else uses `api` from ./client.
 import type { DemoControls } from './demo';
+import { HttpTransport } from './HttpTransport';
 import { MockTransport } from './mock/MockTransport';
 import { clearSnapshots } from './mock/persistence';
 import type { Transport } from './transport';
@@ -17,7 +18,12 @@ if (params.has('reset')) {
 }
 
 function createTransport(): { transport: Transport; demo: DemoControls | null } {
-  // Only the mock exists in this prototype; VITE_TRANSPORT is reserved for Tauri/HTTP.
+  // The mock is the prototype default (and the Firebase preview build); the HTTP
+  // transport talks to `sl-server --dev` behind the Vite `/api` proxy. `tauri`
+  // is wired in slice 8.
+  if (import.meta.env.VITE_TRANSPORT === 'http') {
+    return { transport: new HttpTransport(), demo: null };
+  }
   const mock = new MockTransport();
   return { transport: mock, demo: mock };
 }

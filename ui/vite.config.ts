@@ -13,7 +13,15 @@ export default defineConfig({
   // Do not pass an empty conditions array in dev: it overrides Vite's defaults
   // and makes Svelte resolve its server build (mount() unavailable).
   resolve: { alias, ...(process.env.VITEST ? { conditions: ['browser'] } : {}) },
-  server: { port: 5173, strictPort: true },
+  server: {
+    port: 5173,
+    strictPort: true,
+    // `VITE_TRANSPORT=http` dev mode proxies `/api` to `sl-server --dev` so the
+    // UI and API are same-origin (CORS stays off; the allow-list is a fallback).
+    proxy: {
+      '/api': 'http://127.0.0.1:8787',
+    },
+  },
   build: { target: 'es2022', sourcemap: false },
   test: {
     environment: 'jsdom',

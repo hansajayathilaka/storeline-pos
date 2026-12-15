@@ -19,7 +19,8 @@ Linux works for the core crates (`sl-domain`, `sl-app`, `sl-infra-sqlite`) and t
 | Task | Command |
 |---|---|
 | Desktop app with hot reload | `cargo tauri dev` |
-| Browser dev mode (HTTP transport) | `cargo run -p sl-server -- --dev` and `pnpm -C ui dev` |
+| Browser dev mode (HTTP transport) | `cargo run -p sl-server -- --dev` and `VITE_TRANSPORT=http pnpm -C ui dev` |
+| Serve the built UI + API (one binary) | `pnpm -C ui build && cargo run -p sl-server -- --features embed-ui` |
 | All Rust tests | `cargo nextest run --workspace` |
 | One crate | `cargo nextest run -p sl-domain` |
 | Regenerate TS contract | `cargo xtask codegen` |
@@ -28,6 +29,8 @@ Linux works for the core crates (`sl-domain`, `sl-app`, `sl-infra-sqlite`) and t
 | Import dry run | `cargo run -p sl-cli -- import --source legacy/raw-data/BAJAJ --target target/import-test.db --dry-run` |
 | Integrity check | `cargo run -p sl-cli -- check --db <file>` |
 | Release installer | `cargo xtask release` |
+
+The UI transport is chosen with `VITE_TRANSPORT` (`mock` by default for the prototype/Firebase preview; `http` talks to the dev backend). `sl-server` listens on `127.0.0.1:8787` and the Vite dev server proxies `/api` to it, so the two are same-origin. Data goes to `target/dev-data/` in dev builds.
 
 ## 3. Local data
 

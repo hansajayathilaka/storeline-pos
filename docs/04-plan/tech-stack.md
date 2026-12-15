@@ -189,6 +189,8 @@ In `sl-contract`, every `i64` is exported to TypeScript as `number` (`#[ts(type 
 | S4 | `ts-rs` export of contract types (enums as string unions, `i64` as `number`) and the command macro for both adapters | Generated client compiles; one command works over Tauri and HTTP |
 | S5 | Cold start ≤ 3 s and invoice post ≤ 300 ms on a reference-class PC | Timings recorded here |
 
+**S4 result (slice 6):** the HTTP half is complete — every contract command is `POST /api/<command>` generated from `for_each_command!`, `GET /api/version` returns `{ app_version, schema_version, contract_hash }`, and the generated TS client is the interface description. The Tauri half is the slice-8 placeholder (`sl-adapter-tauri` holds the handler-name check but no `tauri` dependency).
+
 ## 11. Decisions log
 
 | Date | Decision |

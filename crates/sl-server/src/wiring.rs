@@ -1,0 +1,51 @@
+//! Builds the application from the real infrastructure (backend plan §4.6):
+//! SQLite store + bootstrap, Argon2 hasher, the real clock and the print
+//! renderer. `sl-server` is a composition root, so it may touch every crate.
+
+use sl_app::ports::SystemClock;
+use sl_app::{App, AppDeps};
+use sl_infra_print::PrintRenderer;
+use sl_infra_sqlite::{
+    Argon2Hasher, Db, OpenMode, OsRandom, SqliteStore, bootstrap, schema_version,
+};
+use std::error::Error;
+use std::path::Path;
+use std::sync::Arc;
+
+/// The built application plus the schema version for `GET /api/version`.
+pub struct Wiring {
+    pub app: Arc<App>,
+    pub schema_version: i64,
+}
+
+/// Open (creating/upgrading if needed) the shop database and build [`App`].
+pub fn build(data_dir: &Path, app_version: &str) -> Result<Wiring, Box<dyn Error>> {
+    let db_path = data_dir.join("shop.db");
+    if let Some(parent) = db_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let report = bootstrap(&db_path, &data_dir.join("backups"), app_version)?;
+    tracing::info!(
+        from_version = report.from_version,
+        to_version = report.to_version,
+        backed_up = report.backed_up,
+        "database ready"
+    );
+
+    let db = Db::open(&db_path, OpenMode::ReadWrite)?;
+    let store = Arc::new(SqliteStore::new(db));
+    let app = App::new(AppDeps {
+        store,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(OsRandom),
+        hasher: Arc::new(Argon2Hasher),
+        renderer: Arc::new(PrintRenderer),
+        app_version: app_version.to_string(),
+    })?;
+
+    Ok(Wiring {
+        app: Arc::new(app),
+        schema_version: i64::from(schema_version()),
+    })
+}
