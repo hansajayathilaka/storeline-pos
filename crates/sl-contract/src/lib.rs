@@ -1,3 +1,39 @@
-//! `sl-contract` — typed request/response DTOs, error codes, permission names and the command list.
+//! `sl-contract` — typed request/response DTOs, error codes, permission names and
+//! the command list (backend plan §4.3).
 //!
-//! Populated in slice 3 of the backend plan (see `docs/04-plan/backend-m0-m2-plan.md` §4.3).
+//! Every DTO derives `Serialize`, `Deserialize` and `ts_rs::TS`. Requests deny
+//! unknown fields; optional request fields are `field?: T` in TypeScript;
+//! nullable response fields are `T | null`. Money, quantity, basis points and ids
+//! are integers (`i64`/`i32`), exported as TypeScript `number`
+//! (`cargo xtask codegen` sets the large-int binding to `number`).
+//!
+//! The TypeScript files in `ui/src/lib/api/generated/` are produced from this
+//! crate by `cargo xtask codegen`; never edit them by hand (CLAUDE.md rule 6).
+
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod admin;
+pub mod audit;
+pub mod auth;
+pub mod commands;
+pub mod common;
+pub mod error;
+#[cfg(feature = "export")]
+pub mod export;
+pub mod permissions;
+pub mod refdata;
+
+pub use commands::{Access, COMMANDS, CommandInfo};
+pub use error::{ApiError, ErrorCode};
+
+/// Every request and response type, so adapters and the command macro can name
+/// them unqualified (`use sl_contract::dto::*`).
+pub mod dto {
+    pub use crate::admin::*;
+    pub use crate::audit::*;
+    pub use crate::auth::*;
+    pub use crate::common::*;
+    pub use crate::error::*;
+    pub use crate::permissions::PermissionDef;
+    pub use crate::refdata::*;
+}

@@ -7,6 +7,13 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ts-rs = { version = "12", default-features = false, features = ["serde-compat"] }
+
+[features]
+# TypeScript export for `cargo xtask codegen`.
+export = []
 
 [lints]
 workspace = true

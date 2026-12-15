@@ -1,14 +1,19 @@
-//! Transaction boundary skeleton (backend plan §4.4).
+//! Transaction boundary (backend plan §4.4).
 //!
-//! `SqliteStore` wraps a [`Db`] and runs closures inside an immediate transaction
-//! on the writer connection. Repositories are added in later slices; for now the
-//! wrapper exposes the raw [`rusqlite::Connection`] so callers/tests can issue SQL
-//! directly.
+//! `SqliteStore` wraps a [`Db`] and implements the `sl-app` [`Store`] port:
+//! `write_tx` runs the closure inside one `BEGIN IMMEDIATE` transaction on the
+//! writer connection and commits only on `Ok` (rule 2); `read_tx` uses a
+//! query-only reader. The repositories are [`crate::repo::SqlTx`]. The
+//! inherent `write`/`read` methods give raw connection access to the CLI and
+//! maintenance code.
 
 use crate::db::Db;
 use crate::error::Result;
+use crate::repo::SqlTx;
 use rusqlite::TransactionBehavior;
 use rusqlite::{Connection, Transaction};
+use sl_app::error::AppResult;
+use sl_app::ports::{Store, Tx};
 use std::sync::Arc;
 
 /// Store facade: holds the database and provides read/write access.
@@ -21,6 +26,12 @@ impl SqliteStore {
     #[must_use]
     pub fn new(db: Db) -> Self {
         Self { db: Arc::new(db) }
+    }
+
+    /// Share a [`Db`] that something else (a test) also holds.
+    #[must_use]
+    pub fn from_shared(db: Arc<Db>) -> Self {
+        Self { db }
     }
 
     /// Run `f` inside a single `BEGIN IMMEDIATE` transaction, committing on `Ok`
@@ -64,5 +75,57 @@ impl SqliteWriteTx<'_> {
     #[must_use]
     pub fn conn(&self) -> &Connection {
         &self.tx
+    }
+}
+
+impl Store for SqliteStore {
+    fn read_tx(&self, f: &mut dyn FnMut(&dyn Tx) -> AppResult<()>) -> AppResult<()> {
+        let mut out = Ok(());
+        self.db.read(|conn| {
+            out = f(&SqlTx::new(conn));
+            Ok(())
+        })?;
+        out
+    }
+
+    fn write_tx(&self, f: &mut dyn FnMut(&dyn Tx) -> AppResult<()>) -> AppResult<()> {
+        let mut guard = self.db.writer_lock()?;
+        let tx = guard
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(crate::repo::db_err)?;
+        match f(&SqlTx::new(&tx)) {
+            Ok(()) => tx.commit().map_err(crate::repo::db_err),
+            Err(e) => {
+                let _ = tx.rollback();
+                Err(e)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sl_app::error::AppError;
+
+    #[test]
+    fn rule2_write_tx_rolls_back_on_error() {
+        let store = SqliteStore::new(Db::open_in_memory().unwrap());
+        let err = store
+            .write_tx(&mut |tx| {
+                tx.settings()
+                    .upsert("sales.copies_cash", "3", "2026-12-15T00:00:00.000Z", 1)?;
+                Err(AppError::conflict("boom"))
+            })
+            .unwrap_err();
+        assert_eq!(err.message, "boom");
+        let mut n = usize::MAX;
+        store
+            .read_tx(&mut |tx| {
+                n = tx.settings().overrides()?.len();
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(n, 0);
     }
 }

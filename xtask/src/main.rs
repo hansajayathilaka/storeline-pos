@@ -5,6 +5,7 @@
 mod check_deps;
 mod check_migrations;
 mod ci;
+mod codegen;
 mod seed_export;
 
 fn main() {
@@ -14,6 +15,7 @@ fn main() {
         "check-deps" => check_deps::run(),
         "check-migrations" => check_migrations::run(),
         "ci" => ci::run(),
+        "codegen" => codegen::run(&args[1..]),
         "seed-export" => seed_export::run(&args[1..]),
         "help" | "--help" | "-h" => {
             print_help();

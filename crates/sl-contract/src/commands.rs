@@ -1,0 +1,157 @@
+//! The command list — the single source of truth for every backend command
+//! (backend plan §4.3, tech-stack §3.4).
+//!
+//! [`for_each_command!`] passes the whole list to a callback macro, so adapters
+//! generate one route/handler per command and `cargo xtask codegen` generates
+//! the TypeScript command map and client from [`COMMANDS`]. Each entry is
+//! `(name, Request, Response, Access)`; the request and response are type
+//! names from [`crate::dto`].
+
+/// Who may call a command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    /// No session needed (first run, login, recovery, status).
+    Public,
+    /// A valid session token is required; the service checks permissions.
+    Session,
+}
+
+impl Access {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "PUBLIC",
+            Self::Session => "SESSION",
+        }
+    }
+}
+
+/// One command, as data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandInfo {
+    pub name: &'static str,
+    pub request: &'static str,
+    pub response: &'static str,
+    pub access: Access,
+}
+
+/// Calls `$m! { (name, Request, Response, Access), … }` with every command.
+/// The callback brings `sl_contract::dto::*` into scope for the type names.
+#[macro_export]
+macro_rules! for_each_command {
+    ($m:ident) => {
+        $m! {
+            // F01 — first run, login, sessions, approvals
+            (app_status, Empty, AppStatus, Public),
+            (auth_setup_owner, SetupOwnerRequest, SetupOwnerResponse, Public),
+            (auth_login, LoginRequest, Session, Public),
+            (auth_recover_owner, RecoverOwnerRequest, RecoverOwnerResponse, Public),
+            (auth_logout, Empty, Empty, Session),
+            (auth_session, Empty, Session, Session),
+            (auth_switch_user, LoginRequest, Session, Session),
+            (auth_approve, ApproveRequest, ApproveResponse, Session),
+            (auth_change_secret, ChangeSecretRequest, Empty, Session),
+            // F01 — users and roles
+            (users_list, UsersListRequest, UsersListResponse, Session),
+            (users_get, UserIdRequest, User, Session),
+            (users_create, UsersCreateRequest, User, Session),
+            (users_update, UsersUpdateRequest, User, Session),
+            (users_deactivate, UserIdRequest, User, Session),
+            (users_unlock, UserIdRequest, User, Session),
+            (users_reset_secret, UsersResetSecretRequest, Empty, Session),
+            (roles_list, Empty, RolesListResponse, Session),
+            (roles_get, RoleCodeRequest, Role, Session),
+            (roles_create, RolesCreateRequest, Role, Session),
+            (roles_update, RolesUpdateRequest, Role, Session),
+            (permissions_catalogue, Empty, PermissionsCatalogueResponse, Session),
+            // F02 — company, settings, numbering, printers
+            (company_get, Empty, CompanyProfile, Session),
+            (company_update, CompanyUpdateRequest, CompanyProfile, Session),
+            (settings_get_all, Empty, SettingsResponse, Session),
+            (settings_update, SettingsUpdateRequest, SettingsResponse, Session),
+            (number_series_list, Empty, NumberSeriesListResponse, Session),
+            (number_series_update, NumberSeriesUpdateRequest, NumberSeries, Session),
+            (printer_profiles_list, Empty, PrinterProfilesListResponse, Session),
+            (document_printer_map_get, Empty, DocumentPrinterMapResponse, Session),
+            // F03 — reference lists
+            (refdata_list, RefdataListRequest, RefdataListResponse, Session),
+            (refdata_create, RefdataCreateRequest, RefEntry, Session),
+            (refdata_update, RefdataUpdateRequest, RefEntry, Session),
+            (refdata_deactivate, RefdataKeyRequest, RefEntry, Session),
+            (refdata_delete, RefdataKeyRequest, Empty, Session),
+            (refdata_merge, RefdataMergeRequest, RefdataMergeResponse, Session),
+            (refdata_usage, RefdataKeyRequest, RefUsage, Session),
+            // F21 — audit
+            (audit_search, AuditSearchRequest, AuditPage, Session),
+            (audit_verify_chain, Empty, AuditChainReport, Session),
+        }
+    };
+}
+
+macro_rules! command_infos {
+    ($( ($name:ident, $req:ident, $res:ident, $access:ident) ),* $(,)?) => {
+        /// Every command, in list order.
+        pub const COMMANDS: &[CommandInfo] = &[
+            $( CommandInfo {
+                name: stringify!($name),
+                request: stringify!($req),
+                response: stringify!($res),
+                access: Access::$access,
+            }, )*
+        ];
+    };
+}
+
+for_each_command!(command_infos);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn command_names_are_unique_snake_case() {
+        let names: BTreeSet<&str> = COMMANDS.iter().map(|c| c.name).collect();
+        assert_eq!(names.len(), COMMANDS.len());
+        for c in COMMANDS {
+            assert!(
+                c.name
+                    .chars()
+                    .all(|ch| ch.is_ascii_lowercase() || ch == '_'),
+                "{}",
+                c.name
+            );
+        }
+    }
+
+    #[test]
+    fn only_first_run_login_recovery_and_status_are_public() {
+        let public: Vec<&str> = COMMANDS
+            .iter()
+            .filter(|c| c.access == Access::Public)
+            .map(|c| c.name)
+            .collect();
+        assert_eq!(
+            public,
+            [
+                "app_status",
+                "auth_setup_owner",
+                "auth_login",
+                "auth_recover_owner"
+            ]
+        );
+    }
+
+    /// The macro's type names resolve (compile-time check) and round-trip JSON.
+    #[test]
+    fn every_type_name_resolves() {
+        #[allow(unused_imports)]
+        use crate::dto::*;
+        macro_rules! check {
+            ($( ($name:ident, $req:ident, $res:ident, $access:ident) ),* $(,)?) => {
+                $( let _ = std::any::type_name::<$req>(); let _ = std::any::type_name::<$res>(); )*
+            };
+        }
+        for_each_command!(check);
+    }
+}

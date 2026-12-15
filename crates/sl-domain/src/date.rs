@@ -59,6 +59,11 @@ impl DateYmd {
     pub fn is_after(self, other: Self) -> bool {
         self.0 > other.0
     }
+
+    /// Midnight at the start of this date in Asia/Colombo, as a timestamp.
+    pub fn colombo_start(self) -> Timestamp {
+        Timestamp(self.0.midnight().assume_offset(colombo_offset()))
+    }
 }
 
 /// UTC timestamp (ISO-8601). Displayed in Asia/Colombo (+05:30), a fixed offset
@@ -94,6 +99,21 @@ impl Timestamp {
 
     pub fn in_colombo(self) -> Self {
         Self(self.0.to_offset(colombo_offset()))
+    }
+
+    /// The calendar date in Asia/Colombo (the default business date).
+    pub fn colombo_date(self) -> DateYmd {
+        DateYmd(self.0.to_offset(colombo_offset()).date())
+    }
+
+    /// Whole minutes from `earlier` to `self` (negative when `earlier` is later).
+    pub fn minutes_since(self, earlier: Self) -> i64 {
+        (self.0 - earlier.0).whole_minutes()
+    }
+
+    /// The calendar year in Asia/Colombo (used for yearly number-series resets).
+    pub fn colombo_year(self) -> i32 {
+        self.0.to_offset(colombo_offset()).year()
     }
 }
 
@@ -146,6 +166,17 @@ mod tests {
     fn invalid_format_rejected() {
         assert_eq!(DateYmd::parse("14-12-2026"), Err(DateError::InvalidFormat));
         assert_eq!(DateYmd::parse("not-a-date"), Err(DateError::InvalidFormat));
+    }
+
+    #[test]
+    fn colombo_date_and_day_start() {
+        // 20:00 UTC on the 14th is 01:30 on the 15th in Colombo.
+        let t = Timestamp::from_iso8601("2026-12-14T20:00:00Z").unwrap();
+        assert_eq!(t.colombo_date().format(), "2026-12-15");
+        assert_eq!(t.colombo_year(), 2026);
+        let start = DateYmd::parse("2026-12-15").unwrap().colombo_start();
+        assert_eq!(start.to_iso8601(), "2026-12-14T18:30:00.000Z");
+        assert_eq!(t.minutes_since(start), 90);
     }
 
     #[test]

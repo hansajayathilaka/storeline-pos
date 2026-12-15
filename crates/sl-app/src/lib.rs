@@ -1,10 +1,31 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
-//! `sl-app` — use-case services, ports (traits) and authorisation.
+//! `sl-app` — use-case services, ports (traits) and authorisation
+//! (backend plan §4.2).
 //!
-//! Populated from slice 3 of the backend plan (see `docs/04-plan/backend-m0-m2-plan.md` §4.2).
+//! Services are synchronous methods on [`App`], named after their commands.
+//! They check permissions first (SEC-006), run every change in one store
+//! transaction with its audit row (rules 2 and SEC-008) and know nothing
+//! about SQLite, HTTP or Tauri (rule 1).
 
 // Rule 4: no floating point for money or quantity (backend plan §2).
 #![deny(clippy::float_arithmetic)]
 
+pub mod app;
+pub mod audit;
+pub mod auth;
+pub mod company;
+pub mod ctx;
+pub mod error;
+pub mod number_series;
+pub mod ports;
+pub mod printers;
+pub mod refdata;
+pub mod roles;
 pub mod seed;
+pub mod settings;
+pub mod users;
+
+pub use app::{App, AppDeps, SYSTEM_USER_ID};
+pub use ctx::{Actor, Ctx};
+pub use error::{AppError, AppResult};

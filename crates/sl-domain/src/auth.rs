@@ -77,17 +77,17 @@ impl LockoutPolicy {
     }
 
     /// SEC-003: once the lock has expired the failure counter starts over. Returns
-    /// the effective failed-attempt count for the next attempt (0 if the lock has
-    /// lapsed, otherwise the stored count).
+    /// the effective failed-attempt count for the next attempt: 0 if a lock has
+    /// lapsed, otherwise the stored count (failures before the first lock keep
+    /// counting towards it).
     pub fn effective_failed_attempts(
         now: Timestamp,
         failed_attempts: u32,
         locked_until: Option<Timestamp>,
     ) -> u32 {
-        if Self::is_locked(locked_until, now) {
-            failed_attempts
-        } else {
-            0
+        match locked_until {
+            Some(until) if now >= until => 0,
+            _ => failed_attempts,
         }
     }
 }
@@ -256,6 +256,8 @@ mod tests {
             LockoutPolicy::effective_failed_attempts(after, 5, Some(locked_until)),
             0
         );
+        // Before any lock, earlier failures keep counting.
+        assert_eq!(LockoutPolicy::effective_failed_attempts(start, 3, None), 3);
         // A single failure after expiry does not immediately re-lock.
         let (count2, lock2) = LockoutPolicy::record_failure(after, 0);
         assert_eq!(count2, 1);

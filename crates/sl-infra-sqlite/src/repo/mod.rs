@@ -1,0 +1,126 @@
+//! Repositories: one [`SqlTx`] over a connection implements every `sl-app`
+//! repository port (backend plan §4.4). Inside a write it wraps the
+//! `BEGIN IMMEDIATE` transaction; inside a read, a query-only reader.
+
+mod audit;
+mod auth;
+mod company;
+mod refdata;
+mod users;
+
+use rusqlite::{Connection, OptionalExtension};
+use sha2::{Digest, Sha256};
+use sl_app::error::{AppError, AppResult};
+use sl_app::ports::{
+    ApprovalRepo, AuditRepo, CompanyRepo, IdempotencyRepo, PrinterRepo, RecoveryRepo, RefRepo,
+    RoleRepo, SeriesRepo, SessionRepo, SettingsRepo, Tx, UserRepo,
+};
+
+/// Repositories bound to one connection or transaction.
+pub struct SqlTx<'c> {
+    pub(crate) conn: &'c Connection,
+}
+
+impl<'c> SqlTx<'c> {
+    #[must_use]
+    pub fn new(conn: &'c Connection) -> Self {
+        Self { conn }
+    }
+}
+
+/// Map a SQLite error to the application error: constraint violations are a
+/// `CONFLICT`, everything else `INTERNAL`.
+pub(crate) fn db_err(e: rusqlite::Error) -> AppError {
+    if let rusqlite::Error::SqliteFailure(f, msg) = &e
+        && f.code == rusqlite::ErrorCode::ConstraintViolation
+    {
+        return AppError::conflict(format!(
+            "The change conflicts with existing data ({})",
+            msg.as_deref().unwrap_or("constraint")
+        ));
+    }
+    AppError::internal(format!("database: {e}"))
+}
+
+impl From<crate::Error> for AppError {
+    fn from(e: crate::Error) -> Self {
+        match e {
+            crate::Error::Sqlite(s) => db_err(s),
+            other => AppError::internal(other.to_string()),
+        }
+    }
+}
+
+pub(crate) trait SqlResultExt<T> {
+    fn app(self) -> AppResult<T>;
+}
+
+impl<T> SqlResultExt<T> for rusqlite::Result<T> {
+    fn app(self) -> AppResult<T> {
+        self.map_err(db_err)
+    }
+}
+
+/// `query_row` that returns `None` for no rows.
+pub(crate) fn opt<T>(r: rusqlite::Result<T>) -> AppResult<Option<T>> {
+    r.optional().map_err(db_err)
+}
+
+/// Session and approval tokens are stored as SHA-256 (they are random and
+/// long, so a fast hash is enough; the database never holds the token).
+pub(crate) fn token_hash(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+/// Fail when an UPDATE touched no row.
+pub(crate) fn one_row(n: usize, what: &str) -> AppResult<()> {
+    if n == 0 {
+        Err(AppError::not_found(format!("{what} not found")))
+    } else {
+        Ok(())
+    }
+}
+
+impl Tx for SqlTx<'_> {
+    fn schema_version(&self) -> AppResult<i64> {
+        self.conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .app()
+    }
+    fn users(&self) -> &dyn UserRepo {
+        self
+    }
+    fn roles(&self) -> &dyn RoleRepo {
+        self
+    }
+    fn sessions(&self) -> &dyn SessionRepo {
+        self
+    }
+    fn approvals(&self) -> &dyn ApprovalRepo {
+        self
+    }
+    fn recovery(&self) -> &dyn RecoveryRepo {
+        self
+    }
+    fn company(&self) -> &dyn CompanyRepo {
+        self
+    }
+    fn settings(&self) -> &dyn SettingsRepo {
+        self
+    }
+    fn series(&self) -> &dyn SeriesRepo {
+        self
+    }
+    fn printers(&self) -> &dyn PrinterRepo {
+        self
+    }
+    fn refdata(&self) -> &dyn RefRepo {
+        self
+    }
+    fn audit(&self) -> &dyn AuditRepo {
+        self
+    }
+    fn idempotency(&self) -> &dyn IdempotencyRepo {
+        self
+    }
+}

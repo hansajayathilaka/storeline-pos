@@ -7,11 +7,9 @@
 use crate::error::Result;
 use rusqlite::Connection;
 
-/// Rebuild the whole index from the tables. Returns the number of rows written.
-/// Call inside the transaction that changed the items.
-pub fn rebuild(conn: &Connection) -> Result<usize> {
-    conn.execute("DELETE FROM items_fts", [])?;
-    let rows = conn.execute(
+/// The index row of every item matching `cond` (a condition on `i`).
+fn row_select(cond: &str) -> String {
+    format!(
         "INSERT INTO items_fts
              (rowid, code, part_no, description, make, category, vehicles, bin_location, barcodes)
          SELECT i.id, i.code, i.part_no, i.description, m.name, c.name,
@@ -27,10 +25,31 @@ pub fn rebuild(conn: &Connection) -> Result<usize> {
          FROM items i
          LEFT JOIN makes m ON m.id = i.make_id
          LEFT JOIN categories c ON c.id = i.category_id
-         ORDER BY i.id",
-        [],
+         WHERE {cond}
+         ORDER BY i.id"
+    )
+}
+
+/// Rebuild the whole index from the tables. Returns the number of rows written.
+/// Call inside the transaction that changed the items.
+pub fn rebuild(conn: &Connection) -> Result<usize> {
+    conn.execute("DELETE FROM items_fts", [])?;
+    Ok(conn.execute(&row_select("1 = 1"), [])?)
+}
+
+/// Rewrite the index rows of the items matching `cond` (an SQL condition on
+/// `i`, e.g. `i.category_id = ?1`), after a change to a name they show
+/// (category, make, vehicle). Returns the number of rows written.
+pub fn refresh_where(
+    conn: &Connection,
+    cond: &str,
+    params: impl rusqlite::Params + Copy,
+) -> Result<usize> {
+    conn.execute(
+        &format!("DELETE FROM items_fts WHERE rowid IN (SELECT i.id FROM items i WHERE {cond})"),
+        params,
     )?;
-    Ok(rows)
+    Ok(conn.execute(&row_select(cond), params)?)
 }
 
 /// Turn typed text into an FTS5 query: every word is a quoted prefix, all must

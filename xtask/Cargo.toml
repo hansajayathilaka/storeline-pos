@@ -10,6 +10,7 @@ authors.workspace = true
 anyhow = { workspace = true }
 cargo_metadata = { workspace = true }
 sl-app = { path = "../crates/sl-app" }
+sl-contract = { path = "../crates/sl-contract", features = ["export"] }
 
 [lints]
 workspace = true

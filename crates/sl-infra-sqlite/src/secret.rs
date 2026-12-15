@@ -1,9 +1,38 @@
 //! Argon2id password and PIN hashes (SEC-002). Lives here, not in `sl-app`, so
-//! the application layer stays pure (backend plan §4.4).
+//! the application layer stays pure (backend plan §4.4). Also the random
+//! source for tokens and recovery codes.
 
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use sl_app::error::{AppError, AppResult};
+use sl_app::ports::{IdGen, SecretHasher};
+
+/// The [`SecretHasher`] port: Argon2id with the crate defaults.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Argon2Hasher;
+
+impl SecretHasher for Argon2Hasher {
+    fn hash(&self, secret: &str) -> AppResult<String> {
+        hash_secret(secret).map_err(|e| AppError::internal(format!("argon2: {e}")))
+    }
+
+    fn verify(&self, secret: &str, stored: &str) -> bool {
+        verify_secret(secret, stored)
+    }
+}
+
+/// The [`IdGen`] port: bytes from the operating system's random source.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OsRandom;
+
+impl IdGen for OsRandom {
+    fn random_bytes(&self, n: usize) -> AppResult<Vec<u8>> {
+        let mut buf = vec![0u8; n];
+        getrandom::fill(&mut buf).map_err(|e| AppError::internal(format!("random: {e}")))?;
+        Ok(buf)
+    }
+}
 
 /// Hash a secret to a PHC string (`$argon2id$…`) with a random salt.
 pub fn hash_secret(secret: &str) -> std::result::Result<String, String> {

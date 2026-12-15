@@ -19,6 +19,9 @@ sl-app = { path = "../sl-app" }
 sl-domain = { path = "../sl-domain" }
 sl-infra-backup = { path = "../sl-infra-backup" }
 argon2 = "0.6.0"
+getrandom = "0.4"
+serde = "1"
+sl-contract = { path = "../sl-contract" }
 
 [dev-dependencies]
 tempfile = "3"

@@ -24,14 +24,14 @@ pub enum SettingType {
     Text,
 }
 
-/// A setting value in its static form (defaults and tests). Dynamic input
-/// arrives in slice 3 via the contract layer.
+/// A setting value borrowed from its source: `'static` for catalogue defaults,
+/// shorter for values decoded from a request or the `settings` table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingValue {
-    Str(&'static str),
+pub enum SettingValue<'a> {
+    Str(&'a str),
     Int(i64),
     Bool(bool),
-    IntList(&'static [i64]),
+    IntList(&'a [i64]),
 }
 
 /// One entry of the settings catalogue (F02 §4).
@@ -40,7 +40,7 @@ pub struct SettingSpec {
     pub key: &'static str,
     pub module: &'static str,
     pub ty: SettingType,
-    pub default: SettingValue,
+    pub default: SettingValue<'static>,
     pub options: &'static [&'static str],
     pub owner_only: bool,
 }
@@ -204,6 +204,11 @@ impl SettingKey {
 
     pub fn is_owner_only(self) -> bool {
         self.spec().owner_only
+    }
+
+    /// Look a key up by its dotted name.
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|k| k.key() == key)
     }
 }
 
@@ -476,7 +481,7 @@ fn is_valid_hh_mm(s: &str) -> bool {
 
 impl SettingSpec {
     /// Validate a value against this setting's type (F02-FR-003).
-    pub fn validate(&self, value: SettingValue) -> Result<(), SettingsError> {
+    pub fn validate(&self, value: SettingValue<'_>) -> Result<(), SettingsError> {
         match self.ty {
             SettingType::Enum => match value {
                 SettingValue::Str(s) if self.options.contains(&s) => Ok(()),

@@ -7,10 +7,17 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+parking_lot = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sl-contract = { path = "../sl-contract" }
 sl-domain = { path = "../sl-domain" }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+sl-infra-sqlite = { path = "../sl-infra-sqlite" }
+sl-testkit = { path = "../sl-testkit" }
 
 [lints]
 workspace = true
