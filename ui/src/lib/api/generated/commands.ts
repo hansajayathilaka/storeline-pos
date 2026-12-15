@@ -32,6 +32,18 @@ import type { ItemSuggestCodeRequest } from './ItemSuggestCodeRequest';
 import type { ItemSuggestCodeResponse } from './ItemSuggestCodeResponse';
 import type { ItemUpdateRequest } from './ItemUpdateRequest';
 import type { ItemUpdateResponse } from './ItemUpdateResponse';
+import type { LabelJob } from './LabelJob';
+import type { LabelPreviewResponse } from './LabelPreviewResponse';
+import type { LabelPrintResponse } from './LabelPrintResponse';
+import type { LabelTemplate } from './LabelTemplate';
+import type { LabelTemplateUpdateRequest } from './LabelTemplateUpdateRequest';
+import type { LabelTemplatesResponse } from './LabelTemplatesResponse';
+import type { LabelsDecodeRequest } from './LabelsDecodeRequest';
+import type { LabelsDecodeResponse } from './LabelsDecodeResponse';
+import type { LabelsJobFromItemsRequest } from './LabelsJobFromItemsRequest';
+import type { LabelsPreviewRequest } from './LabelsPreviewRequest';
+import type { LabelsPrintRequest } from './LabelsPrintRequest';
+import type { LabelsReprintRequest } from './LabelsReprintRequest';
 import type { LoginRequest } from './LoginRequest';
 import type { Mechanic } from './Mechanic';
 import type { MechanicCard } from './MechanicCard';
@@ -44,6 +56,8 @@ import type { NumberSeries } from './NumberSeries';
 import type { NumberSeriesListResponse } from './NumberSeriesListResponse';
 import type { NumberSeriesUpdateRequest } from './NumberSeriesUpdateRequest';
 import type { PermissionsCatalogueResponse } from './PermissionsCatalogueResponse';
+import type { PrintPreviewRequest } from './PrintPreviewRequest';
+import type { PrintPreviewResponse } from './PrintPreviewResponse';
 import type { PrinterProfilesListResponse } from './PrinterProfilesListResponse';
 import type { RecoverOwnerRequest } from './RecoverOwnerRequest';
 import type { RecoverOwnerResponse } from './RecoverOwnerResponse';
@@ -154,6 +168,14 @@ export interface Commands {
   mechanics_deactivate: { req: MechanicIdRequest; res: Mechanic; access: 'SESSION' };
   mechanics_card: { req: MechanicIdRequest; res: MechanicCard; access: 'SESSION' };
   stock_on_hand: { req: StockOnHandRequest; res: StockOnHandResponse; access: 'SESSION' };
+  print_preview: { req: PrintPreviewRequest; res: PrintPreviewResponse; access: 'SESSION' };
+  labels_job_from_items: { req: LabelsJobFromItemsRequest; res: LabelJob; access: 'SESSION' };
+  labels_preview: { req: LabelsPreviewRequest; res: LabelPreviewResponse; access: 'SESSION' };
+  labels_print: { req: LabelsPrintRequest; res: LabelPrintResponse; access: 'SESSION' };
+  labels_reprint: { req: LabelsReprintRequest; res: LabelPrintResponse; access: 'SESSION' };
+  label_templates_list: { req: Empty; res: LabelTemplatesResponse; access: 'SESSION' };
+  label_templates_update: { req: LabelTemplateUpdateRequest; res: LabelTemplate; access: 'SESSION' };
+  labels_decode: { req: LabelsDecodeRequest; res: LabelsDecodeResponse; access: 'SESSION' };
 }
 
 export type CommandName = keyof Commands;
@@ -224,6 +246,14 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   mechanics_deactivate: 'SESSION',
   mechanics_card: 'SESSION',
   stock_on_hand: 'SESSION',
+  print_preview: 'SESSION',
+  labels_job_from_items: 'SESSION',
+  labels_preview: 'SESSION',
+  labels_print: 'SESSION',
+  labels_reprint: 'SESSION',
+  label_templates_list: 'SESSION',
+  label_templates_update: 'SESSION',
+  labels_decode: 'SESSION',
 };
 
 export const COMMAND_NAMES = Object.keys(COMMAND_ACCESS) as CommandName[];

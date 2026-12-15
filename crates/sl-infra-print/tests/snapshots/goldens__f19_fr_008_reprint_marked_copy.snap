@@ -1,0 +1,27 @@
+---
+source: crates/sl-infra-print/tests/goldens.rs
+expression: render(job)
+---
+<ESC>@<ESC>2<ESC>E<0x01>                                        Sumudu Motor Spares                                         
+                                       No. 45, Dambulla Road                                        
+                                             Kurunegala                                             
+                                   Ph: 037 555 0145  071 555 0145                                   
+                            Dealers of Motorcycle & Three-Wheeler Parts                             
+<ESC>E<0x00>
+<ESC>W<0x01>                                              INVOICE                                               
+<ESC>W<0x00>
+Invoice No : INV-000231                           Date : 15-12-2026
+Cashier    : CASH1                                Time : 10:30
+Customer   : Lakmal Auto Garage
+             Dambulla Road, Kurunegala
+
+                                               COPY 2                                               
+
+CODE           DESCRIPTION                                                 QTY      PRICE     AMOUNT
+----------------------------------------------------------------------------------------------------
+MBRK CT100 01  Item MBRK CT100 01 (Bajaj CT100)                              1     895.00     895.00
+
+                                                                      SUBTOTAL                895.00
+                                                                      DISCOUNT                  0.00
+<ESC>E<0x01>                                                                      NET TOTAL               895.00
+<ESC>E<0x00>

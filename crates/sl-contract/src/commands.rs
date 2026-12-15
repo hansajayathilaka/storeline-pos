@@ -116,6 +116,16 @@ macro_rules! for_each_command {
             (mechanics_card, MechanicIdRequest, MechanicCard, Session),
             // F05 — stock on hand
             (stock_on_hand, StockOnHandRequest, StockOnHandResponse, Session),
+            // F19 — printing
+            (print_preview, PrintPreviewRequest, PrintPreviewResponse, Session),
+            // F14 — price tags and labels
+            (labels_job_from_items, LabelsJobFromItemsRequest, LabelJob, Session),
+            (labels_preview, LabelsPreviewRequest, LabelPreviewResponse, Session),
+            (labels_print, LabelsPrintRequest, LabelPrintResponse, Session),
+            (labels_reprint, LabelsReprintRequest, LabelPrintResponse, Session),
+            (label_templates_list, Empty, LabelTemplatesResponse, Session),
+            (label_templates_update, LabelTemplateUpdateRequest, LabelTemplate, Session),
+            (labels_decode, LabelsDecodeRequest, LabelsDecodeResponse, Session),
         }
     };
 }

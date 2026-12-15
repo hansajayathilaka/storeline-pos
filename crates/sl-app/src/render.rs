@@ -1,0 +1,172 @@
+//! Document views and the renderer port (backend plan §4.2, F19 §4).
+//!
+//! Views are plain data built by `sl-app` from posted documents or sample
+//! fixtures. [`Renderer`] turns a [`RenderJob`] into a [`RenderedDoc`]; the
+//! implementation lives in `sl-infra-print` (it needs ESC/P, ESC/POS and SVG,
+//! and is allowed to use geometry floats). The service layer only sees the
+//! readable text, never the raw control bytes.
+
+use crate::error::AppResult;
+
+/// A rendered document, as readable content for preview and goldens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderedDoc {
+    pub content: String,
+    pub format: RenderFormat,
+}
+
+/// Whether the content is fixed-width text or an SVG page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderFormat {
+    Text,
+    Svg,
+}
+
+/// The shop identity shown in every document header.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CompanyHeader {
+    pub name: String,
+    pub address1: String,
+    pub address2: String,
+    pub address3: String,
+    pub phone1: String,
+    pub phone2: String,
+    pub tagline: String,
+    pub footer: String,
+}
+
+/// One line of a dot-matrix or thermal invoice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvoiceLineView {
+    pub code: String,
+    pub description: String,
+    pub make: Option<String>,
+    /// Thousandths.
+    pub qty: i64,
+    /// Cents.
+    pub unit_price: i64,
+    /// Cents.
+    pub amount: i64,
+}
+
+/// A sales invoice, as sent to the renderer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InvoiceView {
+    pub number: String,
+    pub title: String,
+    pub customer_name: String,
+    pub customer_address: String,
+    pub cashier: String,
+    /// `dd-mm-yyyy`.
+    pub date: String,
+    /// `HH:MM`.
+    pub time: String,
+    pub lines: Vec<InvoiceLineView>,
+    pub gross: i64,
+    pub discount: i64,
+    pub net_total: i64,
+    pub copy_no: i64,
+    pub reprint: bool,
+}
+
+/// A thermal receipt (F19-FR-005). Payments are shown as tenders; change is
+/// computed from the difference between paid and net.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ThermalReceiptView {
+    pub number: String,
+    pub customer_name: String,
+    pub cashier: String,
+    pub date: String,
+    pub time: String,
+    pub lines: Vec<InvoiceLineView>,
+    pub gross: i64,
+    pub discount: i64,
+    pub net_total: i64,
+    /// Cents per tender (`CASH`, `CHEQUE`, …).
+    pub payments: Vec<(String, i64)>,
+    pub change: i64,
+}
+
+/// One tag of a dot-matrix tag sheet; coded prices are computed by the renderer
+/// from the price-code key.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TagView {
+    pub code: String,
+    /// Cents.
+    pub selling_price: i64,
+    /// Cents.
+    pub cost: i64,
+    pub model: String,
+    pub supplier_short_name: String,
+    pub bin: String,
+}
+
+/// One label of an A4 sheet or thermal roll. `barcode` is already resolved
+/// (an internal EAN-13 is generated upstream for items without one).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LabelView {
+    pub code: String,
+    pub description: String,
+    /// Cents.
+    pub selling_price: i64,
+    pub barcode: Option<String>,
+}
+
+/// A request to render one document or label sheet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RenderJob {
+    Invoice(InvoiceRender),
+    ThermalReceipt(ThermalReceiptRender),
+    TagSheet(TagSheetRender),
+    A4Sheet(A4SheetRender),
+    ThermalLabels(ThermalLabelsRender),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvoiceRender {
+    pub header: CompanyHeader,
+    pub invoice: InvoiceView,
+    /// `80`, `100` or `136`.
+    pub columns: u16,
+    /// Item lines per page (built-in: 30, F19-FR-004).
+    pub body_lines_per_page: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThermalReceiptRender {
+    pub header: CompanyHeader,
+    pub receipt: ThermalReceiptView,
+    /// `42` or `48` characters.
+    pub width_chars: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TagSheetRender {
+    pub header: CompanyHeader,
+    pub tags: Vec<TagView>,
+    /// The parsed `layout_json` of a `DOT_MATRIX` template.
+    pub layout: serde_json::Value,
+    /// 10 distinct letters for digits 0–9 (F14-FR-005).
+    pub price_code_key: String,
+    /// 1-based first free position; earlier tags are left blank (F14-FR-004).
+    pub start_position: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct A4SheetRender {
+    pub labels: Vec<LabelView>,
+    /// The parsed `layout_json` of an `A4_SHEET` template.
+    pub layout: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThermalLabelsRender {
+    pub labels: Vec<LabelView>,
+    /// The parsed `layout_json` of a `THERMAL` template.
+    pub layout: serde_json::Value,
+}
+
+/// Renders documents and labels (implemented by `sl-infra-print`).
+pub trait Renderer: Send + Sync {
+    fn render(&self, job: &RenderJob) -> AppResult<RenderedDoc>;
+}

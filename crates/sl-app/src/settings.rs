@@ -106,6 +106,17 @@ fn def(spec: &SettingSpec, value: Value) -> SettingDef {
     }
 }
 
+/// The current `labels.price_code_key` value (override or default). Services
+/// that encode prices read it directly; only the Owner can view or change it
+/// (F14-FR-005).
+pub(crate) fn price_code_key_value(overrides: &[(String, String)]) -> String {
+    current_values(overrides)
+        .get("labels.price_code_key")
+        .and_then(|v| v.as_str())
+        .unwrap_or("BTUSHARIDK")
+        .to_string()
+}
+
 /// The settings `actor` may read: owner-only keys need `settings.owner_only`
 /// (F02-AC-003).
 pub(crate) fn visible_settings(overrides: &[(String, String)], actor: &Actor) -> Vec<SettingDef> {

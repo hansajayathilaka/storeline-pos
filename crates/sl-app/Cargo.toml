@@ -16,6 +16,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+sl-infra-print = { path = "../sl-infra-print" }
 sl-infra-sqlite = { path = "../sl-infra-sqlite" }
 sl-testkit = { path = "../sl-testkit" }
 

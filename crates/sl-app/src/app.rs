@@ -5,6 +5,7 @@
 use crate::ctx::{Ctx, SessionStore};
 use crate::error::{AppError, AppResult};
 use crate::ports::{AuditRecord, Clock, EndReason, IdGen, SecretHasher, Store, Tx};
+use crate::render::Renderer;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ pub struct AppDeps {
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdGen>,
     pub hasher: Arc<dyn SecretHasher>,
+    pub renderer: Arc<dyn Renderer>,
     pub app_version: String,
 }
 
@@ -26,6 +28,7 @@ pub struct App {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) ids: Arc<dyn IdGen>,
     pub(crate) hasher: Arc<dyn SecretHasher>,
+    pub(crate) renderer: Arc<dyn Renderer>,
     pub(crate) sessions: SessionStore,
     pub(crate) app_version: String,
 }
@@ -39,6 +42,7 @@ impl App {
             clock: deps.clock,
             ids: deps.ids,
             hasher: deps.hasher,
+            renderer: deps.renderer,
             sessions: SessionStore::default(),
             app_version: deps.app_version,
         };

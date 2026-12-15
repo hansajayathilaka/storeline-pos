@@ -21,8 +21,10 @@ pub mod error;
 #[cfg(feature = "export")]
 pub mod export;
 pub mod items;
+pub mod labels;
 pub mod parties;
 pub mod permissions;
+pub mod print;
 pub mod refdata;
 pub mod stock;
 
@@ -38,8 +40,10 @@ pub mod dto {
     pub use crate::common::*;
     pub use crate::error::*;
     pub use crate::items::*;
+    pub use crate::labels::*;
     pub use crate::parties::*;
     pub use crate::permissions::PermissionDef;
+    pub use crate::print::*;
     pub use crate::refdata::*;
     pub use crate::stock::*;
 }

@@ -6,8 +6,8 @@
 
 use crate::error::AppResult;
 use sl_contract::dto::{
-    AuditEntry, AuditFilter, CompanyProfile, DocumentPrinterMapEntry, PrinterProfile, RefEntry,
-    RefKind, RefUsage,
+    AuditEntry, AuditFilter, CompanyProfile, DocumentPrinterMapEntry, LabelTemplate,
+    PrinterProfile, RefEntry, RefKind, RefUsage,
 };
 use sl_domain::date::{DateYmd, Timestamp};
 
@@ -78,6 +78,8 @@ pub trait Tx {
     fn suppliers(&self) -> &dyn SupplierRepo;
     fn mechanics(&self) -> &dyn MechanicRepo;
     fn stock(&self) -> &dyn StockRepo;
+    fn labels(&self) -> &dyn LabelRepo;
+    fn print_log(&self) -> &dyn PrintLogRepo;
     fn audit(&self) -> &dyn AuditRepo;
     fn idempotency(&self) -> &dyn IdempotencyRepo;
 }
@@ -696,6 +698,112 @@ pub struct StockBalanceRow {
 pub trait StockRepo {
     /// On-hand quantity and value of each item id; a missing id is `0`.
     fn on_hand(&self, item_ids: &[i64]) -> AppResult<Vec<StockBalanceRow>>;
+}
+
+// ── Labels (F14) and the print log (F19) ──────────────────────────────────────
+
+/// Values to store for a new label template (built-in or copied).
+#[derive(Debug, Clone)]
+pub struct NewLabelTemplate<'a> {
+    pub name: &'a str,
+    pub kind: &'a str,
+    pub layout_json: &'a str,
+    pub is_builtin: bool,
+    pub is_default: bool,
+}
+
+/// Fields of a label template that may change (`None` = unchanged).
+#[derive(Debug, Clone, Default)]
+pub struct LabelTemplatePatch {
+    pub name: Option<String>,
+    pub layout_json: Option<String>,
+    pub is_default: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelJobRow {
+    pub id: i64,
+    pub created_at: String,
+    pub user_id: i64,
+    pub template_id: i64,
+    pub template_name: String,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+    pub start_position: i64,
+    pub total_labels: i64,
+    pub printed_at: Option<String>,
+    pub printer_profile_id: Option<i64>,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelJobLineRow {
+    pub line_no: i64,
+    pub item_id: i64,
+    pub qty: i64,
+    pub printed_values_json: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewLabelJob<'a> {
+    pub template_id: i64,
+    pub user_id: i64,
+    pub source_type: &'a str,
+    pub source_id: Option<i64>,
+    pub start_position: i64,
+    pub total_labels: i64,
+    pub printer_profile_id: Option<i64>,
+    pub at: &'a str,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewLabelJobLine<'a> {
+    pub job_id: i64,
+    pub line_no: i64,
+    pub item_id: i64,
+    pub qty: i64,
+    pub printed_values_json: &'a str,
+}
+
+pub trait LabelRepo {
+    fn templates(&self) -> AppResult<Vec<LabelTemplate>>;
+    fn template_by_id(&self, id: i64) -> AppResult<Option<LabelTemplate>>;
+    fn template_by_name(&self, name: &str) -> AppResult<Option<LabelTemplate>>;
+    fn insert_template(&self, t: &NewLabelTemplate<'_>, at: &str, by: i64) -> AppResult<i64>;
+    fn update_template(
+        &self,
+        id: i64,
+        patch: &LabelTemplatePatch,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()>;
+    fn insert_job(&self, job: &NewLabelJob<'_>) -> AppResult<i64>;
+    fn insert_job_line(&self, line: &NewLabelJobLine<'_>) -> AppResult<()>;
+    fn job(&self, id: i64) -> AppResult<Option<LabelJobRow>>;
+    fn job_lines(&self, job_id: i64) -> AppResult<Vec<LabelJobLineRow>>;
+    fn mark_printed(&self, id: i64, at: &str) -> AppResult<()>;
+    /// The next free position for a template (F14-FR-004); 1 when unused.
+    fn next_position(&self, template_id: i64) -> AppResult<i64>;
+    fn set_next_position(&self, template_id: i64, next: i64) -> AppResult<()>;
+}
+
+#[derive(Debug, Clone)]
+pub struct NewPrintLog<'a> {
+    pub doc_type: &'a str,
+    pub doc_id: Option<i64>,
+    pub template_id: Option<i64>,
+    pub template_version: Option<i64>,
+    pub printer_profile_id: Option<i64>,
+    pub user_id: i64,
+    pub copy_no: i64,
+    pub is_reprint: bool,
+    pub at: &'a str,
+    pub status: &'a str,
+    pub error: Option<&'a str>,
+}
+
+pub trait PrintLogRepo {
+    fn insert(&self, entry: &NewPrintLog<'_>) -> AppResult<i64>;
 }
 
 // ── Audit and idempotency ─────────────────────────────────────────────────────

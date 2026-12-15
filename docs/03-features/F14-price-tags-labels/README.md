@@ -27,10 +27,16 @@ Storekeeper, Cashier, Manager.
 Label job (source, grid of item/qty, template, start position) · Template editor · Sheet position picker · Job history.
 
 ## 6. Data
-`label_templates` (id, name, kind DOT_MATRIX/A4_SHEET/THERMAL, layout_json, is_builtin)
-`label_jobs` (id, created_at, user_id, template_id, source_type, source_id, start_position, total_labels, printed_at)
-`label_job_lines` (job_id, item_id, qty, printed_values_json)
+`label_templates` (id, name, kind DOT_MATRIX/A4_SHEET/THERMAL, layout_json, version, is_builtin, is_default, is_active)
+`label_jobs` (id, created_at, user_id, template_id, source_type, source_id, start_position, total_labels, printed_at, printer_profile_id, status DRAFT/PRINTED/FAILED)
+`label_job_lines` (job_id, line_no, item_id, qty, printed_values_json)
 `label_sheet_state` (template_id PK, next_position)
+
+`layout_json` keys by template kind:
+
+- **DOT_MATRIX** (tag sheet): `printer_columns` (136), `condensed` (true), `tags_across` (5), `tag_width` (27), `gutter` (0), `lines_per_tag` (4), `row_pitch_lines` (6), `top_margin_lines` (0), `positions_per_sheet`. The four tag lines are item code / coded selling `coded cost` / vehicle model + supplier short name / shop name + bin location.
+- **A4_SHEET**: `rows`, `columns`, `margins_mm` `[top, right, bottom, left]`, `label_width_mm`, `label_height_mm`, `fields` (list of `code`, `description`, `selling_price`, `barcode`), `barcode` (bool).
+- **THERMAL**: `width_chars` (42 or 48), `fields` (as A4), `barcode` (bool).
 
 ## 7. Backend commands
 `labels_job_from_grn`, `labels_job_from_items`, `labels_preview`, `labels_print(job, printer_profile, start_position)`, `labels_reprint`, `label_templates_*`, `labels_decode` (permission).

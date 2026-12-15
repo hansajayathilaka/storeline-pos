@@ -1,0 +1,9 @@
+---
+source: crates/sl-infra-print/tests/goldens.rs
+expression: render(job)
+---
+<ESC>@<ESC>E<0x01>MBRK CT100 01
+<ESC>E<0x00>Brake shoe set rear
+Rs 895.00
+<GS>kI<0x0B>MBRKCT10001
+<GS>V<0x00>

@@ -127,6 +127,7 @@ impl TestApp {
             clock: clock.clone(),
             ids: Arc::new(SeqIds::default()),
             hasher: Arc::new(Argon2Hasher),
+            renderer: Arc::new(sl_infra_print::PrintRenderer),
             app_version: "test".to_string(),
         })
         .expect("app");

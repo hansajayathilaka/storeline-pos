@@ -505,6 +505,7 @@ fn d6_restart_ends_open_sessions() {
         clock: t.clock.clone(),
         ids: std::sync::Arc::new(sl_testkit::SeqIds::default()),
         hasher: std::sync::Arc::new(sl_infra_sqlite::Argon2Hasher),
+        renderer: std::sync::Arc::new(sl_infra_print::PrintRenderer),
         app_version: "test".into(),
     })
     .unwrap();

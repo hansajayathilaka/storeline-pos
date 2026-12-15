@@ -1,0 +1,28 @@
+---
+source: crates/sl-infra-print/tests/goldens.rs
+expression: render(job)
+---
+<ESC>@<ESC>a<0x01><ESC>E<0x01>              Sumudu Motor Spares               
+<ESC>E<0x00>             No. 45, Dambulla Road              
+         Ph: 037 555 0145  071 555 0145         
+  Dealers of Motorcycle & Three-Wheeler Parts   
+<ESC>a<0x00>------------------------------------------------
+Invoice : INV-000231
+Date    : 15-12-2026  10:30
+Cashier : CASH1
+Customer: Lakmal Auto Garage
+------------------------------------------------
+Item MBRK CT100 01                        895.00
+    1 x 895.00
+Item MOIL 4T2050 01                     2,900.00
+    2 x 1,450.00
+------------------------------------------------
+TOTAL                                   3,795.00
+<ESC>E<0x01>CASH                                    3,795.00
+<ESC>E<0x00>CHANGE                                      0.00
+
+<ESC>a<0x01>Goods once sold cannot be returned without the i
+<ESC>a<0x00>
+<ESC>a<0x01><GS>kI
+INV-000231<ESC>a<0x00>
+<GS>V<0x00>

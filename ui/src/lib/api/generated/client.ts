@@ -59,6 +59,17 @@ export function createClient(t: CommandTransport) {
       generateBarcode: bind(t, 'items_generate_barcode'),
       suggestCode: bind(t, 'items_suggest_code'),
     },
+    label: {
+      templatesList: bind(t, 'label_templates_list'),
+      templatesUpdate: bind(t, 'label_templates_update'),
+    },
+    labels: {
+      jobFromItems: bind(t, 'labels_job_from_items'),
+      preview: bind(t, 'labels_preview'),
+      print: bind(t, 'labels_print'),
+      reprint: bind(t, 'labels_reprint'),
+      decode: bind(t, 'labels_decode'),
+    },
     mechanics: {
       search: bind(t, 'mechanics_search'),
       get: bind(t, 'mechanics_get'),
@@ -73,6 +84,9 @@ export function createClient(t: CommandTransport) {
     },
     permissions: {
       catalogue: bind(t, 'permissions_catalogue'),
+    },
+    print: {
+      preview: bind(t, 'print_preview'),
     },
     printerProfiles: {
       list: bind(t, 'printer_profiles_list'),

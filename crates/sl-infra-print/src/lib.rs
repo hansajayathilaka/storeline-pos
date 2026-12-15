@@ -1,3 +1,20 @@
-//! `sl-infra-print` — ESC/P and ESC/POS renderers, labels and barcode output.
+//! `sl-infra-print` — ESC/P and ESC/POS renderers, labels, barcode output and
+//! print sinks (backend plan §4.5).
 //!
-//! Populated in slice 5 of the backend plan (see `docs/04-plan/backend-m0-m2-plan.md` §4.5).
+//! The [`PrintRenderer`] implements the `sl-app` [`Renderer`] port: it turns a
+//! [`RenderJob`] into readable preview text (control bytes shown as `<ESC>`
+//! tokens). Geometry floats are allowed here (they are denied in `sl-domain`
+//! and `sl-app`).
+
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod barcode;
+pub mod escp;
+pub mod escpos;
+pub mod labels;
+pub mod render;
+pub mod sink;
+pub mod templates;
+pub mod text_layout;
+
+pub use render::PrintRenderer;

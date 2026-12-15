@@ -1,0 +1,11 @@
+---
+source: crates/sl-infra-print/tests/goldens.rs
+expression: render(job)
+---
+<ESC>@<ESC>2<SI>MBRK CT100 01              MBRK CT100 02              MBRK CT100 03              MBRK CT100 04              MBRK CT100 05              
+ATB/HTB                    AUB/HUB                    ASB/HSB                    AHB/HHB                    AAB/HAB                    
+CT100 CEYLON               CT100 CEYLON               CT100 CEYLON               CT100 CEYLON               CT100 CEYLON               
+Sumudu Motor Spares A-04-3 Sumudu Motor Spares A-04-3 Sumudu Motor Spares A-04-3 Sumudu Motor Spares A-04-3 Sumudu Motor Spares A-04-3 
+
+
+<DC2>

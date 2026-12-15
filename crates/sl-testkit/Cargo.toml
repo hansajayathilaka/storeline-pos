@@ -13,6 +13,7 @@ thiserror = { workspace = true }
 sl-app = { path = "../sl-app" }
 sl-contract = { path = "../sl-contract" }
 sl-domain = { path = "../sl-domain" }
+sl-infra-print = { path = "../sl-infra-print" }
 sl-infra-sqlite = { path = "../sl-infra-sqlite" }
 
 [lints]

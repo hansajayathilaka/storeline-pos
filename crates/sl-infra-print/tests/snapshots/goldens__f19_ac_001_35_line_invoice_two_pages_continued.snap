@@ -1,0 +1,76 @@
+---
+source: crates/sl-infra-print/tests/goldens.rs
+expression: render(job)
+---
+<ESC>@<ESC>2<ESC>E<0x01>                                        Sumudu Motor Spares                                         
+                                       No. 45, Dambulla Road                                        
+                                             Kurunegala                                             
+                                   Ph: 037 555 0145  071 555 0145                                   
+                            Dealers of Motorcycle & Three-Wheeler Parts                             
+<ESC>E<0x00>
+<ESC>W<0x01>                                              INVOICE                                               
+<ESC>W<0x00>
+Invoice No : INV-000231                           Date : 15-12-2026
+Cashier    : CASH1                                Time : 10:30
+Customer   : Lakmal Auto Garage
+             Dambulla Road, Kurunegala
+
+CODE           DESCRIPTION                                                 QTY      PRICE     AMOUNT
+----------------------------------------------------------------------------------------------------
+L01            Item L01 (Bajaj CT100)                                        1       5.01       5.01
+L02            Item L02 (Bajaj CT100)                                        1       5.02       5.02
+L03            Item L03 (Bajaj CT100)                                        1       5.03       5.03
+L04            Item L04 (Bajaj CT100)                                        1       5.04       5.04
+L05            Item L05 (Bajaj CT100)                                        1       5.05       5.05
+L06            Item L06 (Bajaj CT100)                                        1       5.06       5.06
+L07            Item L07 (Bajaj CT100)                                        1       5.07       5.07
+L08            Item L08 (Bajaj CT100)                                        1       5.08       5.08
+L09            Item L09 (Bajaj CT100)                                        1       5.09       5.09
+L10            Item L10 (Bajaj CT100)                                        1       5.10       5.10
+L11            Item L11 (Bajaj CT100)                                        1       5.11       5.11
+L12            Item L12 (Bajaj CT100)                                        1       5.12       5.12
+L13            Item L13 (Bajaj CT100)                                        1       5.13       5.13
+L14            Item L14 (Bajaj CT100)                                        1       5.14       5.14
+L15            Item L15 (Bajaj CT100)                                        1       5.15       5.15
+L16            Item L16 (Bajaj CT100)                                        1       5.16       5.16
+L17            Item L17 (Bajaj CT100)                                        1       5.17       5.17
+L18            Item L18 (Bajaj CT100)                                        1       5.18       5.18
+L19            Item L19 (Bajaj CT100)                                        1       5.19       5.19
+L20            Item L20 (Bajaj CT100)                                        1       5.20       5.20
+L21            Item L21 (Bajaj CT100)                                        1       5.21       5.21
+L22            Item L22 (Bajaj CT100)                                        1       5.22       5.22
+L23            Item L23 (Bajaj CT100)                                        1       5.23       5.23
+L24            Item L24 (Bajaj CT100)                                        1       5.24       5.24
+L25            Item L25 (Bajaj CT100)                                        1       5.25       5.25
+L26            Item L26 (Bajaj CT100)                                        1       5.26       5.26
+L27            Item L27 (Bajaj CT100)                                        1       5.27       5.27
+L28            Item L28 (Bajaj CT100)                                        1       5.28       5.28
+L29            Item L29 (Bajaj CT100)                                        1       5.29       5.29
+L30            Item L30 (Bajaj CT100)                                        1       5.30       5.30
+
+                                   *** CONTINUED ON NEXT PAGE ***                                   
+<FF><ESC>E<0x01>                                        Sumudu Motor Spares                                         
+                                       No. 45, Dambulla Road                                        
+                                             Kurunegala                                             
+                                   Ph: 037 555 0145  071 555 0145                                   
+                            Dealers of Motorcycle & Three-Wheeler Parts                             
+<ESC>E<0x00>
+<ESC>W<0x01>                                              INVOICE                                               
+<ESC>W<0x00>
+Invoice No : INV-000231                           Date : 15-12-2026
+Cashier    : CASH1                                Time : 10:30
+Customer   : Lakmal Auto Garage
+             Dambulla Road, Kurunegala
+
+CODE           DESCRIPTION                                                 QTY      PRICE     AMOUNT
+----------------------------------------------------------------------------------------------------
+L31            Item L31 (Bajaj CT100)                                        1       5.31       5.31
+L32            Item L32 (Bajaj CT100)                                        1       5.32       5.32
+L33            Item L33 (Bajaj CT100)                                        1       5.33       5.33
+L34            Item L34 (Bajaj CT100)                                        1       5.34       5.34
+L35            Item L35 (Bajaj CT100)                                        1       5.35       5.35
+
+                                                                      SUBTOTAL                181.30
+                                                                      DISCOUNT                  0.00
+<ESC>E<0x01>                                                                      NET TOTAL               181.30
+<ESC>E<0x00>
