@@ -33,7 +33,10 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `items.last_cost.approve` (approve a manual last-cost change) | ✔ | | | | |
 | `stock.receive` (GRN, purchase return) | ✔ | ✔ | | ✔ | |
 | `stock.count` | ✔ | ✔ | | ✔ | |
-| `stock.adjust.approve` | ✔ | ✔ | | | |
+| `stock.adjust.approve` (post a stock adjustment) | ✔ | ✔ | | | |
+| `stock.adjust` (draft a stock adjustment) | ✔ | ✔ | | ✔ | |
+| `stock.view` (stock card, valuation, integrity check) | ✔ | ✔ | | ✔ | ✔ |
+| `stock.opening.approve` (repeat an opening count) | ✔ | | | | |
 | `labels.print` | ✔ | ✔ | ✔ | ✔ | |
 | `customers.edit` | ✔ | ✔ | ◐ create | | ✔ |
 | `receivables.receipt` | ✔ | ✔ | ✔ | | ✔ |

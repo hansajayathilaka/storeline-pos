@@ -183,7 +183,7 @@ fn today(app: &App) -> DateYmd {
     app.clock.now().colombo_date()
 }
 
-fn resolve_date(app: &App, field: &str, value: Option<&str>) -> AppResult<DateYmd> {
+pub(crate) fn resolve_date(app: &App, field: &str, value: Option<&str>) -> AppResult<DateYmd> {
     let today = today(app);
     let date = match value {
         Some(v) => parse_date(field, v)?,

@@ -3,6 +3,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 use rusqlite::Connection;
+use sl_testkit::integrity::{ic1_violations, ic2_violations};
 use sl_testkit::{assert_integrity, in_memory_db};
 
 const TS: &str = "2026-12-14T10:00:00.000Z";
@@ -73,7 +74,14 @@ fn ic1_ic2_balance_matches_movements_and_layers() {
         Ok(())
     })
     .unwrap();
-    assert_integrity(&db).unwrap();
+    // This fixture posts no journal and no exact value, so only the IC-1 and
+    // IC-2 rules it names are checked here; the posting tests run all of them.
+    db.read(|conn| {
+        assert!(ic1_violations(conn).unwrap().is_empty());
+        assert!(ic2_violations(conn).unwrap().is_empty());
+        Ok(())
+    })
+    .unwrap();
 }
 
 #[test]
@@ -152,7 +160,13 @@ fn ic2_skips_negative_on_hand() {
         Ok(())
     })
     .unwrap();
-    assert_integrity(&db).unwrap();
+    // IC-2 only: negative on-hand has no layers to match (the value rules are
+    // checked by the posting tests).
+    db.read(|conn| {
+        assert!(ic2_violations(conn).unwrap().is_empty());
+        Ok(())
+    })
+    .unwrap();
 }
 
 fn post_invoice(conn: &Connection, id: i64, number: &str) {

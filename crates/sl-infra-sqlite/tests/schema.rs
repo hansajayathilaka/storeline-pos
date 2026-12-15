@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 17);
+        assert_eq!(migrations::schema_version(), 18);
         Ok(())
     })
     .unwrap();
@@ -78,8 +78,8 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("item_equivalents", &["item_id_a", "item_id_b", "note"]),
     ("item_price_history", &["id", "item_id", "changed_at", "changed_by", "field", "old_value", "new_value", "source", "source_id"]),
     ("items_fts", &["code", "part_no", "description", "make", "category", "vehicles", "bin_location", "barcodes"]),
-    ("stock_movements", &["id", "item_id", "business_date", "type", "qty", "unit_cost", "total_cost", "unit_price", "source_type", "source_id", "source_line_id", "party_name", "user_id", "reversal_of_id", "created_at"]),
-    ("stock_balances", &["item_id", "qty", "value", "last_in_date", "last_out_date"]),
+    ("stock_movements", &["id", "item_id", "business_date", "type", "qty", "unit_cost", "total_cost", "unit_price", "source_type", "source_id", "source_line_id", "party_name", "user_id", "reversal_of_id", "created_at", "settlement_cost"]),
+    ("stock_balances", &["item_id", "qty", "value", "last_in_date", "last_out_date", "value_e4"]),
     ("cost_layers", &["id", "item_id", "business_date", "source_movement_id", "unit_cost", "qty_in", "qty_remaining"]),
     ("cost_layer_consumptions", &["id", "movement_id", "layer_id", "qty", "unit_cost", "unit_cost_e4", "is_unfunded", "settled_by_layer_id", "settled_at"]),
     ("sales_invoices", &["id", "number", "business_date", "status", "customer_id", "customer_name", "customer_address", "customer_phone", "salesperson_user_id", "mechanic_id", "gross", "line_discount_total", "invoice_discount", "tax_total", "rounding", "net_total", "paid_total", "on_account", "change_given", "cost_total", "vehicle_no", "notes", "posted_at", "posted_by", "printed_count", "void_reason", "voided_by", "voided_at", "approval_id", "client_request_id", "created_at", "created_by"]),
@@ -106,6 +106,11 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("label_jobs", &["id", "created_at", "user_id", "template_id", "source_type", "source_id", "start_position", "total_labels", "printed_at", "printer_profile_id", "status"]),
     ("label_job_lines", &["id", "job_id", "line_no", "item_id", "qty", "printed_values_json"]),
     ("label_sheet_state", &["template_id", "next_position"]),
+    ("unfunded_settlements", &["id", "consumption_id", "inbound_movement_id", "layer_id", "qty", "provisional_unit_cost", "actual_unit_cost", "created_at"]),
+    ("stock_counts", &["id", "number", "mode", "status", "business_date", "scope_json", "zero_uncounted", "note", "snapshot_at", "created_at", "created_by", "posted_at", "posted_by", "cancelled_at", "cancelled_by", "row_version"]),
+    ("stock_count_lines", &["id", "count_id", "line_no", "item_id", "system_qty", "counted_qty", "unit_cost", "counted_by", "counted_at", "note", "approval_id"]),
+    ("stock_adjustments", &["id", "number", "reason", "status", "business_date", "note", "created_at", "created_by", "updated_at", "updated_by", "posted_at", "posted_by", "row_version"]),
+    ("stock_adjustment_lines", &["id", "adjustment_id", "line_no", "item_id", "qty", "unit_cost", "note", "stock_movement_id"]),
 ];
 
 #[test]
@@ -160,7 +165,10 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM banks"), 20);
         assert_eq!(count(conn, "SELECT count(*) FROM customer_groups"), 4);
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
-        assert_eq!(count(conn, "SELECT count(*) FROM role_permissions"), 116);
+        assert_eq!(
+            count(conn, "SELECT count(*) FROM role_permissions"),
+            116 + 8
+        );
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
         let system: (i64, bool, Option<String>, Option<String>) = conn
@@ -200,6 +208,9 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("stock.receive", "OMS"),
     ("stock.count", "OMS"),
     ("stock.adjust.approve", "OM"),
+    ("stock.view", "OMSA"),
+    ("stock.adjust", "OMS"),
+    ("stock.opening.approve", "O"),
     ("labels.print", "OMCS"),
     ("customers.edit", "OMA"),
     ("customers.create", "OMCA"),

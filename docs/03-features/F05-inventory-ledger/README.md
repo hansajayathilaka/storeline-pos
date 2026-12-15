@@ -103,3 +103,31 @@ Internal (used inside other services' transactions): `Inventory::issue`, `Invent
 - F05-AC-003 System 10, counted 8 → `COUNT_LOSS` −2 at FIFO cost; on-hand 8.
 - F05-AC-004 Killing the process mid-posting leaves no movement and no balance change.
 - F05-AC-005 After 10,000 random operations, `stock_integrity_check` reports no differences.
+
+## 11. Implementation status (slice 10)
+
+Implemented in migration `0018_stock_ledger_core.sql`, `sl-domain::stock`, `sl-app` (`inventory` engine, `stock_count`, `stock_adjust`, `stock_reports`) and the `stock_history`, `stock_valuation`, `stock_integrity_check`, `stock_count_*` and `stock_adjustment_*` commands in `sl-contract::stock`.
+
+- **Value model:** `stock_balances.value_e4` holds the exact value (cents × 10⁴). `value` is that value rounded to cents. Each movement's `total_cost` is the change of the rounded value, so the cents of an item's movements add up to its balance (IC-9).
+- **Unfunded issues (F05-FR-011/012):** an issue beyond the layers costs the unfunded part at the item's last cost. A later receipt settles the oldest owed quantity at its actual cost. The settlement is a row in `unfunded_settlements` and a journal (`STOCK_SETTLEMENT`): Dr or Cr `STOCK.COST` against `STOCK.INVENTORY`, by sign.
+- **Negative stock (F05-FR-003, setting `stock.negative_policy`):** `WARN` (default) returns `VALIDATION` with warning `NEGATIVE_STOCK` (key `NEGATIVE_STOCK:<item_id>`) until acknowledged. `BLOCK` returns `APPROVAL_REQUIRED` until a `stock.adjust.approve` token is given for the adjustment. `ALLOW` is silent. Nothing is written before the check.
+- **Reversal (F05-FR-005):** a reversal of an issue restocks the layers it consumed, at their original cost and date. A reversal of a receipt takes the quantity back from its own layer. Two cases are refused with `CONFLICT` (details `reason`): an issue that left stock unfunded (`UNFUNDED_REVERSAL`) and a receipt that settled unfunded issues (`SETTLED_REVERSAL`). Both need the spec's deferred follow-up.
+- **Stock counts (F05-FR-020..025):** the scope is snapshotted into lines at creation, in bin order then code. An opening count snapshots zero. Posting sets each counted item to its counted quantity: a gain is `COUNT_GAIN` at the entered or last cost, a loss is `COUNT_LOSS` taken FIFO, and an opening count posts `OPENING`. Uncounted lines are kept, or zeroed with `uncounted = ZERO`. The variance preview values losses at the same FIFO cost the posting uses. A count never takes stock below zero. Posting allocates the `CNT-` number and posts one journal per changed item. The count is `POSTED` (immutable) or `CANCELLED`.
+- **Opening count once (F05-BR-004):** the first opening count of an item needs no approval. A repeat needs `stock.opening.approve` (Owner), bound to the item and consumed when the line is entered. Holders of the permission need no token.
+- **Adjustments (F05-FR-030/031):** `stock.adjust` drafts (Storekeeper, Manager, Owner). `stock.adjust.approve` posts (Manager, Owner). Reasons: `DAMAGED`, `LOST`, `FOUND`, `WARRANTY_REPLACEMENT`, `OWN_USE`, `OTHER`. A draft has one line per item, with a non-zero signed quantity. Posting allocates the `ADJ-` number and posts one journal per line.
+- **Permissions:** `stock.view` (history, valuation, integrity check, count and adjustment reads). Cost and value fields are hidden without `items.view_cost` (SEC-009).
+- **Valuation (F05-FR-015):** as of a date, from movements dated on or before it.
+- **Integrity:** IC-6 is now the GL inventory control check. IC-9 to IC-11 are the stock-ledger checks. All are run by `check_db` and by `stock_integrity_check`.
+
+Tests: `crates/sl-app/tests/stock.rs` (18 service tests, spec ids in names), unit and property tests in `sl-domain::stock`, schema and permission-matrix tests in `sl-infra-sqlite`, and integrity tests in `sl-testkit`.
+
+Coverage notes against §10:
+- F05-AC-004 is covered by a rollback test: a count post into a closed period fails with `PERIOD_CLOSED`, and the stock, number and status changes are all undone. It does not kill a process mid-write.
+- F05-AC-005 is covered by a fixed mixed sequence of receipts, issues, a count, an adjustment and journal balance checks. The 10,000-operation randomised run is not in the suite yet.
+
+### Deferred (not in slice 10)
+- GRN posting (F13) and purchase returns: the `movement_lines` helpers and the `GRN` source are ready, but no GRN document calls them yet.
+- Sales integration (F06) and sale returns (F07): the sale shape is covered by `movement_lines`, but the sale document does not post yet. The F06 `BLOCK` approval flow is not built.
+- Reversal of an issue that left unfunded stock, and of a receipt that settled unfunded issues (refused above).
+- Count sheet printing (F05-FR-026).
+- The randomised 10,000-operation run for F05-AC-005.

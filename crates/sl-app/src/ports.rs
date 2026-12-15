@@ -83,6 +83,7 @@ pub trait Tx {
     fn audit(&self) -> &dyn AuditRepo;
     fn idempotency(&self) -> &dyn IdempotencyRepo;
     fn gl(&self) -> &dyn GlRepo;
+    fn stock_docs(&self) -> &dyn StockDocRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -704,6 +705,7 @@ pub trait MechanicRepo {
 
 // ── Stock (F05) ───────────────────────────────────────────────────────────────
 
+/// On-hand quantity (thousandths) and FIFO value (cents) of one item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StockBalanceRow {
     pub item_id: i64,
@@ -711,9 +713,367 @@ pub struct StockBalanceRow {
     pub value: i64,
 }
 
+/// The balance of one item (`stock_balances`). `value` is `value_e4` rounded to
+/// cents; `value_e4` is the exact value in cents × 10⁴ (F05-BR-001, IC-9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BalanceRow {
+    pub item_id: i64,
+    pub qty: i64,
+    pub value: i64,
+    pub value_e4: i64,
+    pub last_in_date: Option<String>,
+    pub last_out_date: Option<String>,
+}
+
+impl BalanceRow {
+    /// An item with no balance row yet: zero quantity and value.
+    #[must_use]
+    pub fn empty(item_id: i64) -> Self {
+        Self {
+            item_id,
+            qty: 0,
+            value: 0,
+            value_e4: 0,
+            last_in_date: None,
+            last_out_date: None,
+        }
+    }
+}
+
+/// One `stock_movements` row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovementRow {
+    pub id: i64,
+    pub item_id: i64,
+    pub business_date: String,
+    pub kind: String,
+    pub qty: i64,
+    pub unit_cost: i64,
+    pub total_cost: i64,
+    pub settlement_cost: i64,
+    pub unit_price: Option<i64>,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+    pub source_line_id: Option<i64>,
+    pub party_name: Option<String>,
+    pub user_id: i64,
+    pub reversal_of_id: Option<i64>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewMovement<'a> {
+    pub item_id: i64,
+    pub business_date: &'a str,
+    pub kind: &'a str,
+    pub qty: i64,
+    pub unit_cost: i64,
+    pub total_cost: i64,
+    pub settlement_cost: i64,
+    pub unit_price: Option<i64>,
+    pub source_type: &'a str,
+    pub source_id: Option<i64>,
+    pub source_line_id: Option<i64>,
+    pub party_name: Option<&'a str>,
+    pub user_id: i64,
+    pub reversal_of_id: Option<i64>,
+    pub created_at: &'a str,
+}
+
+/// One FIFO cost layer (`cost_layers`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayerRow {
+    pub id: i64,
+    pub item_id: i64,
+    pub business_date: String,
+    pub source_movement_id: i64,
+    pub unit_cost: i64,
+    pub qty_in: i64,
+    pub qty_remaining: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewLayer<'a> {
+    pub item_id: i64,
+    pub business_date: &'a str,
+    pub source_movement_id: i64,
+    pub unit_cost: i64,
+    pub qty_in: i64,
+}
+
+/// One consumption of a movement from a layer, or an unfunded part (`layer_id`
+/// NULL). `unit_cost_e4` is `unit_cost × 10⁴`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConsumptionRow {
+    pub id: i64,
+    pub movement_id: i64,
+    pub layer_id: Option<i64>,
+    pub qty: i64,
+    pub unit_cost: i64,
+    pub unit_cost_e4: i64,
+    pub is_unfunded: bool,
+    pub settled_by_layer_id: Option<i64>,
+    pub settled_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewConsumption {
+    pub movement_id: i64,
+    pub layer_id: Option<i64>,
+    pub qty: i64,
+    pub unit_cost: i64,
+    pub is_unfunded: bool,
+}
+
+/// An unfunded consumption with quantity still waiting for an inbound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnfundedRow {
+    pub consumption_id: i64,
+    pub movement_id: i64,
+    pub item_id: i64,
+    /// Business date of the issue that left the stock unfunded.
+    pub business_date: String,
+    pub qty: i64,
+    pub settled_qty: i64,
+    /// Provisional cost (the item's last cost when the issue was posted).
+    pub unit_cost: i64,
+}
+
+impl UnfundedRow {
+    #[must_use]
+    pub fn outstanding(&self) -> i64 {
+        self.qty - self.settled_qty
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct NewSettlement<'a> {
+    pub consumption_id: i64,
+    pub inbound_movement_id: i64,
+    pub layer_id: i64,
+    pub qty: i64,
+    pub provisional_unit_cost: i64,
+    pub actual_unit_cost: i64,
+    pub created_at: &'a str,
+}
+
+/// Which items a valuation covers (F05-FR-015).
+#[derive(Debug, Clone, Default)]
+pub struct ValuationFilter {
+    pub category_id: Option<i64>,
+    pub make_id: Option<i64>,
+    pub include_zero: bool,
+}
+
+/// One item of a valuation as at a date.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValuationRow {
+    pub item_id: i64,
+    pub code: String,
+    pub description: String,
+    pub unit: String,
+    pub qty: i64,
+    pub value: i64,
+}
+
+/// A stock-count scope (F05-FR-020). `None` / empty = not limited by it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CountScopeFilter {
+    pub category_id: Option<i64>,
+    pub make_id: Option<i64>,
+    pub supplier_id: Option<i64>,
+    pub bin_from: Option<String>,
+    pub bin_to: Option<String>,
+    pub item_ids: Vec<i64>,
+}
+
+/// A stock item in a count scope, with its current quantity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopeItemRow {
+    pub item_id: i64,
+    pub bin_location: Option<String>,
+    pub qty: i64,
+}
+
 pub trait StockRepo {
     /// On-hand quantity and value of each item id; a missing id is `0`.
     fn on_hand(&self, item_ids: &[i64]) -> AppResult<Vec<StockBalanceRow>>;
+    /// The balance of an item; [`BalanceRow::empty`] when there is no row.
+    fn balance(&self, item_id: i64) -> AppResult<BalanceRow>;
+    /// Insert or replace the balance row of an item.
+    fn save_balance(&self, b: &BalanceRow) -> AppResult<()>;
+
+    fn insert_movement(&self, m: &NewMovement<'_>) -> AppResult<i64>;
+    fn movement(&self, id: i64) -> AppResult<Option<MovementRow>>;
+    /// Every movement of an item, in posting order (id).
+    fn item_movements(&self, item_id: i64) -> AppResult<Vec<MovementRow>>;
+    /// Whether a REVERSAL already mirrors this movement.
+    fn has_reversal(&self, movement_id: i64) -> AppResult<bool>;
+    /// Whether the item has a movement of this type (`OPENING` once per item).
+    fn has_movement_kind(&self, item_id: i64, kind: &str) -> AppResult<bool>;
+
+    fn insert_layer(&self, l: &NewLayer<'_>) -> AppResult<i64>;
+    fn layer(&self, id: i64) -> AppResult<Option<LayerRow>>;
+    /// Layers with quantity left, oldest first (date, then id).
+    fn open_layers(&self, item_id: i64) -> AppResult<Vec<LayerRow>>;
+    fn set_layer_remaining(&self, id: i64, remaining: i64) -> AppResult<()>;
+
+    fn insert_consumption(&self, c: &NewConsumption) -> AppResult<i64>;
+    fn consumptions_of(&self, movement_id: i64) -> AppResult<Vec<ConsumptionRow>>;
+    /// Unfunded consumptions of an item that still have quantity to settle,
+    /// oldest first (date, then consumption id).
+    fn unfunded_outstanding(&self, item_id: i64) -> AppResult<Vec<UnfundedRow>>;
+    /// Mark an unfunded consumption as fully settled (both columns together).
+    fn settle_consumption(&self, consumption_id: i64, layer_id: i64, at: &str) -> AppResult<()>;
+    fn insert_settlement(&self, s: &NewSettlement<'_>) -> AppResult<i64>;
+
+    /// Quantity and cents value of every stock item at a date (movements dated on or
+    /// before `as_of`), filtered; sorted by item code.
+    fn valuation(&self, as_of: &str, filter: &ValuationFilter) -> AppResult<Vec<ValuationRow>>;
+    /// The stock items in a count scope with their current quantity.
+    fn scope_items(&self, scope: &CountScopeFilter) -> AppResult<Vec<ScopeItemRow>>;
+    /// Violations of the stock and inventory-control checks (IC-1…IC-8).
+    fn stock_violations(&self) -> AppResult<Vec<String>>;
+}
+
+// ── Stock counts and adjustments (F05 §7) ─────────────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CountRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub mode: String,
+    pub status: String,
+    pub business_date: String,
+    pub scope_json: String,
+    pub zero_uncounted: bool,
+    pub note: Option<String>,
+    pub snapshot_at: String,
+    pub created_at: String,
+    pub created_by: i64,
+    pub posted_at: Option<String>,
+    pub posted_by: Option<i64>,
+    pub cancelled_at: Option<String>,
+    pub cancelled_by: Option<i64>,
+    pub row_version: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewCount<'a> {
+    pub mode: &'a str,
+    pub business_date: &'a str,
+    pub scope_json: &'a str,
+    pub note: Option<&'a str>,
+    pub snapshot_at: &'a str,
+    pub created_at: &'a str,
+    pub created_by: i64,
+}
+
+/// One line of a count with the item's display fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CountLineRow {
+    pub id: i64,
+    pub count_id: i64,
+    pub line_no: i64,
+    pub item_id: i64,
+    pub item_code: String,
+    pub item_description: String,
+    pub bin_location: Option<String>,
+    pub unit: String,
+    pub last_cost: i64,
+    pub system_qty: i64,
+    pub counted_qty: Option<i64>,
+    pub unit_cost: Option<i64>,
+    pub counted_by: Option<i64>,
+    pub counted_at: Option<String>,
+    pub note: Option<String>,
+    pub approval_id: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewCountLine<'a> {
+    pub count_id: i64,
+    pub line_no: i64,
+    pub item_id: i64,
+    pub system_qty: i64,
+    pub note: Option<&'a str>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdjustmentRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub reason: String,
+    pub status: String,
+    pub business_date: String,
+    pub note: Option<String>,
+    pub created_at: String,
+    pub created_by: i64,
+    pub updated_at: String,
+    pub updated_by: i64,
+    pub posted_at: Option<String>,
+    pub posted_by: Option<i64>,
+    pub row_version: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewAdjustment<'a> {
+    pub reason: &'a str,
+    pub business_date: &'a str,
+    pub note: Option<&'a str>,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdjustmentLineRow {
+    pub id: i64,
+    pub adjustment_id: i64,
+    pub line_no: i64,
+    pub item_id: i64,
+    pub item_code: String,
+    pub item_description: String,
+    pub unit: String,
+    pub is_stock: bool,
+    pub last_cost: i64,
+    pub qty: i64,
+    pub unit_cost: Option<i64>,
+    pub note: Option<String>,
+    pub stock_movement_id: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewAdjustmentLine<'a> {
+    pub line_no: i64,
+    pub item_id: i64,
+    pub qty: i64,
+    pub unit_cost: Option<i64>,
+    pub note: Option<&'a str>,
+}
+
+/// Count sessions and stock adjustment documents.
+pub trait StockDocRepo {
+    fn insert_count(&self, c: &NewCount<'_>) -> AppResult<i64>;
+    fn count(&self, id: i64) -> AppResult<Option<CountRow>>;
+    /// Writes every mutable column of the header and bumps `row_version`.
+    fn save_count(&self, c: &CountRow) -> AppResult<()>;
+    fn insert_count_line(&self, l: &NewCountLine<'_>) -> AppResult<i64>;
+    fn count_lines(&self, count_id: i64) -> AppResult<Vec<CountLineRow>>;
+    fn count_line(&self, id: i64) -> AppResult<Option<CountLineRow>>;
+    /// Writes the entry columns of a line (counted qty, cost, who and when, approval).
+    fn save_count_line(&self, l: &CountLineRow) -> AppResult<()>;
+
+    fn insert_adjustment(&self, a: &NewAdjustment<'_>) -> AppResult<i64>;
+    fn adjustment(&self, id: i64) -> AppResult<Option<AdjustmentRow>>;
+    fn save_adjustment(&self, a: &AdjustmentRow) -> AppResult<()>;
+    fn adjustment_lines(&self, adjustment_id: i64) -> AppResult<Vec<AdjustmentLineRow>>;
+    /// Replaces the lines of a draft adjustment.
+    fn replace_adjustment_lines(
+        &self,
+        adjustment_id: i64,
+        lines: &[NewAdjustmentLine<'_>],
+    ) -> AppResult<()>;
+    fn set_adjustment_line_movement(&self, line_id: i64, movement_id: i64) -> AppResult<()>;
 }
 
 // ── Labels (F14) and the print log (F19) ──────────────────────────────────────

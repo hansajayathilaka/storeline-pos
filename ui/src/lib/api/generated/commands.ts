@@ -119,8 +119,27 @@ import type { SettingsUpdateRequest } from './SettingsUpdateRequest';
 import type { SetupOwnerRequest } from './SetupOwnerRequest';
 import type { SetupOwnerResponse } from './SetupOwnerResponse';
 import type { StatementRequest } from './StatementRequest';
+import type { StockAdjustment } from './StockAdjustment';
+import type { StockAdjustmentCreateRequest } from './StockAdjustmentCreateRequest';
+import type { StockAdjustmentIdRequest } from './StockAdjustmentIdRequest';
+import type { StockAdjustmentPostRequest } from './StockAdjustmentPostRequest';
+import type { StockAdjustmentPostResponse } from './StockAdjustmentPostResponse';
+import type { StockAdjustmentUpdateRequest } from './StockAdjustmentUpdateRequest';
+import type { StockCountAddLinesRequest } from './StockCountAddLinesRequest';
+import type { StockCountCreateRequest } from './StockCountCreateRequest';
+import type { StockCountDetail } from './StockCountDetail';
+import type { StockCountIdRequest } from './StockCountIdRequest';
+import type { StockCountPostRequest } from './StockCountPostRequest';
+import type { StockCountPostResponse } from './StockCountPostResponse';
+import type { StockCountScanRequest } from './StockCountScanRequest';
+import type { StockCountVariance } from './StockCountVariance';
+import type { StockHistory } from './StockHistory';
+import type { StockHistoryRequest } from './StockHistoryRequest';
+import type { StockIntegrityReport } from './StockIntegrityReport';
 import type { StockOnHandRequest } from './StockOnHandRequest';
 import type { StockOnHandResponse } from './StockOnHandResponse';
+import type { StockValuation } from './StockValuation';
+import type { StockValuationRequest } from './StockValuationRequest';
 import type { Supplier } from './Supplier';
 import type { SupplierCard } from './SupplierCard';
 import type { SupplierCreateRequest } from './SupplierCreateRequest';
@@ -209,6 +228,20 @@ export interface Commands {
   mechanics_deactivate: { req: MechanicIdRequest; res: Mechanic; access: 'SESSION' };
   mechanics_card: { req: MechanicIdRequest; res: MechanicCard; access: 'SESSION' };
   stock_on_hand: { req: StockOnHandRequest; res: StockOnHandResponse; access: 'SESSION' };
+  stock_history: { req: StockHistoryRequest; res: StockHistory; access: 'SESSION' };
+  stock_valuation: { req: StockValuationRequest; res: StockValuation; access: 'SESSION' };
+  stock_integrity_check: { req: Empty; res: StockIntegrityReport; access: 'SESSION' };
+  stock_count_create: { req: StockCountCreateRequest; res: StockCountDetail; access: 'SESSION' };
+  stock_count_add_lines: { req: StockCountAddLinesRequest; res: StockCountDetail; access: 'SESSION' };
+  stock_count_scan: { req: StockCountScanRequest; res: StockCountDetail; access: 'SESSION' };
+  stock_count_get: { req: StockCountIdRequest; res: StockCountDetail; access: 'SESSION' };
+  stock_count_variance: { req: StockCountIdRequest; res: StockCountVariance; access: 'SESSION' };
+  stock_count_post: { req: StockCountPostRequest; res: StockCountPostResponse; access: 'SESSION' };
+  stock_count_cancel: { req: StockCountIdRequest; res: StockCountDetail; access: 'SESSION' };
+  stock_adjustment_create: { req: StockAdjustmentCreateRequest; res: StockAdjustment; access: 'SESSION' };
+  stock_adjustment_update: { req: StockAdjustmentUpdateRequest; res: StockAdjustment; access: 'SESSION' };
+  stock_adjustment_get: { req: StockAdjustmentIdRequest; res: StockAdjustment; access: 'SESSION' };
+  stock_adjustment_post: { req: StockAdjustmentPostRequest; res: StockAdjustmentPostResponse; access: 'SESSION' };
   print_preview: { req: PrintPreviewRequest; res: PrintPreviewResponse; access: 'SESSION' };
   labels_job_from_items: { req: LabelsJobFromItemsRequest; res: LabelJob; access: 'SESSION' };
   labels_preview: { req: LabelsPreviewRequest; res: LabelPreviewResponse; access: 'SESSION' };
@@ -312,6 +345,20 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   mechanics_deactivate: 'SESSION',
   mechanics_card: 'SESSION',
   stock_on_hand: 'SESSION',
+  stock_history: 'SESSION',
+  stock_valuation: 'SESSION',
+  stock_integrity_check: 'SESSION',
+  stock_count_create: 'SESSION',
+  stock_count_add_lines: 'SESSION',
+  stock_count_scan: 'SESSION',
+  stock_count_get: 'SESSION',
+  stock_count_variance: 'SESSION',
+  stock_count_post: 'SESSION',
+  stock_count_cancel: 'SESSION',
+  stock_adjustment_create: 'SESSION',
+  stock_adjustment_update: 'SESSION',
+  stock_adjustment_get: 'SESSION',
+  stock_adjustment_post: 'SESSION',
   print_preview: 'SESSION',
   labels_job_from_items: 'SESSION',
   labels_preview: 'SESSION',

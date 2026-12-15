@@ -392,6 +392,21 @@ pub const POSTING_KEYS: &[PostingKeySpec] = &[
         bank_linked: false,
     },
     PostingKeySpec {
+        key: "STOCK.INVENTORY",
+        expected: AccountType::Asset,
+        bank_linked: false,
+    },
+    PostingKeySpec {
+        key: "STOCK.COST",
+        expected: AccountType::Expense,
+        bank_linked: false,
+    },
+    PostingKeySpec {
+        key: "STOCK.OPENING",
+        expected: AccountType::Equity,
+        bank_linked: false,
+    },
+    PostingKeySpec {
         key: "STOCK.ADJUST.LOSS",
         expected: AccountType::Expense,
         bank_linked: false,

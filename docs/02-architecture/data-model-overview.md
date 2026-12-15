@@ -60,6 +60,9 @@ Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `
 | IC-3 | Customer balance = Σ open amounts; Σ all customers = receivables control account |
 | IC-4 | Same for suppliers and the payables control account |
 | IC-5 | Every journal entry balances (checked by `check_db`, slice 9) |
-| IC-6 | Inventory control account = Σ FIFO layer value |
+| IC-6 | Inventory control account = Σ stock value (FIFO layers, plus unfunded issues at cost) |
 | IC-7 | Commission payable account = Σ unpaid commission |
 | IC-8 | No gaps in number series for posted documents |
+| IC-9 | Stock balance value (`stock_balances.value_e4`, cents × 10⁴) = Σ layer value + unfunded at cost; `value` = rounded `value_e4`; Σ movement cents (`total_cost` + `settlement_cost`) = `value` (slice 10) |
+| IC-10 | Consumption totals agree with movements and layers: each issue's consumed + unfunded = issued; each inbound's settled = its settlements; each layer's loss = its consumptions (slice 10) |
+| IC-11 | An unfunded consumption is settled at most once and its settlement fields are set together (slice 10) |

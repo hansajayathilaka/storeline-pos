@@ -57,6 +57,9 @@ permissions! {
     STOCK_RECEIVE = "stock.receive", "stock";
     STOCK_COUNT = "stock.count", "stock";
     STOCK_ADJUST_APPROVE = "stock.adjust.approve", "stock";
+    STOCK_VIEW = "stock.view", "stock";
+    STOCK_ADJUST = "stock.adjust", "stock";
+    STOCK_OPENING_APPROVE = "stock.opening.approve", "stock";
     LABELS_PRINT = "labels.print", "stock";
     // Customers and receivables (F10, F11)
     CUSTOMERS_EDIT = "customers.edit", "customers";
@@ -163,6 +166,9 @@ mod tests {
             "stock.receive",
             "stock.count",
             "stock.adjust.approve",
+            "stock.view",
+            "stock.adjust",
+            "stock.opening.approve",
             "labels.print",
             "customers.edit",
             "customers.create",

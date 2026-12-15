@@ -114,8 +114,24 @@ macro_rules! for_each_command {
             (mechanics_update, MechanicUpdateRequest, Mechanic, Session),
             (mechanics_deactivate, MechanicIdRequest, Mechanic, Session),
             (mechanics_card, MechanicIdRequest, MechanicCard, Session),
-            // F05 — stock on hand
+            // F05 — stock on hand, history, valuation, integrity
             (stock_on_hand, StockOnHandRequest, StockOnHandResponse, Session),
+            (stock_history, StockHistoryRequest, StockHistory, Session),
+            (stock_valuation, StockValuationRequest, StockValuation, Session),
+            (stock_integrity_check, Empty, StockIntegrityReport, Session),
+            // F05 — stock counts (F05-FR-020..026)
+            (stock_count_create, StockCountCreateRequest, StockCountDetail, Session),
+            (stock_count_add_lines, StockCountAddLinesRequest, StockCountDetail, Session),
+            (stock_count_scan, StockCountScanRequest, StockCountDetail, Session),
+            (stock_count_get, StockCountIdRequest, StockCountDetail, Session),
+            (stock_count_variance, StockCountIdRequest, StockCountVariance, Session),
+            (stock_count_post, StockCountPostRequest, StockCountPostResponse, Session),
+            (stock_count_cancel, StockCountIdRequest, StockCountDetail, Session),
+            // F05 — stock adjustments (F05-FR-030/031)
+            (stock_adjustment_create, StockAdjustmentCreateRequest, StockAdjustment, Session),
+            (stock_adjustment_update, StockAdjustmentUpdateRequest, StockAdjustment, Session),
+            (stock_adjustment_get, StockAdjustmentIdRequest, StockAdjustment, Session),
+            (stock_adjustment_post, StockAdjustmentPostRequest, StockAdjustmentPostResponse, Session),
             // F19 — printing
             (print_preview, PrintPreviewRequest, PrintPreviewResponse, Session),
             // F14 — price tags and labels

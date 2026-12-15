@@ -25,3 +25,4 @@ pub mod price_code;
 pub mod pricing;
 pub mod qty;
 pub mod settings;
+pub mod stock;

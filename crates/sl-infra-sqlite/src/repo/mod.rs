@@ -19,7 +19,7 @@ use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{
     ApprovalRepo, AuditRepo, CompanyRepo, CustomerRepo, GlRepo, IdempotencyRepo, ItemRepo,
     LabelRepo, MechanicRepo, PrintLogRepo, PrinterRepo, RecoveryRepo, RefRepo, RoleRepo,
-    SeriesRepo, SessionRepo, SettingsRepo, StockRepo, SupplierRepo, Tx, UserRepo,
+    SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo, StockRepo, SupplierRepo, Tx, UserRepo,
 };
 
 /// Repositories bound to one connection or transaction.
@@ -151,6 +151,9 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn gl(&self) -> &dyn GlRepo {
+        self
+    }
+    fn stock_docs(&self) -> &dyn StockDocRepo {
         self
     }
 }

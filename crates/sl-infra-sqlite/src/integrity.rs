@@ -1,11 +1,11 @@
-//! Integrity checks IC-1…IC-8 (data-model-overview §4, F20-FR-008).
+//! Integrity checks IC-1…IC-11 (data-model-overview §4, F20-FR-008).
 //!
-//! Used in production by `sl-cli check` and the scheduled integrity job, and by
-//! every posting test through `sl-testkit::assert_integrity`.
-//!
-//! Implemented now: IC-1 (stock balance = Σ movements), IC-2 (Σ open FIFO layers
-//! = on-hand when on-hand ≥ 0) and IC-8 (no gaps in the number series of posted
-//! documents). IC-3…IC-7 are added with their tables (M3–M5).
+//! Implemented: IC-1 (stock balance = Σ movements), IC-2 (Σ open FIFO layers
+//! = on-hand, or 0 when on-hand is negative), IC-5 (balanced journal entries),
+//! IC-6 (inventory control account = Σ stock value), IC-8 (no gaps in the number
+//! series of posted documents), and the stock-ledger checks IC-9 (balance value
+//! = FIFO value = Σ movement cents), IC-10 (consumption totals agree with the
+//! movements and layers) and IC-11 (unfunded settlement state).
 
 use crate::db::Db;
 use crate::error::Result;
@@ -41,7 +41,11 @@ pub fn check_db(db: &Db) -> std::result::Result<(), IntegrityError> {
 pub fn violations(conn: &Connection) -> Result<Vec<String>> {
     let mut v = ic1_violations(conn)?;
     v.extend(ic2_violations(conn)?);
+    v.extend(ic9_violations(conn)?);
+    v.extend(ic10_violations(conn)?);
     v.extend(ic5_violations(conn)?);
+    v.extend(ic11_violations(conn)?);
+    v.extend(ic6_violations(conn)?);
     v.extend(ic8_violations(conn)?);
     Ok(v)
 }
@@ -104,7 +108,8 @@ pub fn ic1_violations(conn: &Connection) -> Result<Vec<String>> {
 }
 
 /// IC-2: Σ `cost_layers.qty_remaining` = on-hand for every item whose on-hand
-/// (`stock_balances.qty`, 0 when there is no row) is ≥ 0.
+/// (`stock_balances.qty`, 0 when there is no row) is ≥ 0, and 0 for an item whose
+/// on-hand is negative (the shortfall is unfunded, not in a layer).
 pub fn ic2_violations(conn: &Connection) -> Result<Vec<String>> {
     let mut violations = Vec::new();
     let mut stmt = conn.prepare(
@@ -115,8 +120,7 @@ pub fn ic2_violations(conn: &Connection) -> Result<Vec<String>> {
          LEFT JOIN (SELECT item_id, SUM(qty_remaining) AS remaining
                     FROM cost_layers GROUP BY item_id) l
                 ON l.item_id = i.item_id
-         WHERE COALESCE(b.qty, 0) >= 0
-           AND COALESCE(b.qty, 0) <> COALESCE(l.remaining, 0)
+         WHERE MAX(COALESCE(b.qty, 0), 0) <> COALESCE(l.remaining, 0)
          ORDER BY i.item_id",
     )?;
     let mut rows = stmt.query([])?;
@@ -131,11 +135,190 @@ pub fn ic2_violations(conn: &Connection) -> Result<Vec<String>> {
     Ok(violations)
 }
 
+/// IC-9: for every item, the exact balance value (`value_e4`) equals the FIFO
+/// value of the open layers less the value of unfunded quantity still owed; the
+/// cents `value` is that value rounded; and the cents of all its movements
+/// (`total_cost + settlement_cost`) add up to `value` (F05-BR-001).
+pub fn ic9_violations(conn: &Connection) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT i.item_id, COALESCE(b.value, 0), COALESCE(b.value_e4, 0),
+                COALESCE(l.e4, 0) - COALESCE(u.e4, 0), COALESCE(m.cents, 0)
+         FROM (SELECT item_id FROM stock_balances
+               UNION SELECT item_id FROM stock_movements
+               UNION SELECT item_id FROM cost_layers) i
+         LEFT JOIN stock_balances b ON b.item_id = i.item_id
+         LEFT JOIN (SELECT item_id, SUM(qty_remaining * unit_cost * 10) AS e4
+                    FROM cost_layers GROUP BY item_id) l ON l.item_id = i.item_id
+         LEFT JOIN (SELECT m.item_id,
+                           SUM((c.qty - COALESCE(s.settled, 0)) * c.unit_cost * 10) AS e4
+                    FROM cost_layer_consumptions c
+                    JOIN stock_movements m ON m.id = c.movement_id
+                    LEFT JOIN (SELECT consumption_id, SUM(qty) AS settled
+                               FROM unfunded_settlements GROUP BY consumption_id) s
+                           ON s.consumption_id = c.id
+                    WHERE c.is_unfunded = 1 AND c.qty > COALESCE(s.settled, 0)
+                    GROUP BY m.item_id) u ON u.item_id = i.item_id
+         LEFT JOIN (SELECT item_id, SUM(total_cost + settlement_cost) AS cents
+                    FROM stock_movements GROUP BY item_id) m ON m.item_id = i.item_id
+         ORDER BY i.item_id",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut violations = Vec::new();
+    while let Some(row) = rows.next()? {
+        let item: i64 = row.get(0)?;
+        let value: i64 = row.get(1)?;
+        let value_e4: i64 = row.get(2)?;
+        let expected_e4: i64 = row.get(3)?;
+        let movement_cents: i64 = row.get(4)?;
+        if value_e4 != expected_e4 {
+            violations.push(format!(
+                "IC-9: item {item} value {value_e4} e4 != layer and unfunded value {expected_e4} e4"
+            ));
+        }
+        let rounded = sl_domain::stock::cents_of_e4(i128::from(value_e4));
+        if value != rounded {
+            violations.push(format!(
+                "IC-9: item {item} value {value} != rounded exact value {rounded}"
+            ));
+        }
+        if movement_cents != value {
+            violations.push(format!(
+                "IC-9: item {item} movement cents {movement_cents} != balance value {value}"
+            ));
+        }
+    }
+    Ok(violations)
+}
+
+/// IC-10: consumption totals agree with the movements and the layers. An issue
+/// consumes exactly its quantity; an inbound's consumptions are only its
+/// settlements of unfunded issues; a layer's consumptions account for every unit
+/// that left it.
+pub fn ic10_violations(conn: &Connection) -> Result<Vec<String>> {
+    let mut violations = Vec::new();
+    let mut stmt = conn.prepare(
+        "SELECT m.id, m.qty, COALESCE(SUM(c.qty), 0)
+         FROM stock_movements m
+         LEFT JOIN cost_layer_consumptions c ON c.movement_id = m.id
+         WHERE m.qty < 0
+         GROUP BY m.id, m.qty
+         HAVING COALESCE(SUM(c.qty), 0) <> -m.qty
+         ORDER BY m.id",
+    )?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let qty: i64 = row.get(1)?;
+        let consumed: i64 = row.get(2)?;
+        violations.push(format!(
+            "IC-10: movement {id} issued {} but consumed {consumed}",
+            -qty
+        ));
+    }
+    drop(rows);
+    drop(stmt);
+
+    let mut stmt = conn.prepare(
+        "SELECT m.id, COALESCE(c.total, 0), COALESCE(s.total, 0)
+         FROM stock_movements m
+         LEFT JOIN (SELECT movement_id, SUM(qty) AS total FROM cost_layer_consumptions
+                    WHERE is_unfunded = 0 GROUP BY movement_id) c ON c.movement_id = m.id
+         LEFT JOIN (SELECT inbound_movement_id, SUM(qty) AS total FROM unfunded_settlements
+                    GROUP BY inbound_movement_id) s ON s.inbound_movement_id = m.id
+         WHERE m.qty > 0 AND COALESCE(c.total, 0) <> COALESCE(s.total, 0)
+         ORDER BY m.id",
+    )?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        violations.push(format!(
+            "IC-10: inbound movement {} settled {} but its settlements record {}",
+            row.get::<_, i64>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)?
+        ));
+    }
+    drop(rows);
+    drop(stmt);
+
+    let mut stmt = conn.prepare(
+        "SELECT l.id, l.qty_in, l.qty_remaining, COALESCE(c.total, 0)
+         FROM cost_layers l
+         LEFT JOIN (SELECT layer_id, SUM(qty) AS total FROM cost_layer_consumptions
+                    WHERE layer_id IS NOT NULL GROUP BY layer_id) c ON c.layer_id = l.id
+         WHERE l.qty_in - l.qty_remaining <> COALESCE(c.total, 0)
+         ORDER BY l.id",
+    )?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        violations.push(format!(
+            "IC-10: layer {} lost {} but its consumptions record {}",
+            row.get::<_, i64>(0)?,
+            row.get::<_, i64>(1)? - row.get::<_, i64>(2)?,
+            row.get::<_, i64>(3)?
+        ));
+    }
+    Ok(violations)
+}
+
+/// IC-11: an unfunded consumption is never settled for more than its quantity,
+/// and it names the layer of its settlement exactly when it is fully settled.
+pub fn ic11_violations(conn: &Connection) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT c.id, c.qty, COALESCE(s.settled, 0), c.settled_by_layer_id IS NOT NULL
+         FROM cost_layer_consumptions c
+         LEFT JOIN (SELECT consumption_id, SUM(qty) AS settled
+                    FROM unfunded_settlements GROUP BY consumption_id) s
+                ON s.consumption_id = c.id
+         WHERE c.is_unfunded = 1
+           AND (COALESCE(s.settled, 0) > c.qty
+                OR (COALESCE(s.settled, 0) = c.qty) <> (c.settled_by_layer_id IS NOT NULL))
+         ORDER BY c.id",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut violations = Vec::new();
+    while let Some(row) = rows.next()? {
+        violations.push(format!(
+            "IC-11: unfunded consumption {} qty {} settled {} does not match its settlement state",
+            row.get::<_, i64>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)?
+        ));
+    }
+    Ok(violations)
+}
+
+/// IC-6: the inventory control account (`control_kind = INVENTORY`, account
+/// 1300 by default) holds exactly the FIFO value of stock (F05-FR-002, F16).
+pub fn ic6_violations(conn: &Connection) -> Result<Vec<String>> {
+    let gl: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(l.debit - l.credit), 0)
+         FROM journal_lines l
+         JOIN gl_accounts a ON a.id = l.account_id
+         WHERE a.control_kind = 'INVENTORY'",
+        [],
+        |r| r.get(0),
+    )?;
+    let stock: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(value), 0) FROM stock_balances",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(if gl == stock {
+        Vec::new()
+    } else {
+        vec![format!(
+            "IC-6: inventory control account {gl} cents != stock value {stock} cents"
+        )]
+    })
+}
+
 /// Number series → the document table and the statuses that hold a number.
 /// Extend this list as each posting document type lands.
 const NUMBERED_DOCUMENTS: &[(&str, &str, &str)] = &[
     ("INV", "sales_invoices", "status IN ('POSTED', 'VOID')"),
     ("GRN", "grns", "status IN ('POSTED', 'REVERSED')"),
+    ("CNT", "stock_counts", "status = 'POSTED'"),
+    ("ADJ", "stock_adjustments", "status = 'POSTED'"),
 ];
 
 /// IC-8: the numbers of posted documents in each series are contiguous and end

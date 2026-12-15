@@ -48,6 +48,7 @@ migration_set!(
     "0015_role_permission_implications.sql",
     "0016_approval_binding.sql",
     "0017_gl_core.sql",
+    "0018_stock_ledger_core.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

@@ -22,6 +22,7 @@ pub mod gl_accounts;
 pub mod gl_entries;
 pub mod gl_periods;
 pub mod gl_reports;
+pub mod inventory;
 pub mod items;
 pub mod labels;
 pub mod ledger;
@@ -35,7 +36,10 @@ pub mod render;
 pub mod roles;
 pub mod seed;
 pub mod settings;
+pub mod stock_adjust;
+pub mod stock_count;
 pub mod stock_query;
+pub mod stock_reports;
 pub mod suppliers;
 pub mod users;
 
