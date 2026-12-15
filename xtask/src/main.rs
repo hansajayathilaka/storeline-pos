@@ -3,6 +3,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod check_deps;
+mod check_migrations;
 mod ci;
 
 fn main() {
@@ -10,6 +11,7 @@ fn main() {
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     let result = match cmd {
         "check-deps" => check_deps::run(),
+        "check-migrations" => check_migrations::run(),
         "ci" => ci::run(),
         "help" | "--help" | "-h" => {
             print_help();
@@ -34,7 +36,8 @@ fn print_help() {
          USAGE: cargo xtask <command>\n\
          \n\
          COMMANDS:\n\
-         \x20 check-deps  verify workspace dependency direction\n\
-         \x20 ci          run local CI (fmt, clippy, check-deps, nextest)\n"
+         \x20 check-deps        verify workspace dependency direction\n\
+         \x20 check-migrations  verify applied migrations are unchanged since main\n\
+         \x20 ci                run local CI (fmt, clippy, check-deps, check-migrations, nextest)\n"
     );
 }

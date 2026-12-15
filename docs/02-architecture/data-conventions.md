@@ -11,7 +11,7 @@ Every feature follows these rules.
 | Percentage | `INTEGER` basis points (1 % = 100) | `Pct(i32)` | `number` | 12.5 % = 1250 |
 | Unit price | `INTEGER` cents | `Money` | | |
 | Business date | `TEXT` `YYYY-MM-DD` | `Date` | `string` | |
-| Timestamp | `TEXT` ISO-8601 UTC | `OffsetDateTime` | `string` | Shown in Asia/Colombo time |
+| Timestamp | `TEXT` ISO-8601 UTC, fixed millisecond precision `YYYY-MM-DDTHH:MM:SS.mmmZ` | `OffsetDateTime` | `string` | Shown in Asia/Colombo time; the fixed width keeps text order equal to time order |
 | Text | `TEXT` UTF-8 | `String` | `string` | Trimmed; codes upper-case |
 | Boolean | `INTEGER` 0/1 | `bool` | `boolean` | |
 | Enum | `TEXT` + `CHECK` | enum | string union | |

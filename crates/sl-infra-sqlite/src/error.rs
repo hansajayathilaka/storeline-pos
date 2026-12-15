@@ -11,9 +11,6 @@ pub enum Error {
     #[error("migration error: {0}")]
     Migration(#[from] rusqlite_migration::Error),
 
-    #[error("migration list error: {0}")]
-    MigrationList(String),
-
     #[error("backup error: {0}")]
     Backup(#[from] sl_infra_backup::BackupError),
 
@@ -28,6 +25,21 @@ pub enum Error {
 
     #[error("migration failed: {0}")]
     MigrationFailed(String),
+
+    #[error(
+        "database schema version {found} is newer than this app supports ({supported}); \
+         install the newer Storeline version"
+    )]
+    SchemaTooNew { found: i32, supported: i32 },
+
+    #[error("database has tables but no schema version; it was not created by Storeline")]
+    UnversionedDatabase,
+
+    #[error("database was opened read-only")]
+    ReadOnly,
+
+    #[error("no reader connection became free in time")]
+    ReaderPoolExhausted,
 }
 
 /// Crate result alias.

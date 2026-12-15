@@ -675,9 +675,9 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sl-domain",
  "tempfile",
  "thiserror",
- "time",
 ]
 
 [[package]]
@@ -694,6 +694,7 @@ dependencies = [
  "rusqlite_migration",
  "serde_json",
  "sha2",
+ "sl-domain",
  "sl-infra-backup",
  "tempfile",
  "thiserror",

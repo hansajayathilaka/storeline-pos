@@ -12,4 +12,7 @@ pub mod online;
 
 pub use error::{BackupError, Result};
 pub use manifest::BackupManifest;
-pub use online::{create_backup, integrity_check, restore_backup, sha256_file, verify_backup};
+pub use online::{
+    BackupPace, create_backup, integrity_check, now_utc_iso, restore_backup, sha256_file,
+    verify_backup,
+};

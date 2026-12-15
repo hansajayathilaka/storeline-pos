@@ -7,6 +7,8 @@ use time::format_description::FormatItem;
 use time::macros::format_description;
 
 const YMD: &[FormatItem<'_>] = format_description!("[year]-[month]-[day]");
+const TS_UTC_MILLIS: &[FormatItem<'_>] =
+    format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z");
 
 /// Business date, stored and exchanged as `YYYY-MM-DD` (data-conventions §1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -76,11 +78,14 @@ impl Timestamp {
             .map_err(|_| DateError::InvalidFormat)
     }
 
+    /// UTC with fixed millisecond precision: `YYYY-MM-DDTHH:MM:SS.mmmZ`. The fixed
+    /// width keeps text comparison in SQL equal to time order (`expires_at`,
+    /// `locked_until`), which Rfc3339's variable fraction does not.
     pub fn to_iso8601(self) -> String {
-        use time::format_description::well_known::Rfc3339;
         self.0
-            .format(&Rfc3339)
-            .unwrap_or_else(|_| unreachable!("Rfc3339 format is infallible"))
+            .to_offset(UtcOffset::UTC)
+            .format(TS_UTC_MILLIS)
+            .unwrap_or_else(|_| unreachable!("fixed UTC format is infallible"))
     }
 
     pub fn plus_minutes(self, minutes: i64) -> Self {
@@ -152,9 +157,11 @@ mod tests {
     #[test]
     fn timestamp_roundtrip_and_minutes() {
         let t = Timestamp::from_iso8601("2026-12-14T10:00:00Z").unwrap();
-        assert_eq!(t.plus_minutes(5).to_iso8601(), "2026-12-14T10:05:00Z");
+        assert_eq!(t.plus_minutes(5).to_iso8601(), "2026-12-14T10:05:00.000Z");
+        // Storage text is always UTC, whatever offset the value carries.
         let local = t.in_colombo();
-        assert_eq!(local.to_iso8601(), "2026-12-14T15:30:00+05:30");
+        assert_eq!(local.to_iso8601(), "2026-12-14T10:00:00.000Z");
+        assert_eq!(local, t);
     }
 
     #[test]
@@ -162,11 +169,26 @@ mod tests {
         // +05:30 is normalised to UTC on parse, so equality and ISO output are
         // independent of the original offset.
         let t = Timestamp::from_iso8601("2026-12-14T10:00:00+05:30").unwrap();
-        assert_eq!(t.to_iso8601(), "2026-12-14T04:30:00Z");
+        assert_eq!(t.to_iso8601(), "2026-12-14T04:30:00.000Z");
         assert_eq!(t, Timestamp::from_iso8601("2026-12-14T04:30:00Z").unwrap());
         assert_eq!(
             Timestamp::from_iso8601("2026-12-14T10:00:00+05:30").unwrap(),
             Timestamp::from_iso8601("2026-12-14T10:00:00+05:30").unwrap()
         );
+    }
+
+    #[test]
+    fn dc1_timestamp_fixed_millisecond_precision_sorts_as_text() {
+        let whole = Timestamp::from_iso8601("2026-12-14T10:00:00Z").unwrap();
+        let half = Timestamp::from_iso8601("2026-12-14T10:00:00.5Z").unwrap();
+        let colombo = Timestamp::from_iso8601("2026-12-14T15:30:00.123456+05:30").unwrap();
+        assert_eq!(whole.to_iso8601(), "2026-12-14T10:00:00.000Z");
+        assert_eq!(half.to_iso8601(), "2026-12-14T10:00:00.500Z");
+        assert_eq!(
+            colombo.in_colombo().to_iso8601(),
+            "2026-12-14T10:00:00.123Z"
+        );
+        assert!(whole.to_iso8601() < half.to_iso8601());
+        assert_eq!(Timestamp::from_iso8601(&half.to_iso8601()).unwrap(), half);
     }
 }

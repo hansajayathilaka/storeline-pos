@@ -107,8 +107,25 @@ impl PermissionSet {
         self.permissions.insert(permission.into());
     }
 
+    /// Exact membership (no wildcard matching). Use [`Self::allows`] for checks.
     pub fn contains(&self, permission: &str) -> bool {
         self.permissions.contains(permission)
+    }
+
+    /// Whether the set grants `required`. A grant matches when it equals
+    /// `required`, or when it is a wildcard `area.*` and `required` starts with
+    /// `area.` (so `settings.*` allows `settings.edit` and `settings.tax.edit`,
+    /// but not `settings` itself). Wildcards are stored as written and only
+    /// matched here; they are never expanded when roles are seeded.
+    pub fn allows(&self, required: &str) -> bool {
+        if self.permissions.contains(required) {
+            return true;
+        }
+        self.permissions.iter().any(|granted| {
+            granted
+                .strip_suffix('*')
+                .is_some_and(|prefix| prefix.ends_with('.') && required.starts_with(prefix))
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -279,5 +296,19 @@ mod tests {
         assert_eq!(default_idle_minutes("MANAGER"), 60);
         assert_eq!(default_idle_minutes("STOREKEEPER"), 60);
         assert_eq!(default_idle_minutes("ACCOUNTANT"), 60);
+    }
+
+    #[test]
+    fn f01_br_004_wildcard_grant_matches_area_prefix_only() {
+        let mut set = PermissionSet::new();
+        set.insert("settings.*");
+        set.insert("sales.invoice.create");
+        assert!(set.allows("settings.edit"));
+        assert!(set.allows("settings.tax.edit"));
+        assert!(!set.allows("settings"));
+        assert!(!set.allows("settingsx.edit"));
+        assert!(set.allows("sales.invoice.create"));
+        assert!(!set.allows("sales.invoice.void"));
+        assert!(!set.contains("settings.edit"));
     }
 }

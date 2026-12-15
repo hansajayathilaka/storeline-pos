@@ -15,6 +15,7 @@ hex = "0.4"
 serde_json = "1"
 time = { workspace = true }
 thiserror = { workspace = true }
+sl-domain = { path = "../sl-domain" }
 sl-infra-backup = { path = "../sl-infra-backup" }
 
 [dev-dependencies]

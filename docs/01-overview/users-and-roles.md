@@ -53,6 +53,8 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `backup.restore` | ✔ | | | | |
 | `audit.view` | ✔ | | | | |
 
+A limited (◐) entry is its own permission: `customers.create` and `reports.sales.own_day`. The full permission includes the limited one, so every role with `customers.edit` also holds `customers.create`, and every role with `reports.sales` also holds `reports.sales.own_day`. A wildcard such as `settings.*` grants every permission that starts with `settings.`.
+
 ## 3. Supervisor approval (override)
 
 Some actions need approval: a price below cost, a return without an invoice, early deposit of a cheque and similar. For these, a user who holds the permission enters their code and PIN plus a reason in a dialog. The cashier stays logged in. The action is recorded with the approver's name (F21).

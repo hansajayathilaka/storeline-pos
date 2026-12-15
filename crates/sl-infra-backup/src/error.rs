@@ -14,9 +14,6 @@ pub enum BackupError {
     #[error("manifest (de)serialization error: {0}")]
     Json(#[from] serde_json::Error),
 
-    #[error("time formatting error: {0}")]
-    Time(#[from] time::error::Format),
-
     #[error("integrity check failed: {0}")]
     IntegrityFailed(String),
 

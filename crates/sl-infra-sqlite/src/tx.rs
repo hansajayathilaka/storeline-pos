@@ -26,7 +26,7 @@ impl SqliteStore {
     /// Run `f` inside a single `BEGIN IMMEDIATE` transaction, committing on `Ok`
     /// and rolling back on `Err`.
     pub fn write<T>(&self, f: impl FnOnce(&mut SqliteWriteTx<'_>) -> Result<T>) -> Result<T> {
-        let mut guard = self.db.writer_lock();
+        let mut guard = self.db.writer_lock()?;
         let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut wtx = SqliteWriteTx { tx };
         match f(&mut wtx) {
