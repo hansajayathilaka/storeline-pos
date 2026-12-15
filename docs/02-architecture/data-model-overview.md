@@ -57,7 +57,7 @@ Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `
 |---|---|
 | IC-1 | `stock_balances.qty` = Σ `stock_movements.qty` per item |
 | IC-2 | Σ `cost_layers.qty_remaining` = on-hand (when on-hand ≥ 0) |
-| IC-3 | Customer balance = Σ open amounts; Σ all customers = receivables control account |
+| IC-3 | Each customer's ledger (Σ `ar_entries`) = the AR control lines journaled against that customer; Σ all customers = receivables control account (F10-BR-001) |
 | IC-4 | Same for suppliers and the payables control account |
 | IC-5 | Every journal entry balances (checked by `check_db`, slice 9) |
 | IC-6 | Inventory control account = Σ stock value (FIFO layers, plus unfunded issues at cost) |
@@ -66,10 +66,20 @@ Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `
 | IC-9 | Stock balance value (`stock_balances.value_e4`, cents × 10⁴) = Σ layer value + unfunded at cost; `value` = rounded `value_e4`; Σ movement cents (`total_cost` + `settlement_cost`) = `value` (slice 10) |
 | IC-10 | Consumption totals agree with movements and layers: each issue's consumed + unfunded = issued; each inbound's settled = its settlements; each layer's loss = its consumptions (slice 10) |
 | IC-11 | An unfunded consumption is settled at most once and its settlement fields are set together (slice 10) |
+| IC-12 | Receivables open items and allocations: every item's allocations on its side stay within 0..size; every allocation links a debit and a credit item of one customer; each posted receipt's header equals the cash and discount it allocated (F10-FR-011, F10-BR-003; slice 13) |
 
 ## 5. Implementation status (F06 counter sales, slice 12)
 
 - Migration `0022_sales_invoicing.sql`: `sales_invoices.journal_entry_id` and `void_journal_entry_id`; `sales_invoice_lines.price_reason`; `sales_tenders` gains `bank_id`, `branch`, `cheque_no`, `cheque_date` (table rebuilt, rows kept); `cheques` (minimal F11) with identity frozen after insert; `ar_entries` (append-only; SALE > 0, SALE_VOID < 0) and `ar_allocations` (append-only, amount > 0). A posted invoice may change only `printed_count` and the void fields; lines and tenders are editable only while DRAFT.
 - Posting map: `SALE.SERVICE` → account 4200 (non-stock sales income).
-- IC-3 is implemented in `sl_infra_sqlite::integrity::ic3_violations`: Σ (debit − credit) on accounts with control kind `AR` = Σ `ar_entries.amount`, and each on-account SALE entry equals its invoice's amount on account. Allocations do not change the GL. IC-3 is part of `violations()`, so `assert_integrity` checks it after every posting test.
-- Deferred: `ar_open_items` (the open balance is derived from `ar_entries` less `ar_allocations` until F10 receipts are built); `cash_ups`; `sales_drafts` (unused).
+- IC-3 is implemented in `sl_infra_sqlite::integrity::ic3_violations` (slice 13: per customer). For each customer, Σ `ar_entries.amount` equals the AR control lines journaled with that customer as party. Each on-account SALE entry equals its invoice's amount on account. Allocations do not change the GL. IC-3 is part of `violations()`, so `assert_integrity` checks it after every posting test.
+- Deferred: `cash_ups`; `sales_drafts` (unused). The open balance is derived from `ar_entries` and `ar_allocations` (see §6).
+
+## 6. Implementation status (F07 returns, F10 receivables, slice 13)
+
+- Migration `0023_returns_receivables.sql`: `ar_allocations` rebuilt as a link between one debit item and one credit item (`debit_entry_id`, `credit_entry_id`, `amount`, `discount_amount`, `source_type`, `source_id`); reversals are rows with the opposite sign, so the table stays append-only. `ar_entries` gains `due_date` (set on debit items, F10-BR-002) and the doc types `SALE_RETURN`, `RECEIPT` and `RECEIPT_VOID`. `cheques` accepts source `RECEIPT`. New tables `sales_returns`, `sales_return_lines` (F07 §6), `receipts`, `receipt_tenders` (F10 §6).
+- `ar_open_items` is not a table. Open items are derived from `ar_entries` less the allocations (decision: derived, so the ledger stays the single source). The F10 spec §6 table name is kept for the derived view.
+- Posting keys added: `RECEIPT.CARD` (account 1040) and `SALE_RETURN.AR` (account 1200, AR control).
+- Permissions added: `receivables.receipt.reverse`, `receivables.receipt.discount` (Owner, Manager).
+- IC-3 now checks each customer, not only the total. IC-12 is new. Both run in `violations()`, so `assert_integrity` checks them after every posting test.
+- Deferred: `customer_notes` and `customer_note_lines` (F10-FR-030), not in the migration yet.

@@ -53,6 +53,7 @@ migration_set!(
     "0020_ap_entry_document_unique.sql",
     "0021_grn_link_guards.sql",
     "0022_sales_invoicing.sql",
+    "0023_returns_receivables.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

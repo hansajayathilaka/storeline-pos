@@ -161,6 +161,28 @@ macro_rules! for_each_command {
             (purchase_return_get, PurchaseReturnIdRequest, PurchaseReturnDetail, Session),
             (purchase_return_post, PurchaseReturnPostRequest, PurchaseReturnPostResponse, Session),
             (purchase_return_print, PurchaseReturnIdRequest, DocumentTextResponse, Session),
+            // F07 — sales returns (F07-FR-001..009)
+            (sales_return_from_invoice, SalesReturnFromInvoiceRequest, SalesReturnDetail, Session),
+            (sales_return_new_draft, SalesReturnNewDraftRequest, SalesReturnDetail, Session),
+            (sales_return_save_draft, SalesReturnSaveDraftRequest, SalesReturnDetail, Session),
+            (sales_return_validate, SalesReturnIdRequest, SalesReturnValidateResponse, Session),
+            (sales_return_post, SalesReturnPostRequest, SalesReturnPostResponse, Session),
+            (sales_return_get, SalesReturnIdRequest, SalesReturnDetail, Session),
+            (sales_return_search, SalesReturnSearchRequest, SalesReturnSearchResponse, Session),
+            (sales_return_print, SalesReturnIdRequest, DocumentTextResponse, Session),
+            (sales_return_apply_exchange, SalesReturnApplyExchangeRequest, SalesReturnDetail, Session),
+            // F10 — receipts, credits and the receivables ledger (F10-FR-020..042)
+            (receipt_validate, ReceiptRequest, ReceiptValidateResponse, Session),
+            (receipt_post, ReceiptRequest, ReceiptPostResponse, Session),
+            (receipt_get, ReceiptIdRequest, ReceiptDetail, Session),
+            (receipt_print, ReceiptIdRequest, DocumentTextResponse, Session),
+            (receipt_reverse, ReceiptReverseRequest, ReceiptDetail, Session),
+            (ar_apply_credits, ArApplyCreditsRequest, ArApplyCreditsResponse, Session),
+            (ar_open_items, ArOpenItemsRequest, ArOpenItemsResponse, Session),
+            (ar_ledger, ArLedgerRequest, ArLedgerResponse, Session),
+            (ar_statement, ArStatementRequest, ArStatementResponse, Session),
+            (ar_ageing, ArAgeingRequest, ArAgeingResponse, Session),
+            (ar_balances, ArBalancesRequest, ArBalancesResponse, Session),
             // F19 — printing
             (print_preview, PrintPreviewRequest, PrintPreviewResponse, Session),
             // F14 — price tags and labels

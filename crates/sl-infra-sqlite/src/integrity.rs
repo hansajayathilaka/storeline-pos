@@ -1,7 +1,8 @@
-//! Integrity checks IC-1…IC-11 (data-model-overview §4, F20-FR-008).
+//! Integrity checks IC-1…IC-12 (data-model-overview §4, F20-FR-008).
 //!
 //! Implemented: IC-1 (stock balance = Σ movements), IC-3 (receivables control account =
-//! Σ open receivables), IC-4 (payables control account =
+//! Σ customer ledgers, customer by customer), IC-12 (receivables open items and
+//! allocations), IC-4 (payables control account =
 //! Σ open payables), IC-2 (Σ open FIFO layers
 //! = on-hand, or 0 when on-hand is negative), IC-5 (balanced journal entries),
 //! IC-6 (inventory control account = Σ stock value), IC-8 (no gaps in the number
@@ -12,7 +13,7 @@
 use crate::db::Db;
 use crate::error::Result;
 use rusqlite::Connection;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 /// Integrity check failure: one or more violations, or the check itself failed.
@@ -50,6 +51,7 @@ pub fn violations(conn: &Connection) -> Result<Vec<String>> {
     v.extend(ic6_violations(conn)?);
     v.extend(ic4_violations(conn)?);
     v.extend(ic3_violations(conn)?);
+    v.extend(ic12_violations(conn)?);
     v.extend(ic8_violations(conn)?);
     Ok(v)
 }
@@ -316,26 +318,52 @@ pub fn ic6_violations(conn: &Connection) -> Result<Vec<String>> {
     })
 }
 
-/// IC-3: the receivables control account (`control_kind = AR`) holds the open
-/// receivables (Σ `ar_entries`), and every credit sale's receivable equals the
-/// amount on account of its invoice.
+/// IC-3 (F10-BR-001): the receivables control account (`control_kind = AR`) equals the
+/// receivables ledger, and it does so customer by customer: each customer's
+/// `ar_entries` sum equals the AR control lines journaled against that customer.
+/// Allocations do not move the GL, so they do not appear here (IC-12 checks them).
+/// Every credit sale's receivable also equals the amount on account of its invoice.
 pub fn ic3_violations(conn: &Connection) -> Result<Vec<String>> {
-    let gl: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(l.debit - l.credit), 0)
+    let mut ledger: BTreeMap<Option<i64>, i64> = BTreeMap::new();
+    let mut stmt =
+        conn.prepare("SELECT customer_id, SUM(amount) FROM ar_entries GROUP BY customer_id")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        ledger.insert(row.get(0)?, row.get(1)?);
+    }
+    drop(rows);
+    drop(stmt);
+
+    let mut gl: BTreeMap<Option<i64>, i64> = BTreeMap::new();
+    let mut stmt = conn.prepare(
+        "SELECT l.party_id, SUM(l.debit - l.credit)
          FROM journal_lines l
          JOIN gl_accounts a ON a.id = l.account_id
-         WHERE a.control_kind = 'AR'",
-        [],
-        |r| r.get(0),
+         WHERE a.control_kind = 'AR'
+         GROUP BY l.party_id",
     )?;
-    let open: i64 = conn.query_row("SELECT COALESCE(SUM(amount), 0) FROM ar_entries", [], |r| {
-        r.get(0)
-    })?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        gl.insert(row.get(0)?, row.get(1)?);
+    }
+    drop(rows);
+    drop(stmt);
+
     let mut out = Vec::new();
-    if gl != open {
-        out.push(format!(
-            "IC-3: receivables control account {gl} cents != open receivables {open} cents"
-        ));
+    let parties: BTreeSet<Option<i64>> = ledger.keys().chain(gl.keys()).copied().collect();
+    for party in parties {
+        let book = gl.get(&party).copied().unwrap_or(0);
+        let open = ledger.get(&party).copied().unwrap_or(0);
+        if book != open {
+            out.push(match party {
+                Some(id) => format!(
+                    "IC-3: customer {id} ledger {open} cents != receivables control lines {book} cents"
+                ),
+                None => format!(
+                    "IC-3: receivables control lines without a customer {book} cents != ledger {open} cents"
+                ),
+            });
+        }
     }
     let mismatched: i64 = conn.query_row(
         "SELECT COUNT(*) FROM ar_entries e
@@ -348,6 +376,76 @@ pub fn ic3_violations(conn: &Connection) -> Result<Vec<String>> {
         out.push(format!(
             "IC-3: {mismatched} credit sale receivable(s) differ from the invoice amount on account"
         ));
+    }
+    Ok(out)
+}
+
+/// IC-12 (F10-FR-011, F10-BR-003): the receivables open items are consistent with the
+/// allocations. Each debit item's allocations on its side stay within 0..amount and
+/// each credit item's within 0..|amount| (so no open amount is negative or larger than
+/// the item); every allocation links a debit item and a credit item of one customer;
+/// and each posted receipt's header equals the allocations it wrote (cash applied,
+/// settlement discount).
+pub fn ic12_violations(conn: &Connection) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    let mut stmt = conn.prepare(
+        "SELECT e.id, e.amount,
+                COALESCE((SELECT SUM(a.amount) FROM ar_allocations a WHERE a.debit_entry_id = e.id), 0),
+                COALESCE((SELECT SUM(a.amount) FROM ar_allocations a WHERE a.credit_entry_id = e.id), 0)
+         FROM ar_entries e ORDER BY e.id",
+    )?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let amount: i64 = row.get(1)?;
+        let debit_side: i64 = row.get(2)?;
+        let credit_side: i64 = row.get(3)?;
+        let (side, bound) = if amount > 0 {
+            (debit_side, amount)
+        } else {
+            (credit_side, -amount)
+        };
+        if !(0..=bound).contains(&side) {
+            out.push(format!(
+                "IC-12: ledger item {id} amount {amount} has allocations {side} outside 0..{bound}"
+            ));
+        }
+    }
+    drop(rows);
+    drop(stmt);
+
+    let bad_links: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM ar_allocations a
+         JOIN ar_entries d ON d.id = a.debit_entry_id
+         JOIN ar_entries c ON c.id = a.credit_entry_id
+         WHERE d.amount <= 0 OR c.amount >= 0 OR d.customer_id <> c.customer_id",
+        [],
+        |r| r.get(0),
+    )?;
+    if bad_links > 0 {
+        out.push(format!(
+            "IC-12: {bad_links} allocation(s) do not link a debit and a credit item of one customer"
+        ));
+    }
+
+    let mut stmt = conn.prepare(
+        "SELECT r.id, r.allocated_total, r.settlement_discount,
+                COALESCE((SELECT SUM(a.amount - a.discount_amount) FROM ar_allocations a
+                          WHERE a.source_type = 'RECEIPT' AND a.source_id = r.id), 0),
+                COALESCE((SELECT SUM(a.discount_amount) FROM ar_allocations a
+                          WHERE a.source_type = 'RECEIPT' AND a.source_id = r.id), 0)
+         FROM receipts r ORDER BY r.id",
+    )?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let (header_cash, header_discount): (i64, i64) = (row.get(1)?, row.get(2)?);
+        let (applied_cash, applied_discount): (i64, i64) = (row.get(3)?, row.get(4)?);
+        if header_cash != applied_cash || header_discount != applied_discount {
+            out.push(format!(
+                "IC-12: receipt {id} header applied {header_cash}/{header_discount} != allocations {applied_cash}/{applied_discount}"
+            ));
+        }
     }
     Ok(out)
 }

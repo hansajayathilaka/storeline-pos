@@ -70,6 +70,8 @@ permissions! {
     CUSTOMERS_CREATE = "customers.create", "customers";
     RECEIVABLES_RECEIPT = "receivables.receipt", "customers";
     RECEIVABLES_ADJUST = "receivables.adjust", "customers";
+    RECEIVABLES_RECEIPT_REVERSE = "receivables.receipt.reverse", "customers";
+    RECEIVABLES_RECEIPT_DISCOUNT = "receivables.receipt.discount", "customers";
     CHEQUES_MANAGE = "cheques.manage", "customers";
     // Suppliers and payables (F12)
     SUPPLIERS_EDIT = "suppliers.edit", "suppliers";
@@ -178,6 +180,8 @@ mod tests {
             "customers.create",
             "receivables.receipt",
             "receivables.adjust",
+            "receivables.receipt.reverse",
+            "receivables.receipt.discount",
             "cheques.manage",
             "suppliers.edit",
             "payables.payment",

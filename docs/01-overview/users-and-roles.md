@@ -45,6 +45,8 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `customers.edit` | ✔ | ✔ | ◐ create | | ✔ |
 | `receivables.receipt` | ✔ | ✔ | ✔ | | ✔ |
 | `receivables.adjust` | ✔ | ✔ | | | ✔ |
+| `receivables.receipt.reverse` (reverse a receipt not yet cleared by a cheque deposit, F10-FR-026) | ✔ | ✔ | | | |
+| `receivables.receipt.discount` (settlement discount on a receipt, F10-FR-023) | ✔ | ✔ | | | |
 | `cheques.manage` (deposit, clear, return) | ✔ | ✔ | | | ✔ |
 | `suppliers.edit` | ✔ | ✔ | | ✔ | ✔ |
 | `payables.payment` / `payables.adjust` (post supplier payments and adjustments; view supplier balances) | ✔ | ✔ | | | ✔ |

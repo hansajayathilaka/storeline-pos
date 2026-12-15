@@ -15,7 +15,8 @@ use sl_contract::ErrorCode;
 use sl_contract::common::Empty;
 use sl_contract::dto::{
     ApproveRequest, CustomerCreateRequest, ItemCreateRequest, PeriodCloseRequest,
-    PeriodsSetupRequest, SalesChequeInput, SalesDaySummaryRequest, SalesInvoiceHeaderInput,
+    PeriodsSetupRequest, ReceiptAllocationInput, ReceiptRequest, ReceiptTenderInput,
+    ReceiptTenderKind, SalesChequeInput, SalesDaySummaryRequest, SalesInvoiceHeaderInput,
     SalesInvoiceIdRequest, SalesInvoiceSearchRequest, SalesInvoiceStatus, SalesLineInput,
     SalesNewDraftRequest, SalesPostRequest, SalesPostResponse, SalesSaveDraftRequest,
     SalesTenderInput, SalesTenderKind, SalesVoidRequest, SettingValue, SettingsUpdateRequest,
@@ -612,14 +613,32 @@ fn f06_ac_007_void_after_allocation_is_refused() {
             |r| r.get(0),
         )
     });
-    // A receipt has allocated the entry (F10 settles it; here the row is written directly).
-    f.t.sql(|c| {
-        c.execute(
-            "INSERT INTO ar_allocations (entry_id, amount, allocated_at, allocated_by)
-             VALUES (?1, 1000, ?2, ?3)",
-            (entry, START, f.owner_id),
+    // A receipt settles part of the invoice, so the invoice is allocated (F10-FR-021).
+    f.t.app
+        .receipt_post(
+            &f.cashier,
+            ReceiptRequest {
+                client_request_id: "rcpt-ac7".into(),
+                customer_id: cust,
+                business_date: None,
+                tenders: vec![ReceiptTenderInput {
+                    kind: ReceiptTenderKind::Cash,
+                    amount: 1_000,
+                    reference: None,
+                    cheque: None,
+                }],
+                allocations: vec![ReceiptAllocationInput {
+                    debit_entry_id: entry,
+                    amount: 1_000,
+                    discount_amount: 0,
+                }],
+                auto_allocate: false,
+                advance_amount: None,
+                acknowledged_warnings: vec![],
+                notes: None,
+            },
         )
-    });
+        .unwrap();
     let err =
         f.t.app
             .sales_invoice_void(

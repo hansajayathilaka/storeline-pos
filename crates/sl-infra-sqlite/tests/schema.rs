@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 22);
+        assert_eq!(migrations::schema_version(), 23);
         Ok(())
     })
     .unwrap();
@@ -87,8 +87,12 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("sales_tenders", &["id", "invoice_id", "kind", "amount", "cheque_id", "reference", "bank_id", "branch", "cheque_no", "cheque_date"]),
     ("sales_drafts", &["id", "user_id", "kind", "payload_json", "updated_at"]),
     ("cheques", &["id", "direction", "status", "customer_id", "supplier_id", "payee", "bank_id", "branch", "cheque_no", "cheque_date", "amount", "source_type", "source_id", "return_reason", "charges", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
-    ("ar_entries", &["id", "customer_id", "business_date", "doc_type", "doc_id", "doc_no", "amount", "created_at", "created_by"]),
-    ("ar_allocations", &["id", "entry_id", "amount", "allocated_at", "allocated_by"]),
+    ("ar_entries", &["id", "customer_id", "business_date", "due_date", "doc_type", "doc_id", "doc_no", "amount", "created_at", "created_by"]),
+    ("ar_allocations", &["id", "debit_entry_id", "credit_entry_id", "amount", "discount_amount", "source_type", "source_id", "business_date", "allocated_at", "allocated_by"]),
+    ("receipts", &["id", "number", "status", "business_date", "customer_id", "customer_name", "tender_total", "allocated_total", "advance_amount", "settlement_discount", "notes", "journal_entry_id", "reversal_journal_entry_id", "reversal_reason", "reversed_at", "reversed_by", "client_request_id", "printed_count", "posted_at", "posted_by", "created_at", "created_by"]),
+    ("receipt_tenders", &["id", "receipt_id", "kind", "amount", "cheque_id", "reference"]),
+    ("sales_returns", &["id", "number", "status", "business_date", "original_invoice_id", "customer_id", "customer_name", "reason_code", "reason_note", "refund_method", "refund_amount", "net_total", "cost_total", "exchange_invoice_id", "approval_id", "journal_entry_id", "client_request_id", "printed_count", "posted_at", "posted_by", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("sales_return_lines", &["id", "return_id", "line_no", "original_line_id", "item_id", "description", "is_stock", "qty", "unit_price", "net_unit_price", "amount", "condition", "unit_cost", "cost_amount", "stock_movement_id", "write_off_movement_id"]),
     ("grns", &["id", "number", "business_date", "supplier_id", "supplier_name", "supplier_invoice_no", "supplier_invoice_date", "supplier_invoice_total", "payment_type", "gross", "discount_total", "net_total", "extra_cost_total", "tax_total", "grand_total", "status", "notes", "posted_at", "posted_by", "printed_count", "client_request_id", "created_at", "created_by", "journal_entry_id", "reversal_journal_entry_id", "reversed_at", "reversed_by", "reversal_reason"]),
     ("purchase_returns", &["id", "number", "status", "business_date", "supplier_id", "supplier_name", "original_grn_id", "reason", "refund_type", "total", "journal_entry_id", "notes", "printed_count", "client_request_id", "created_at", "created_by", "updated_at", "updated_by", "posted_at", "posted_by", "row_version"]),
     ("purchase_return_lines", &["id", "return_id", "line_no", "grn_line_id", "item_id", "qty", "unit_cost", "value", "stock_movement_id"]),
@@ -174,7 +178,7 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
         assert_eq!(
             count(conn, "SELECT count(*) FROM role_permissions"),
-            116 + 8 + 4 + 4 // F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager
+            116 + 8 + 4 + 4 + 4 // F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager
         );
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
@@ -227,6 +231,8 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("customers.create", "OMCA"),
     ("receivables.receipt", "OMCA"),
     ("receivables.adjust", "OMA"),
+    ("receivables.receipt.reverse", "OM"),
+    ("receivables.receipt.discount", "OM"),
     ("cheques.manage", "OMA"),
     ("suppliers.edit", "OMSA"),
     ("payables.payment", "OMA"),

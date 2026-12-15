@@ -48,3 +48,13 @@ Return entry (original invoice, customer, date, reason; grid: item, sold, alread
 - F07-AC-002 Restock uses the original FIFO cost (Rs 329) even though the current last cost is Rs 350.
 - F07-AC-003 Returning goods from a credit invoice lowers the customer balance.
 - F07-AC-004 A cashier needs approval for a return without an invoice.
+
+## 10. Implementation status (slice 13)
+- Built: migration `0023_returns_receivables.sql`; domain rules in `sl_domain::returns` (quantity caps, exact partial values); services in `sl_app::sales_return` (from invoice, new draft without invoice, save draft, validate, post, get, search, print, apply exchange); contract DTOs in `sl_contract::returns`.
+- Quantity: each invoice line keeps its posted returns; a draft cannot take more than the line has left (F07-FR-002, F07-AC-001). Partial values add up exactly to the line (F07-BR-003).
+- Restock uses the invoice line's FIFO cost (F07-BR-002, F07-AC-002). An unlinked return uses the item's last cost. Damaged goods are restocked and written off in the same posting (F07-FR-004).
+- Refund method: `CASH` (SALE.TENDER.CASH credit), `ACCOUNT` (credit item on the customer ledger, F07-BR-004, F07-AC-003), `EXCHANGE` (credit item, applied later by `sales_return_apply_exchange`).
+- Approval: a return without an invoice needs `sales.return.without_invoice` or a supervisor's approval token at posting (F07-AC-004). A return older than `returns.max_days` needs the same approval.
+- Number: `SR-` series. Posting is one transaction, with stock, the journal, the ledger entry and the audit row.
+- Deferred: commission reversal (F07-FR-007, F15 not built); the dot-matrix and A5 layouts (F19); the return screens (UI slice); the exchange applies only to a new invoice on account. An exchange into a cash invoice is not supported (decision needed, see the roadmap open questions).
+- Tests: `crates/sl-app/tests/returns.rs` (f07_ac_001..004, f07_br_001..004, f07_fr_004..008, rollback, idempotency, permissions). IC-1..IC-12 are checked after each posting test.

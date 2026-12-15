@@ -494,6 +494,18 @@ pub const POSTING_KEYS: &[PostingKeySpec] = &[
         control: None,
     },
     PostingKeySpec {
+        key: "RECEIPT.CARD",
+        expected: AccountType::Asset,
+        bank_linked: false,
+        control: None,
+    },
+    PostingKeySpec {
+        key: "SALE_RETURN.AR",
+        expected: AccountType::Asset,
+        bank_linked: false,
+        control: Some("AR"),
+    },
+    PostingKeySpec {
         key: "PAYMENT.SUPPLIER",
         expected: AccountType::Liability,
         bank_linked: false,

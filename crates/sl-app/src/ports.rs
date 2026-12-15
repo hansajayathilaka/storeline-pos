@@ -86,6 +86,8 @@ pub trait Tx {
     fn stock_docs(&self) -> &dyn StockDocRepo;
     fn purchasing(&self) -> &dyn PurchasingRepo;
     fn sales(&self) -> &dyn SalesRepo;
+    fn returns(&self) -> &dyn ReturnsRepo;
+    fn receivables(&self) -> &dyn ReceivablesRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -2150,32 +2152,8 @@ pub struct NewCheque<'a> {
     pub by: i64,
 }
 
-/// One entry of the receivables ledger (`ar_entries`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ArEntryRow {
-    pub id: i64,
-    pub customer_id: i64,
-    pub business_date: String,
-    pub doc_type: String,
-    pub doc_id: i64,
-    pub doc_no: String,
-    pub amount: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NewArEntry<'a> {
-    pub customer_id: i64,
-    pub business_date: &'a str,
-    pub doc_type: &'a str,
-    pub doc_id: i64,
-    pub doc_no: &'a str,
-    pub amount: i64,
-    pub at: &'a str,
-    pub by: i64,
-}
-
-/// Counter sales, their tenders and cheques, and the receivables ledger
-/// (F06 §6, F10 §6, F11 §7). Writes run inside the caller's transaction.
+/// Counter sales, their tenders and cheques (F06 §6, F11 §7). Writes run inside
+/// the caller's transaction. The receivables ledger is [`ReceivablesRepo`].
 pub trait SalesRepo {
     /// The reserved Sundry item for typed non-stock lines (F04).
     fn sundry_item_id(&self) -> AppResult<i64>;
@@ -2216,14 +2194,8 @@ pub trait SalesRepo {
     /// Cheques with the same bank and number, other than `exclude_id` (F11-FR-002).
     fn duplicate_cheques(&self, bank_id: i64, cheque_no: &str, exclude_id: i64) -> AppResult<i64>;
 
-    fn insert_ar_entry(&self, e: &NewArEntry<'_>) -> AppResult<i64>;
-    fn ar_entry_for_doc(&self, doc_type: &str, doc_id: i64) -> AppResult<Option<ArEntryRow>>;
-    /// Σ allocations against an entry (F10; zero until receipts exist).
-    fn ar_entry_allocated(&self, entry_id: i64) -> AppResult<i64>;
-    /// Σ open receivables of a customer.
-    fn ar_balance(&self, customer_id: i64) -> AppResult<i64>;
-    /// Open sale items of a customer as `(business_date, open amount)`.
-    fn ar_open_sales(&self, customer_id: i64) -> AppResult<Vec<(String, i64)>>;
+    /// One invoice line by id (F07 returns, F06 void).
+    fn line(&self, id: i64) -> AppResult<Option<SalesLineRow>>;
 
     /// `sales_day_summary` rows for a business date, one per salesperson.
     fn day_summary(
@@ -2231,4 +2203,283 @@ pub trait SalesRepo {
         business_date: &str,
         user_id: Option<i64>,
     ) -> AppResult<Vec<DaySummaryRow>>;
+}
+
+// ── Sales returns (F07 §6) ────────────────────────────────────────────────────
+
+/// A sales return header (`sales_returns`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SalesReturnRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub status: String,
+    pub business_date: String,
+    pub original_invoice_id: Option<i64>,
+    pub customer_id: Option<i64>,
+    pub customer_name: Option<String>,
+    pub reason_code: Option<String>,
+    pub reason_note: Option<String>,
+    pub refund_method: String,
+    pub refund_amount: i64,
+    pub net_total: i64,
+    pub cost_total: i64,
+    pub exchange_invoice_id: Option<i64>,
+    pub approval_id: Option<i64>,
+    pub journal_entry_id: Option<i64>,
+    pub client_request_id: String,
+    pub printed_count: i64,
+    pub posted_at: Option<String>,
+    pub posted_by: Option<i64>,
+    pub created_at: String,
+    pub created_by: i64,
+    pub updated_at: Option<String>,
+    pub updated_by: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSalesReturn<'a> {
+    pub business_date: &'a str,
+    pub original_invoice_id: Option<i64>,
+    pub customer_id: Option<i64>,
+    pub customer_name: Option<&'a str>,
+    pub refund_method: &'a str,
+    pub client_request_id: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// A return line (`sales_return_lines`), joined with its item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SalesReturnLineRow {
+    pub id: i64,
+    pub return_id: i64,
+    pub line_no: i64,
+    pub original_line_id: Option<i64>,
+    pub item_id: i64,
+    pub item_code: String,
+    pub description: String,
+    pub is_stock: bool,
+    pub qty: i64,
+    pub unit_price: i64,
+    pub net_unit_price: i64,
+    pub amount: i64,
+    pub condition: String,
+    pub unit_cost: i64,
+    pub cost_amount: i64,
+    pub stock_movement_id: Option<i64>,
+    pub write_off_movement_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSalesReturnLine {
+    pub line_no: i64,
+    pub original_line_id: Option<i64>,
+    pub item_id: i64,
+    pub description: String,
+    pub is_stock: bool,
+    pub qty: i64,
+    pub unit_price: i64,
+    pub net_unit_price: i64,
+    pub amount: i64,
+    pub condition: String,
+    pub unit_cost: i64,
+    pub cost_amount: i64,
+}
+
+/// Search criteria of `sales_return_search` (all optional, combined).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SalesReturnSearch {
+    pub number: Option<String>,
+    pub invoice_id: Option<i64>,
+    pub customer_id: Option<i64>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub status: Option<String>,
+    pub limit: i64,
+}
+
+/// Sales returns (F07 §6). Writes run inside the caller's transaction; posted rows
+/// are protected by the triggers of migration 0023.
+pub trait ReturnsRepo {
+    fn insert_return(&self, r: &NewSalesReturn<'_>) -> AppResult<i64>;
+    fn sales_return(&self, id: i64) -> AppResult<Option<SalesReturnRow>>;
+    fn sales_return_by_client_request(&self, client_request_id: &str) -> AppResult<Option<i64>>;
+    fn save_sales_return(&self, r: &SalesReturnRow) -> AppResult<()>;
+    fn replace_return_lines(&self, return_id: i64, lines: &[NewSalesReturnLine]) -> AppResult<()>;
+    fn return_lines(&self, return_id: i64) -> AppResult<Vec<SalesReturnLineRow>>;
+    fn set_return_line_postings(
+        &self,
+        line_id: i64,
+        stock_movement_id: Option<i64>,
+        write_off_movement_id: Option<i64>,
+    ) -> AppResult<()>;
+    /// Quantity (thousandths) already returned on an invoice line by POSTED returns
+    /// other than `exclude_return_id`.
+    fn returned_qty(&self, original_line_id: i64, exclude_return_id: i64) -> AppResult<i64>;
+    /// Number of POSTED returns of an invoice.
+    fn posted_returns_of_invoice(&self, invoice_id: i64) -> AppResult<i64>;
+    fn search_sales_returns(&self, q: &SalesReturnSearch) -> AppResult<Vec<SalesReturnRow>>;
+    /// Number of the invoice of a return, for display.
+    fn invoice_number(&self, invoice_id: i64) -> AppResult<Option<String>>;
+}
+
+// ── Receivables ledger and receipts (F10 §6) ──────────────────────────────────
+
+/// One entry of the receivables ledger (`ar_entries`). A debit item is positive; a
+/// credit item (return, receipt) is negative.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArEntryRow {
+    pub id: i64,
+    pub customer_id: i64,
+    pub business_date: String,
+    pub due_date: Option<String>,
+    pub doc_type: String,
+    pub doc_id: i64,
+    pub doc_no: String,
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewArEntry<'a> {
+    pub customer_id: i64,
+    pub business_date: &'a str,
+    pub due_date: Option<&'a str>,
+    pub doc_type: &'a str,
+    pub doc_id: i64,
+    pub doc_no: &'a str,
+    pub amount: i64,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// An allocation between one debit item and one credit item (`ar_allocations`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArAllocationRow {
+    pub id: i64,
+    pub debit_entry_id: i64,
+    pub credit_entry_id: i64,
+    pub amount: i64,
+    pub discount_amount: i64,
+    pub source_type: String,
+    pub source_id: i64,
+    pub business_date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewArAllocation<'a> {
+    pub debit_entry_id: i64,
+    pub credit_entry_id: i64,
+    pub amount: i64,
+    pub discount_amount: i64,
+    pub source_type: &'a str,
+    pub source_id: i64,
+    pub business_date: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// An entry with its open amount (`amount − debit side + credit side`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArOpenRow {
+    pub entry: ArEntryRow,
+    pub open_amount: i64,
+}
+
+/// A receipt header (`receipts`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptRow {
+    pub id: i64,
+    pub number: String,
+    pub status: String,
+    pub business_date: String,
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub tender_total: i64,
+    pub allocated_total: i64,
+    pub advance_amount: i64,
+    pub settlement_discount: i64,
+    pub notes: Option<String>,
+    pub journal_entry_id: Option<i64>,
+    pub reversal_journal_entry_id: Option<i64>,
+    pub reversal_reason: Option<String>,
+    pub reversed_at: Option<String>,
+    pub reversed_by: Option<i64>,
+    pub client_request_id: String,
+    pub printed_count: i64,
+    pub posted_at: String,
+    pub posted_by: i64,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewReceipt<'a> {
+    pub number: &'a str,
+    pub business_date: &'a str,
+    pub customer_id: i64,
+    pub customer_name: &'a str,
+    pub tender_total: i64,
+    pub allocated_total: i64,
+    pub advance_amount: i64,
+    pub settlement_discount: i64,
+    pub notes: Option<&'a str>,
+    pub client_request_id: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// A receipt tender (`receipt_tenders`), with its cheque when it is one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptTenderRow {
+    pub id: i64,
+    pub receipt_id: i64,
+    pub kind: String,
+    pub amount: i64,
+    pub reference: Option<String>,
+    pub cheque_id: Option<i64>,
+    pub cheque_no: Option<String>,
+    pub cheque_date: Option<String>,
+    pub cheque_status: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewReceiptTender<'a> {
+    pub kind: &'a str,
+    pub amount: i64,
+    pub reference: Option<&'a str>,
+    pub cheque_id: Option<i64>,
+}
+
+/// Receivables ledger and receipts (F10 §6). Writes run inside the caller's
+/// transaction; posted rows are protected by the triggers of migration 0023.
+pub trait ReceivablesRepo {
+    fn insert_entry(&self, e: &NewArEntry<'_>) -> AppResult<i64>;
+    fn entry(&self, id: i64) -> AppResult<Option<ArEntryRow>>;
+    fn entry_for_doc(&self, doc_type: &str, doc_id: i64) -> AppResult<Option<ArEntryRow>>;
+    /// Every entry of a customer, oldest first, with its open amount.
+    fn customer_entries(&self, customer_id: i64) -> AppResult<Vec<ArOpenRow>>;
+    /// Every entry with a non-zero open amount, oldest first (ageing).
+    fn all_open_entries(&self) -> AppResult<Vec<ArOpenRow>>;
+    /// Customers with at least one entry.
+    fn customers_with_entries(&self) -> AppResult<Vec<i64>>;
+    /// Σ amounts of a customer's entries (F10-BR-001): the balance.
+    fn balance(&self, customer_id: i64) -> AppResult<i64>;
+    /// Σ amounts of entries dated on or before `as_of`.
+    fn balance_as_of(&self, customer_id: i64, as_of: &str) -> AppResult<i64>;
+    /// Σ of the receivables control account (GL control kind AR), debit − credit.
+    fn control_balance(&self) -> AppResult<i64>;
+    fn insert_allocation(&self, a: &NewArAllocation<'_>) -> AppResult<i64>;
+    /// Every allocation touching the entry, on either side.
+    fn allocations_of(&self, entry_id: i64) -> AppResult<Vec<ArAllocationRow>>;
+    /// Net allocated amount on an entry (debit side + credit side).
+    fn allocated_on(&self, entry_id: i64) -> AppResult<i64>;
+
+    fn insert_receipt(&self, r: &NewReceipt<'_>) -> AppResult<i64>;
+    fn receipt(&self, id: i64) -> AppResult<Option<ReceiptRow>>;
+    fn save_receipt(&self, r: &ReceiptRow) -> AppResult<()>;
+    fn set_receipt_journal(&self, id: i64, journal_entry_id: i64) -> AppResult<()>;
+    fn insert_receipt_tender(&self, receipt_id: i64, t: &NewReceiptTender<'_>) -> AppResult<i64>;
+    fn receipt_tenders(&self, receipt_id: i64) -> AppResult<Vec<ReceiptTenderRow>>;
+    /// The allocations a receipt made (source RECEIPT), oldest first.
+    fn receipt_allocations(&self, receipt_id: i64) -> AppResult<Vec<ArAllocationRow>>;
 }

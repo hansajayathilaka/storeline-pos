@@ -89,7 +89,15 @@ Customer list · Customer edit · Customer card · Receipt (tenders + allocation
 - F10-AC-004 Ageing total = Σ customer balances = receivables control account.
 - F10-AC-005 Reversing a receipt whose cheque has been deposited is refused.
 
-## 10. Implementation status (F06 slice)
-- Built so far: `ar_entries` (SALE and SALE_VOID, written by F06 posting and voids) and `ar_allocations` (append-only; no writer yet). The open balance is Σ `ar_entries` less Σ `ar_allocations`.
-- Not built: receipts and allocation (§3, §4), `ar_open_items`, statements, ageing, customer notes. A sale's credit-limit check (F06-FR-024) reads the balance from `ar_entries`.
-- Integrity: IC-3 holds after every F06 posting test (`ic3_violations`).
+## 10. Implementation status (slice 13)
+- Built: migration `0023_returns_receivables.sql` (see [data model §6](../../02-architecture/data-model-overview.md)); domain rules in `sl_domain::receivables` (open status, auto-allocation, advance, due date, ageing buckets); services in `sl_app::receivables`; contract DTOs in `sl_contract::receivables`.
+- Ledger: `ar_entries` holds one item per document (SALE, SALE_RETURN, RECEIPT, RECEIPT_VOID). `ar_allocations` links a debit item to a credit item of the same customer. The open amount is derived (F10-FR-011), so `ar_open_items` is a derived view, not a table.
+- Receipts (F10-FR-020..026): `receipt_validate`, `receipt_post` (number `RC-`, tenders, cheques as `RECEIVED` or `PDC`, the credit item, allocations, journal), `receipt_get`, `receipt_print`, `receipt_reverse`. Auto-allocation applies the total tender oldest first (F10-FR-021). The advance is the rest.
+- Settlement discount needs `receivables.receipt.discount` and posts `DISCOUNT.ALLOWED` (F10-FR-023).
+- Reversal (F10-FR-026, F10-AC-005) needs `receivables.receipt.reverse`. It is refused once a cheque of the receipt is deposited. Otherwise it reverses the journal, the allocations, and the cheques (cancelled).
+- Apply credits (F10-FR-025): `ar_apply_credits`, with or without explicit allocations.
+- Ledger and reports: `ar_open_items`, `ar_ledger`, `ar_statement` (opening + debits − credits = closing, F10-AC-003), `ar_ageing` (column totals = balances = control account, F10-AC-004), `ar_balances`.
+- Credit check (F10-BR-004) reads the balance from `ar_entries`, so a receipt lowers the balance used by the next sale.
+- Deferred: customer notes CN-/DN- (F10-FR-030, `customer_note_post`, the tables are not in the migration); bulk write-off (F10-FR-031); statements and ageing as print or PDF, and the batch run (F10-FR-040); the overdue follow-up list with phone numbers (F10-FR-042); cheque deposit, clearing and return (F11). Until F11 is built, a test sets the cheque status directly. Screens (UI slice).
+- Decisions needed: see the roadmap open questions.
+- Tests: `crates/sl-app/tests/receivables.rs` (f10_ac_001..005, f10_br_001..005, f10_fr_022..026, the IC-3 and IC-12 negative tests, rollback, idempotency, permissions). IC-1..IC-12 are checked after each posting test.

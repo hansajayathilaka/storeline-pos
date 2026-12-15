@@ -18,8 +18,8 @@ use crate::inventory::{self, Issue, NegativeGate, Source};
 use crate::ledger::{self, LineAccount, PostLine, auto_narration};
 use crate::number_series::allocate_number;
 use crate::ports::{
-    ItemRow, NewArEntry, NewCheque, NewPrintLog, NewSalesInvoice, NewSalesLine, NewSalesTender,
-    SalesInvoiceRow, SalesLineRow, SalesRepo, SalesSearch, SalesTenderRow, Tx,
+    ItemRow, NewArAllocation, NewArEntry, NewCheque, NewPrintLog, NewSalesInvoice, NewSalesLine,
+    NewSalesTender, SalesInvoiceRow, SalesLineRow, SalesRepo, SalesSearch, SalesTenderRow, Tx,
 };
 use sl_contract::ErrorCode;
 use sl_contract::common::{FieldError, Warning};
@@ -34,6 +34,7 @@ use sl_domain::line_math::{self, InvoiceRounding};
 use sl_domain::money::Money;
 use sl_domain::pct::Pct;
 use sl_domain::qty::Qty;
+use sl_domain::receivables;
 use sl_domain::sales::{
     self, CreditIssue, CreditState, LineAmounts, LineDiscount, SalesError, TenderSums,
 };
@@ -359,10 +360,15 @@ fn check_invoice(
                         "This customer is inactive",
                     ));
                 }
-                let balance = repo.ar_balance(cid)?;
-                let days = customer.credit_days.unwrap_or(cfg.default_credit_days);
-                let has_overdue = repo.ar_open_sales(cid)?.iter().any(|(d, _)| {
-                    DateYmd::parse(d).is_ok_and(|d| sales::is_overdue(d, days, today))
+                let balance = tx.receivables().balance(cid)?;
+                let has_overdue = tx.receivables().customer_entries(cid)?.iter().any(|o| {
+                    o.entry.amount > 0
+                        && o.open_amount > 0
+                        && o.entry
+                            .due_date
+                            .as_deref()
+                            .and_then(|d| DateYmd::parse(d).ok())
+                            .is_some_and(|due| receivables::days_overdue(due, today) > 0)
                 });
                 let state = CreditState {
                     balance: Money(balance),
@@ -1105,8 +1111,15 @@ impl App {
                 .with_details(serde_json::json!({ "reason": "NOT_TODAY" })));
             }
             let number = inv.number.clone().unwrap_or_default();
-            if let Some(ar) = repo.ar_entry_for_doc("SALE", inv.id)?
-                && repo.ar_entry_allocated(ar.id)? != 0
+            if tx.returns().posted_returns_of_invoice(inv.id)? > 0 {
+                return Err(AppError::new(
+                    ErrorCode::Conflict,
+                    "This sale has a posted return. It cannot be voided",
+                )
+                .with_details(serde_json::json!({ "reason": "RETURNED" })));
+            }
+            if let Some(ar) = tx.receivables().entry_for_doc("SALE", inv.id)?
+                && tx.receivables().allocated_on(ar.id)? != 0
             {
                 return Err(AppError::new(
                     ErrorCode::Conflict,
@@ -1144,13 +1157,30 @@ impl App {
                 inv.void_journal_entry_id = Some(posted.entry_id);
             }
             if inv.on_account > 0 {
-                repo.insert_ar_entry(&NewArEntry {
+                // The undo closes the sale's open item: the void is allocated to it.
+                let sale = tx
+                    .receivables()
+                    .entry_for_doc("SALE", inv.id)?
+                    .ok_or_else(|| AppError::internal("credit sale has no receivable"))?;
+                let undo = tx.receivables().insert_entry(&NewArEntry {
                     customer_id: inv.customer_id.unwrap_or_default(),
                     business_date: &inv.business_date,
+                    due_date: None,
                     doc_type: "SALE_VOID",
                     doc_id: inv.id,
                     doc_no: &number,
                     amount: -inv.on_account,
+                    at: &at,
+                    by: actor.user_id,
+                })?;
+                tx.receivables().insert_allocation(&NewArAllocation {
+                    debit_entry_id: sale.id,
+                    credit_entry_id: undo,
+                    amount: inv.on_account,
+                    discount_amount: 0,
+                    source_type: "SALE_VOID",
+                    source_id: inv.id,
+                    business_date: &inv.business_date,
                     at: &at,
                     by: actor.user_id,
                 })?;
@@ -1553,9 +1583,17 @@ fn post_invoice(
                 "Select an account customer for the balance",
             )
         })?;
-        repo.insert_ar_entry(&NewArEntry {
+        let customer = tx
+            .customers()
+            .get(cid)?
+            .ok_or_else(|| AppError::not_found("Customer not found"))?;
+        let days = customer.credit_days.unwrap_or(cfg.default_credit_days);
+        let due = receivables::due_date(date, days)
+            .ok_or_else(|| AppError::internal("due date out of range"))?;
+        tx.receivables().insert_entry(&NewArEntry {
             customer_id: cid,
             business_date: &date.format(),
+            due_date: Some(&due.format()),
             doc_type: "SALE",
             doc_id: inv.id,
             doc_no: &number,

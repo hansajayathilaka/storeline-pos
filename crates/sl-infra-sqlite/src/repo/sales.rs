@@ -1,14 +1,14 @@
-//! SQLite implementation of the F06 counter-sale, F10 receivables-ledger and F11
-//! cheque ports ([`sl_app::ports::SalesRepo`]). Guards for posted invoices, lines,
-//! tenders, cheques and AR entries live in the migrations (0009, 0013, 0022), so a
-//! write that breaks them fails there.
+//! SQLite implementation of the F06 counter-sale and F11 cheque ports
+//! ([`sl_app::ports::SalesRepo`]). Guards for posted invoices, lines, tenders and
+//! cheques live in the migrations (0009, 0013, 0022, 0023). The receivables ledger
+//! is in `receivables.rs`.
 
 use super::{SqlResultExt, SqlTx, one_row, opt};
 use rusqlite::{Row, params};
 use sl_app::error::AppResult;
 use sl_app::ports::{
-    ArEntryRow, ChequeRow, DaySummaryRow, NewArEntry, NewCheque, NewSalesInvoice, NewSalesLine,
-    NewSalesTender, SalesInvoiceRow, SalesLineRow, SalesRepo, SalesSearch, SalesTenderRow,
+    ChequeRow, DaySummaryRow, NewCheque, NewSalesInvoice, NewSalesLine, NewSalesTender,
+    SalesInvoiceRow, SalesLineRow, SalesRepo, SalesSearch, SalesTenderRow,
 };
 
 const INVOICE_COLS: &str = "id, number, status, business_date, customer_id, customer_name,
@@ -122,18 +122,6 @@ fn cheque_of(r: &Row<'_>) -> rusqlite::Result<ChequeRow> {
         amount: r.get(8)?,
         source_type: r.get(9)?,
         source_id: r.get(10)?,
-    })
-}
-
-fn ar_of(r: &Row<'_>) -> rusqlite::Result<ArEntryRow> {
-    Ok(ArEntryRow {
-        id: r.get(0)?,
-        customer_id: r.get(1)?,
-        business_date: r.get(2)?,
-        doc_type: r.get(3)?,
-        doc_id: r.get(4)?,
-        doc_no: r.get(5)?,
-        amount: r.get(6)?,
     })
 }
 
@@ -512,77 +500,12 @@ impl SalesRepo for SqlTx<'_> {
             .app()
     }
 
-    fn insert_ar_entry(&self, e: &NewArEntry<'_>) -> AppResult<i64> {
-        self.conn
-            .execute(
-                "INSERT INTO ar_entries
-                 (customer_id, business_date, doc_type, doc_id, doc_no, amount, created_at,
-                  created_by)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    e.customer_id,
-                    e.business_date,
-                    e.doc_type,
-                    e.doc_id,
-                    e.doc_no,
-                    e.amount,
-                    e.at,
-                    e.by,
-                ],
-            )
-            .app()?;
-        Ok(self.conn.last_insert_rowid())
-    }
-
-    fn ar_entry_for_doc(&self, doc_type: &str, doc_id: i64) -> AppResult<Option<ArEntryRow>> {
+    fn line(&self, id: i64) -> AppResult<Option<SalesLineRow>> {
         opt(self.conn.query_row(
-            "SELECT id, customer_id, business_date, doc_type, doc_id, doc_no, amount
-             FROM ar_entries WHERE doc_type = ?1 AND doc_id = ?2",
-            params![doc_type, doc_id],
-            ar_of,
+            &format!("{LINE_SELECT} WHERE l.id = ?1"),
+            params![id],
+            line_of,
         ))
-    }
-
-    fn ar_entry_allocated(&self, entry_id: i64) -> AppResult<i64> {
-        self.conn
-            .query_row(
-                "SELECT COALESCE(SUM(amount), 0) FROM ar_allocations WHERE entry_id = ?1",
-                params![entry_id],
-                |r| r.get(0),
-            )
-            .app()
-    }
-
-    fn ar_balance(&self, customer_id: i64) -> AppResult<i64> {
-        self.conn
-            .query_row(
-                "SELECT COALESCE(SUM(amount), 0) FROM ar_entries WHERE customer_id = ?1",
-                params![customer_id],
-                |r| r.get(0),
-            )
-            .app()
-    }
-
-    fn ar_open_sales(&self, customer_id: i64) -> AppResult<Vec<(String, i64)>> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT e.business_date,
-                        e.amount - COALESCE((SELECT SUM(a.amount) FROM ar_allocations a
-                                             WHERE a.entry_id = e.id), 0)
-                 FROM ar_entries e
-                 WHERE e.customer_id = ?1 AND e.doc_type = 'SALE'
-                   AND NOT EXISTS (SELECT 1 FROM ar_entries v
-                                   WHERE v.doc_type = 'SALE_VOID' AND v.doc_id = e.doc_id)
-                 ORDER BY e.id",
-            )
-            .app()?;
-        let rows = stmt
-            .query_map(params![customer_id], |r| Ok((r.get(0)?, r.get(1)?)))
-            .app()?
-            .collect::<rusqlite::Result<Vec<(String, i64)>>>()
-            .app()?;
-        Ok(rows.into_iter().filter(|(_, open)| *open > 0).collect())
     }
 
     fn day_summary(

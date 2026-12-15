@@ -20,6 +20,14 @@ export function createClient(t: CommandTransport) {
     app: {
       status: bind(t, 'app_status'),
     },
+    ar: {
+      applyCredits: bind(t, 'ar_apply_credits'),
+      openItems: bind(t, 'ar_open_items'),
+      ledger: bind(t, 'ar_ledger'),
+      statement: bind(t, 'ar_statement'),
+      ageing: bind(t, 'ar_ageing'),
+      balances: bind(t, 'ar_balances'),
+    },
     audit: {
       search: bind(t, 'audit_search'),
       verifyChain: bind(t, 'audit_verify_chain'),
@@ -151,6 +159,13 @@ export function createClient(t: CommandTransport) {
       returnPost: bind(t, 'purchase_return_post'),
       returnPrint: bind(t, 'purchase_return_print'),
     },
+    receipt: {
+      validate: bind(t, 'receipt_validate'),
+      post: bind(t, 'receipt_post'),
+      get: bind(t, 'receipt_get'),
+      print: bind(t, 'receipt_print'),
+      reverse: bind(t, 'receipt_reverse'),
+    },
     refdata: {
       list: bind(t, 'refdata_list'),
       create: bind(t, 'refdata_create'),
@@ -178,6 +193,15 @@ export function createClient(t: CommandTransport) {
       invoiceVoid: bind(t, 'sales_invoice_void'),
       invoicePrint: bind(t, 'sales_invoice_print'),
       daySummary: bind(t, 'sales_day_summary'),
+      returnFromInvoice: bind(t, 'sales_return_from_invoice'),
+      returnNewDraft: bind(t, 'sales_return_new_draft'),
+      returnSaveDraft: bind(t, 'sales_return_save_draft'),
+      returnValidate: bind(t, 'sales_return_validate'),
+      returnPost: bind(t, 'sales_return_post'),
+      returnGet: bind(t, 'sales_return_get'),
+      returnSearch: bind(t, 'sales_return_search'),
+      returnPrint: bind(t, 'sales_return_print'),
+      returnApplyExchange: bind(t, 'sales_return_apply_exchange'),
     },
     settings: {
       getAll: bind(t, 'settings_get_all'),

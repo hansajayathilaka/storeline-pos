@@ -4,6 +4,18 @@ import type { AccountHistoryRequest } from './AccountHistoryRequest';
 import type { AppStatus } from './AppStatus';
 import type { ApproveRequest } from './ApproveRequest';
 import type { ApproveResponse } from './ApproveResponse';
+import type { ArAgeingRequest } from './ArAgeingRequest';
+import type { ArAgeingResponse } from './ArAgeingResponse';
+import type { ArApplyCreditsRequest } from './ArApplyCreditsRequest';
+import type { ArApplyCreditsResponse } from './ArApplyCreditsResponse';
+import type { ArBalancesRequest } from './ArBalancesRequest';
+import type { ArBalancesResponse } from './ArBalancesResponse';
+import type { ArLedgerRequest } from './ArLedgerRequest';
+import type { ArLedgerResponse } from './ArLedgerResponse';
+import type { ArOpenItemsRequest } from './ArOpenItemsRequest';
+import type { ArOpenItemsResponse } from './ArOpenItemsResponse';
+import type { ArStatementRequest } from './ArStatementRequest';
+import type { ArStatementResponse } from './ArStatementResponse';
 import type { AuditChainReport } from './AuditChainReport';
 import type { AuditPage } from './AuditPage';
 import type { AuditSearchRequest } from './AuditSearchRequest';
@@ -119,6 +131,12 @@ import type { PurchaseReturnNewDraftRequest } from './PurchaseReturnNewDraftRequ
 import type { PurchaseReturnPostRequest } from './PurchaseReturnPostRequest';
 import type { PurchaseReturnPostResponse } from './PurchaseReturnPostResponse';
 import type { PurchaseReturnSaveDraftRequest } from './PurchaseReturnSaveDraftRequest';
+import type { ReceiptDetail } from './ReceiptDetail';
+import type { ReceiptIdRequest } from './ReceiptIdRequest';
+import type { ReceiptPostResponse } from './ReceiptPostResponse';
+import type { ReceiptRequest } from './ReceiptRequest';
+import type { ReceiptReverseRequest } from './ReceiptReverseRequest';
+import type { ReceiptValidateResponse } from './ReceiptValidateResponse';
 import type { RecoverOwnerRequest } from './RecoverOwnerRequest';
 import type { RecoverOwnerResponse } from './RecoverOwnerResponse';
 import type { RefEntry } from './RefEntry';
@@ -146,6 +164,17 @@ import type { SalesInvoiceSearchResponse } from './SalesInvoiceSearchResponse';
 import type { SalesNewDraftRequest } from './SalesNewDraftRequest';
 import type { SalesPostRequest } from './SalesPostRequest';
 import type { SalesPostResponse } from './SalesPostResponse';
+import type { SalesReturnApplyExchangeRequest } from './SalesReturnApplyExchangeRequest';
+import type { SalesReturnDetail } from './SalesReturnDetail';
+import type { SalesReturnFromInvoiceRequest } from './SalesReturnFromInvoiceRequest';
+import type { SalesReturnIdRequest } from './SalesReturnIdRequest';
+import type { SalesReturnNewDraftRequest } from './SalesReturnNewDraftRequest';
+import type { SalesReturnPostRequest } from './SalesReturnPostRequest';
+import type { SalesReturnPostResponse } from './SalesReturnPostResponse';
+import type { SalesReturnSaveDraftRequest } from './SalesReturnSaveDraftRequest';
+import type { SalesReturnSearchRequest } from './SalesReturnSearchRequest';
+import type { SalesReturnSearchResponse } from './SalesReturnSearchResponse';
+import type { SalesReturnValidateResponse } from './SalesReturnValidateResponse';
 import type { SalesSaveDraftRequest } from './SalesSaveDraftRequest';
 import type { SalesValidateResponse } from './SalesValidateResponse';
 import type { SalesVoidRequest } from './SalesVoidRequest';
@@ -307,6 +336,26 @@ export interface Commands {
   purchase_return_get: { req: PurchaseReturnIdRequest; res: PurchaseReturnDetail; access: 'SESSION' };
   purchase_return_post: { req: PurchaseReturnPostRequest; res: PurchaseReturnPostResponse; access: 'SESSION' };
   purchase_return_print: { req: PurchaseReturnIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  sales_return_from_invoice: { req: SalesReturnFromInvoiceRequest; res: SalesReturnDetail; access: 'SESSION' };
+  sales_return_new_draft: { req: SalesReturnNewDraftRequest; res: SalesReturnDetail; access: 'SESSION' };
+  sales_return_save_draft: { req: SalesReturnSaveDraftRequest; res: SalesReturnDetail; access: 'SESSION' };
+  sales_return_validate: { req: SalesReturnIdRequest; res: SalesReturnValidateResponse; access: 'SESSION' };
+  sales_return_post: { req: SalesReturnPostRequest; res: SalesReturnPostResponse; access: 'SESSION' };
+  sales_return_get: { req: SalesReturnIdRequest; res: SalesReturnDetail; access: 'SESSION' };
+  sales_return_search: { req: SalesReturnSearchRequest; res: SalesReturnSearchResponse; access: 'SESSION' };
+  sales_return_print: { req: SalesReturnIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  sales_return_apply_exchange: { req: SalesReturnApplyExchangeRequest; res: SalesReturnDetail; access: 'SESSION' };
+  receipt_validate: { req: ReceiptRequest; res: ReceiptValidateResponse; access: 'SESSION' };
+  receipt_post: { req: ReceiptRequest; res: ReceiptPostResponse; access: 'SESSION' };
+  receipt_get: { req: ReceiptIdRequest; res: ReceiptDetail; access: 'SESSION' };
+  receipt_print: { req: ReceiptIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  receipt_reverse: { req: ReceiptReverseRequest; res: ReceiptDetail; access: 'SESSION' };
+  ar_apply_credits: { req: ArApplyCreditsRequest; res: ArApplyCreditsResponse; access: 'SESSION' };
+  ar_open_items: { req: ArOpenItemsRequest; res: ArOpenItemsResponse; access: 'SESSION' };
+  ar_ledger: { req: ArLedgerRequest; res: ArLedgerResponse; access: 'SESSION' };
+  ar_statement: { req: ArStatementRequest; res: ArStatementResponse; access: 'SESSION' };
+  ar_ageing: { req: ArAgeingRequest; res: ArAgeingResponse; access: 'SESSION' };
+  ar_balances: { req: ArBalancesRequest; res: ArBalancesResponse; access: 'SESSION' };
   print_preview: { req: PrintPreviewRequest; res: PrintPreviewResponse; access: 'SESSION' };
   labels_job_from_items: { req: LabelsJobFromItemsRequest; res: LabelJob; access: 'SESSION' };
   labels_preview: { req: LabelsPreviewRequest; res: LabelPreviewResponse; access: 'SESSION' };
@@ -452,6 +501,26 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   purchase_return_get: 'SESSION',
   purchase_return_post: 'SESSION',
   purchase_return_print: 'SESSION',
+  sales_return_from_invoice: 'SESSION',
+  sales_return_new_draft: 'SESSION',
+  sales_return_save_draft: 'SESSION',
+  sales_return_validate: 'SESSION',
+  sales_return_post: 'SESSION',
+  sales_return_get: 'SESSION',
+  sales_return_search: 'SESSION',
+  sales_return_print: 'SESSION',
+  sales_return_apply_exchange: 'SESSION',
+  receipt_validate: 'SESSION',
+  receipt_post: 'SESSION',
+  receipt_get: 'SESSION',
+  receipt_print: 'SESSION',
+  receipt_reverse: 'SESSION',
+  ar_apply_credits: 'SESSION',
+  ar_open_items: 'SESSION',
+  ar_ledger: 'SESSION',
+  ar_statement: 'SESSION',
+  ar_ageing: 'SESSION',
+  ar_balances: 'SESSION',
   print_preview: 'SESSION',
   labels_job_from_items: 'SESSION',
   labels_preview: 'SESSION',

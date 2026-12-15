@@ -6,10 +6,11 @@
 
 use sl_infra_sqlite::Db;
 pub use sl_infra_sqlite::integrity::{
-    IntegrityError, ic1_violations, ic2_violations, ic5_violations, ic8_violations, violations,
+    IntegrityError, ic1_violations, ic2_violations, ic3_violations, ic5_violations, ic8_violations,
+    ic12_violations, violations,
 };
 
-/// Assert every implemented integrity check (IC-1, IC-2, IC-5, IC-8) holds.
+/// Assert every implemented integrity check (IC-1 … IC-12 that are built) holds.
 pub fn assert_integrity(db: &Db) -> Result<(), IntegrityError> {
     sl_infra_sqlite::integrity::check_db(db)
 }
