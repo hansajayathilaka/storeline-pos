@@ -166,9 +166,15 @@ mod tests {
 
     #[test]
     fn default_data_dir_is_never_relative_in_release() {
+        // Compare the path text rather than host `Path::is_absolute`: on a Windows
+        // host a Unix-style "/var/lib/..." path is not "absolute" to std.
         for platform in [Platform::Unix, Platform::MacOs] {
             let none = env(&[]);
-            assert!(default_data_dir_for(false, platform, &none).is_absolute());
+            let dir = default_data_dir_for(false, platform, &none);
+            assert!(
+                dir.to_string_lossy().starts_with('/'),
+                "{platform:?} default must be rooted, got {dir:?}"
+            );
         }
     }
 
