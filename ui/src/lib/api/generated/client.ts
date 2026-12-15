@@ -34,6 +34,19 @@ export function createClient(t: CommandTransport) {
       approve: bind(t, 'auth_approve'),
       changeSecret: bind(t, 'auth_change_secret'),
     },
+    balance: {
+      sheet: bind(t, 'balance_sheet'),
+    },
+    bank: {
+      accountsList: bind(t, 'bank_accounts_list'),
+      accountsCreate: bind(t, 'bank_accounts_create'),
+      accountsUpdate: bind(t, 'bank_accounts_update'),
+    },
+    cash: {
+      accountsList: bind(t, 'cash_accounts_list'),
+      accountsCreate: bind(t, 'cash_accounts_create'),
+      accountsUpdate: bind(t, 'cash_accounts_update'),
+    },
     company: {
       get: bind(t, 'company_get'),
       update: bind(t, 'company_update'),
@@ -46,8 +59,21 @@ export function createClient(t: CommandTransport) {
       deactivate: bind(t, 'customers_deactivate'),
       card: bind(t, 'customers_card'),
     },
+    day: {
+      book: bind(t, 'day_book'),
+    },
     documentPrinterMap: {
       get: bind(t, 'document_printer_map_get'),
+    },
+    gl: {
+      accountsList: bind(t, 'gl_accounts_list'),
+      accountsCreate: bind(t, 'gl_accounts_create'),
+      accountsUpdate: bind(t, 'gl_accounts_update'),
+      voucherPost: bind(t, 'gl_voucher_post'),
+      voucherReverse: bind(t, 'gl_voucher_reverse'),
+      journalPost: bind(t, 'gl_journal_post'),
+      journalReverse: bind(t, 'gl_journal_reverse'),
+      accountHistory: bind(t, 'gl_account_history'),
     },
     items: {
       search: bind(t, 'items_search'),
@@ -82,14 +108,28 @@ export function createClient(t: CommandTransport) {
       list: bind(t, 'number_series_list'),
       update: bind(t, 'number_series_update'),
     },
+    periods: {
+      list: bind(t, 'periods_list'),
+      setup: bind(t, 'periods_setup'),
+      close: bind(t, 'periods_close'),
+      reopen: bind(t, 'periods_reopen'),
+    },
     permissions: {
       catalogue: bind(t, 'permissions_catalogue'),
+    },
+    posting: {
+      mapGet: bind(t, 'posting_map_get'),
+      mapUpdate: bind(t, 'posting_map_update'),
+      mapValidate: bind(t, 'posting_map_validate'),
     },
     print: {
       preview: bind(t, 'print_preview'),
     },
     printerProfiles: {
       list: bind(t, 'printer_profiles_list'),
+    },
+    profit: {
+      andLoss: bind(t, 'profit_and_loss'),
     },
     refdata: {
       list: bind(t, 'refdata_list'),
@@ -120,6 +160,9 @@ export function createClient(t: CommandTransport) {
       update: bind(t, 'suppliers_update'),
       deactivate: bind(t, 'suppliers_deactivate'),
       card: bind(t, 'suppliers_card'),
+    },
+    trial: {
+      balance: bind(t, 'trial_balance'),
     },
     users: {
       list: bind(t, 'users_list'),

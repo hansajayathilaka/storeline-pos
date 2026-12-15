@@ -139,3 +139,35 @@ Chart of accounts · Posting map · Bank & cash accounts · Payment / receipt vo
 - F16-AC-003 Rent payment voucher of 25,000 by cheque → Dr Rent, Cr Bank; the cheque appears uncleared in reconciliation.
 - F16-AC-004 Year close moves net profit to Retained earnings; income and expense balances start the new year at zero.
 - F16-AC-005 A manual journal line on Accounts receivable is refused.
+
+## 11. Implementation status (slice 9)
+
+Implemented in migration `0017_gl_core.sql`, `sl-domain::gl`, `sl-app` (`gl_accounts`, `gl_periods`, `gl_entries`, `gl_reports`, `ledger`), `sl-contract::gl` and the `gl_*`, `posting_map_*`, `bank_accounts_*`, `cash_accounts_*`, `periods_*`, `trial_balance`, `profit_and_loss`, `balance_sheet`, `day_book` commands.
+
+- **Chart:** default chart from §4 seeded once (idempotent, editable by the Owner). Cash `1000`/`1010` seeded; bank accounts get their own GL account in `1100–1199` when created. Control accounts `1200`, `1300`, `1400`, `2000`, `2100`, `2200` refuse manual lines (F16-BR-002). Codes are 4–6 digits; code and type are frozen once an account has postings.
+- **Posting map:** seeded for every event key except the two bank-linked keys `SALE.TENDER.BANK` and `RECEIPT.BANK`, so `posting_map_validate` reports them until the owner maps them. Mapping checks the account type against the key's expected type.
+- **Posting engine:** `ledger::post_entry` runs inside the caller's transaction and refuses, before any write, an unmapped key, an inactive account, an unbalanced entry (F16-BR-001) or a closed period (F16-FR-011). M3/M4 callers use it; no separate posting path exists.
+- **Vouchers:** `gl_voucher_post` (PAYMENT / RECEIPT, methods CASH / CHEQUE / BANK_TRANSFER, transfers between cash and bank). Numbers `PV-`, `RV-`, `DEP-`; the journal entry is `JE-`. A cheque takes the bank's `next_cheque_no`. Reversal creates a new reversing entry and marks the original `REVERSED` (F16-BR-003).
+- **Journals:** `gl_journal_post` (manual, `JV-`), with party tags per line. `gl_journal_reverse` refuses system entries (`SYSTEM_ENTRY`) and reversals of reversals.
+- **Periods:** `periods_setup` creates a fiscal year and 12 periods; a date selects its period (F16-BR-005). `periods_close` refuses unbalanced entries and draft documents in range, and asks for acknowledgement of `BANK_NOT_RECONCILED` warnings. `periods_reopen` is Owner-only and needs a reason of at least 3 characters.
+- **Reports:** trial balance (balanced flag), profit and loss (with optional comparison period), balance sheet (with current-year profit), account history (running balance), day book (paged).
+- **Integrity:** IC-5 (every journal entry has at least two lines and balances) is in `check_db`.
+
+Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit tests in `sl-domain::gl`, and schema, permission-matrix and immutability tests in `sl-infra-sqlite`.
+
+### Deferred (not in slice 9)
+
+- Year-end close and the retained-earnings transfer (F16-FR-042, F16-AC-004); `FY LOCKED` status is not enforced in posting.
+- Bank reconciliation workflow (tables exist; no service or screen yet), cash book and bank book screens, `bank_rec_*`, `cash_book`.
+- Voucher and journal printing (`gl_voucher_print`) and CSV or Excel export.
+- Monthly comparison in reports (F16-FR-055), recurring journal templates (C).
+- Failure-injection rollback tests (`FailAfter` in the testkit is not built yet). Rollback is covered by refusals that happen before any write.
+
+### Owner decisions needed
+
+1. **Transfers use `DEP-`** (bank deposit series) instead of a new `TR-` series. Confirm, or ask for a `TR-` series in a later migration.
+2. **Bank-linked posting keys** (`SALE.TENDER.BANK`, `RECEIPT.BANK`) are unmapped until the owner picks the bank account in the posting map.
+3. **Control flags:** `1400` and `2100` are both `TAX` control accounts; confirm that the tax engine (off by default) should use the two accounts this way.
+4. **Owner-only setup:** `gl.accounts.manage` (chart, posting map, bank and cash accounts, fiscal periods) and `gl.period.reopen` are Owner-only. Confirm this for the chart and the posting map.
+5. **Bank-not-reconciled warning** on period close is an acknowledgement, not a block. Confirm.
+

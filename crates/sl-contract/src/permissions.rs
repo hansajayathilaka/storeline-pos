@@ -76,6 +76,9 @@ permissions! {
     GL_JOURNAL = "gl.journal", "gl";
     GL_PERIOD_CLOSE = "gl.period.close", "gl";
     GL_YEAR_CLOSE = "gl.year.close", "gl";
+    GL_VIEW = "gl.view", "gl";
+    GL_ACCOUNTS_MANAGE = "gl.accounts.manage", "gl";
+    GL_PERIOD_REOPEN = "gl.period.reopen", "gl";
     DOCUMENTS_BACKDATE = "documents.backdate", "gl";
     // Reports (F18)
     REPORTS_SALES = "reports.sales", "reports";
@@ -175,6 +178,9 @@ mod tests {
             "gl.journal",
             "gl.period.close",
             "gl.year.close",
+            "gl.view",
+            "gl.accounts.manage",
+            "gl.period.reopen",
             "documents.backdate",
             "reports.sales",
             "reports.sales.own_day",

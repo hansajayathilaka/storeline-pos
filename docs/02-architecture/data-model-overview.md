@@ -59,7 +59,7 @@ Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `
 | IC-2 | Σ `cost_layers.qty_remaining` = on-hand (when on-hand ≥ 0) |
 | IC-3 | Customer balance = Σ open amounts; Σ all customers = receivables control account |
 | IC-4 | Same for suppliers and the payables control account |
-| IC-5 | Every journal entry balances |
+| IC-5 | Every journal entry balances (checked by `check_db`, slice 9) |
 | IC-6 | Inventory control account = Σ FIFO layer value |
 | IC-7 | Commission payable account = Σ unpaid commission |
 | IC-8 | No gaps in number series for posted documents |

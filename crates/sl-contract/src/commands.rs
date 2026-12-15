@@ -126,6 +126,35 @@ macro_rules! for_each_command {
             (label_templates_list, Empty, LabelTemplatesResponse, Session),
             (label_templates_update, LabelTemplateUpdateRequest, LabelTemplate, Session),
             (labels_decode, LabelsDecodeRequest, LabelsDecodeResponse, Session),
+            // F16 — general ledger: chart, posting map, bank and cash accounts
+            (gl_accounts_list, GlAccountsListRequest, GlAccountsListResponse, Session),
+            (gl_accounts_create, GlAccountCreateRequest, GlAccount, Session),
+            (gl_accounts_update, GlAccountUpdateRequest, GlAccount, Session),
+            (posting_map_get, Empty, PostingMapResponse, Session),
+            (posting_map_update, PostingMapUpdateRequest, PostingMapResponse, Session),
+            (posting_map_validate, Empty, PostingMapValidateResponse, Session),
+            (bank_accounts_list, BankAccountsListRequest, BankAccountsListResponse, Session),
+            (bank_accounts_create, BankAccountCreateRequest, BankAccount, Session),
+            (bank_accounts_update, BankAccountUpdateRequest, BankAccount, Session),
+            (cash_accounts_list, CashAccountsListRequest, CashAccountsListResponse, Session),
+            (cash_accounts_create, CashAccountCreateRequest, CashAccount, Session),
+            (cash_accounts_update, CashAccountUpdateRequest, CashAccount, Session),
+            // F16 — manual vouchers and the general journal
+            (gl_voucher_post, GlVoucherPostRequest, GlVoucher, Session),
+            (gl_voucher_reverse, GlVoucherReverseRequest, GlVoucher, Session),
+            (gl_journal_post, GlJournalPostRequest, JournalEntry, Session),
+            (gl_journal_reverse, GlJournalReverseRequest, JournalEntry, Session),
+            // F16 — fiscal periods
+            (periods_list, Empty, PeriodsListResponse, Session),
+            (periods_setup, PeriodsSetupRequest, FiscalYear, Session),
+            (periods_close, PeriodCloseRequest, PeriodCloseResponse, Session),
+            (periods_reopen, PeriodReopenRequest, GlPeriod, Session),
+            // F16 — statements and registers
+            (trial_balance, TrialBalanceRequest, TrialBalance, Session),
+            (profit_and_loss, StatementRequest, ProfitAndLoss, Session),
+            (balance_sheet, BalanceSheetRequest, BalanceSheet, Session),
+            (gl_account_history, AccountHistoryRequest, AccountHistory, Session),
+            (day_book, DayBookRequest, DayBook, Session),
         }
     };
 }

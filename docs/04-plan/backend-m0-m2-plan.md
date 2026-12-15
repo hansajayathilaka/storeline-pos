@@ -278,7 +278,7 @@ Each slice ends with `cargo xtask ci` green, a commit per logical step, and the 
 | # | Topic | Recommended default |
 |---|---|---|
 | D-1 | M0 exit says "one command over Tauri and HTTP" | HTTP first (slices 1–7); the Tauri adapter was a placeholder until slice 8, which makes `app_status` work over Tauri. M0 is signed off after the Windows installer and CI are verified |
-| D-2 | Roadmap M2 includes F16 chart of accounts + posting engine | Separate slice after slice 7 (`gl_core` migration); it must exist before any M3 posting |
+| D-2 | Roadmap M2 includes F16 chart of accounts + posting engine | Separate slice after slice 7 (`gl_core` migration); it must exist before any M3 posting. Done in slice 9 (migration 0017); status in F16 §11 |
 | D-3 | FKs to tables owned by later milestones | Plain `INTEGER` now; FK added by table rebuild in the owning migration (§3.3). Safe because no shop DB exists before M6 |
 | D-4 | Settings storage | Catalogue (type, default, validation) in `sl-domain::settings`; table holds overrides only |
 | D-5 | `created_by` before any user exists | Reserved, non-login `SYSTEM` user (id 1); it never counts for F01-BR-003 |

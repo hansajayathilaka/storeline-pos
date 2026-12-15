@@ -41,8 +41,39 @@ pub fn check_db(db: &Db) -> std::result::Result<(), IntegrityError> {
 pub fn violations(conn: &Connection) -> Result<Vec<String>> {
     let mut v = ic1_violations(conn)?;
     v.extend(ic2_violations(conn)?);
+    v.extend(ic5_violations(conn)?);
     v.extend(ic8_violations(conn)?);
     Ok(v)
+}
+
+/// IC-5: every journal entry balances (Σ debit = Σ credit, F16-BR-001) and has
+/// at least two lines. The posting code checks this before it writes; this
+/// check catches anything that slipped past it.
+pub fn ic5_violations(conn: &Connection) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT e.id, e.number, COALESCE(SUM(l.debit), 0), COALESCE(SUM(l.credit), 0), COUNT(l.id)
+         FROM journal_entries e LEFT JOIN journal_lines l ON l.entry_id = e.id
+         GROUP BY e.id, e.number
+         HAVING COUNT(l.id) < 2 OR SUM(l.debit) <> SUM(l.credit)
+            OR SUM(l.debit) IS NULL",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, i64>(2)?,
+            r.get::<_, i64>(3)?,
+            r.get::<_, i64>(4)?,
+        ))
+    })?;
+    let mut violations = Vec::new();
+    for row in rows {
+        let (id, number, debit, credit, lines) = row?;
+        violations.push(format!(
+            "IC-5: entry {number} (id {id}) debit {debit} != credit {credit} over {lines} line(s)"
+        ));
+    }
+    Ok(violations)
 }
 
 /// IC-1: `stock_balances.qty` = Σ `stock_movements.qty` per item, and every item

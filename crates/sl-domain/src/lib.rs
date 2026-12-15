@@ -13,6 +13,7 @@ pub mod barcode;
 pub mod code;
 pub mod date;
 pub mod fifo;
+pub mod gl;
 pub mod ids;
 pub mod item_rules;
 pub mod line_math;

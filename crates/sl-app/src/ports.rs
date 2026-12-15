@@ -82,6 +82,7 @@ pub trait Tx {
     fn print_log(&self) -> &dyn PrintLogRepo;
     fn audit(&self) -> &dyn AuditRepo;
     fn idempotency(&self) -> &dyn IdempotencyRepo;
+    fn gl(&self) -> &dyn GlRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -883,5 +884,396 @@ pub trait IdempotencyRepo {
         user_id: i64,
         response_json: &str,
         at: &str,
+    ) -> AppResult<()>;
+}
+
+// ── General ledger (F16) ──────────────────────────────────────────────────────
+
+/// One account of the chart (F16-FR-001). `has_postings` is computed by the
+/// read, so the UI can show why an account cannot change type or be deleted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountRow {
+    pub id: i64,
+    pub code: String,
+    pub name: String,
+    pub account_type: String,
+    pub sub_type: String,
+    pub parent_id: Option<i64>,
+    pub is_control: bool,
+    pub control_kind: Option<String>,
+    pub is_cash: bool,
+    pub is_bank: bool,
+    pub allow_manual: bool,
+    pub is_active: bool,
+    pub has_postings: bool,
+    pub row_version: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewAccount<'a> {
+    pub code: &'a str,
+    pub name: &'a str,
+    pub account_type: &'a str,
+    pub sub_type: &'a str,
+    pub parent_id: Option<i64>,
+    pub allow_manual: bool,
+    pub is_cash: bool,
+    pub is_bank: bool,
+}
+
+/// The full set of editable account fields, written as one row.
+#[derive(Debug, Clone)]
+pub struct AccountFields<'a> {
+    pub code: &'a str,
+    pub name: &'a str,
+    pub account_type: &'a str,
+    pub sub_type: &'a str,
+    pub parent_id: Option<i64>,
+    pub allow_manual: bool,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PostingMapRow {
+    pub event_key: String,
+    pub qualifier: Option<String>,
+    pub account_id: i64,
+    pub account_code: String,
+    pub account_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FiscalYearRow {
+    pub id: i64,
+    pub name: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeriodRow {
+    pub id: i64,
+    pub fiscal_year_id: i64,
+    pub period_no: i64,
+    pub start_date: String,
+    pub end_date: String,
+    pub status: String,
+    pub closed_at: Option<String>,
+    pub closed_by: Option<i64>,
+    pub reopened_at: Option<String>,
+    pub reopen_reason: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewPeriod<'a> {
+    pub fiscal_year_id: i64,
+    pub period_no: i64,
+    pub start_date: &'a str,
+    pub end_date: &'a str,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewEntry<'a> {
+    pub number: &'a str,
+    pub business_date: &'a str,
+    pub period_id: i64,
+    pub source_type: &'a str,
+    pub source_id: Option<i64>,
+    pub narration: &'a str,
+    pub reversal_of_id: Option<i64>,
+    pub created_by: i64,
+    pub created_at: &'a str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryRow {
+    pub id: i64,
+    pub number: String,
+    pub business_date: String,
+    pub period_id: i64,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+    pub narration: String,
+    pub status: String,
+    pub reversal_of_id: Option<i64>,
+    pub created_by: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewLine<'a> {
+    pub entry_id: i64,
+    pub line_no: i64,
+    pub account_id: i64,
+    pub debit: i64,
+    pub credit: i64,
+    pub description: Option<&'a str>,
+    /// `(party_type, party_id)`, both or neither.
+    pub party: Option<(&'a str, i64)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineRow {
+    pub line_no: i64,
+    pub account_id: i64,
+    pub account_code: String,
+    pub account_name: String,
+    pub debit: i64,
+    pub credit: i64,
+    pub description: Option<String>,
+    pub party_type: Option<String>,
+    pub party_id: Option<i64>,
+    pub cleared_date: Option<String>,
+}
+
+/// A journal line joined to its entry, for account history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LedgerRow {
+    pub entry_id: i64,
+    pub entry_number: String,
+    pub business_date: String,
+    pub narration: String,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+    pub entry_status: String,
+    pub description: Option<String>,
+    pub debit: i64,
+    pub credit: i64,
+}
+
+/// Σ debit and Σ credit of one account over a date range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AccountSums {
+    pub account_id: i64,
+    pub debit: i64,
+    pub credit: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BankAccountRow {
+    pub id: i64,
+    pub name: String,
+    pub bank_id: Option<i64>,
+    pub bank_name: Option<String>,
+    pub branch: Option<String>,
+    pub account_no: String,
+    pub gl_account_id: i64,
+    pub gl_account_code: String,
+    pub next_cheque_no: Option<i64>,
+    pub is_active: bool,
+    pub row_version: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct BankAccountFields<'a> {
+    pub name: &'a str,
+    pub bank_id: Option<i64>,
+    pub branch: Option<&'a str>,
+    pub account_no: &'a str,
+    pub next_cheque_no: Option<i64>,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CashAccountRow {
+    pub id: i64,
+    pub name: String,
+    pub gl_account_id: i64,
+    pub gl_account_code: String,
+    pub is_active: bool,
+    pub row_version: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewVoucher<'a> {
+    pub number: &'a str,
+    pub kind: &'a str,
+    pub method: Option<&'a str>,
+    pub business_date: &'a str,
+    pub cash_account_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub to_cash_account_id: Option<i64>,
+    pub to_bank_account_id: Option<i64>,
+    pub cheque_no: Option<&'a str>,
+    pub payee: Option<&'a str>,
+    pub narration: &'a str,
+    pub total: i64,
+    pub created_by: i64,
+    pub created_at: &'a str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoucherRow {
+    pub id: i64,
+    pub number: String,
+    pub kind: String,
+    pub method: Option<String>,
+    pub business_date: String,
+    pub cash_account_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub to_cash_account_id: Option<i64>,
+    pub to_bank_account_id: Option<i64>,
+    pub cheque_no: Option<String>,
+    pub payee: Option<String>,
+    pub narration: String,
+    pub total: i64,
+    pub status: String,
+    pub journal_entry_id: Option<i64>,
+    pub created_by: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoucherLineRow {
+    pub line_no: i64,
+    pub account_id: i64,
+    pub account_code: String,
+    pub account_name: String,
+    pub description: Option<String>,
+    pub amount: i64,
+}
+
+pub trait GlRepo {
+    // Chart of accounts
+    fn accounts(
+        &self,
+        include_inactive: bool,
+        account_type: Option<&str>,
+    ) -> AppResult<Vec<AccountRow>>;
+    fn account(&self, id: i64) -> AppResult<Option<AccountRow>>;
+    fn account_by_code(&self, code: &str) -> AppResult<Option<AccountRow>>;
+    fn insert_account(&self, a: &NewAccount<'_>, at: &str, by: i64) -> AppResult<i64>;
+    /// Writes the fields and bumps `row_version`.
+    fn update_account(
+        &self,
+        id: i64,
+        fields: &AccountFields<'_>,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()>;
+    /// Whether the account is named by a posting-map key or an active bank or
+    /// cash account (deactivating it would break posting).
+    fn account_is_referenced(&self, id: i64) -> AppResult<bool>;
+    /// The lowest unused account code in `from..=to` (four digits), if any.
+    fn next_free_code(&self, from: u32, to: u32) -> AppResult<Option<String>>;
+
+    // Posting map (F16-FR-002)
+    fn posting_map(&self) -> AppResult<Vec<PostingMapRow>>;
+    /// The account of the exact `(key, qualifier)` mapping, if any.
+    fn posting_account(&self, key: &str, qualifier: Option<&str>) -> AppResult<Option<i64>>;
+    fn upsert_posting_map(
+        &self,
+        key: &str,
+        qualifier: Option<&str>,
+        account_id: i64,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()>;
+
+    // Fiscal years and periods (F16-FR-040/041)
+    fn fiscal_years(&self) -> AppResult<Vec<FiscalYearRow>>;
+    fn fiscal_year_for_date(&self, date: &str) -> AppResult<Option<FiscalYearRow>>;
+    fn insert_fiscal_year(
+        &self,
+        name: &str,
+        start_date: &str,
+        end_date: &str,
+        at: &str,
+        by: i64,
+    ) -> AppResult<i64>;
+    fn periods_of(&self, fiscal_year_id: i64) -> AppResult<Vec<PeriodRow>>;
+    fn period(&self, id: i64) -> AppResult<Option<PeriodRow>>;
+    fn period_for_date(&self, date: &str) -> AppResult<Option<PeriodRow>>;
+    fn insert_period(&self, p: &NewPeriod<'_>, at: &str, by: i64) -> AppResult<i64>;
+    fn close_period(&self, id: i64, at: &str, by: i64) -> AppResult<()>;
+    fn reopen_period(&self, id: i64, reason: &str, at: &str, by: i64) -> AppResult<()>;
+
+    // Journal (F16 §8)
+    fn insert_entry(&self, e: &NewEntry<'_>) -> AppResult<i64>;
+    fn insert_line(&self, line: &NewLine<'_>) -> AppResult<i64>;
+    /// The one allowed change to a posted entry: POSTED → REVERSED.
+    fn mark_entry_reversed(&self, id: i64) -> AppResult<()>;
+    fn entry(&self, id: i64) -> AppResult<Option<EntryRow>>;
+    fn entry_lines(&self, entry_id: i64) -> AppResult<Vec<LineRow>>;
+    /// Entries dated in `[from, to]` (either bound optional), oldest first, and
+    /// the total count.
+    fn entries_between(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> AppResult<(Vec<EntryRow>, i64)>;
+    /// Σ debit and Σ credit per account for entries dated in `[from, to]`.
+    fn account_sums(&self, from: Option<&str>, to: Option<&str>) -> AppResult<Vec<AccountSums>>;
+    /// Lines of one account dated in `[from, to]`, oldest first.
+    fn ledger_lines(
+        &self,
+        account_id: i64,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<LedgerRow>>;
+    /// Entries (any date) whose lines do not balance (IC-5), counted.
+    fn unbalanced_entries(&self) -> AppResult<i64>;
+    /// Draft sales invoices and GRNs dated in `[from, to]` (F16-FR-041).
+    fn draft_documents_between(&self, from: &str, to: &str) -> AppResult<i64>;
+    /// Bank lines in `[from, to]` not yet cleared, per bank account:
+    /// `(gl_account_id, gl_account_code, count)`.
+    fn uncleared_bank_lines_between(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> AppResult<Vec<(i64, String, i64)>>;
+
+    // Vouchers (F16-FR-020..022)
+    fn insert_voucher(&self, v: &NewVoucher<'_>) -> AppResult<i64>;
+    fn insert_voucher_line(
+        &self,
+        voucher_id: i64,
+        line_no: i64,
+        account_id: i64,
+        description: Option<&str>,
+        amount: i64,
+    ) -> AppResult<()>;
+    /// Links the voucher to its journal entry (set once, after posting).
+    fn link_voucher_entry(&self, voucher_id: i64, entry_id: i64) -> AppResult<()>;
+    fn mark_voucher_reversed(&self, id: i64) -> AppResult<()>;
+    fn voucher(&self, id: i64) -> AppResult<Option<VoucherRow>>;
+    fn voucher_lines(&self, voucher_id: i64) -> AppResult<Vec<VoucherLineRow>>;
+
+    // Bank and cash accounts (F16-FR-003)
+    fn bank_accounts(&self, include_inactive: bool) -> AppResult<Vec<BankAccountRow>>;
+    fn bank_account(&self, id: i64) -> AppResult<Option<BankAccountRow>>;
+    fn insert_bank_account(
+        &self,
+        gl_account_id: i64,
+        f: &BankAccountFields<'_>,
+        at: &str,
+        by: i64,
+    ) -> AppResult<i64>;
+    fn update_bank_account(
+        &self,
+        id: i64,
+        f: &BankAccountFields<'_>,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()>;
+    fn cash_accounts(&self, include_inactive: bool) -> AppResult<Vec<CashAccountRow>>;
+    fn cash_account(&self, id: i64) -> AppResult<Option<CashAccountRow>>;
+    fn insert_cash_account(
+        &self,
+        gl_account_id: i64,
+        name: &str,
+        at: &str,
+        by: i64,
+    ) -> AppResult<i64>;
+    fn update_cash_account(
+        &self,
+        id: i64,
+        name: &str,
+        is_active: bool,
+        at: &str,
+        by: i64,
     ) -> AppResult<()>;
 }

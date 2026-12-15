@@ -5,6 +5,7 @@
 mod audit;
 mod auth;
 mod company;
+mod gl;
 mod items;
 mod labels;
 mod parties;
@@ -16,9 +17,9 @@ use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{
-    ApprovalRepo, AuditRepo, CompanyRepo, CustomerRepo, IdempotencyRepo, ItemRepo, LabelRepo,
-    MechanicRepo, PrintLogRepo, PrinterRepo, RecoveryRepo, RefRepo, RoleRepo, SeriesRepo,
-    SessionRepo, SettingsRepo, StockRepo, SupplierRepo, Tx, UserRepo,
+    ApprovalRepo, AuditRepo, CompanyRepo, CustomerRepo, GlRepo, IdempotencyRepo, ItemRepo,
+    LabelRepo, MechanicRepo, PrintLogRepo, PrinterRepo, RecoveryRepo, RefRepo, RoleRepo,
+    SeriesRepo, SessionRepo, SettingsRepo, StockRepo, SupplierRepo, Tx, UserRepo,
 };
 
 /// Repositories bound to one connection or transaction.
@@ -147,6 +148,9 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn idempotency(&self) -> &dyn IdempotencyRepo {
+        self
+    }
+    fn gl(&self) -> &dyn GlRepo {
         self
     }
 }

@@ -98,6 +98,8 @@ impl LockoutPolicy {
 pub const OWNER_ONLY_PERMISSIONS: &[&str] = &[
     "items.last_cost.approve",
     "gl.year.close",
+    "gl.accounts.manage",
+    "gl.period.reopen",
     "backup.restore",
     "audit.view",
 ];

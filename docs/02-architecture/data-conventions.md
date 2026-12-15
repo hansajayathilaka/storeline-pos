@@ -31,7 +31,7 @@ Every feature follows these rules.
 
 - One number series per document type in `number_series` (prefix, next number, padding, optional yearly reset).
 - Numbers are allocated inside the posting transaction, so there are no gaps and no duplicates.
-- Defaults: Invoice `INV-000001`, Sales return `SR-`, Quotation `QT-`, Proforma `PF-`, Insurance bill `INS-`, GRN `GRN-`, Purchase return `PR-`, Receipt `RC-`, Supplier payment `SP-`, Customer credit/debit note `CN-`/`DN-`, Supplier credit/debit note `SCN-`/`SDN-`, Stock adjustment `ADJ-`, Stock count `CNT-`, Payment voucher `PV-`, Receipt voucher `RV-`, Journal `JV-`, Commission payment `CP-`, Bank deposit `DEP-`, Tax invoice `TAX-`.
+- Defaults: Invoice `INV-000001`, Sales return `SR-`, Quotation `QT-`, Proforma `PF-`, Insurance bill `INS-`, GRN `GRN-`, Purchase return `PR-`, Receipt `RC-`, Supplier payment `SP-`, Customer credit/debit note `CN-`/`DN-`, Supplier credit/debit note `SCN-`/`SDN-`, Stock adjustment `ADJ-`, Stock count `CNT-`, Payment voucher `PV-`, Receipt voucher `RV-`, Journal `JV-` (manual), automatic journal entry `JE-` (created by vouchers and posting), Commission payment `CP-`, Bank deposit and bank-to-cash transfer `DEP-` (F16 transfers use this series; no separate `TR-` series), Tax invoice `TAX-`.
 
 ## 4. Document life cycle
 

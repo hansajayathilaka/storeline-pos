@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 16);
+        assert_eq!(migrations::schema_version(), 17);
         Ok(())
     })
     .unwrap();
@@ -89,6 +89,18 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("grns", &["id", "number", "business_date", "supplier_id", "supplier_name", "supplier_invoice_no", "supplier_invoice_date", "supplier_invoice_total", "payment_type", "gross", "discount_total", "net_total", "extra_cost_total", "tax_total", "grand_total", "status", "notes", "posted_at", "posted_by", "printed_count", "client_request_id", "created_at", "created_by"]),
     ("grn_lines", &["id", "grn_id", "line_no", "item_id", "qty", "supplier_price", "discount_bp", "unit_cost", "landed_unit_cost", "margin_bp", "selling_price", "update_price", "previous_selling_price", "value", "label_qty", "tax_code_id", "stock_movement_id"]),
     ("grn_extra_costs", &["id", "grn_id", "description", "amount", "payable_to", "payee_supplier_id", "gl_account_id"]),
+    ("gl_accounts", &["id", "code", "name", "type", "sub_type", "parent_id", "is_control", "control_kind", "is_cash", "is_bank", "allow_manual", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("cash_accounts", &["id", "name", "gl_account_id", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("bank_accounts", &["id", "name", "bank_id", "branch", "account_no", "gl_account_id", "next_cheque_no", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("bank_reconciliations", &["id", "bank_account_id", "statement_date", "statement_balance", "book_balance", "status", "created_at", "created_by"]),
+    ("bank_reconciliation_items", &["reconciliation_id", "journal_line_id", "cleared"]),
+    ("fiscal_years", &["id", "name", "start_date", "end_date", "status", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("gl_periods", &["id", "fiscal_year_id", "period_no", "start_date", "end_date", "status", "closed_by", "closed_at", "reopened_by", "reopened_at", "reopen_reason", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("journal_entries", &["id", "number", "business_date", "period_id", "source_type", "source_id", "narration", "status", "reversal_of_id", "created_by", "created_at"]),
+    ("journal_lines", &["id", "entry_id", "line_no", "account_id", "debit", "credit", "description", "party_type", "party_id", "bank_reconciliation_id", "cleared_date"]),
+    ("posting_map", &["id", "event_key", "qualifier", "account_id", "updated_at", "updated_by"]),
+    ("gl_vouchers", &["id", "number", "kind", "method", "business_date", "cash_account_id", "bank_account_id", "to_cash_account_id", "to_bank_account_id", "cheque_no", "payee", "narration", "total", "status", "journal_entry_id", "created_at", "created_by"]),
+    ("gl_voucher_lines", &["voucher_id", "line_no", "account_id", "description", "amount"]),
     ("grn_drafts", &["id", "user_id", "kind", "payload_json", "updated_at"]),
     ("label_templates", &["id", "name", "kind", "layout_json", "version", "is_builtin", "is_default", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
     ("label_jobs", &["id", "created_at", "user_id", "template_id", "source_type", "source_id", "start_position", "total_labels", "printed_at", "printer_profile_id", "status"]),
@@ -144,11 +156,11 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM users"), 1); // SYSTEM
         assert_eq!(count(conn, "SELECT count(*) FROM roles"), 5);
         assert_eq!(count(conn, "SELECT count(*) FROM units"), 7);
-        assert_eq!(count(conn, "SELECT count(*) FROM number_series"), 21);
+        assert_eq!(count(conn, "SELECT count(*) FROM number_series"), 22);
         assert_eq!(count(conn, "SELECT count(*) FROM banks"), 20);
         assert_eq!(count(conn, "SELECT count(*) FROM customer_groups"), 4);
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
-        assert_eq!(count(conn, "SELECT count(*) FROM role_permissions"), 112);
+        assert_eq!(count(conn, "SELECT count(*) FROM role_permissions"), 116);
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
         let system: (i64, bool, Option<String>, Option<String>) = conn
@@ -214,6 +226,9 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("backup.run", "OMCSA"),
     ("backup.restore", "O"),
     ("audit.view", "O"),
+    ("gl.view", "OA"),
+    ("gl.accounts.manage", "O"),
+    ("gl.period.reopen", "O"),
 ];
 
 #[test]
