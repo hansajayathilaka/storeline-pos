@@ -355,6 +355,7 @@ fn remove_file_if_exists(path: &Path) -> Result<()> {
 /// read-only file. Clear the flag on an existing file so that our own
 /// backup and temp files can be replaced or removed. A missing file is fine.
 #[cfg(windows)]
+#[allow(clippy::permissions_set_readonly_false)] // Windows-only: clears the read-only attribute on our own backup/restore files.
 fn clear_read_only(path: &Path) -> Result<()> {
     match std::fs::metadata(path) {
         Ok(meta) if meta.permissions().readonly() => {
