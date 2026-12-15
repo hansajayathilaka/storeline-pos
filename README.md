@@ -14,5 +14,6 @@ Keyboard-first desktop point-of-sale, inventory and double-entry accounting for 
 | [docs/04-plan/tech-stack.md](docs/04-plan/tech-stack.md) | Tools, libraries, repository layout |
 | [docs/04-plan/roadmap.md](docs/04-plan/roadmap.md) | Milestones and go-live plan |
 | [docs/04-plan/dev-environment.md](docs/04-plan/dev-environment.md) | Setup and everyday commands |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, PRs, required checks, releases |
 | [legacy/README.md](legacy/README.md) | The old system and its data (not in version control) |
 | [CLAUDE.md](CLAUDE.md) | Rules and conventions for working on this repository |

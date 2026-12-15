@@ -224,7 +224,7 @@ Volumes: 17 categories, 16 makes, 4 vehicle brands, 13 models, 8 banks (merged w
 **`.github/workflows/release.yml`** (on `push` to `main` and on tags `v*.*.*`). Runs `uses: ./.github/workflows/ci.yml` first; release jobs `needs: ci`. Permissions `contents: write` on the publish job only.
 | Job | Runner | Output |
 |---|---|---|
-| `build` (matrix) | `windows-latest` → `x86_64-pc-windows-msvc`; `ubuntu-latest` → `x86_64-unknown-linux-gnu` | `pnpm -C ui build` with `VITE_TRANSPORT=http` → `cargo build --release --locked -p sl-server --features embed-ui -p sl-cli` → package `storeline-<ver>-<target>.zip` (Windows) / `.tar.gz` (Linux) containing `sl-server[.exe]`, `sl-cli[.exe]`, `README-run.txt`, `LICENSE` → upload artifact |
+| `build` (matrix) | `windows-latest` → `x86_64-pc-windows-msvc`; `ubuntu-latest` → `x86_64-unknown-linux-gnu` | `pnpm -C ui build` with `VITE_TRANSPORT=mock` (prototype screens; switch to `http` when they use the server DB) → `cargo build --release --locked -p sl-server --features embed-ui -p sl-cli` → package `storeline-<ver>-<target>.zip` (Windows) / `.tar.gz` (Linux) containing `sl-server[.exe]`, `sl-cli[.exe]`, `README-run.txt`, `LICENSE` → upload artifact |
 | `publish` | `ubuntu-latest` | Download artifacts, `sha256sum > SHA256SUMS`, `gh release create` |
 | `tauri` (later, slice 8+) | `windows-latest` | `cargo tauri build` → NSIS installer (tech-stack §4). Not in this phase |
 

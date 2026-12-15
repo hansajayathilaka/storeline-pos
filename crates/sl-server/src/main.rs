@@ -19,7 +19,7 @@ use tracing_appender::non_blocking::WorkerGuard;
 #[derive(Parser)]
 #[command(
     name = "sl-server",
-    version = env!("CARGO_PKG_VERSION"),
+    version = config::LONG_VERSION,
     about = "Storeline POS server (HTTP API + UI)"
 )]
 struct Cli {

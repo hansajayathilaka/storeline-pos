@@ -1,0 +1,17 @@
+# cargo-nextest configuration. `cargo nextest run` uses the default profile;
+# CI uses `--profile ci`.
+
+[profile.default]
+# A failing test fails the run at the end, with the full list of failures.
+fail-fast = false
+slow-timeout = { period = "60s" }
+
+[profile.ci]
+retries = 0
+fail-fast = false
+failure-output = "immediate-final"
+slow-timeout = { period = "60s", terminate-after = 5 }
+
+# JUnit report: target/nextest/ci/junit.xml
+[profile.ci.junit]
+path = "junit.xml"

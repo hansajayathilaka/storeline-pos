@@ -173,11 +173,14 @@ In `sl-contract`, every `i64` is exported to TypeScript as `number` (`#[ts(type 
 | Import | `sl-cli import --dry-run` on `legacy/raw-data` | Reconciliation counts match the expected report |
 | Prints | `insta` snapshots | Every built-in template |
 
-## 9. Local tooling and CI
+## 9. Local tooling, CI and release
 
-- `cargo xtask ci` runs, in order: `fmt --check`, `clippy -D warnings`, `check-deps`, `deny check`, `nextest`, `codegen --check`, `pnpm -C ui lint`, `pnpm -C ui check`, `pnpm -C ui test`, `pnpm -C ui build` + bundle budget.
-- If the repository is hosted on GitHub, a workflow on `windows-latest` runs `cargo xtask ci`, plus `ubuntu-latest` for the core crates (NFR-POR-002).
-- Release: `cargo xtask release` → `tauri build` → signed NSIS installer + checksums.
+- `cargo xtask ci` runs, in order: `fmt --check`, `clippy -D warnings`, `check-deps`, `check-migrations`, `seed-export --check`, `codegen --check`, `nextest`, `cargo deny check` (skipped with a notice when `cargo-deny` is missing), then `pnpm -C ui` `lint`, `check`, `test`, `build` + bundle budget (skipped with a notice when `ui/node_modules` is missing).
+- GitHub CI (`.github/workflows/ci.yml`, on pull requests and pushes to `main`): a `rust` matrix on `ubuntu-latest` and `windows-latest` (NFR-POR-002), a `ui` job, and a `perf` job (`nfr_per_001` in release mode). nextest uses the `ci` profile from `.config/nextest.toml` (no retries, JUnit report). Third-party actions are pinned by commit SHA.
+- Release (`.github/workflows/release.yml`, on `main`, on tags `vX.Y.Z` and manually): runs CI, builds the UI, builds `sl-server` (feature `embed-ui`) and `sl-cli` in release mode on both OSes, and packages `storeline-<version>-x86_64-unknown-linux-gnu.tar.gz` and `storeline-<version>-x86_64-pc-windows-msvc.zip` (binaries, `README-run.txt`, `LICENSE`). A publish job adds `SHA256SUMS` and creates the GitHub release. The prototype UI is built with `VITE_TRANSPORT=mock` until its screens move onto the server database.
+- Versioning: the single source is `[workspace.package] version`. A push to `main` publishes a pre-release `v<version>-main.<run_number>` (the newest 10 are kept); a manual tag `v<version>` publishes a full release and must match `Cargo.toml`. `sl-server --version` prints `<version>+<git short sha>`. Rules and branch protection: [CONTRIBUTING.md](../../CONTRIBUTING.md).
+- `cargo xtask release` builds and packages the same archives for the current OS into `target/release-artifacts/` with `SHA256SUMS` (`--dry-run` prints the steps).
+- Windows installer: `cargo xtask release` will later call `tauri build` to produce the signed NSIS installer (backend plan slice 8); it is not part of the archive release yet.
 
 ## 10. Spikes (do first, one or two days each)
 

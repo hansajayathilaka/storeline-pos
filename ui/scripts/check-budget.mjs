@@ -2,9 +2,10 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 
 const BUDGET = 500 * 1024;
-const root = new URL('../dist', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../dist', import.meta.url));
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {

@@ -3,8 +3,8 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-/// `0.1.0+<git short sha>`; the release tooling in slice 7 makes this the single
-/// version source for the packaged archives.
+/// `<version>+<git short sha>`. The version is `[workspace.package] version`; the
+/// SHA comes from `build.rs` (`git rev-parse`, or `GITHUB_SHA` in CI).
 pub const LONG_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+", env!("GIT_SHA"));
 
 /// Resolved command-line configuration.

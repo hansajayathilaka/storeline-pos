@@ -9,6 +9,8 @@ authors.workspace = true
 [dependencies]
 anyhow = { workspace = true }
 cargo_metadata = { workspace = true }
+hex = "0.4"
+sha2 = "0.11"
 sl-app = { path = "../crates/sl-app" }
 sl-contract = { path = "../crates/sl-contract", features = ["export"] }
 

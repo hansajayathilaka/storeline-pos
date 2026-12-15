@@ -20,17 +20,20 @@ Linux works for the core crates (`sl-domain`, `sl-app`, `sl-infra-sqlite`) and t
 |---|---|
 | Desktop app with hot reload | `cargo tauri dev` |
 | Browser dev mode (HTTP transport) | `cargo run -p sl-server -- --dev` and `VITE_TRANSPORT=http pnpm -C ui dev` |
-| Serve the built UI + API (one binary) | `pnpm -C ui build && cargo run -p sl-server -- --features embed-ui` |
+| Serve the built UI + API (one binary) | `pnpm -C ui build && cargo run -p sl-server --features embed-ui` |
 | All Rust tests | `cargo nextest run --workspace` |
 | One crate | `cargo nextest run -p sl-domain` |
 | Regenerate TS contract | `cargo xtask codegen` |
-| Full local CI | `cargo xtask ci` |
+| Full local CI | `cargo xtask ci` (includes `cargo deny` and the UI checks when installed) |
+| Search performance gate | `cargo nextest run -p sl-infra-sqlite --release --run-ignored only -E 'test(nfr_per_001)'` |
+| CI-style test run (JUnit in `target/nextest/ci/`) | `cargo nextest run --workspace --profile ci` |
 | UI checks | `pnpm -C ui check`, `pnpm -C ui lint`, `pnpm -C ui test` |
 | Import dry run | `cargo run -p sl-cli -- import --source legacy/raw-data/BAJAJ --target target/import-test.db --dry-run` |
 | Integrity check | `cargo run -p sl-cli -- check --db <file>` |
-| Release installer | `cargo xtask release` |
+| Release archive for this OS (UI + `sl-server` + `sl-cli`, with `SHA256SUMS`) | `cargo xtask release` (`--dry-run` to preview; output in `target/release-artifacts/`) |
+| Windows installer (later, slice 8) | `cargo tauri build` |
 
-The UI transport is chosen with `VITE_TRANSPORT` (`mock` by default for the prototype/Firebase preview; `http` talks to the dev backend). `sl-server` listens on `127.0.0.1:8787` and the Vite dev server proxies `/api` to it, so the two are same-origin. Data goes to `target/dev-data/` in dev builds.
+The UI transport is chosen with `VITE_TRANSPORT` (`mock` by default for the prototype/Firebase preview; `http` talks to the dev backend). `sl-server` listens on `127.0.0.1:8787` and the Vite dev server proxies `/api` to it, so the two are same-origin. Data goes to `target/dev-data/` in dev builds. Release builds use `%ProgramData%\Storeline` unless `--data-dir` is given. Release archives and versioning: [tech-stack.md](tech-stack.md) §9 and [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## 3. Local data
 

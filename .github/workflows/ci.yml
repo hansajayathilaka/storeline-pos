@@ -1,0 +1,163 @@
+# Continuous integration (backend plan section 8). Mirrors `cargo xtask ci`.
+# Reused by release.yml through `workflow_call`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+# `github.workflow` is the caller's name when this file is called from
+# release.yml, so the two groups never collide.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  PROPTEST_CASES: "1024"
+
+jobs:
+  rust:
+    name: rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      # Keep LF on Windows: migration checksums, generated TS and snapshots are
+      # compared byte for byte.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # `check-migrations` needs the history of main
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ci-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
+
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest,cargo-deny,cargo-insta
+
+      # The seed exporter (`seed-export --check`) runs through pnpm.
+      - name: Set up pnpm
+        if: runner.os == 'Linux'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+
+      - name: Set up Node
+        if: runner.os == 'Linux'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Install UI dependencies
+        if: runner.os == 'Linux'
+        run: pnpm -C ui install --frozen-lockfile
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Dependency direction
+        run: cargo xtask check-deps
+
+      - name: Migrations are append-only
+        run: cargo xtask check-migrations
+
+      - name: Seed fixture is current
+        if: runner.os == 'Linux'
+        run: cargo xtask seed-export --check
+
+      - name: TypeScript contract is current
+        run: cargo xtask codegen --check
+
+      - name: cargo deny
+        if: runner.os == 'Linux'
+        run: cargo deny check
+
+      - name: cargo nextest
+        run: cargo nextest run --workspace --locked --profile ci
+
+      - name: Upload JUnit report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-${{ matrix.os }}
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # NFR-PER-001: 20,000 synthetic items, p95 gate in release mode. The test is
+  # `#[ignore]` so the normal run stays fast.
+  perf:
+    name: perf (search 20k items)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: perf-${{ hashFiles('Cargo.lock') }}
+
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest
+
+      - name: Search performance gate
+        run: >
+          cargo nextest run -p sl-infra-sqlite --release --locked
+          --profile ci --run-ignored only -E 'test(nfr_per_001)'
+
+  ui:
+    name: ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - run: pnpm -C ui install --frozen-lockfile
+      - run: pnpm -C ui lint
+      - run: pnpm -C ui check
+      - run: pnpm -C ui test
+      # Includes the bundle budget (architecture section 5).
+      - run: pnpm -C ui build

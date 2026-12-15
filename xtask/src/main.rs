@@ -6,6 +6,7 @@ mod check_deps;
 mod check_migrations;
 mod ci;
 mod codegen;
+mod release;
 mod seed_export;
 
 fn main() {
@@ -16,6 +17,7 @@ fn main() {
         "check-migrations" => check_migrations::run(),
         "ci" => ci::run(),
         "codegen" => codegen::run(&args[1..]),
+        "release" => release::run_release(&args[1..]),
         "seed-export" => seed_export::run(&args[1..]),
         "help" | "--help" | "-h" => {
             print_help();
@@ -44,6 +46,8 @@ fn print_help() {
          \x20 check-migrations  verify applied migrations are unchanged since main\n\
          \x20 ci                run local CI (fmt, clippy, check-deps, check-migrations,\n\
          \x20                   seed-export --check, nextest)\n\
+         \x20 release          build UI + sl-server + sl-cli and package for this OS into\n\
+         \x20                   target/release-artifacts/ (--dry-run, --skip-ui, --version <v>)\n\
          \x20 seed-export       regenerate the seed fixture (--check: only verify it)\n"
     );
 }

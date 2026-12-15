@@ -5,3 +5,6 @@
 CHECKSUMS text eol=lf
 # The seed fixture is compared byte for byte by the exporter check.
 fixtures/seed/*.json text eol=lf
+*.snap text eol=lf
+ui/src/lib/api/generated/** text eol=lf
+*.sh text eol=lf

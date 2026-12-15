@@ -1914,6 +1914,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "cargo_metadata",
+ "hex",
+ "sha2",
  "sl-app",
  "sl-contract",
 ]
