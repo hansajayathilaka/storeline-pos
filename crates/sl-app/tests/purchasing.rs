@@ -323,9 +323,13 @@ fn f13_ac_003_the_second_line_takes_the_first_lines_discount_and_margin() {
         vec![first, second],
         GrnPaymentType::Credit,
     );
-    assert_eq!(saved.lines[0].discount_bp, 1_000);
+    assert_eq!(saved.lines[0].discount_bp, Some(1_000));
     assert_eq!(saved.lines[0].margin_bp, 3_500);
-    assert_eq!(saved.lines[1].discount_bp, 1_000, "discount from line 1");
+    assert_eq!(
+        saved.lines[1].discount_bp,
+        Some(1_000),
+        "discount from line 1"
+    );
     assert_eq!(saved.lines[1].margin_bp, 3_500, "margin from line 1");
     assert_eq!(saved.lines[1].unit_cost, Some(18_000));
     // Cost 180.00 at 35 % is 243.00 → 243 → 240 (retail rounding), i.e. Rs 240.00.
@@ -1703,4 +1707,431 @@ fn f13_fr_020_a_return_draft_is_checked_for_back_dating() {
         )),
         ErrorCode::Forbidden
     );
+}
+
+fn account_of(t: &TestApp, code: &str) -> i64 {
+    t.sql(|c| {
+        c.query_row("SELECT id FROM gl_accounts WHERE code = ?1", [code], |r| {
+            r.get(0)
+        })
+    })
+}
+
+/// An extra cost paid to another account (`OTHER`).
+fn extra_to(account: i64, amount: i64) -> sl_contract::dto::GrnExtraCostInput {
+    sl_contract::dto::GrnExtraCostInput {
+        description: "Carriage".into(),
+        amount,
+        payable_to: sl_contract::dto::ExtraCostPayee::Other,
+        payee_supplier_id: None,
+        gl_account_id: Some(account),
+    }
+}
+
+/// A role that receives stock but cannot see costs (no `items.view_cost`), and its user.
+fn restricted_receiver(f: &Fx) -> Ctx {
+    create_role(f, "RECV", &["stock.receive", "stock.view"]);
+    f.t.create_user(&f.owner, "RCV1", "RECV", "4444");
+    f.t.login("RCV1", "rcv1-pass").unwrap()
+}
+
+#[test]
+fn f13_fr_006_an_extra_cost_cannot_credit_a_control_account() {
+    // MAJOR 1: a GRN that credited AP or inventory directly would break IC-4 and IC-6.
+    // The draft refuses it on save, and a row written past the service is refused at
+    // posting. An expense account is still accepted.
+    let f = fx();
+    let item = new_item(&f, "extra-control", 0);
+    for control in ["2000", "1300"] {
+        let account = account_of(&f.t, control);
+        let d = draft(&f, &f.sk, &format!("extra-{control}"));
+        let saved = f.t.app.grn_save_draft(
+            &f.sk,
+            GrnSaveDraftRequest {
+                grn_id: d.id,
+                supplier_id: f.supplier,
+                business_date: Some("2026-12-15".into()),
+                supplier_invoice_no: Some(format!("CTRL-{control}")),
+                supplier_invoice_date: None,
+                supplier_invoice_total: None,
+                payment_type: GrnPaymentType::Credit,
+                notes: None,
+                lines: vec![line(item, 1_000, 5_000)],
+                extra_costs: vec![extra_to(account, 300)],
+            },
+        );
+        assert_eq!(
+            code_of(saved),
+            ErrorCode::Validation,
+            "save, control {control}"
+        );
+
+        // Past the service: the row is written into the draft and posting must refuse it.
+        save(
+            &f,
+            &f.sk,
+            d.id,
+            &format!("CTRL-{control}"),
+            vec![line(item, 1_000, 5_000)],
+            GrnPaymentType::Credit,
+        );
+        f.t.sql(|c| {
+            c.execute(
+                &format!(
+                    "INSERT INTO grn_extra_costs (grn_id, description, amount, payable_to, gl_account_id)
+                     VALUES ({}, 'Carriage', 300, 'OTHER', {account})",
+                    d.id
+                ),
+                [],
+            )
+            .map(|_| ())
+        });
+        assert_eq!(
+            code_of(post(&f, &f.mgr, d.id, &format!("ctrl-{control}"), vec![])),
+            ErrorCode::Validation,
+            "post, control {control}"
+        );
+        assert_eq!(
+            f.t.sql(
+                |c| c.query_row("SELECT status FROM grns WHERE id = ?1", [d.id], |r| r
+                    .get::<_, String>(0))
+            ),
+            "DRAFT"
+        );
+    }
+    assert_eq!(ap_rows(&f.t, "GRN"), 0, "nothing was posted");
+    assert_eq!(gl_balance(&f.t, "2000"), 0);
+    assert_eq!(gl_balance(&f.t, "1300"), 0);
+    assert_integrity(&f.t.db).unwrap();
+
+    // Another payee (accrued expenses, 2400: a liability that is not a control account)
+    // takes the extra cost: it is credited there.
+    let accrued = account_of(&f.t, "2400");
+    let d = draft(&f, &f.sk, "extra-freight");
+    f.t.app
+        .grn_save_draft(
+            &f.sk,
+            GrnSaveDraftRequest {
+                grn_id: d.id,
+                supplier_id: f.supplier,
+                business_date: Some("2026-12-15".into()),
+                supplier_invoice_no: Some("FREIGHT-1".into()),
+                supplier_invoice_date: None,
+                supplier_invoice_total: None,
+                payment_type: GrnPaymentType::Credit,
+                notes: None,
+                lines: vec![line(item, 1_000, 5_000)],
+                extra_costs: vec![extra_to(accrued, 300)],
+            },
+        )
+        .unwrap();
+    post(&f, &f.mgr, d.id, "freight", vec![]).unwrap();
+    assert_eq!(
+        gl_balance(&f.t, "2400"),
+        -300,
+        "the carriage is owed to the payee"
+    );
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f13_fr_011_a_reversed_grn_prints_as_reversed_and_counts_no_copy() {
+    // MINOR: printing a reversed GRN failed, because the immutability trigger refuses
+    // a change to a REVERSED GRN. It now prints REVERSED and counts no copy.
+    let f = fx();
+    let item = new_item(&f, "print-rev", 0);
+    let g = receive(&f, "print-rev", "PRINT-1", vec![line(item, 1_000, 4_000)]);
+    let id = g.grn.id;
+    assert_eq!(
+        f.t.app
+            .grn_print(&f.mgr, GrnIdRequest { grn_id: id })
+            .unwrap()
+            .copy_no,
+        1
+    );
+    f.t.app
+        .grn_reverse(
+            &f.mgr,
+            GrnReverseRequest {
+                client_request_id: "rev-print".into(),
+                grn_id: id,
+                reason: "Wrong supplier".into(),
+                business_date: None,
+            },
+        )
+        .unwrap();
+    let after =
+        f.t.app
+            .grn_print(&f.mgr, GrnIdRequest { grn_id: id })
+            .unwrap();
+    assert!(
+        after.content.contains("*** REVERSED ***"),
+        "{}",
+        after.content
+    );
+    assert_eq!(after.copy_no, 1, "a reversed GRN is not a counted copy");
+    let printed: i64 = f.t.sql(|c| {
+        c.query_row("SELECT printed_count FROM grns WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })
+    });
+    assert_eq!(printed, 1);
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f13_fr_012_reversal_keeps_ic6_when_the_posting_map_moved_after_posting() {
+    // MINOR: the reversal found the inventory line by today's posting-map key. Here the
+    // key is remapped after the GRN posts, and the reversal must still take the inventory
+    // line by its control kind, so the inventory account stays equal to stock (IC-6).
+    // The scenario is the fractional-cost one above, where the reversed value can differ
+    // by a cent from the GRN's own debit.
+    let f = fx();
+    let item = new_item(&f, "remap-ic6", 0);
+    let first = receive_dated(&f, &f.mgr, "remap-a", "2026-12-01", item, 1_500, 333);
+    let second = receive_dated(&f, &f.mgr, "remap-b", "2026-12-03", item, 1_500, 333);
+    let pr =
+        f.t.app
+            .purchase_return_from_grn(
+                &f.mgr,
+                PurchaseReturnFromGrnRequest {
+                    client_request_id: "pr-remap".into(),
+                    grn_id: first.grn.id,
+                    business_date: Some("2026-12-15".into()),
+                },
+            )
+            .unwrap();
+    f.t.app
+        .purchase_return_save_draft(
+            &f.mgr,
+            PurchaseReturnSaveDraftRequest {
+                return_id: pr.id,
+                business_date: None,
+                reason: "Short supply".into(),
+                refund_type: RefundType::Payable,
+                notes: None,
+                lines: vec![PurchaseReturnLineInput {
+                    grn_line_id: Some(first.grn.lines[0].id),
+                    item_id: item,
+                    qty: 500,
+                }],
+            },
+        )
+        .unwrap();
+    f.t.app
+        .purchase_return_post(
+            &f.mgr,
+            PurchaseReturnPostRequest {
+                client_request_id: "post-pr-remap".into(),
+                return_id: pr.id,
+                acknowledged_warnings: vec![],
+                approval_token: None,
+            },
+        )
+        .unwrap();
+    // The GRN.INVENTORY key now points at a plain asset (the go-live check refuses this).
+    f.t.sql(|c| {
+        c.execute(
+            "UPDATE posting_map SET account_id = (SELECT id FROM gl_accounts WHERE code = '1500')
+             WHERE event_key = 'GRN.INVENTORY' AND qualifier IS NULL",
+            [],
+        )
+        .map(|_| ())
+    });
+    f.t.app
+        .grn_reverse(
+            &f.mgr,
+            GrnReverseRequest {
+                client_request_id: "rev-remap".into(),
+                grn_id: second.grn.id,
+                reason: "Entered twice".into(),
+                business_date: None,
+            },
+        )
+        .unwrap();
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f13_sec_009_supplier_price_and_discount_are_absent_without_items_view_cost() {
+    // MINOR: the supplier price and discount are purchase costs (SEC-009): absent in the
+    // GRN, the register and the printed copy without items.view_cost.
+    let f = fx();
+    let item = new_item(&f, "sec9-price", 0);
+    let mut priced = line(item, 1_000, 4_000);
+    priced.discount_bp = Some(1_000);
+    let g = receive(&f, "sec9-price", "INV-SEC9P", vec![priced]);
+    let rcv = restricted_receiver(&f);
+    let id = g.grn.id;
+
+    let hidden = f.t.app.grn_get(&rcv, GrnIdRequest { grn_id: id }).unwrap();
+    assert_eq!(hidden.lines[0].supplier_price, None);
+    assert_eq!(hidden.lines[0].discount_bp, None);
+    let reg =
+        f.t.app
+            .grn_register(
+                &rcv,
+                GrnRegisterRequest {
+                    from: "2026-12-01".into(),
+                    to: "2026-12-31".into(),
+                    supplier_id: None,
+                },
+            )
+            .unwrap();
+    assert_eq!(reg.rows[0].supplier_price, None);
+    assert_eq!(reg.rows[0].discount_bp, None);
+    let printed =
+        f.t.app
+            .grn_print(&rcv, GrnIdRequest { grn_id: id })
+            .unwrap();
+    assert!(!printed.content.contains("40.00"), "{}", printed.content);
+
+    let shown =
+        f.t.app
+            .grn_get(&f.mgr, GrnIdRequest { grn_id: id })
+            .unwrap();
+    assert_eq!(shown.lines[0].supplier_price, Some(4_000));
+    assert_eq!(shown.lines[0].discount_bp, Some(1_000));
+    let reg_mgr =
+        f.t.app
+            .grn_register(
+                &f.mgr,
+                GrnRegisterRequest {
+                    from: "2026-12-01".into(),
+                    to: "2026-12-31".into(),
+                    supplier_id: None,
+                },
+            )
+            .unwrap();
+    assert_eq!(reg_mgr.rows[0].supplier_price, Some(4_000));
+    assert!(
+        f.t.app
+            .grn_print(&f.mgr, GrnIdRequest { grn_id: id })
+            .unwrap()
+            .content
+            .contains("40.00")
+    );
+}
+
+#[test]
+fn f13_sec_009_a_restricted_user_resaving_a_draft_keeps_its_stored_price() {
+    // MINOR: a user who cannot see the price re-saves a draft without it. The stored
+    // price and discount of the same line are kept, not re-priced from the item.
+    let f = fx();
+    let item = new_item(&f, "sec9-resave", 0);
+    let rcv = restricted_receiver(&f);
+    let d = draft(&f, &rcv, "sec9-resave");
+    let mut priced = line(item, 1_000, 4_000);
+    priced.discount_bp = Some(1_000);
+    f.t.app
+        .grn_save_draft(
+            &rcv,
+            GrnSaveDraftRequest {
+                grn_id: d.id,
+                supplier_id: f.supplier,
+                business_date: Some("2026-12-15".into()),
+                supplier_invoice_no: Some("RESAVE-1".into()),
+                supplier_invoice_date: None,
+                supplier_invoice_total: None,
+                payment_type: GrnPaymentType::Credit,
+                notes: None,
+                lines: vec![priced],
+                extra_costs: vec![],
+            },
+        )
+        .unwrap();
+    let bare = GrnLineInput {
+        item_id: item,
+        qty: 1_000,
+        supplier_price: None,
+        discount_bp: None,
+        margin_bp: None,
+        selling_price: None,
+        update_price: None,
+        label_qty: None,
+    };
+    f.t.app
+        .grn_save_draft(
+            &rcv,
+            GrnSaveDraftRequest {
+                grn_id: d.id,
+                supplier_id: f.supplier,
+                business_date: Some("2026-12-15".into()),
+                supplier_invoice_no: Some("RESAVE-1".into()),
+                supplier_invoice_date: None,
+                supplier_invoice_total: None,
+                payment_type: GrnPaymentType::Credit,
+                notes: None,
+                lines: vec![bare],
+                extra_costs: vec![],
+            },
+        )
+        .unwrap();
+    let seen =
+        f.t.app
+            .grn_get(&f.mgr, GrnIdRequest { grn_id: d.id })
+            .unwrap();
+    assert_eq!(seen.lines[0].supplier_price, Some(4_000));
+    assert_eq!(seen.lines[0].discount_bp, Some(1_000));
+}
+
+#[test]
+fn f13_fr_012_a_reversed_grn_leaves_no_open_payables() {
+    // MINOR: the reversal's row offsets the GRN's rows, but the open-items list showed
+    // both sides. A reversed GRN's rows are dead: none is open, and the balance is zero.
+    let f = fx();
+    let item = new_item(&f, "open-rev", 0);
+    let d = draft(&f, &f.sk, "open-rev");
+    f.t.app
+        .grn_save_draft(
+            &f.sk,
+            GrnSaveDraftRequest {
+                grn_id: d.id,
+                supplier_id: f.supplier,
+                business_date: Some("2026-12-15".into()),
+                supplier_invoice_no: Some("OPEN-1".into()),
+                supplier_invoice_date: None,
+                supplier_invoice_total: None,
+                payment_type: GrnPaymentType::Credit,
+                notes: None,
+                lines: vec![line(item, 1_000, 5_000)],
+                extra_costs: vec![supplier_extra(300)],
+            },
+        )
+        .unwrap();
+    let g = post(&f, &f.mgr, d.id, "open-rev", vec![]).unwrap();
+    let before =
+        f.t.app
+            .supplier_payables_get(
+                &f.owner,
+                sl_contract::parties::SupplierIdRequest { id: f.supplier },
+            )
+            .unwrap();
+    assert_eq!(
+        before.open_items.len(),
+        2,
+        "the goods and the freight are owed"
+    );
+    assert_eq!(before.balance, 5_300);
+    f.t.app
+        .grn_reverse(
+            &f.mgr,
+            GrnReverseRequest {
+                client_request_id: "rev-open".into(),
+                grn_id: g.grn.id,
+                reason: "Duplicate".into(),
+                business_date: None,
+            },
+        )
+        .unwrap();
+    let after =
+        f.t.app
+            .supplier_payables_get(
+                &f.owner,
+                sl_contract::parties::SupplierIdRequest { id: f.supplier },
+            )
+            .unwrap();
+    assert!(after.open_items.is_empty(), "{:?}", after.open_items);
+    assert_eq!(after.balance, 0);
+    assert_integrity(&f.t.db).unwrap();
 }

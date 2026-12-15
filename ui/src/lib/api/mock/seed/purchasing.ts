@@ -48,7 +48,7 @@ function roundDiv(numerator: number, denominator: number): number {
 }
 
 function totalsOf(lines: GrnLine[], extraCosts: GrnExtraCost[]): GrnTotals {
-  const gross = lines.reduce((a, l) => a + roundDiv(l.qty * l.supplier_price, 1000), 0);
+  const gross = lines.reduce((a, l) => a + roundDiv(l.qty * (l.supplier_price ?? 0), 1000), 0);
   const net_total = lines.reduce((a, l) => a + l.value, 0);
   const extra_cost_total = extraCosts.reduce((a, e) => a + e.amount, 0);
   return {

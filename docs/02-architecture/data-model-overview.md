@@ -49,7 +49,7 @@ every posted document ─► journal_entries 1─* journal_lines ─► gl_accou
 
 ## 3. Source references
 
-Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `cheque_events`, `commission_entries`) carry `source_type` + `source_id` + `source_line_id`. Every entry links back to its document. `ap_entries` has a partial unique index on (`doc_type`, `doc_id`, `supplier_id`) for `GRN` and `PURCHASE_RETURN` rows (migration 0020): one goods payable per document and supplier.
+Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `cheque_events`, `commission_entries`) carry `source_type` + `source_id` + `source_line_id`. Every entry links back to its document. `ap_entries` has a partial unique index on (`doc_type`, `doc_id`, `supplier_id`) for `GRN` and `PURCHASE_RETURN` rows (migration 0020): one goods payable per document and supplier. A POSTED `grns` row keeps its `journal_entry_id` and reversal columns (migration 0021); the reversal sets them once on POSTED → REVERSED.
 
 ## 4. Integrity checks (F20)
 

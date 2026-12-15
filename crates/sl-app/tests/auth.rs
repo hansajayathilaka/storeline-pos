@@ -590,7 +590,9 @@ fn f01_fr_007_bound_approval_refused_for_another_entity() {
 
 #[test]
 fn sec_003_parallel_wrong_attempts_cannot_bypass_lockout() {
-    let t = TestApp::new();
+    // A file database, as in production: the in-memory one returns SQLITE_LOCKED to a
+    // reader that meets the writer, which the busy timeout does not retry (flaky).
+    let t = TestApp::on_disk();
     let (owner, _) = t.setup_owner();
     t.create_user(&owner, "CASH1", "CASHIER", "1111");
 

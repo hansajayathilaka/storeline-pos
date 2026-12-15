@@ -4,7 +4,8 @@
   import { t } from '../i18n';
 
   interface Props {
-    value: number;
+    /** `null` when the value is hidden (a cost the user may not see, SEC-009): shown blank. */
+    value: number | null;
     onchange: (value: number) => void;
     onenter?: () => void;
     disabled?: boolean;
@@ -13,7 +14,9 @@
   }
   let { value, onchange, onenter, disabled = false, label, testid }: Props = $props();
 
-  let text = $state(untrack(() => formatPct(value)));
+  const shown = (v: number | null): string => (v === null ? '' : formatPct(v));
+
+  let text = $state(untrack(() => shown(value)));
   let editing = $state(false);
   let error = $state('');
   let previous = untrack(() => value);
@@ -22,7 +25,7 @@
   $effect(() => {
     if (value !== lastValue) {
       lastValue = value;
-      if (!editing) text = formatPct(value);
+      if (!editing) text = shown(value);
     }
   });
 
@@ -30,7 +33,7 @@
     const parsed = parsePct(text);
     if (!parsed.ok) {
       error = parsed.reason === 'empty' ? '' : t(`input.error.${parsed.reason}`);
-      if (show) text = formatPct(value);
+      if (show) text = shown(value);
       return false;
     }
     error = '';
@@ -57,10 +60,10 @@
       if (commit(true)) onenter?.();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      text = formatPct(previous);
+      text = shown(previous);
       error = '';
       editing = false;
-      if (previous !== value) onchange(previous);
+      if (previous !== null && previous !== value) onchange(previous);
       (e.currentTarget as HTMLInputElement).blur();
     }
   }
@@ -79,7 +82,7 @@
     value={text}
     onfocus={() => {
       editing = true;
-      text = value === 0 ? '' : formatPct(value);
+      text = value === 0 ? '' : shown(value);
     }}
     {oninput}
     onblur={() => {

@@ -3,7 +3,12 @@
 /**
  * A GRN line as stored, with the calculated values.
  */
-export type GrnLineDetail = { id: number, line_no: number, item_id: number, item_code: string, item_description: string, unit: string, qty: number, supplier_price: number, discount_bp: number, margin_bp: number, 
+export type GrnLineDetail = { id: number, line_no: number, item_id: number, item_code: string, item_description: string, unit: string, qty: number, 
+/**
+ * Supplier price and discount are purchase costs: `null` without
+ * `items.view_cost` (SEC-009).
+ */
+supplier_price: number | null, discount_bp: number | null, margin_bp: number, 
 /**
  * The item's selling price when the line was saved.
  */

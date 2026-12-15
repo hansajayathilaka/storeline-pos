@@ -73,6 +73,7 @@ fn start(app: &mut tauri::App) {
                 data_dir.display()
             ),
         );
+        return;
     }
     // The guard must live until the process exits, so the log file is flushed.
     let log_guard = sl_host::init_file_logging(&data_dir, "desktop.log").ok();
@@ -82,6 +83,7 @@ fn start(app: &mut tauri::App) {
         Err(err) => {
             tracing::error!(error = %err, "the shop database could not be opened");
             fail_start(app, &err.to_string());
+            return;
         }
     };
     tracing::info!(
@@ -107,6 +109,7 @@ fn create_main_window(app: &mut tauri::App) {
         .cloned()
     else {
         fail_start(app, "the main window is missing from tauri.conf.json");
+        return;
     };
     let smoke = smoke_enabled();
     let built = WebviewWindowBuilder::from_config(app.handle(), &config)
@@ -194,16 +197,19 @@ fn client_label() -> String {
     format!("desktop {host}")
 }
 
-/// A start-up failure: the app is not usable, so show a native message box and exit
-/// with status 1. The database is not open in this case; the log folder may be.
-/// Tauri panics if the setup hook returns an error, so this exits directly.
-fn fail_start(app: &tauri::App, detail: &str) -> ! {
+/// A start-up failure: the app is not usable. The detail goes to stderr (the log file
+/// is not open in every case), and a native message box is shown without blocking the
+/// setup hook. The process exits with status 1 when the box is closed. The setup hook
+/// returns normally afterwards: the event loop keeps running for the dialog, and no
+/// window is created. A blocking box inside the setup hook can stall the event loop.
+fn fail_start(app: &tauri::App, detail: &str) {
     let message = format!(
         "Storeline could not start.\n\n{detail}\n\nThe log files are in the logs folder of the Storeline data folder."
     );
+    eprintln!("storeline could not start: {detail}");
+    tracing::error!(detail, "start-up failed");
     app.dialog()
         .message(message)
         .title("Storeline")
-        .blocking_show();
-    std::process::exit(1);
+        .show(|_| std::process::exit(1));
 }

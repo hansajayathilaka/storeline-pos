@@ -43,7 +43,7 @@ export function applyExtraCosts(lines: GrnLine[], extraCosts: GrnExtraCost[]): G
 
 /** Recompute the derived line fields from the four editable inputs. */
 export function normaliseGrnLine(line: GrnLine, item: Item | undefined): GrnLine {
-  const unit_cost = unitCostOf(line.supplier_price, line.discount_bp);
+  const unit_cost = unitCostOf(line.supplier_price ?? 0, line.discount_bp ?? 0);
   const previous_selling_price = line.previous_selling_price || item?.selling_price || 0;
   const selling_price = sellingFromMargin(unit_cost, line.margin_bp, previous_selling_price);
   return {
@@ -62,7 +62,10 @@ export function normaliseGrnLine(line: GrnLine, item: Item | undefined): GrnLine
 }
 
 export function computeGrnTotals(lines: GrnLine[], extraCosts: GrnExtraCost[]): GrnTotals {
-  const gross = lines.reduce((a, l) => a + divRoundHalfUp(l.qty * l.supplier_price, 1000), 0);
+  const gross = lines.reduce(
+    (a, l) => a + divRoundHalfUp(l.qty * (l.supplier_price ?? 0), 1000),
+    0,
+  );
   const net_total = lines.reduce((a, l) => a + l.value, 0);
   const extra_cost_total = extraCosts.reduce((a, e) => a + e.amount, 0);
   return {

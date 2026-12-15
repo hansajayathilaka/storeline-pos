@@ -108,7 +108,9 @@ fn check_parent(tx: &dyn Tx, parent_id: i64, account_type: AccountType) -> AppRe
     Ok(())
 }
 
-/// Expected account type of each posting key, checked against the mapped account.
+/// Why a posting key cannot map to this account, or `None`. The account must exist, be
+/// active and have the key's type, and a key that posts to a control sub-ledger needs
+/// that control account (F16-FR-002).
 fn mapping_problem(tx: &dyn Tx, key: &str, account_id: i64) -> AppResult<Option<String>> {
     let spec = gl::posting_key(key).ok_or_else(|| {
         AppError::invalid(
@@ -127,7 +129,13 @@ fn mapping_problem(tx: &dyn Tx, key: &str, account_id: i64) -> AppResult<Option<
             a.account_type,
             spec.expected.as_str()
         )),
-        Some(_) => None,
+        Some(a) => match spec.control {
+            Some(kind) if a.control_kind.as_deref() != Some(kind) => Some(format!(
+                "Account {} is not the {kind} control account, which this key needs",
+                a.code
+            )),
+            _ => None,
+        },
     })
 }
 

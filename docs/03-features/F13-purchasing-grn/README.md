@@ -91,6 +91,16 @@ GRN entry (header, grid, totals, price info panel) · Quick item dialog · GRN l
 - A linked return consumes its GRN's layers before any older layer (`inventory` outbound core with `fifo::allocate_in_order`); the purchase return's cost variance is zero for a plain linked return.
 - GRN reversal takes its value from the reversed movements (see F13-FR-012).
 - GRN and purchase return payable journal lines carry `party_type = SUPPLIER` and the supplier id.
-- Totals are gated by `items.view_cost` (SEC-009): `GrnTotals` money fields are `null` without it. Line-level supplier prices are not yet gated (open for the owner: they are purchase prices, arguably costs).
+- Totals are gated by `items.view_cost` (SEC-009): `GrnTotals` money fields are `null` without it. Line-level supplier price and discount are gated the same way (`null` without `items.view_cost`, SEC-009), treating them as purchase costs.
 - Supplier payables are refused to a `stock.view`-only user.
 - Tests: `crates/sl-app/tests/purchasing.rs` (`f13_fr_010_cash_grn_with_a_supplier_extra…`, `f13_fr_021_linked_return…`, `f13_fr_012_reversing_a_grn_keeps_ic6…`, `f13_fr_020_under_block…`, `f13_sec_009…`, `f13_fr_008_*`, `f13_fr_020_a_return_draft…`), `crates/sl-infra-sqlite/tests/immutability.rs` (`f13_br_ap_entries_hold_one_goods_payable…`).
+
+## 12. Review fixes (slice 13)
+
+- An extra cost paid to `OTHER` names an account that takes manual lines: a control account is refused (it would break IC-4 or IC-6), and so is an inactive one. The draft refuses it on save, and posting refuses it again (F13-FR-006, F16-BR-002).
+- A reversed GRN prints as `*** REVERSED ***` and counts no copy (F13-FR-011).
+- Reversal finds the GRN's inventory line by its account's control kind, not by today's posting-map key (F13-FR-012).
+- The payables open items of a reversed GRN are empty: its GRN and extra-cost rows and the `GRN_REVERSAL` row are dead. The balance is unchanged (F13-FR-010).
+- Without `items.view_cost`, a draft save that omits a line's price or discount keeps the stored value of the same line.
+- Migration `0021_grn_link_guards.sql`: the journal links of a POSTED GRN are frozen. The reversal sets the reversal columns on its one transition.
+- Tests: `crates/sl-app/tests/purchasing.rs` (`f13_fr_006_an_extra_cost_cannot_credit_a_control_account`, `f13_fr_011_a_reversed_grn…`, `f13_fr_012_reversal_keeps_ic6…`, `f13_fr_012_a_reversed_grn_leaves…`, `f13_sec_009_supplier_price…`, `f13_sec_009_a_restricted_user…`), `crates/sl-infra-sqlite/tests/immutability.rs` (`f13_fr_010_posted_grn_keeps_its_journal_links`).

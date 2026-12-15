@@ -12,6 +12,7 @@ use crate::ctx::{Actor, Ctx};
 use crate::error::{AppError, AppResult};
 use crate::gl_entries::document_date;
 use crate::inventory::{self, Issue, NegativeGate, Receipt, Source, movement_lines, post_journal};
+use crate::ledger;
 use crate::number_series::allocate_number;
 use crate::ports::{CountLineRow, CountRow, CountScopeFilter, NewCount, NewCountLine, Tx};
 use sl_contract::ErrorCode;
@@ -553,6 +554,10 @@ impl App {
                     }
                     let zero = req.uncounted == UncountedMode::Zero;
                     let opening = count.mode == "OPENING";
+                    // Checked before any movement: a zero-value gain or loss posts no journal,
+                    // so `post_journal` would not refuse a closed period (F16-FR-011).
+                    let period = ledger::period_for_date(tx, date, &at, actor.user_id)?;
+                    ledger::require_open(&period)?;
                     let number = allocate_number(tx, "CNT", date.to_time().year())?;
 
                     let mut gain = 0i64;

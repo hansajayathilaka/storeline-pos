@@ -4,7 +4,8 @@
   import { t } from '../i18n';
 
   interface Props {
-    value: number;
+    /** `null` when the value is hidden (a cost the user may not see, SEC-009): shown blank. */
+    value: number | null;
     onchange: (value: number) => void;
     onenter?: () => void;
     allowNegative?: boolean;
@@ -24,7 +25,9 @@
     autofocus = false,
   }: Props = $props();
 
-  let text = $state(untrack(() => formatAmount(value)));
+  const shown = (v: number | null): string => (v === null ? '' : formatAmount(v));
+
+  let text = $state(untrack(() => shown(value)));
   let editing = $state(false);
   let error = $state('');
   let previous = untrack(() => value);
@@ -33,7 +36,7 @@
   $effect(() => {
     if (value !== lastValue) {
       lastValue = value;
-      if (!editing) text = formatAmount(value);
+      if (!editing) text = shown(value);
     }
   });
 
@@ -45,7 +48,7 @@
     const parsed = parseMoney(text, { allowNegative });
     if (!parsed.ok) {
       if (parsed.reason !== 'empty') error = reason(parsed);
-      if (show) text = formatAmount(value);
+      if (show) text = shown(value);
       return false;
     }
     error = '';
@@ -77,10 +80,10 @@
       if (commit(true)) onenter?.();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      text = formatAmount(previous);
+      text = shown(previous);
       error = '';
       editing = false;
-      if (previous !== value) onchange(previous);
+      if (previous !== null && previous !== value) onchange(previous);
       (e.currentTarget as HTMLInputElement).blur();
     }
   }
@@ -101,7 +104,7 @@
     value={text}
     onfocus={(e) => {
       editing = true;
-      text = value === 0 ? '' : formatAmount(value);
+      text = value === 0 ? '' : shown(value);
       if (autofocus) e.currentTarget.select();
     }}
     {oninput}

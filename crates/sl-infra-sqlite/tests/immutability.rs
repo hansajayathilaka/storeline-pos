@@ -288,6 +288,86 @@ fn post_grn(c: &Connection) {
     );
 }
 
+/// A fiscal year, a period and two journal entries (1 posts a GRN, 2 reverses it).
+fn journal_entries(c: &Connection) {
+    allowed(
+        c,
+        &format!(
+            "INSERT INTO fiscal_years (id, name, start_date, end_date, created_at, created_by)
+             VALUES (1, 'FY2026', '2026-01-01', '2026-12-31', '{TS}', 1)"
+        ),
+    );
+    allowed(
+        c,
+        &format!(
+            "INSERT INTO gl_periods (id, fiscal_year_id, period_no, start_date, end_date, created_at, created_by)
+             VALUES (1, 1, 12, '2026-12-01', '2026-12-31', '{TS}', 1)"
+        ),
+    );
+    for (id, number) in [(1, "JE-000001"), (2, "JE-000002")] {
+        allowed(
+            c,
+            &format!(
+                "INSERT INTO journal_entries (id, number, business_date, period_id, source_type, narration, created_by, created_at)
+                 VALUES ({id}, '{number}', '2026-12-14', 1, 'GRN', 'GRN test', 1, '{TS}')"
+            ),
+        );
+    }
+}
+
+/// Migration 0021: a posted GRN's journal links are frozen; the reversal sets its own.
+#[test]
+fn f13_fr_010_posted_grn_keeps_its_journal_links() {
+    let db = setup();
+    db.write(|c| {
+        journal_entries(c);
+        allowed(
+            c,
+            &format!(
+                "INSERT INTO grns (id, business_date, supplier_id, supplier_name, supplier_invoice_no,
+                                   payment_type, status, created_at, created_by)
+                 VALUES (1, '2026-12-14', 1, 'Parts Supplier', 'S-1', 'CREDIT', 'DRAFT', '{TS}', 1)"
+            ),
+        );
+        // The posting itself sets the journal link on the DRAFT -> POSTED change.
+        allowed(
+            c,
+            &format!(
+                "UPDATE grns SET status = 'POSTED', number = 'GRN-000001', posted_at = '{TS}',
+                                 posted_by = 1, journal_entry_id = 1 WHERE id = 1"
+            ),
+        );
+        refused(c, "UPDATE grns SET journal_entry_id = 2 WHERE id = 1");
+        refused(c, "UPDATE grns SET journal_entry_id = NULL WHERE id = 1");
+        refused(
+            c,
+            &format!(
+                "UPDATE grns SET reversal_journal_entry_id = 2, reversed_at = '{TS}', reversed_by = 1,
+                                 reversal_reason = 'early' WHERE id = 1"
+            ),
+        );
+        // A REVERSED change needs every reversal column, not only the status.
+        refused(c, "UPDATE grns SET status = 'REVERSED' WHERE id = 1");
+        refused(
+            c,
+            &format!(
+                "UPDATE grns SET status = 'REVERSED', reversal_journal_entry_id = 2, reversed_at = '{TS}',
+                                 reversed_by = 1 WHERE id = 1"
+            ),
+        );
+        allowed(
+            c,
+            &format!(
+                "UPDATE grns SET status = 'REVERSED', reversal_journal_entry_id = 2, reversed_at = '{TS}',
+                                 reversed_by = 1, reversal_reason = 'Returned unopened' WHERE id = 1"
+            ),
+        );
+        refused(c, "UPDATE grns SET journal_entry_id = 1 WHERE id = 1");
+        Ok(())
+    })
+    .unwrap();
+}
+
 #[test]
 fn f13_fr_012_posted_grn_is_immutable() {
     let db = setup();
@@ -323,8 +403,16 @@ fn f13_fr_012_posted_grn_is_immutable() {
         allowed(c, "UPDATE grns SET printed_count = 1 WHERE id = 1");
         refused(c, "UPDATE grns SET printed_count = 0 WHERE id = 1");
 
-        // POSTED -> REVERSED, then frozen.
-        allowed(c, "UPDATE grns SET status = 'REVERSED' WHERE id = 1");
+        // POSTED -> REVERSED sets the reversal's journal, time, user and reason (0021).
+        journal_entries(c);
+        refused(c, "UPDATE grns SET status = 'REVERSED' WHERE id = 1");
+        allowed(
+            c,
+            &format!(
+                "UPDATE grns SET status = 'REVERSED', reversal_journal_entry_id = 2, reversed_at = '{TS}',
+                                 reversed_by = 1, reversal_reason = 'Returned unopened' WHERE id = 1"
+            ),
+        );
         refused(c, "UPDATE grns SET status = 'POSTED' WHERE id = 1");
         refused(c, "UPDATE grns SET printed_count = 2 WHERE id = 1");
         refused(c, "DELETE FROM grns WHERE id = 1");

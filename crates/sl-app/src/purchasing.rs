@@ -27,6 +27,7 @@ use sl_contract::permissions::{
     STOCK_RECEIVE_POST, STOCK_RECEIVE_REVERSE, STOCK_VIEW,
 };
 use sl_domain::date::DateYmd;
+use sl_domain::gl::{self, PostingFlags};
 use sl_domain::money::Money;
 use sl_domain::pct::Pct;
 use sl_domain::pricing::RetailRounding;
@@ -299,6 +300,24 @@ fn landed_unit(landed: i64, qty: i64) -> i64 {
     i64::try_from(num / (2 * q)).unwrap_or(0)
 }
 
+/// Why an account cannot take an extra cost paid to "OTHER" (F13-FR-006), or `None`.
+/// The rule is the manual-line rule (F16-BR-002): a control account is system-only, so
+/// a GRN may not credit AP or inventory directly, which would break IC-4 and IC-6. An
+/// inactive account takes no postings. It is checked when the draft is saved and again
+/// when the GRN is posted, so a row written past the service is still refused.
+fn extra_cost_account_problem(tx: &dyn Tx, account_id: i64) -> AppResult<Option<String>> {
+    let Some(account) = tx.gl().account(account_id)? else {
+        return Ok(Some("GL account not found".to_string()));
+    };
+    Ok(gl::manual_line_allowed(PostingFlags {
+        is_control: account.is_control,
+        allow_manual: account.allow_manual,
+        is_active: account.is_active,
+    })
+    .err()
+    .map(|e| format!("Account {} cannot take an extra cost: {e}", account.code)))
+}
+
 fn new_extras(
     tx: &dyn Tx,
     supplier_id: i64,
@@ -334,8 +353,12 @@ fn new_extras(
                         "Choose the account an extra cost is paid to",
                     )
                 })?;
-                if tx.gl().account(account)?.is_none() {
-                    return Err(AppError::not_found("GL account not found"));
+                if let Some(problem) = extra_cost_account_problem(tx, account)? {
+                    return Err(AppError::invalid(
+                        "extra_costs",
+                        "ACCOUNT_NOT_ALLOWED",
+                        problem,
+                    ));
                 }
                 (None, Some(account))
             }
@@ -424,8 +447,8 @@ fn line_detail(l: &GrnLineRow, show: bool) -> AppResult<GrnLineDetail> {
         item_description: l.item_description.clone(),
         unit: l.unit.clone(),
         qty: l.qty,
-        supplier_price: l.supplier_price,
-        discount_bp: i32::try_from(l.discount_bp).unwrap_or(0),
+        supplier_price: show.then_some(l.supplier_price),
+        discount_bp: show.then(|| i32::try_from(l.discount_bp).unwrap_or(0)),
         margin_bp: i32::try_from(l.margin_bp).unwrap_or(0),
         previous_selling_price: l.previous_selling_price,
         selling_price: l.selling_price,
@@ -543,6 +566,18 @@ pub(crate) fn check_grn(tx: &dyn Tx, row: &GrnRow, show: bool) -> AppResult<Chec
             });
         }
     }
+    // Repeats the save-time check: a GRN posts only to accounts that take manual lines.
+    for c in &extras {
+        if c.payable_to == "OTHER" {
+            let problem = match c.gl_account_id {
+                Some(account) => extra_cost_account_problem(tx, account)?,
+                None => Some("Choose the account an extra cost is paid to".to_string()),
+            };
+            if let Some(problem) = problem {
+                errors.push(field_error("extra_costs", "ACCOUNT_NOT_ALLOWED", &problem));
+            }
+        }
+    }
     let values: Vec<Money> = lines.iter().map(|l| Money(l.value)).collect();
     let extra_total: i64 = extras.iter().map(|e| e.amount).sum();
     if extra_total > 0
@@ -653,10 +688,22 @@ impl App {
             tx.suppliers()
                 .get(req.id)?
                 .ok_or_else(|| AppError::not_found("Supplier not found"))?;
-            let open_items = tx
-                .purchasing()
-                .ap_entries(req.id)?
+            let entries = tx.purchasing().ap_entries(req.id)?;
+            // A reversed GRN's rows net to zero: its GRN and extra-cost rows and the
+            // GRN_REVERSAL row that offsets them are all dead, so none is open. (An
+            // allocation cannot close them: `ap_allocations` takes positive amounts only.)
+            let reversed: std::collections::BTreeSet<i64> = entries
+                .iter()
+                .filter(|e| e.doc_type == "GRN_REVERSAL")
+                .map(|e| e.doc_id)
+                .collect();
+            let open_items = entries
                 .into_iter()
+                .filter(|e| match e.doc_type.as_str() {
+                    "GRN_REVERSAL" => false,
+                    "GRN" | "GRN_EXTRA_COST" => !reversed.contains(&e.doc_id),
+                    _ => true,
+                })
                 .map(|e| ApOpenItem {
                     id: e.id,
                     business_date: e.business_date,
@@ -729,7 +776,21 @@ impl App {
                     crate::gl_entries::check_document_date(self, &actor, "business_date", date)?
                         .format();
             }
-            let resolved = resolve_lines(tx, &req.lines, rounding(tx)?)?;
+            // A user without items.view_cost cannot read the draft's prices, so a save
+            // that omits them keeps the stored price and discount of the same line (same
+            // position and item) instead of re-pricing it from the item's defaults.
+            let mut input = req.lines;
+            if !show {
+                let stored = tx.purchasing().grn_lines(row.id)?;
+                for (line, prev) in input.iter_mut().zip(&stored) {
+                    if line.item_id == prev.item_id {
+                        line.supplier_price = line.supplier_price.or(Some(prev.supplier_price));
+                        line.discount_bp =
+                            line.discount_bp.or(i32::try_from(prev.discount_bp).ok());
+                    }
+                }
+            }
+            let resolved = resolve_lines(tx, &input, rounding(tx)?)?;
             let extras = new_extras(tx, supplier.id, &req.extra_costs)?;
             let (gross, discount, net, extra, tax, grand) = totals_of(&resolved, &extras)?;
             row.supplier_id = supplier.id;
@@ -1256,11 +1317,30 @@ impl App {
                     .gl()
                     .entry(row.journal_entry_id.ok_or_else(|| AppError::internal("posted GRN without journal"))?)?
                     .ok_or_else(|| AppError::internal("GRN journal is missing"))?;
-                let inventory_account = ledger::event_account(tx, "GRN.INVENTORY")?;
+                // The GRN's inventory line is the debit on the INVENTORY control account, so
+                // its reversal is a credit there. It is found by the account's control kind,
+                // not by today's posting map, which may have changed since the GRN posted
+                // (MINOR: a remapped key left the inventory line at its old value, IC-6).
                 let mut reversal_lines = ledger::reversed_lines(tx, &original)?;
-                for l in reversal_lines.iter_mut() {
-                    if l.account == LineAccount::Id(inventory_account) {
-                        l.credit = Money(inventory_out);
+                let mut inventory_lines = Vec::new();
+                for (index, l) in reversal_lines.iter().enumerate() {
+                    if let LineAccount::Id(account) = &l.account
+                        && l.credit.cents() > 0
+                        && tx.gl().account(*account)?.is_some_and(|a| {
+                            a.control_kind.as_deref() == Some("INVENTORY")
+                        })
+                    {
+                        inventory_lines.push(index);
+                    }
+                }
+                match inventory_lines.as_slice() {
+                    [index] => reversal_lines[*index].credit = Money(inventory_out),
+                    // A GRN with no inventory value has no line to change.
+                    [] if inventory_out == 0 => {}
+                    _ => {
+                        return Err(AppError::internal(
+                            "GRN journal does not have exactly one inventory line",
+                        ));
                     }
                 }
                 let debits: i64 = reversal_lines.iter().map(|l| l.debit.0).sum();
@@ -1330,12 +1410,16 @@ impl App {
             let mut row = tx.purchasing().grn(req.grn_id)?.ok_or_else(not_found)?;
             let detail = grn_detail(tx, row.id, show)?;
             let content = render_grn(&detail);
-            let copy_no = if row.status == "DRAFT" {
-                1
-            } else {
-                row.printed_count += 1;
-                tx.purchasing().save_grn(&row)?;
-                row.printed_count
+            let copy_no = match row.status.as_str() {
+                "DRAFT" => 1,
+                // A reversed GRN prints as REVERSED and is not a counted copy: its
+                // `printed_count` is final (the immutability trigger refuses a change).
+                "REVERSED" => row.printed_count,
+                _ => {
+                    row.printed_count += 1;
+                    tx.purchasing().save_grn(&row)?;
+                    row.printed_count
+                }
             };
             Ok(DocumentTextResponse { content, copy_no })
         })
@@ -1375,8 +1459,8 @@ impl App {
                         item_code: r.item_code,
                         item_description: r.item_description,
                         qty: r.qty,
-                        supplier_price: r.supplier_price,
-                        discount_bp: i32::try_from(r.discount_bp).unwrap_or(0),
+                        supplier_price: show.then_some(r.supplier_price),
+                        discount_bp: show.then(|| i32::try_from(r.discount_bp).unwrap_or(0)),
                         margin_bp: i32::try_from(r.margin_bp).unwrap_or(0),
                         selling_price: r.selling_price,
                         unit_cost: show.then_some(r.unit_cost),
@@ -1421,6 +1505,9 @@ fn render_grn(d: &GrnDetail) -> String {
         .clone()
         .unwrap_or_else(|| "GRN (draft)".to_string());
     out.push_str(&format!("GOODS RECEIVED NOTE {title}\n"));
+    if d.status == GrnStatus::Reversed {
+        out.push_str("*** REVERSED ***\n");
+    }
     out.push_str(&format!(
         "Date: {}   Supplier: {}\n",
         d.business_date, d.supplier_name
@@ -1437,8 +1524,9 @@ fn render_grn(d: &GrnDetail) -> String {
             l.item_code,
             l.item_description.chars().take(30).collect::<String>(),
             qty_text(l.qty),
-            money_text(l.supplier_price),
-            pct_text(i64::from(l.discount_bp)),
+            l.supplier_price.map_or_else(String::new, money_text),
+            l.discount_bp
+                .map_or_else(String::new, |bp| pct_text(i64::from(bp))),
         ));
     }
     // Totals are costs: a copy printed for a user without items.view_cost has none.

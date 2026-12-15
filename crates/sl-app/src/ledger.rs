@@ -227,11 +227,6 @@ pub(crate) fn require_open(period: &PeriodRow) -> AppResult<()> {
 
 /// Resolve an event key through the posting map: the qualified mapping first,
 /// then the unqualified one.
-/// The account a posting key maps to, unqualified (F16 posting map).
-pub(crate) fn event_account(tx: &dyn Tx, key: &str) -> AppResult<i64> {
-    resolve_event(tx, key, None)
-}
-
 fn resolve_event(tx: &dyn Tx, key: &str, qualifier: Option<&str>) -> AppResult<i64> {
     if gl::posting_key(key).is_none() {
         return Err(AppError::internal(format!("unknown posting key {key}")));

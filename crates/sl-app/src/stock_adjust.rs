@@ -8,6 +8,7 @@ use crate::error::{AppError, AppResult};
 use crate::inventory::{
     self, Issue, NEGATIVE_STOCK, NegativeGate, Receipt, Source, movement_lines, post_journal,
 };
+use crate::ledger;
 use crate::number_series::allocate_number;
 use crate::ports::{AdjustmentLineRow, AdjustmentRow, NewAdjustment, NewAdjustmentLine, Tx};
 use sl_contract::common::Warning;
@@ -330,6 +331,11 @@ impl App {
                         "business_date",
                         stored,
                     )?;
+
+                    // The period is checked before any movement is written. A zero-value
+                    // line posts no journal, so `post_journal` would not refuse a closed period.
+                    let period = ledger::period_for_date(tx, date, &at, actor.user_id)?;
+                    ledger::require_open(&period)?;
 
                     // A supervisor approval is consumed only when a token is sent.
                     let approved = match req.approval_token.as_deref() {

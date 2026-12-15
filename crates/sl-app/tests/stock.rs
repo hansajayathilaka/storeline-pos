@@ -1383,3 +1383,102 @@ fn f05_fr_031_open_stock_documents_block_the_period_close() {
         "the draft adjustment and the open count"
     );
 }
+
+/// The month of `date` (2026-06-10 style) as a period id, for closing it.
+fn period_of(f: &Fx, date: &str) -> i64 {
+    f.t.sql(|c| {
+        c.query_row(
+            "SELECT id FROM gl_periods WHERE start_date <= ?1 AND end_date >= ?1",
+            [date],
+            |r| r.get(0),
+        )
+    })
+}
+
+#[test]
+fn f05_fr_031_a_zero_value_adjustment_into_a_closed_period_is_refused() {
+    // MINOR: a zero-cost line posts no journal, and the journal was the only place the
+    // closed period was checked. The period is now checked before any movement is written.
+    let f = fx();
+    let item = new_item(&f, "zero-adj-closed", true);
+    // One unit at one cent. Issuing one thousandth of it is worth 0.001 cents: zero value.
+    receive(&f, item, 1_000, 1, "2026-06-10");
+    f.t.app
+        .periods_close(
+            &f.owner,
+            PeriodCloseRequest {
+                period_id: period_of(&f, "2026-06-10"),
+                acknowledged_warnings: vec![],
+            },
+        )
+        .unwrap();
+    let draft =
+        f.t.app
+            .stock_adjustment_create(
+                &f.mgr,
+                StockAdjustmentCreateRequest {
+                    client_request_id: "zero-adj-june".into(),
+                    reason: AdjustmentReason::Lost,
+                    business_date: Some("2026-06-10".into()),
+                    note: None,
+                    lines: vec![adj_line(item, -1)],
+                },
+            )
+            .unwrap();
+    let before = movements(&f.t, item).len();
+    let err =
+        post_adjustment(&f, &f.mgr, draft.id, "zero-adj-june-post", vec![], None).unwrap_err();
+    assert_eq!(err.code, ErrorCode::PeriodClosed);
+    assert_eq!(
+        movements(&f.t, item).len(),
+        before,
+        "no movement was written"
+    );
+    assert_eq!(balance(&f.t, item), (1_000, 1));
+    integrity_clean(&f);
+}
+
+#[test]
+fn f05_fr_023_a_zero_value_count_into_a_closed_period_is_refused() {
+    // MINOR: as the adjustment above: a zero-cost loss posts no journal. The count
+    // stays open, and no movement is written.
+    let f = fx();
+    let item = new_item(&f, "zero-count-closed", true);
+    receive(&f, item, 1_000, 1, "2026-06-10");
+    let count = create_count(
+        &f,
+        &f.sk,
+        "zero-count-june",
+        CountMode::Normal,
+        vec![item],
+        "2026-12-15",
+    );
+    // One thousandth short: a loss worth 0.001 cents, which rounds to zero.
+    enter(&f.sk, &f, count.count.id, vec![line(item, 999, None)]).unwrap();
+    f.t.app
+        .periods_close(
+            &f.owner,
+            PeriodCloseRequest {
+                period_id: period_of(&f, "2026-06-10"),
+                acknowledged_warnings: vec![],
+            },
+        )
+        .unwrap();
+    let before = movements(&f.t, item).len();
+    let err = post_count_on(
+        &f,
+        &f.mgr,
+        count.count.id,
+        "zero-count-june-post",
+        Some("2026-06-10"),
+    )
+    .unwrap_err();
+    assert_eq!(err.code, ErrorCode::PeriodClosed);
+    assert_eq!(
+        movements(&f.t, item).len(),
+        before,
+        "no movement was written"
+    );
+    assert_eq!(balance(&f.t, item), (1_000, 1));
+    integrity_clean(&f);
+}

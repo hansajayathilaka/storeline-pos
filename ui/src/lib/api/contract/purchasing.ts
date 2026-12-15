@@ -19,8 +19,10 @@ export interface GrnLine {
   description: string;
   unit: string;
   qty: Milli;
-  supplier_price: Cents;
-  discount_bp: Bp;
+  /** `null` without `items.view_cost` (SEC-009): a purchase cost. */
+  supplier_price: Cents | null;
+  /** `null` without `items.view_cost` (SEC-009). */
+  discount_bp: Bp | null;
   unit_cost: Cents;
   landed_unit_cost: Cents;
   margin_bp: Bp;

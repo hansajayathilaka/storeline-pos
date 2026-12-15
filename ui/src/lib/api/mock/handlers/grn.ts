@@ -307,7 +307,7 @@ export const grnHandlers: HandlerTable = {
         item.selling_price = line.selling_price;
       }
       item.margin_bp = marginBpOf(item.last_cost, item.selling_price);
-      item.last_supplier_discount_bp = line.discount_bp;
+      item.last_supplier_discount_bp = line.discount_bp ?? 0;
     }
 
     const supplier = ctx.db.suppliers.find((s) => s.id === draft.supplier_id);

@@ -132,3 +132,8 @@ Coverage notes against §10:
 - Reversal of an issue that left unfunded stock, and of a receipt that settled unfunded issues (refused above).
 - Count sheet printing (F05-FR-026).
 - The randomised 10,000-operation run for F05-AC-005.
+
+## 12. Review fixes (slice 13)
+
+- A stock adjustment or count checks its period before it writes any movement, so a zero-value line in a closed period is refused too: a zero-value line posts no journal, and the journal was the only place the period was checked (F05-FR-031, F05-FR-023, F16-FR-011).
+- Tests: `crates/sl-app/tests/stock.rs` (`f05_fr_031_a_zero_value_adjustment_into_a_closed_period_is_refused`, `f05_fr_023_a_zero_value_count_into_a_closed_period_is_refused`).

@@ -51,6 +51,7 @@ migration_set!(
     "0018_stock_ledger_core.sql",
     "0019_purchasing.sql",
     "0020_ap_entry_document_unique.sql",
+    "0021_grn_link_guards.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

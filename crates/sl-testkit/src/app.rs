@@ -9,7 +9,7 @@ use sl_app::{App, AppDeps, Ctx};
 use sl_contract::dto::{LoginRequest, SetupOwnerRequest, SetupOwnerResponse, UsersCreateRequest};
 use sl_domain::date::Timestamp;
 use sl_infra_sqlite::seed::{self, SeedOptions};
-use sl_infra_sqlite::{Argon2Hasher, Db, SqliteStore};
+use sl_infra_sqlite::{Argon2Hasher, Db, OpenMode, SqliteStore};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -130,6 +130,8 @@ pub struct TestApp {
     pub db: Arc<Db>,
     pub clock: Arc<FixedClock>,
     pub sink: Arc<MemorySink>,
+    /// Keeps a file database's folder alive (see [`TestApp::on_disk`]).
+    dir: Option<tempfile::TempDir>,
 }
 
 impl TestApp {
@@ -187,7 +189,26 @@ impl TestApp {
             db,
             clock,
             sink,
+            dir: None,
         }
+    }
+
+    /// Empty, migrated database in a temporary file, as the shop runs it (WAL with a
+    /// busy timeout). Tests that log in from several threads need it: an in-memory
+    /// database is shared-cache, where a reader that meets the writer gets
+    /// `SQLITE_LOCKED`, which the busy timeout does not retry.
+    ///
+    /// # Panics
+    /// When the temporary database cannot be created (test set-up only).
+    #[must_use]
+    #[allow(clippy::expect_used)]
+    pub fn on_disk() -> Self {
+        let dir = tempfile::tempdir().expect("temporary folder");
+        let db = Db::open(&dir.path().join("shop.db"), OpenMode::ReadWrite).expect("file db");
+        sl_infra_sqlite::migrate(&db).expect("migrations");
+        let mut t = Self::on(Arc::new(db));
+        t.dir = Some(dir);
+        t
     }
 
     /// Run first-run set-up; returns the Owner's context and the response.

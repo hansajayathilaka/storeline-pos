@@ -669,6 +669,67 @@ fn f16_fr_042_mapping_bank_keys_makes_posting_map_valid() {
     assert!(res.valid, "errors: {:?}", res.errors);
 }
 
+#[test]
+fn f16_fr_043_a_sub_ledger_key_needs_its_control_account() {
+    let (t, owner) = setup();
+    let map = |key: &str, account: i64| PostingMapUpdateRequest {
+        entries: vec![PostingMapEntryInput {
+            event_key: key.into(),
+            qualifier: None,
+            account_id: account,
+        }],
+    };
+    // GRN.PAYABLE is a liability, but a plain one (2300) is not the AP control account.
+    assert_eq!(
+        code_of(
+            t.app
+                .posting_map_update(&owner, map("GRN.PAYABLE", account_id(&t, "2300")))
+        ),
+        ErrorCode::Validation
+    );
+    // SALE.INVENTORY is an asset, but not the inventory control account (1500 is a plain asset).
+    assert_eq!(
+        code_of(
+            t.app
+                .posting_map_update(&owner, map("SALE.INVENTORY", account_id(&t, "1500")))
+        ),
+        ErrorCode::Validation
+    );
+    // The control accounts themselves are accepted.
+    t.app
+        .posting_map_update(&owner, map("GRN.PAYABLE", account_id(&t, "2000")))
+        .unwrap();
+    t.app
+        .posting_map_update(&owner, map("SALE.INVENTORY", account_id(&t, "1300")))
+        .unwrap();
+}
+
+#[test]
+fn f16_fr_043_validate_reports_a_sub_ledger_key_mapped_off_its_control_account() {
+    let (t, owner) = setup();
+    // The seeded mapping is right for this key (the bank keys are the only gap).
+    let before = t.app.posting_map_validate(&owner, Empty {}).unwrap();
+    assert!(!before.errors.iter().any(|e| e.field == "STOCK.INVENTORY"));
+    // A mapping changed past the service: the go-live check still reports it.
+    t.sql(|c| {
+        c.execute(
+            "UPDATE posting_map SET account_id = (SELECT id FROM gl_accounts WHERE code = '1500')
+             WHERE event_key = 'STOCK.INVENTORY' AND qualifier IS NULL",
+            [],
+        )
+        .map(|_| ())
+    });
+    let res = t.app.posting_map_validate(&owner, Empty {}).unwrap();
+    assert!(!res.valid);
+    assert!(
+        res.errors
+            .iter()
+            .any(|e| e.field == "STOCK.INVENTORY" && e.code == "MAPPING_INVALID"),
+        "{:?}",
+        res.errors
+    );
+}
+
 // ---------------------------------------------------------------- reports
 
 #[test]

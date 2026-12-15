@@ -3603,6 +3603,7 @@ dependencies = [
  "sl-domain",
  "sl-infra-print",
  "sl-infra-sqlite",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

@@ -4,4 +4,8 @@ import type { GrnStatus } from "./GrnStatus";
 /**
  * One GRN line in the register (F13 §3.4).
  */
-export type GrnRegisterRow = { grn_id: number, number: string | null, business_date: string, status: GrnStatus, supplier_name: string, supplier_invoice_no: string, item_code: string, item_description: string, qty: number, supplier_price: number, discount_bp: number, margin_bp: number, selling_price: number, unit_cost: number | null, value: number | null, };
+export type GrnRegisterRow = { grn_id: number, number: string | null, business_date: string, status: GrnStatus, supplier_name: string, supplier_invoice_no: string, item_code: string, item_description: string, qty: number, 
+/**
+ * `null` without `items.view_cost` (SEC-009), as `unit_cost` and `value`.
+ */
+supplier_price: number | null, discount_bp: number | null, margin_bp: number, selling_price: number, unit_cost: number | null, value: number | null, };

@@ -133,8 +133,10 @@ pub struct GrnLineDetail {
     pub item_description: String,
     pub unit: String,
     pub qty: i64,
-    pub supplier_price: i64,
-    pub discount_bp: i32,
+    /// Supplier price and discount are purchase costs: `null` without
+    /// `items.view_cost` (SEC-009).
+    pub supplier_price: Option<i64>,
+    pub discount_bp: Option<i32>,
     pub margin_bp: i32,
     /// The item's selling price when the line was saved.
     pub previous_selling_price: Option<i64>,
@@ -391,8 +393,9 @@ pub struct GrnRegisterRow {
     pub item_code: String,
     pub item_description: String,
     pub qty: i64,
-    pub supplier_price: i64,
-    pub discount_bp: i32,
+    /// `null` without `items.view_cost` (SEC-009), as `unit_cost` and `value`.
+    pub supplier_price: Option<i64>,
+    pub discount_bp: Option<i32>,
     pub margin_bp: i32,
     pub selling_price: i64,
     pub unit_cost: Option<i64>,
