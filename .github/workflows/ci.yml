@@ -177,6 +177,10 @@ jobs:
         with:
           key: desktop-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
 
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest
+
       # WebKitGTK and GTK for the Tauri webview (Ubuntu 24.04 runner package names).
       - name: Install Tauri system packages (Linux)
         if: runner.os == 'Linux'
