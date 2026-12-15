@@ -272,7 +272,83 @@ pub fn issue(tx: &dyn Tx, i: &Issue<'_>) -> AppResult<Option<StockPosted>> {
         i.at,
         None,
         None,
+        None,
         i.gate,
+    )
+    .map(Some)
+}
+
+/// Issue stock that prefers the layers of one earlier receipt (F05-FR-014, used by a
+/// purchase return against a GRN): those layers are consumed first, then FIFO.
+pub fn issue_layers_first(
+    tx: &dyn Tx,
+    i: &Issue<'_>,
+    preferred_movement_id: i64,
+) -> AppResult<Option<StockPosted>> {
+    let item = item_of(tx, i.item_id)?;
+    if !item.is_stock {
+        return Ok(None);
+    }
+    outbound(
+        tx,
+        &item,
+        i.kind,
+        i.qty,
+        i.business_date,
+        i.source,
+        i.party_name,
+        i.unit_price,
+        i.user_id,
+        i.at,
+        None,
+        None,
+        Some(preferred_movement_id),
+        i.gate,
+    )
+    .map(Some)
+}
+
+/// Receive stock at an exact landed value (F13-FR-006/010): `landed` cents over
+/// `qty` thousandths, split into at most two layers so the value is exact
+/// (`sl_domain::purchasing::landed_pieces`). The movement's `total_cost` is `landed`
+/// when no unfunded issue is settled. Returns `None` for a non-stock item.
+#[allow(clippy::too_many_arguments)]
+pub fn receive_landed(
+    tx: &dyn Tx,
+    item_id: i64,
+    kind: MovementKind,
+    qty: i64,
+    landed: Money,
+    business_date: DateYmd,
+    source: Source<'_>,
+    user_id: i64,
+    at: &str,
+) -> AppResult<Option<StockPosted>> {
+    let item = item_of(tx, item_id)?;
+    if !item.is_stock {
+        return Ok(None);
+    }
+    let pieces: Vec<Piece> = sl_domain::purchasing::landed_pieces(landed, sl_domain::qty::Qty(qty))
+        .map_err(|e| AppError::internal(format!("landed cost: {e:?}")))?
+        .into_iter()
+        .map(|p| Piece {
+            qty: p.qty,
+            unit_cost: p.unit_cost,
+            layer_date: business_date,
+        })
+        .collect();
+    inbound(
+        tx,
+        &item,
+        kind,
+        &pieces,
+        business_date,
+        source,
+        None,
+        None,
+        user_id,
+        at,
+        None,
     )
     .map(Some)
 }
@@ -335,6 +411,7 @@ pub fn reverse(
             at,
             Some(movement_id),
             Some(movement_id),
+            None,
             gate,
         )
     } else {
@@ -563,6 +640,7 @@ fn outbound(
     at: &str,
     reversal_of_id: Option<i64>,
     only_layers_of: Option<i64>,
+    prefer_layers_of: Option<i64>,
     gate: NegativeGate<'_>,
 ) -> AppResult<StockPosted> {
     stock::check_positive_qty(qty).map_err(stock_error)?;
@@ -575,6 +653,9 @@ fn outbound(
         .into_iter()
         .filter(|l| only_layers_of.is_none_or(|m| l.source_movement_id == m))
         .collect();
+    // F05-FR-014: layers of the preferred movement come first; the rest keep FIFO order.
+    let mut rows = rows;
+    rows.sort_by_key(|l| u8::from(prefer_layers_of.is_some_and(|m| l.source_movement_id != m)));
     let mut layers = Vec::with_capacity(rows.len());
     for r in &rows {
         layers.push(Layer {

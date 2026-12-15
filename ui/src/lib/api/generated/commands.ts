@@ -34,6 +34,7 @@ import type { CustomerUpdateResponse } from './CustomerUpdateResponse';
 import type { DayBook } from './DayBook';
 import type { DayBookRequest } from './DayBookRequest';
 import type { DocumentPrinterMapResponse } from './DocumentPrinterMapResponse';
+import type { DocumentTextResponse } from './DocumentTextResponse';
 import type { Empty } from './Empty';
 import type { FiscalYear } from './FiscalYear';
 import type { GlAccount } from './GlAccount';
@@ -47,6 +48,20 @@ import type { GlPeriod } from './GlPeriod';
 import type { GlVoucher } from './GlVoucher';
 import type { GlVoucherPostRequest } from './GlVoucherPostRequest';
 import type { GlVoucherReverseRequest } from './GlVoucherReverseRequest';
+import type { GrnCalculateLineRequest } from './GrnCalculateLineRequest';
+import type { GrnCalculateLineResponse } from './GrnCalculateLineResponse';
+import type { GrnDetail } from './GrnDetail';
+import type { GrnIdRequest } from './GrnIdRequest';
+import type { GrnNewDraftRequest } from './GrnNewDraftRequest';
+import type { GrnPostRequest } from './GrnPostRequest';
+import type { GrnPostResponse } from './GrnPostResponse';
+import type { GrnRegisterRequest } from './GrnRegisterRequest';
+import type { GrnRegisterResponse } from './GrnRegisterResponse';
+import type { GrnReverseRequest } from './GrnReverseRequest';
+import type { GrnSaveDraftRequest } from './GrnSaveDraftRequest';
+import type { GrnSearchRequest } from './GrnSearchRequest';
+import type { GrnSearchResponse } from './GrnSearchResponse';
+import type { GrnValidateResponse } from './GrnValidateResponse';
 import type { Item } from './Item';
 import type { ItemCard } from './ItemCard';
 import type { ItemCreateRequest } from './ItemCreateRequest';
@@ -97,6 +112,13 @@ import type { PrintPreviewRequest } from './PrintPreviewRequest';
 import type { PrintPreviewResponse } from './PrintPreviewResponse';
 import type { PrinterProfilesListResponse } from './PrinterProfilesListResponse';
 import type { ProfitAndLoss } from './ProfitAndLoss';
+import type { PurchaseReturnDetail } from './PurchaseReturnDetail';
+import type { PurchaseReturnFromGrnRequest } from './PurchaseReturnFromGrnRequest';
+import type { PurchaseReturnIdRequest } from './PurchaseReturnIdRequest';
+import type { PurchaseReturnNewDraftRequest } from './PurchaseReturnNewDraftRequest';
+import type { PurchaseReturnPostRequest } from './PurchaseReturnPostRequest';
+import type { PurchaseReturnPostResponse } from './PurchaseReturnPostResponse';
+import type { PurchaseReturnSaveDraftRequest } from './PurchaseReturnSaveDraftRequest';
 import type { RecoverOwnerRequest } from './RecoverOwnerRequest';
 import type { RecoverOwnerResponse } from './RecoverOwnerResponse';
 import type { RefEntry } from './RefEntry';
@@ -145,6 +167,7 @@ import type { SupplierCard } from './SupplierCard';
 import type { SupplierCreateRequest } from './SupplierCreateRequest';
 import type { SupplierCreateResponse } from './SupplierCreateResponse';
 import type { SupplierIdRequest } from './SupplierIdRequest';
+import type { SupplierPayablesResponse } from './SupplierPayablesResponse';
 import type { SupplierSearchRequest } from './SupplierSearchRequest';
 import type { SupplierSearchResponse } from './SupplierSearchResponse';
 import type { SupplierUpdateRequest } from './SupplierUpdateRequest';
@@ -242,6 +265,23 @@ export interface Commands {
   stock_adjustment_update: { req: StockAdjustmentUpdateRequest; res: StockAdjustment; access: 'SESSION' };
   stock_adjustment_get: { req: StockAdjustmentIdRequest; res: StockAdjustment; access: 'SESSION' };
   stock_adjustment_post: { req: StockAdjustmentPostRequest; res: StockAdjustmentPostResponse; access: 'SESSION' };
+  grn_new_draft: { req: GrnNewDraftRequest; res: GrnDetail; access: 'SESSION' };
+  grn_save_draft: { req: GrnSaveDraftRequest; res: GrnDetail; access: 'SESSION' };
+  grn_calculate_line: { req: GrnCalculateLineRequest; res: GrnCalculateLineResponse; access: 'SESSION' };
+  grn_validate: { req: GrnIdRequest; res: GrnValidateResponse; access: 'SESSION' };
+  grn_get: { req: GrnIdRequest; res: GrnDetail; access: 'SESSION' };
+  grn_search: { req: GrnSearchRequest; res: GrnSearchResponse; access: 'SESSION' };
+  grn_post: { req: GrnPostRequest; res: GrnPostResponse; access: 'SESSION' };
+  grn_reverse: { req: GrnReverseRequest; res: GrnDetail; access: 'SESSION' };
+  grn_print: { req: GrnIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  grn_register: { req: GrnRegisterRequest; res: GrnRegisterResponse; access: 'SESSION' };
+  supplier_payables_get: { req: SupplierIdRequest; res: SupplierPayablesResponse; access: 'SESSION' };
+  purchase_return_from_grn: { req: PurchaseReturnFromGrnRequest; res: PurchaseReturnDetail; access: 'SESSION' };
+  purchase_return_new_draft: { req: PurchaseReturnNewDraftRequest; res: PurchaseReturnDetail; access: 'SESSION' };
+  purchase_return_save_draft: { req: PurchaseReturnSaveDraftRequest; res: PurchaseReturnDetail; access: 'SESSION' };
+  purchase_return_get: { req: PurchaseReturnIdRequest; res: PurchaseReturnDetail; access: 'SESSION' };
+  purchase_return_post: { req: PurchaseReturnPostRequest; res: PurchaseReturnPostResponse; access: 'SESSION' };
+  purchase_return_print: { req: PurchaseReturnIdRequest; res: DocumentTextResponse; access: 'SESSION' };
   print_preview: { req: PrintPreviewRequest; res: PrintPreviewResponse; access: 'SESSION' };
   labels_job_from_items: { req: LabelsJobFromItemsRequest; res: LabelJob; access: 'SESSION' };
   labels_preview: { req: LabelsPreviewRequest; res: LabelPreviewResponse; access: 'SESSION' };
@@ -359,6 +399,23 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   stock_adjustment_update: 'SESSION',
   stock_adjustment_get: 'SESSION',
   stock_adjustment_post: 'SESSION',
+  grn_new_draft: 'SESSION',
+  grn_save_draft: 'SESSION',
+  grn_calculate_line: 'SESSION',
+  grn_validate: 'SESSION',
+  grn_get: 'SESSION',
+  grn_search: 'SESSION',
+  grn_post: 'SESSION',
+  grn_reverse: 'SESSION',
+  grn_print: 'SESSION',
+  grn_register: 'SESSION',
+  supplier_payables_get: 'SESSION',
+  purchase_return_from_grn: 'SESSION',
+  purchase_return_new_draft: 'SESSION',
+  purchase_return_save_draft: 'SESSION',
+  purchase_return_get: 'SESSION',
+  purchase_return_post: 'SESSION',
+  purchase_return_print: 'SESSION',
   print_preview: 'SESSION',
   labels_job_from_items: 'SESSION',
   labels_preview: 'SESSION',

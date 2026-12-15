@@ -84,6 +84,7 @@ pub trait Tx {
     fn idempotency(&self) -> &dyn IdempotencyRepo;
     fn gl(&self) -> &dyn GlRepo;
     fn stock_docs(&self) -> &dyn StockDocRepo;
+    fn purchasing(&self) -> &dyn PurchasingRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -434,7 +435,10 @@ pub struct PriceHistoryRecord {
     pub field: String,
     pub old_value: Option<i64>,
     pub new_value: Option<i64>,
+    /// `MANUAL`, `GRN`, `BULK`, `IMPORT` or `COUNT` (migration 0006).
     pub source: String,
+    /// The document that changed the price (a GRN id for `GRN`).
+    pub source_id: Option<i64>,
     pub at: String,
     pub by: i64,
 }
@@ -527,6 +531,15 @@ pub trait ItemRepo {
     fn equivalents(&self, item_id: i64) -> AppResult<Vec<i64>>;
     fn price_history(&self, item_id: i64) -> AppResult<Vec<PriceHistoryRow>>;
     fn add_price_history(&self, item_id: i64, entry: &PriceHistoryRecord) -> AppResult<()>;
+    /// F13-FR-010 / BR-005: the purchase terms a posted GRN sets on the item. The
+    /// selling price is written only when `selling_price` is given (update_price).
+    fn set_purchase_terms(
+        &self,
+        item_id: i64,
+        terms: &PurchaseTerms,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()>;
     /// Id of another item with the same part number + make, if any.
     fn duplicate_part_make(
         &self,
@@ -1636,4 +1649,323 @@ pub trait GlRepo {
         at: &str,
         by: i64,
     ) -> AppResult<()>;
+}
+
+// ── Purchasing: GRN, purchase returns, payables (F13, F12 §6) ─────────────────
+
+/// The purchase terms a posted GRN writes on its item (F13-BR-005, F13-FR-005).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PurchaseTerms {
+    pub last_cost: i64,
+    pub last_supplier_id: i64,
+    pub last_supplier_price: i64,
+    pub last_supplier_discount_bp: i64,
+    pub margin_bp: i64,
+    pub selling_price: Option<i64>,
+}
+
+/// One `grns` row (F13 §6). Posted and reversed GRNs are changed only by the
+/// status fields of a reversal (migration 0013 guards).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrnRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub status: String,
+    pub business_date: String,
+    pub supplier_id: i64,
+    pub supplier_name: String,
+    pub supplier_invoice_no: String,
+    pub supplier_invoice_date: Option<String>,
+    pub supplier_invoice_total: Option<i64>,
+    pub payment_type: String,
+    pub gross: i64,
+    pub discount_total: i64,
+    pub net_total: i64,
+    pub extra_cost_total: i64,
+    pub tax_total: i64,
+    pub grand_total: i64,
+    pub notes: Option<String>,
+    pub journal_entry_id: Option<i64>,
+    pub reversal_journal_entry_id: Option<i64>,
+    pub reversed_at: Option<String>,
+    pub reversed_by: Option<i64>,
+    pub reversal_reason: Option<String>,
+    pub posted_at: Option<String>,
+    pub posted_by: Option<i64>,
+    pub printed_count: i64,
+    pub client_request_id: Option<String>,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewGrn<'a> {
+    pub business_date: &'a str,
+    pub supplier_id: i64,
+    pub supplier_name: &'a str,
+    pub supplier_invoice_no: &'a str,
+    pub payment_type: &'a str,
+    pub client_request_id: Option<&'a str>,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// One `grn_lines` row with its item, as stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrnLineRow {
+    pub id: i64,
+    pub grn_id: i64,
+    pub line_no: i64,
+    pub item_id: i64,
+    pub item_code: String,
+    pub item_description: String,
+    pub unit: String,
+    pub qty: i64,
+    pub supplier_price: i64,
+    pub discount_bp: i64,
+    pub unit_cost: i64,
+    pub landed_unit_cost: i64,
+    pub margin_bp: i64,
+    pub selling_price: i64,
+    pub update_price: bool,
+    pub previous_selling_price: Option<i64>,
+    pub value: i64,
+    pub label_qty: i64,
+    pub extra_cost_share: i64,
+    pub stock_movement_id: Option<i64>,
+    /// The item's last cost now (before a posting changes it).
+    pub last_cost: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewGrnLine {
+    pub line_no: i64,
+    pub item_id: i64,
+    pub qty: i64,
+    pub supplier_price: i64,
+    pub discount_bp: i64,
+    pub unit_cost: i64,
+    pub landed_unit_cost: i64,
+    pub margin_bp: i64,
+    pub selling_price: i64,
+    pub update_price: bool,
+    pub previous_selling_price: Option<i64>,
+    pub value: i64,
+    pub label_qty: i64,
+    pub extra_cost_share: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrnExtraCostRow {
+    pub id: i64,
+    pub grn_id: i64,
+    pub description: String,
+    pub amount: i64,
+    pub payable_to: String,
+    pub payee_supplier_id: Option<i64>,
+    pub gl_account_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewGrnExtraCost {
+    pub description: String,
+    pub amount: i64,
+    pub payable_to: String,
+    pub payee_supplier_id: Option<i64>,
+    pub gl_account_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct GrnSearch {
+    pub query: Option<String>,
+    pub supplier_id: Option<i64>,
+    pub status: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub limit: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrnSummaryRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub status: String,
+    pub business_date: String,
+    pub supplier_id: i64,
+    pub supplier_name: String,
+    pub supplier_invoice_no: String,
+    pub grand_total: i64,
+    pub line_count: i64,
+}
+
+/// One line of the GRN register (F13 §3.4), joined to its GRN and item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrnRegisterRow {
+    pub grn_id: i64,
+    pub number: Option<String>,
+    pub status: String,
+    pub business_date: String,
+    pub supplier_name: String,
+    pub supplier_invoice_no: String,
+    pub item_code: String,
+    pub item_description: String,
+    pub qty: i64,
+    pub supplier_price: i64,
+    pub discount_bp: i64,
+    pub margin_bp: i64,
+    pub selling_price: i64,
+    pub unit_cost: i64,
+    pub value: i64,
+}
+
+/// One payables open item (`ap_entries`, append-only). Positive = owed to the
+/// supplier; negative = owed by the supplier (F12 §6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApEntryRow {
+    pub id: i64,
+    pub supplier_id: i64,
+    pub business_date: String,
+    pub doc_type: String,
+    pub doc_id: i64,
+    pub doc_no: String,
+    pub supplier_invoice_no: Option<String>,
+    pub amount: i64,
+    /// Σ `ap_allocations` against this entry (cents).
+    pub allocated: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewApEntry<'a> {
+    pub supplier_id: i64,
+    pub business_date: &'a str,
+    pub doc_type: &'a str,
+    pub doc_id: i64,
+    pub doc_no: &'a str,
+    pub supplier_invoice_no: Option<&'a str>,
+    pub amount: i64,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// One `purchase_returns` row (F13 §6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PurchaseReturnRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub status: String,
+    pub business_date: String,
+    pub supplier_id: i64,
+    pub supplier_name: String,
+    pub original_grn_id: Option<i64>,
+    pub reason: String,
+    pub refund_type: String,
+    pub total: i64,
+    pub journal_entry_id: Option<i64>,
+    pub notes: Option<String>,
+    pub printed_count: i64,
+    pub created_at: String,
+    pub created_by: i64,
+    pub updated_at: String,
+    pub updated_by: i64,
+    pub posted_at: Option<String>,
+    pub posted_by: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewPurchaseReturn<'a> {
+    pub business_date: &'a str,
+    pub supplier_id: i64,
+    pub supplier_name: &'a str,
+    pub original_grn_id: Option<i64>,
+    pub refund_type: &'a str,
+    pub client_request_id: Option<&'a str>,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PurchaseReturnLineRow {
+    pub id: i64,
+    pub return_id: i64,
+    pub line_no: i64,
+    pub grn_line_id: Option<i64>,
+    pub item_id: i64,
+    pub item_code: String,
+    pub item_description: String,
+    pub unit: String,
+    pub qty: i64,
+    pub unit_cost: i64,
+    pub value: i64,
+    pub stock_movement_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewPurchaseReturnLine {
+    pub line_no: i64,
+    pub grn_line_id: Option<i64>,
+    pub item_id: i64,
+    pub qty: i64,
+    pub unit_cost: i64,
+    pub value: i64,
+}
+
+/// Purchasing persistence (F13 §6, F12 §6). Every write runs inside the caller's
+/// transaction. Posted rows are never changed except by the reversal fields of a
+/// GRN (migration 0013 guards).
+pub trait PurchasingRepo {
+    fn insert_grn(&self, g: &NewGrn<'_>) -> AppResult<i64>;
+    fn grn(&self, id: i64) -> AppResult<Option<GrnRow>>;
+    fn save_grn(&self, g: &GrnRow) -> AppResult<()>;
+    fn grn_by_client_request(&self, client_request_id: &str) -> AppResult<Option<i64>>;
+    fn replace_grn_lines(&self, grn_id: i64, lines: &[NewGrnLine]) -> AppResult<()>;
+    fn grn_lines(&self, grn_id: i64) -> AppResult<Vec<GrnLineRow>>;
+    fn grn_line(&self, id: i64) -> AppResult<Option<GrnLineRow>>;
+    fn set_grn_line_movement(&self, line_id: i64, movement_id: i64) -> AppResult<()>;
+    fn replace_grn_extra_costs(&self, grn_id: i64, costs: &[NewGrnExtraCost]) -> AppResult<()>;
+    fn grn_extra_costs(&self, grn_id: i64) -> AppResult<Vec<GrnExtraCostRow>>;
+    fn search_grns(&self, q: &GrnSearch) -> AppResult<Vec<GrnSummaryRow>>;
+    fn grn_register(
+        &self,
+        from: &str,
+        to: &str,
+        supplier_id: Option<i64>,
+    ) -> AppResult<Vec<GrnRegisterRow>>;
+    /// Number of a POSTED GRN (not reversed) with this supplier invoice number, other
+    /// than `exclude_grn_id` (F13-AC-006).
+    fn duplicate_invoice(
+        &self,
+        supplier_id: i64,
+        invoice_no: &str,
+        exclude_grn_id: i64,
+    ) -> AppResult<Option<String>>;
+    /// Any payment allocation against the GRN's own open items.
+    fn grn_has_allocations(&self, grn_id: i64) -> AppResult<bool>;
+    /// Any layer of the GRN's stock has been consumed (sold or returned).
+    fn grn_stock_sold(&self, grn_id: i64) -> AppResult<bool>;
+    /// Thousandths already returned by POSTED purchase returns of a GRN line.
+    fn returned_qty(&self, grn_line_id: i64) -> AppResult<i64>;
+    fn insert_ap_entry(&self, e: &NewApEntry<'_>) -> AppResult<i64>;
+    fn ap_entries(&self, supplier_id: i64) -> AppResult<Vec<ApEntryRow>>;
+    /// Σ open amounts of a supplier (owed to the supplier when positive).
+    fn ap_balance(&self, supplier_id: i64) -> AppResult<i64>;
+    fn insert_purchase_return(&self, r: &NewPurchaseReturn<'_>) -> AppResult<i64>;
+    fn purchase_return(&self, id: i64) -> AppResult<Option<PurchaseReturnRow>>;
+    fn save_purchase_return(&self, r: &PurchaseReturnRow) -> AppResult<()>;
+    fn replace_return_lines(
+        &self,
+        return_id: i64,
+        lines: &[NewPurchaseReturnLine],
+    ) -> AppResult<()>;
+    fn return_lines(&self, return_id: i64) -> AppResult<Vec<PurchaseReturnLineRow>>;
+    fn set_return_line_movement(&self, line_id: i64, movement_id: i64) -> AppResult<()>;
+    /// Last supplier price of the item and its category's default margin (F13-FR-003).
+    fn purchase_defaults(&self, item_id: i64) -> AppResult<PurchaseDefaults>;
+    /// Payables open items written by a GRN (its goods credit and its supplier extra costs).
+    fn grn_ap_entries(&self, grn_id: i64) -> AppResult<Vec<ApEntryRow>>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PurchaseDefaults {
+    pub last_supplier_price: Option<i64>,
+    pub category_margin_bp: Option<i64>,
 }

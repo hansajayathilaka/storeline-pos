@@ -23,7 +23,7 @@ pub struct FieldError {
 
 /// A business warning the user must acknowledge (CLAUDE.md rule 8). The client
 /// re-submits with the `key` in `acknowledged_warnings`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct Warning {
     pub code: String,

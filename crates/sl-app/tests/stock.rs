@@ -12,6 +12,7 @@ use sl_app::Ctx;
 use sl_app::inventory::{
     self, Issue, NegativeGate, Receipt, Source, StockPosted, movement_lines, post_journal,
 };
+use sl_app::ports::NewApEntry;
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
     AdjustmentReason, ApproveRequest, CountLineInput, CountMode, CountScope, ItemCreateRequest,
@@ -34,6 +35,8 @@ struct Fx {
     mgr: Ctx,
     cat: i64,
     owner_id: i64,
+    /// The supplier the test receipts are owed to (F13: every credit receipt is a payable).
+    supplier: i64,
 }
 
 fn fx() -> Fx {
@@ -58,6 +61,33 @@ fn fx() -> Fx {
         })
     });
     let owner_id = user_id(&t, OWNER_CODE);
+    let supplier = t
+        .app
+        .suppliers_create(
+            &owner,
+            sl_contract::dto::SupplierCreateRequest {
+                client_request_id: "sup-fixture".into(),
+                code: "SUPF".into(),
+                name: "Fixture supplier".into(),
+                short_name: None,
+                address1: None,
+                address2: None,
+                address3: None,
+                city: None,
+                contact_person: None,
+                mobile: None,
+                phone: None,
+                email: None,
+                terms_days: None,
+                bank_name: None,
+                bank_account_no: None,
+                notes: None,
+                acknowledged_warnings: vec![],
+            },
+        )
+        .unwrap()
+        .supplier
+        .id;
     Fx {
         t,
         owner,
@@ -65,6 +95,7 @@ fn fx() -> Fx {
         mgr,
         cat,
         owner_id,
+        supplier,
     }
 }
 
@@ -155,6 +186,18 @@ fn receive(f: &Fx, item: i64, qty: i64, cost: i64, date: &str) -> StockPosted {
                 f.owner_id,
                 START,
             )?;
+            // The credit to payables is an open item owed to the supplier (IC-4).
+            tx.purchasing().insert_ap_entry(&NewApEntry {
+                supplier_id: f.supplier,
+                business_date: &day.format(),
+                doc_type: "GRN",
+                doc_id: posted.movement_id,
+                doc_no: "TEST-RECEIPT",
+                supplier_invoice_no: None,
+                amount: posted.total_cost,
+                at: START,
+                by: f.owner_id,
+            })?;
             Ok(posted)
         })
         .unwrap()

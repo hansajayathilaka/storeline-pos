@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 18);
+        assert_eq!(migrations::schema_version(), 19);
         Ok(())
     })
     .unwrap();
@@ -86,8 +86,12 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("sales_invoice_lines", &["id", "invoice_id", "line_no", "item_id", "item_code", "description", "qty", "unit", "unit_price", "discount_bp", "discount_amount", "net_unit_price", "amount", "tax_code_id", "tax_amount", "cost_amount", "stock_movement_id", "approval_id"]),
     ("sales_tenders", &["id", "invoice_id", "kind", "amount", "cheque_id", "reference"]),
     ("sales_drafts", &["id", "user_id", "kind", "payload_json", "updated_at"]),
-    ("grns", &["id", "number", "business_date", "supplier_id", "supplier_name", "supplier_invoice_no", "supplier_invoice_date", "supplier_invoice_total", "payment_type", "gross", "discount_total", "net_total", "extra_cost_total", "tax_total", "grand_total", "status", "notes", "posted_at", "posted_by", "printed_count", "client_request_id", "created_at", "created_by"]),
-    ("grn_lines", &["id", "grn_id", "line_no", "item_id", "qty", "supplier_price", "discount_bp", "unit_cost", "landed_unit_cost", "margin_bp", "selling_price", "update_price", "previous_selling_price", "value", "label_qty", "tax_code_id", "stock_movement_id"]),
+    ("grns", &["id", "number", "business_date", "supplier_id", "supplier_name", "supplier_invoice_no", "supplier_invoice_date", "supplier_invoice_total", "payment_type", "gross", "discount_total", "net_total", "extra_cost_total", "tax_total", "grand_total", "status", "notes", "posted_at", "posted_by", "printed_count", "client_request_id", "created_at", "created_by", "journal_entry_id", "reversal_journal_entry_id", "reversed_at", "reversed_by", "reversal_reason"]),
+    ("purchase_returns", &["id", "number", "status", "business_date", "supplier_id", "supplier_name", "original_grn_id", "reason", "refund_type", "total", "journal_entry_id", "notes", "printed_count", "client_request_id", "created_at", "created_by", "updated_at", "updated_by", "posted_at", "posted_by", "row_version"]),
+    ("purchase_return_lines", &["id", "return_id", "line_no", "grn_line_id", "item_id", "qty", "unit_cost", "value", "stock_movement_id"]),
+    ("ap_entries", &["id", "supplier_id", "business_date", "doc_type", "doc_id", "doc_no", "supplier_invoice_no", "amount", "created_at", "created_by"]),
+    ("ap_allocations", &["id", "entry_id", "amount", "allocated_at", "allocated_by"]),
+    ("grn_lines", &["id", "grn_id", "line_no", "item_id", "qty", "supplier_price", "discount_bp", "unit_cost", "landed_unit_cost", "margin_bp", "selling_price", "update_price", "previous_selling_price", "value", "label_qty", "tax_code_id", "stock_movement_id", "extra_cost_share"]),
     ("grn_extra_costs", &["id", "grn_id", "description", "amount", "payable_to", "payee_supplier_id", "gl_account_id"]),
     ("gl_accounts", &["id", "code", "name", "type", "sub_type", "parent_id", "is_control", "control_kind", "is_cash", "is_bank", "allow_manual", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("cash_accounts", &["id", "name", "gl_account_id", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
@@ -167,7 +171,7 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
         assert_eq!(
             count(conn, "SELECT count(*) FROM role_permissions"),
-            116 + 8
+            116 + 8 + 4 // F13: stock.receive.post and stock.receive.reverse for Owner and Manager
         );
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
@@ -211,6 +215,8 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("stock.view", "OMSA"),
     ("stock.adjust", "OMS"),
     ("stock.opening.approve", "O"),
+    ("stock.receive.post", "OM"),
+    ("stock.receive.reverse", "OM"),
     ("labels.print", "OMCS"),
     ("customers.edit", "OMA"),
     ("customers.create", "OMCA"),

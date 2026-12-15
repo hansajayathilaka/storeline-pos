@@ -55,6 +55,8 @@ permissions! {
     ITEMS_EDIT_PRICE = "items.edit_price", "items";
     ITEMS_LAST_COST_APPROVE = "items.last_cost.approve", "items";
     STOCK_RECEIVE = "stock.receive", "stock";
+    STOCK_RECEIVE_POST = "stock.receive.post", "stock";
+    STOCK_RECEIVE_REVERSE = "stock.receive.reverse", "stock";
     STOCK_COUNT = "stock.count", "stock";
     STOCK_ADJUST_APPROVE = "stock.adjust.approve", "stock";
     STOCK_VIEW = "stock.view", "stock";

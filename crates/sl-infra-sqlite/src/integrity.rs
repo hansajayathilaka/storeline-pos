@@ -1,6 +1,7 @@
 //! Integrity checks IC-1…IC-11 (data-model-overview §4, F20-FR-008).
 //!
-//! Implemented: IC-1 (stock balance = Σ movements), IC-2 (Σ open FIFO layers
+//! Implemented: IC-1 (stock balance = Σ movements), IC-4 (payables control account =
+//! Σ open payables), IC-2 (Σ open FIFO layers
 //! = on-hand, or 0 when on-hand is negative), IC-5 (balanced journal entries),
 //! IC-6 (inventory control account = Σ stock value), IC-8 (no gaps in the number
 //! series of posted documents), and the stock-ledger checks IC-9 (balance value
@@ -46,6 +47,7 @@ pub fn violations(conn: &Connection) -> Result<Vec<String>> {
     v.extend(ic5_violations(conn)?);
     v.extend(ic11_violations(conn)?);
     v.extend(ic6_violations(conn)?);
+    v.extend(ic4_violations(conn)?);
     v.extend(ic8_violations(conn)?);
     Ok(v)
 }
@@ -312,6 +314,32 @@ pub fn ic6_violations(conn: &Connection) -> Result<Vec<String>> {
     })
 }
 
+/// IC-4: the payables control account (`control_kind = AP`) holds the payables
+/// ledger: Σ `ap_entries` less Σ `ap_allocations`, credit-positive (F12 §6, F13-FR-010).
+pub fn ic4_violations(conn: &Connection) -> Result<Vec<String>> {
+    let gl: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
+         FROM journal_lines l
+         JOIN gl_accounts a ON a.id = l.account_id
+         WHERE a.control_kind = 'AP'",
+        [],
+        |r| r.get(0),
+    )?;
+    let open: i64 = conn.query_row(
+        "SELECT COALESCE((SELECT SUM(amount) FROM ap_entries), 0)
+              - COALESCE((SELECT SUM(amount) FROM ap_allocations), 0)",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(if gl == open {
+        Vec::new()
+    } else {
+        vec![format!(
+            "IC-4: payables control account {gl} cents != open payables {open} cents"
+        )]
+    })
+}
+
 /// Number series → the document table and the statuses that hold a number.
 /// Extend this list as each posting document type lands.
 const NUMBERED_DOCUMENTS: &[(&str, &str, &str)] = &[
@@ -319,6 +347,7 @@ const NUMBERED_DOCUMENTS: &[(&str, &str, &str)] = &[
     ("GRN", "grns", "status IN ('POSTED', 'REVERSED')"),
     ("CNT", "stock_counts", "status = 'POSTED'"),
     ("ADJ", "stock_adjustments", "status = 'POSTED'"),
+    ("PR", "purchase_returns", "status = 'POSTED'"),
 ];
 
 /// IC-8: the numbers of posted documents in each series are contiguous and end

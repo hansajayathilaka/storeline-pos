@@ -23,6 +23,7 @@ pub mod party_rules;
 pub mod pct;
 pub mod price_code;
 pub mod pricing;
+pub mod purchasing;
 pub mod qty;
 pub mod settings;
 pub mod stock;

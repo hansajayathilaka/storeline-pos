@@ -9,7 +9,7 @@ use rusqlite::{Row, params, params_from_iter};
 use sl_app::error::AppResult;
 use sl_app::ports::{
     FitmentInput, FitmentRow, ItemPatch, ItemRepo, ItemRow, ItemSearchQuery, ItemSearchRow,
-    NewItem, PriceHistoryRecord, PriceHistoryRow,
+    NewItem, PriceHistoryRecord, PriceHistoryRow, PurchaseTerms,
 };
 use sl_domain::barcode::normalise_barcode;
 
@@ -446,12 +446,43 @@ impl ItemRepo for SqlTx<'_> {
         .app()
     }
 
+    fn set_purchase_terms(
+        &self,
+        item_id: i64,
+        terms: &PurchaseTerms,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE items SET last_cost = ?2, last_supplier_id = ?3, last_supplier_price = ?4,
+                    last_supplier_discount_bp = ?5, margin_bp = ?6,
+                    selling_price = COALESCE(?7, selling_price),
+                    updated_at = ?8, updated_by = ?9, row_version = row_version + 1
+                 WHERE id = ?1",
+                params![
+                    item_id,
+                    terms.last_cost,
+                    terms.last_supplier_id,
+                    terms.last_supplier_price,
+                    terms.last_supplier_discount_bp,
+                    terms.margin_bp,
+                    terms.selling_price,
+                    at,
+                    by
+                ],
+            )
+            .app()?;
+        one_row(n, "Item")
+    }
+
     fn add_price_history(&self, item_id: i64, entry: &PriceHistoryRecord) -> AppResult<()> {
         self.conn
             .execute(
                 "INSERT INTO item_price_history
-                     (item_id, changed_at, changed_by, field, old_value, new_value, source)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                     (item_id, changed_at, changed_by, field, old_value, new_value, source, source_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     item_id,
                     entry.at,
@@ -459,7 +490,8 @@ impl ItemRepo for SqlTx<'_> {
                     entry.field,
                     entry.old_value,
                     entry.new_value,
-                    entry.source
+                    entry.source,
+                    entry.source_id
                 ],
             )
             .app()?;

@@ -32,6 +32,8 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `items.edit_price` | ✔ | ✔ | | | |
 | `items.last_cost.approve` (approve a manual last-cost change) | ✔ | | | | |
 | `stock.receive` (GRN, purchase return) | ✔ | ✔ | | ✔ | |
+| `stock.receive.post` (post a GRN or a purchase return) | ✔ | ✔ | | | |
+| `stock.receive.reverse` (reverse a posted GRN) | ✔ | ✔ | | | |
 | `stock.count` | ✔ | ✔ | | ✔ | |
 | `stock.adjust.approve` (post a stock adjustment) | ✔ | ✔ | | | |
 | `stock.adjust` (draft a stock adjustment) | ✔ | ✔ | | ✔ | |

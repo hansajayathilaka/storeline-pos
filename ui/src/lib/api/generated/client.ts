@@ -75,6 +75,18 @@ export function createClient(t: CommandTransport) {
       journalReverse: bind(t, 'gl_journal_reverse'),
       accountHistory: bind(t, 'gl_account_history'),
     },
+    grn: {
+      newDraft: bind(t, 'grn_new_draft'),
+      saveDraft: bind(t, 'grn_save_draft'),
+      calculateLine: bind(t, 'grn_calculate_line'),
+      validate: bind(t, 'grn_validate'),
+      get: bind(t, 'grn_get'),
+      search: bind(t, 'grn_search'),
+      post: bind(t, 'grn_post'),
+      reverse: bind(t, 'grn_reverse'),
+      print: bind(t, 'grn_print'),
+      register: bind(t, 'grn_register'),
+    },
     items: {
       search: bind(t, 'items_search'),
       get: bind(t, 'items_get'),
@@ -131,6 +143,14 @@ export function createClient(t: CommandTransport) {
     profit: {
       andLoss: bind(t, 'profit_and_loss'),
     },
+    purchase: {
+      returnFromGrn: bind(t, 'purchase_return_from_grn'),
+      returnNewDraft: bind(t, 'purchase_return_new_draft'),
+      returnSaveDraft: bind(t, 'purchase_return_save_draft'),
+      returnGet: bind(t, 'purchase_return_get'),
+      returnPost: bind(t, 'purchase_return_post'),
+      returnPrint: bind(t, 'purchase_return_print'),
+    },
     refdata: {
       list: bind(t, 'refdata_list'),
       create: bind(t, 'refdata_create'),
@@ -166,6 +186,9 @@ export function createClient(t: CommandTransport) {
       adjustmentUpdate: bind(t, 'stock_adjustment_update'),
       adjustmentGet: bind(t, 'stock_adjustment_get'),
       adjustmentPost: bind(t, 'stock_adjustment_post'),
+    },
+    supplier: {
+      payablesGet: bind(t, 'supplier_payables_get'),
     },
     suppliers: {
       search: bind(t, 'suppliers_search'),

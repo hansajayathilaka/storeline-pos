@@ -392,6 +392,11 @@ pub const POSTING_KEYS: &[PostingKeySpec] = &[
         bank_linked: false,
     },
     PostingKeySpec {
+        key: "GRN.CASH",
+        expected: AccountType::Asset,
+        bank_linked: false,
+    },
+    PostingKeySpec {
         key: "STOCK.INVENTORY",
         expected: AccountType::Asset,
         bank_linked: false,

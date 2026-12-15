@@ -31,6 +31,8 @@ pub mod number_series;
 pub mod ports;
 pub mod print;
 pub mod printers;
+pub mod purchase_return;
+pub mod purchasing;
 pub mod refdata;
 pub mod render;
 pub mod roles;

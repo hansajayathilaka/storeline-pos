@@ -26,6 +26,7 @@ pub mod labels;
 pub mod parties;
 pub mod permissions;
 pub mod print;
+pub mod purchasing;
 pub mod refdata;
 pub mod stock;
 
@@ -46,6 +47,7 @@ pub mod dto {
     pub use crate::parties::*;
     pub use crate::permissions::PermissionDef;
     pub use crate::print::*;
+    pub use crate::purchasing::*;
     pub use crate::refdata::*;
     pub use crate::stock::*;
 }

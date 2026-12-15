@@ -53,9 +53,11 @@ GRN entry (header, grid, totals, price info panel) · Quick item dialog · GRN l
 `grn_extra_costs` (grn_id, description, amount, payable_to SUPPLIER/OTHER/CASH, payee_supplier_id NULL, gl_account_id)
 `purchase_returns` (id, number, business_date, supplier_id, original_grn_id NULL, reason, total, refund_type PAYABLE/CASH, status)
 `purchase_return_lines` (id, return_id, grn_line_id NULL, item_id, qty, unit_cost, value, stock_movement_id)
+`ap_entries` (append-only supplier payables rows: doc_type GRN / GRN_EXTRA_COST / GRN_REVERSAL / PURCHASE_RETURN, signed amount; `ap_allocations` holds settlements). Control account IC-4 checks Σ entries − Σ allocations against the GL `AP` balance.
 
 ## 7. Backend commands
 `grn_new_draft`, `grn_save_draft`, `grn_calculate_line(price, discount, margin) → cost, selling`, `grn_validate`, `grn_post`, `grn_get/search/print`, `grn_reverse`, `purchase_return_from_grn`, `purchase_return_post/print`, `grn_register`.
+`supplier_payables_get(supplier_id) → balance, open items` (Σ open `ap_entries` less allocations; visible to stock and payables roles).
 
 ## 8. Accounting entries
 | Event | Debit | Credit |
@@ -73,3 +75,12 @@ GRN entry (header, grid, totals, price info panel) · Quick item dialog · GRN l
 - F13-AC-005 Returning 3 of a 10-unit GRN line uses that GRN's layer cost and lowers the supplier balance by 3 × cost.
 - F13-AC-006 A duplicate supplier invoice no. for the same supplier gives a warning.
 - F13-AC-007 An unknown code typed on a GRN line → quick-create (code, description, category, unit) → the line uses the new item and search finds it.
+
+## 10. Implementation status (slice 11)
+- Implemented: migration `0019_purchasing.sql`; domain pricing, totals, extra-cost allocation (largest remainder) and return variance in `sl_domain::purchasing`; GRN draft/validate/post/reverse/print/register in `sl_app::purchasing`; purchase returns in `sl_app::purchase_return`; supplier payables query; FIFO receipts with landed cost (`inventory::receive_landed`) and layer-first issue for linked returns.
+- Price rules: `last_cost` is always set on GRN post; selling price and price history change only when the line's "update price" is set (requires `items.edit_price`). Reversing a GRN does not roll back item prices.
+- Label quantity defaults to ceil(qty) in whole units. The first line's discount and margin default from the item's last supplier discount and the category default margin.
+- Reversal is refused with `PAYMENT_ALLOCATED` when any payable from the GRN is settled, and with `STOCK_SOLD` when any received layer has been consumed.
+- Deferred: tax engine (F17) stays off, tax lines post 0; dot-matrix GRN print (F19, plain text only for now); label job creation from GRN lines (F14); supplier payment and receipt allocation (F12 payments).
+- Tests: `crates/sl-app/tests/purchasing.rs` (f13_ac_001..007, f13_br_001/002/004/005, f13_fr_008/010/012/020, f13_perm, f13_search).
+
