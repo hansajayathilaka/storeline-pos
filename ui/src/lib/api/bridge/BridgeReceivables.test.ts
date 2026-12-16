@@ -24,7 +24,8 @@ import type {
   ReceiptValidateResult,
   ReceiptPostResult,
 } from '../contract/receivables';
-import type { Cheque } from '../contract/p1';
+import type { BankAccount, Cheque } from '../contract/p1';
+import type { BankDepositDetail, BankDepositRow } from '../generated';
 
 const NEW_ID = 'req-new';
 
@@ -517,24 +518,249 @@ describe('cheques', () => {
     expect(res).toMatchObject({ id: 21, status: 'CLEARED' });
   });
 
-  it('deposit and return are NOT_IMPLEMENTED with the reason, and send nothing', async () => {
-    const backend = new FakeBackend();
-    const b = bridge(backend);
+  it('a deposit makes a draft of the chosen cheques and posts it; the cheque is read back from the deposit', async () => {
+    const backend = new FakeBackend()
+      .on('bank_deposit_create', () => depositDetail({ deposit: depositRow({ id: 40 }) }))
+      .on('bank_deposit_post', () =>
+        depositDetail({
+          deposit: depositRow({ id: 40, status: 'POSTED', number: 'DEP-000001' }),
+          cheques: [backendChequeRow({ id: 21, status: 'DEPOSITED' })],
+        }),
+      )
+      .on('cheque_get', () => backendChequeDetail({ id: 21, cheque_date: '2026-12-10' }));
 
-    const deposit = await b
-      .call('cheque_action', { cheque_id: 21, action: 'DEPOSIT' })
-      .catch((e: unknown) => e);
-    const ret = await b
-      .call('cheque_action', { cheque_id: 21, action: 'RETURN', reason: 'Insufficient funds' })
-      .catch((e: unknown) => e);
-
-    expect(deposit).toMatchObject({
-      code: 'NOT_IMPLEMENTED',
-      details: { command: 'cheque_action' },
+    const res = await bridge(backend).call<unknown, Cheque>('cheque_action', {
+      cheque_id: 21,
+      action: 'DEPOSIT',
+      bank_account_id: 5,
+      business_date: '2026-12-16',
     });
-    expect((deposit as Error).message).toMatch(/bank deposit/);
-    expect(ret).toMatchObject({ code: 'NOT_IMPLEMENTED', details: { command: 'cheque_action' } });
-    expect((ret as Error).message).toMatch(/recover/);
+
+    expect(backend.requestsFor('bank_deposit_create')).toEqual([
+      {
+        client_request_id: NEW_ID,
+        bank_account_id: 5,
+        business_date: '2026-12-16',
+        cheque_ids: [21],
+        cash_total: 0,
+      },
+    ]);
+    expect(backend.requestsFor('bank_deposit_post')).toEqual([
+      { deposit_id: 40, acknowledged_warnings: [] },
+    ]);
+    expect(res).toMatchObject({ id: 21, status: 'DEPOSITED' });
+  });
+
+  it('a deposit with no bank account is refused before any call', async () => {
+    const backend = new FakeBackend();
+
+    const err = await bridge(backend)
+      .call('cheque_action', { cheque_id: 21, action: 'DEPOSIT', business_date: '2026-12-16' })
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ code: 'VALIDATION', details: { field: 'bank_account_id' } });
     expect(backend.calls).toHaveLength(0);
   });
+
+  it('a cheque dated after the deposit day draft is kept and the approval is asked for, bound to the deposit', async () => {
+    const backend = new FakeBackend()
+      .on('cheque_get', () => backendChequeDetail({ id: 21, cheque_date: '2026-12-20' }))
+      .on('bank_deposit_create', () => depositDetail({ deposit: depositRow({ id: 40 }) }));
+
+    const err = await bridge(backend)
+      .call('cheque_action', {
+        cheque_id: 21,
+        action: 'DEPOSIT',
+        bank_account_id: 5,
+        business_date: '2026-12-16',
+      })
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({
+      code: 'APPROVAL_REQUIRED',
+      details: {
+        action: 'cheques.deposit.early',
+        entity_type: 'bank_deposit',
+        entity_id: 40,
+        deposit_id: 40,
+        cheque_ids: [21],
+      },
+    });
+    expect(backend.sent()).not.toContain('bank_deposit_post');
+  });
+
+  it('the retry posts the same draft with the approval token and does not make a second deposit', async () => {
+    const backend = new FakeBackend().on('bank_deposit_post', () =>
+      depositDetail({
+        deposit: depositRow({ id: 40, status: 'POSTED' }),
+        cheques: [backendChequeRow({ id: 21, status: 'DEPOSITED' })],
+      }),
+    );
+
+    const res = await bridge(backend).call<unknown, Cheque>('cheque_action', {
+      cheque_id: 21,
+      action: 'DEPOSIT',
+      deposit_id: 40,
+      approval_token: 'tok-early',
+    });
+
+    expect(backend.sent()).toEqual(['bank_deposit_post']);
+    expect(backend.requestsFor('bank_deposit_post')).toEqual([
+      { deposit_id: 40, approval_token: 'tok-early', acknowledged_warnings: [] },
+    ]);
+    expect(res).toMatchObject({ id: 21, status: 'DEPOSITED' });
+  });
+
+  it('a return sends the reason, the charges, the recovery choice and the note; the cheque comes back returned', async () => {
+    const backend = new FakeBackend().on('cheque_return', () => ({
+      cheque: backendChequeDetail({ id: 21, status: 'RETURNED' }),
+      journal_number: 'JV-000007',
+      customer_debit_entry_id: 9,
+    }));
+
+    const res = await bridge(backend).call<unknown, Cheque>('cheque_action', {
+      cheque_id: 21,
+      action: 'RETURN',
+      return_reason: 'SIGNATURE',
+      charges: 50000,
+      recover: true,
+      reason: ' Bounced ',
+      business_date: '2026-12-16',
+    });
+
+    expect(backend.requestsFor('cheque_return')).toEqual([
+      {
+        cheque_id: 21,
+        reason: 'SIGNATURE',
+        charges: 50000,
+        recover: true,
+        business_date: '2026-12-16',
+        note: 'Bounced',
+      },
+    ]);
+    expect(res).toMatchObject({ id: 21, status: 'RETURNED' });
+  });
+
+  it('a return with no reason is refused before the backend is called', async () => {
+    const backend = new FakeBackend();
+
+    const err = await bridge(backend)
+      .call('cheque_action', { cheque_id: 21, action: 'RETURN' })
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ details: { field: 'return_reason' } });
+    expect(backend.calls).toHaveLength(0);
+  });
+
+  it('a redeposit makes a new deposit with its own request id and the chosen bank account', async () => {
+    const backend = new FakeBackend().on('cheque_redeposit', () => ({
+      deposit: depositDetail({ deposit: depositRow({ id: 41, status: 'POSTED' }) }),
+      cheque: backendChequeDetail({ id: 21, status: 'DEPOSITED' }),
+    }));
+
+    const res = await bridge(backend).call<unknown, Cheque>('cheque_action', {
+      cheque_id: 21,
+      action: 'REDEPOSIT',
+      bank_account_id: 6,
+      business_date: '2026-12-18',
+    });
+
+    expect(backend.requestsFor('cheque_redeposit')).toEqual([
+      {
+        client_request_id: NEW_ID,
+        cheque_id: 21,
+        bank_account_id: 6,
+        business_date: '2026-12-18',
+      },
+    ]);
+    expect(res).toMatchObject({ id: 21, status: 'DEPOSITED' });
+  });
+
+  it('closing and cancelling an issued cheque need a reason, and send it', async () => {
+    const backend = new FakeBackend()
+      .on('cheque_close', () => backendChequeDetail({ id: 21, status: 'CLOSED' }))
+      .on('cheque_issued_cancel', () => backendChequeDetail({ id: 22, status: 'CANCELLED' }));
+    const b = bridge(backend);
+
+    const closed = await b.call<unknown, Cheque>('cheque_action', {
+      cheque_id: 21,
+      action: 'CLOSE',
+      reason: 'Customer settled in cash',
+    });
+    const cancelled = await b.call<unknown, Cheque>('cheque_action', {
+      cheque_id: 22,
+      action: 'ISSUED_CANCEL',
+      reason: 'Wrong payee',
+    });
+    const noReason = await b
+      .call('cheque_action', { cheque_id: 21, action: 'CLOSE', reason: '  ' })
+      .catch((e: unknown) => e);
+
+    expect(backend.requestsFor('cheque_close')).toEqual([
+      { cheque_id: 21, reason: 'Customer settled in cash' },
+    ]);
+    expect(backend.requestsFor('cheque_issued_cancel')).toEqual([
+      { cheque_id: 22, reason: 'Wrong payee' },
+    ]);
+    expect(closed).toMatchObject({ status: 'CLOSED' });
+    expect(cancelled).toMatchObject({ status: 'CANCELLED' });
+    expect(noReason).toMatchObject({ details: { field: 'reason' } });
+  });
+
+  it('the bank accounts list passes the inactive filter and maps each account', async () => {
+    const backend = new FakeBackend().on('bank_accounts_list', () => ({
+      bank_accounts: [
+        {
+          id: 5,
+          name: 'Main current',
+          bank_id: 2,
+          bank_name: 'Commercial Bank',
+          branch: null,
+          account_no: '1234',
+          gl_account_id: 10,
+          gl_account_code: '1020',
+          next_cheque_no: 4600,
+          is_active: true,
+          row_version: 1,
+        },
+      ],
+    }));
+
+    const accounts = await bridge(backend).call<unknown, BankAccount[]>('bank_accounts_list', {
+      include_inactive: false,
+    });
+
+    expect(backend.requestsFor('bank_accounts_list')).toEqual([{ include_inactive: false }]);
+    expect(accounts).toEqual([
+      {
+        id: 5,
+        name: 'Main current',
+        bank_name: 'Commercial Bank',
+        branch: null,
+        account_no: '1234',
+        gl_account_code: '1020',
+        next_cheque_no: 4600,
+        is_active: true,
+      },
+    ]);
+  });
 });
+
+function depositRow(over: Partial<BankDepositRow> = {}): BankDepositRow {
+  return {
+    id: 40,
+    status: 'DRAFT',
+    business_date: '2026-12-16',
+    bank_account_id: 5,
+    bank_account_name: 'Main current',
+    cheque_total: 0,
+    cash_total: 0,
+    total: 0,
+    printed_count: 0,
+    ...over,
+  };
+}
+
+function depositDetail(over: Partial<BankDepositDetail> = {}): BankDepositDetail {
+  return { deposit: depositRow(), cheques: [], early_cheque_ids: [], warnings: [], ...over };
+}

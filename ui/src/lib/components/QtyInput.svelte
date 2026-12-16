@@ -8,6 +8,8 @@
     onchange: (value: number) => void;
     onenter?: () => void;
     allowDecimals?: boolean;
+    /** A signed quantity (a stock adjustment takes stock out with a minus). */
+    allowNegative?: boolean;
     disabled?: boolean;
     label: string;
     testid?: string;
@@ -17,6 +19,7 @@
     onchange,
     onenter,
     allowDecimals = true,
+    allowNegative = false,
     disabled = false,
     label,
     testid,
@@ -40,7 +43,7 @@
   }
 
   function commit(show: boolean): boolean {
-    const parsed = parseQty(text, { allowDecimals });
+    const parsed = parseQty(text, { allowDecimals, allowNegative });
     if (!parsed.ok) {
       report(parsed);
       if (show) text = formatQty(value);
@@ -55,7 +58,7 @@
 
   function oninput(e: Event): void {
     text = (e.currentTarget as HTMLInputElement).value;
-    const parsed = parseQty(text, { allowDecimals });
+    const parsed = parseQty(text, { allowDecimals, allowNegative });
     if (parsed.ok) {
       error = '';
       if (parsed.value !== value) onchange(parsed.value);

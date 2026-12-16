@@ -95,6 +95,51 @@ export function createApi(tr: Transport) {
       search: (req: CommandMap['cheques_search']['req']) => invoke(tr, 'cheques_search', req),
       action: (req: CommandMap['cheque_action']['req']) => invoke(tr, 'cheque_action', req),
     },
+    bankAccounts: {
+      list: (req: CommandMap['bank_accounts_list']['req']) => invoke(tr, 'bank_accounts_list', req),
+    },
+    stockCounts: {
+      create: (req: CommandMap['stock_count_create']['req']) =>
+        invoke(tr, 'stock_count_create', req),
+      addLines: (req: CommandMap['stock_count_add_lines']['req']) =>
+        invoke(tr, 'stock_count_add_lines', req),
+      scan: (req: CommandMap['stock_count_scan']['req']) => invoke(tr, 'stock_count_scan', req),
+      get: (req: CommandMap['stock_count_get']['req']) => invoke(tr, 'stock_count_get', req),
+      variance: (req: CommandMap['stock_count_variance']['req']) =>
+        invoke(tr, 'stock_count_variance', req),
+      post: (req: CommandMap['stock_count_post']['req']) => invoke(tr, 'stock_count_post', req),
+      cancel: (req: CommandMap['stock_count_cancel']['req']) =>
+        invoke(tr, 'stock_count_cancel', req),
+    },
+    stockAdjustments: {
+      create: (req: CommandMap['stock_adjustment_create']['req']) =>
+        invoke(tr, 'stock_adjustment_create', req),
+      update: (req: CommandMap['stock_adjustment_update']['req']) =>
+        invoke(tr, 'stock_adjustment_update', req),
+      get: (req: CommandMap['stock_adjustment_get']['req']) =>
+        invoke(tr, 'stock_adjustment_get', req),
+      post: (req: CommandMap['stock_adjustment_post']['req']) =>
+        invoke(tr, 'stock_adjustment_post', req),
+    },
+    insurance: {
+      create: (req: CommandMap['insurance_bill_create']['req']) =>
+        invoke(tr, 'insurance_bill_create', req),
+      update: (req: CommandMap['insurance_bill_update']['req']) =>
+        invoke(tr, 'insurance_bill_update', req),
+      issue: (req: CommandMap['insurance_bill_issue']['req']) =>
+        invoke(tr, 'insurance_bill_issue', req),
+      revise: (req: CommandMap['insurance_bill_revise']['req']) =>
+        invoke(tr, 'insurance_bill_revise', req),
+      cancel: (req: CommandMap['insurance_bill_cancel']['req']) =>
+        invoke(tr, 'insurance_bill_cancel', req),
+      get: (req: CommandMap['insurance_bill_get']['req']) => invoke(tr, 'insurance_bill_get', req),
+      search: (req: CommandMap['insurance_bill_search']['req']) =>
+        invoke(tr, 'insurance_bill_search', req),
+      print: (req: CommandMap['insurance_bill_print']['req']) =>
+        invoke(tr, 'insurance_bill_print', req),
+      fromInvoice: (req: CommandMap['insurance_bill_from_invoice']['req']) =>
+        invoke(tr, 'insurance_bill_from_invoice', req),
+    },
     labels: {
       templates: () => invoke(tr, 'label_templates_list', none),
       preview: (req: CommandMap['labels_preview_from_grn']['req']) =>

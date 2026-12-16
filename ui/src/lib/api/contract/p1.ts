@@ -231,12 +231,55 @@ export interface ChequesSearchRequest {
   limit?: number;
 }
 
-export type ChequeAction = 'DEPOSIT' | 'CLEAR' | 'RETURN';
+export type ChequeAction = 'DEPOSIT' | 'CLEAR' | 'RETURN' | 'REDEPOSIT' | 'CLOSE' | 'ISSUED_CANCEL';
 
+/** Why a deposited cheque bounced (F11-FR-006). */
+export type ChequeReturnReason = 'INSUFFICIENT_FUNDS' | 'SIGNATURE' | 'STALE' | 'STOPPED' | 'OTHER';
+
+/**
+ * One cheque action. Fields apply to the actions named beside them; the bridge refuses a missing one
+ * before it calls the backend.
+ */
 export interface ChequeActionRequest {
   cheque_id: number;
   action: ChequeAction;
+  /** RETURN: a free note. CLOSE and ISSUED_CANCEL: the reason (required there). */
   reason?: string;
+  /** DEPOSIT and REDEPOSIT: the bank account the cheque is banked into. */
+  bank_account_id?: number;
+  /** DEPOSIT: the other held cheques deposited with this one (a batch); default is this cheque only. */
+  cheque_ids?: number[];
+  /** DEPOSIT, REDEPOSIT and RETURN: the business date of the action; default today. */
+  business_date?: Ymd;
+  /** RETURN: why the cheque bounced (required). */
+  return_reason?: ChequeReturnReason;
+  /** RETURN: the charges the bank took, in cents. */
+  charges?: Cents;
+  /** RETURN: recover the amount and the charges from the customer; otherwise they are written off. */
+  recover?: boolean;
+  /**
+   * DEPOSIT: the draft deposit to post. Sent back after the early-deposit approval is asked for (the
+   * approval is for that deposit), so the retry posts the same draft and makes no second one.
+   */
+  deposit_id?: number;
+  /** DEPOSIT of a cheque dated after the deposit day: the supervisor's approval token for `deposit_id`. */
+  approval_token?: string;
+}
+
+/** A bank account the shop banks cheques and cash into (F16). */
+export interface BankAccount {
+  id: number;
+  name: string;
+  bank_name: string | null;
+  branch: string | null;
+  account_no: string;
+  gl_account_code: string;
+  next_cheque_no: number | null;
+  is_active: boolean;
+}
+
+export interface BankAccountsListRequest {
+  include_inactive?: boolean;
 }
 
 // ── F15 mechanics and commission ──────────────────────────────────────────────

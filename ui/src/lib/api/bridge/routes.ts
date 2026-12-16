@@ -20,10 +20,13 @@ import * as labels from './translate-labels';
 import * as printing from './translate-printing';
 import * as reports from './translate-reports';
 import * as quotations from './translate-quotations';
+import * as stockCounts from './translate-stock-counts';
+import * as insurance from './translate-insurance';
 import type { GrnDraft } from '../contract/purchasing';
 import type { InvoiceDraft, PrintDocType, Tender } from '../contract/documents';
 import type { ReceiptTenderInput } from '../contract/receivables';
-import type { SalesReturnDraft } from '../contract/p1';
+import type { SalesReturnDraft, ChequeActionRequest } from '../contract/p1';
+import type { CountScopeInput } from '../contract/inventory';
 
 export interface BridgeContext {
   backend: Transport;
@@ -145,6 +148,79 @@ async function saveInvoiceDraft(ctx: BridgeContext, draft: InvoiceDraft) {
     lines: draft.lines.map(sales.lineToBackend),
     tenders: await salesTenders(ctx, draft.tenders),
   });
+}
+
+/**
+ * A count's scope with the category and make names resolved to ids. A name that is not in the list is
+ * refused: a filter that matched nothing would otherwise count the whole shop.
+ */
+async function countScopeToBackend(ctx: BridgeContext, scope: CountScopeInput) {
+  const [categories, makes] = await Promise.all([
+    scope.category?.trim() ? refEntries(ctx, 'CATEGORY') : Promise.resolve([]),
+    scope.make?.trim() ? refEntries(ctx, 'MAKE') : Promise.resolve([]),
+  ]);
+  const categoryId = nameId(categories, scope.category);
+  const makeId = nameId(makes, scope.make);
+  if (categoryId === null) {
+    throw fieldFault('category', `The category "${scope.category ?? ''}" is not in the list.`);
+  }
+  if (makeId === null)
+    throw fieldFault('make', `The make "${scope.make ?? ''}" is not in the list.`);
+  return stockCounts.scopeToBackend(scope, categoryId, makeId);
+}
+
+/**
+ * Deposits one or more held cheques (F11-FR-004): a draft deposit, then its post. A cheque dated after
+ * the deposit day needs the early-deposit approval (F11-BR-001); the backend binds that approval to the
+ * deposit, so the draft is made first and the refusal names it (`deposit_id`). The retry sends that id
+ * back with the token and posts the same draft, so a refused approval never makes a second deposit.
+ */
+async function depositCheques(ctx: BridgeContext, req: ChequeActionRequest) {
+  const ids = [...new Set(req.cheque_ids?.length ? req.cheque_ids : [req.cheque_id])];
+  let depositId = req.deposit_id;
+  if (depositId === undefined) {
+    if (req.bank_account_id === undefined) {
+      throw fieldFault('bank_account_id', 'Choose the bank account to deposit to.');
+    }
+    const depositDate = req.business_date ?? (await session(ctx)).business_date;
+    const details = await Promise.all(
+      ids.map((id) => send(ctx.backend, 'cheque_get', { cheque_id: id })),
+    );
+    const early = recv.earlyChequeIds(
+      depositDate,
+      details.map((d) => d.cheque),
+    );
+    const created = await send(
+      ctx.backend,
+      'bank_deposit_create',
+      recv.depositCreateToBackend({
+        clientRequestId: ctx.newId(),
+        bankAccountId: req.bank_account_id,
+        ...(req.business_date !== undefined ? { depositDate: req.business_date } : {}),
+        chequeIds: ids,
+      }),
+    );
+    depositId = created.deposit.id;
+    if (early.length > 0 && req.approval_token === undefined) {
+      throw bridgeFault(
+        'APPROVAL_REQUIRED',
+        "A cheque is dated after the deposit day. A supervisor's approval is needed to deposit it.",
+        {
+          action: 'cheques.deposit.early',
+          entity_type: 'bank_deposit',
+          entity_id: depositId,
+          deposit_id: depositId,
+          cheque_ids: early,
+        },
+      );
+    }
+  }
+  const posted = await send(
+    ctx.backend,
+    'bank_deposit_post',
+    recv.depositPostToBackend(depositId, req.approval_token),
+  );
+  return recv.chequeFromDeposit(posted, req.cheque_id);
 }
 
 /** A stored invoice that is posted or voided. A draft is not an invoice yet: the lookup refuses it. */
@@ -995,21 +1071,204 @@ export const MAPPED = {
     return res.cheques.filter((c) => recv.dueMatches(due, c)).map(recv.chequeFromBackend);
   }),
   cheque_action: route('cheque_action', async (ctx, req) => {
-    if (req.action === 'CLEAR') {
-      const res = await send(ctx.backend, 'cheque_clear', { cheque_id: req.cheque_id });
-      return recv.chequeFromBackend(res.cheque);
+    switch (req.action) {
+      case 'CLEAR':
+        return recv.chequeFromDetail(
+          await send(ctx.backend, 'cheque_clear', { cheque_id: req.cheque_id }),
+        );
+      case 'DEPOSIT':
+        return depositCheques(ctx, req);
+      case 'RETURN': {
+        if (req.return_reason === undefined) {
+          throw fieldFault('return_reason', 'Choose why the cheque was returned.');
+        }
+        const res = await send(
+          ctx.backend,
+          'cheque_return',
+          recv.returnToBackend({
+            chequeId: req.cheque_id,
+            reason: req.return_reason,
+            charges: req.charges ?? 0,
+            recover: req.recover ?? false,
+            ...(req.business_date !== undefined ? { businessDate: req.business_date } : {}),
+            ...(req.reason !== undefined ? { note: req.reason } : {}),
+          }),
+        );
+        return recv.chequeFromDetail(res.cheque);
+      }
+      case 'REDEPOSIT': {
+        if (req.bank_account_id === undefined) {
+          throw fieldFault('bank_account_id', 'Choose the bank account to deposit to.');
+        }
+        const res = await send(
+          ctx.backend,
+          'cheque_redeposit',
+          recv.redepositToBackend({
+            clientRequestId: ctx.newId(),
+            chequeId: req.cheque_id,
+            bankAccountId: req.bank_account_id,
+            ...(req.business_date !== undefined ? { businessDate: req.business_date } : {}),
+          }),
+        );
+        return recv.chequeFromDetail(res.cheque);
+      }
+      case 'CLOSE':
+      case 'ISSUED_CANCEL': {
+        const reason = req.reason?.trim() ?? '';
+        if (reason === '') throw fieldFault('reason', 'Enter the reason.');
+        const command = req.action === 'CLOSE' ? 'cheque_close' : 'cheque_issued_cancel';
+        return recv.chequeFromDetail(
+          await send(ctx.backend, command, { cheque_id: req.cheque_id, reason }),
+        );
+      }
     }
-    if (req.action === 'DEPOSIT') {
-      throw notImplemented(
-        'cheque_action',
-        'F11 cheque deposit: the backend deposits through a bank deposit (bank_deposit_create, then bank_deposit_post), which needs the bank account; the screen does not send one yet.',
-      );
-    }
-    throw notImplemented(
-      'cheque_action',
-      'F11 cheque return: the backend needs the reason, the charges and whether to recover them from the customer; the screen does not send those yet.',
-    );
   }),
+  bank_accounts_list: route('bank_accounts_list', async (ctx, req) => {
+    const res = await send(
+      ctx.backend,
+      'bank_accounts_list',
+      req.include_inactive !== undefined ? { include_inactive: req.include_inactive } : {},
+    );
+    return res.bank_accounts.map(recv.bankAccountFromBackend);
+  }),
+
+  // F05 — stock counts, normal and opening (F05-FR-020..026). The count is one whole document: its
+  // lines come with every read. Posting reads the count again so the screen has its lines.
+  stock_count_create: route('stock_count_create', async (ctx, req) => {
+    const scope = await countScopeToBackend(ctx, req.scope);
+    const res = await send(
+      ctx.backend,
+      'stock_count_create',
+      stockCounts.createRequestToBackend(req, scope),
+    );
+    return stockCounts.countFromDetail(res);
+  }),
+  stock_count_add_lines: route('stock_count_add_lines', async (ctx, req) =>
+    stockCounts.countFromDetail(
+      await send(ctx.backend, 'stock_count_add_lines', stockCounts.addLinesToBackend(req)),
+    ),
+  ),
+  stock_count_scan: route('stock_count_scan', async (ctx, req) =>
+    stockCounts.countFromDetail(
+      await send(ctx.backend, 'stock_count_scan', {
+        count_id: req.count_id,
+        barcode: req.barcode.trim(),
+        ...(req.qty !== undefined ? { qty: req.qty } : {}),
+        ...(req.approval_token ? { approval_token: req.approval_token } : {}),
+      }),
+    ),
+  ),
+  stock_count_get: route('stock_count_get', async (ctx, req) =>
+    stockCounts.countFromDetail(
+      await send(ctx.backend, 'stock_count_get', { count_id: req.count_id }),
+    ),
+  ),
+  stock_count_variance: route('stock_count_variance', async (ctx, req) =>
+    stockCounts.varianceFromBackend(
+      await send(ctx.backend, 'stock_count_variance', { count_id: req.count_id }),
+    ),
+  ),
+  stock_count_post: route('stock_count_post', async (ctx, req) => {
+    const posted = await send(
+      ctx.backend,
+      'stock_count_post',
+      stockCounts.postRequestToBackend(req),
+    );
+    const whole = await send(ctx.backend, 'stock_count_get', { count_id: req.count_id });
+    return {
+      ...stockCounts.postResultFromBackend(posted),
+      count: stockCounts.countFromDetail(whole),
+    };
+  }),
+  stock_count_cancel: route('stock_count_cancel', async (ctx, req) =>
+    stockCounts.countFromDetail(
+      await send(ctx.backend, 'stock_count_cancel', { count_id: req.count_id }),
+    ),
+  ),
+
+  // F05 — stock adjustments (F05-FR-030/031). A draft holds the lines; the post moves stock. Negative
+  // stock is a warning under the warn policy: the screen acknowledges it, the backend refuses without it.
+  stock_adjustment_create: route('stock_adjustment_create', async (ctx, req) =>
+    stockCounts.adjustmentFromBackend(
+      await send(
+        ctx.backend,
+        'stock_adjustment_create',
+        stockCounts.adjustmentCreateToBackend(req),
+      ),
+    ),
+  ),
+  stock_adjustment_update: route('stock_adjustment_update', async (ctx, req) =>
+    stockCounts.adjustmentFromBackend(
+      await send(
+        ctx.backend,
+        'stock_adjustment_update',
+        stockCounts.adjustmentUpdateToBackend(req),
+      ),
+    ),
+  ),
+  stock_adjustment_get: route('stock_adjustment_get', async (ctx, req) =>
+    stockCounts.adjustmentFromBackend(
+      await send(ctx.backend, 'stock_adjustment_get', { adjustment_id: req.adjustment_id }),
+    ),
+  ),
+  stock_adjustment_post: route('stock_adjustment_post', async (ctx, req) =>
+    stockCounts.adjustmentPostFromBackend(
+      await send(ctx.backend, 'stock_adjustment_post', stockCounts.adjustmentPostToBackend(req)),
+    ),
+  ),
+
+  // F09 — insurance claim bills (F09 §5). A bill is a claim document: no stock, receivable, ledger or
+  // commission effect. The backend numbers it on issue; a revision is a new draft of an issued bill.
+  insurance_bill_create: route('insurance_bill_create', async (ctx, req) =>
+    insurance.billFromBackend(
+      await send(ctx.backend, 'insurance_bill_create', insurance.createToBackend(req)),
+    ),
+  ),
+  insurance_bill_update: route('insurance_bill_update', async (ctx, req) =>
+    insurance.billFromBackend(
+      await send(ctx.backend, 'insurance_bill_update', insurance.updateToBackend(req)),
+    ),
+  ),
+  insurance_bill_issue: route('insurance_bill_issue', async (ctx, req) =>
+    insurance.billFromBackend(
+      await send(ctx.backend, 'insurance_bill_issue', { bill_id: req.bill_id }),
+    ),
+  ),
+  insurance_bill_revise: route('insurance_bill_revise', async (ctx, req) =>
+    insurance.billFromBackend(
+      await send(ctx.backend, 'insurance_bill_revise', { bill_id: req.bill_id }),
+    ),
+  ),
+  insurance_bill_cancel: route('insurance_bill_cancel', async (ctx, req) =>
+    insurance.billFromBackend(
+      await send(ctx.backend, 'insurance_bill_cancel', {
+        bill_id: req.bill_id,
+        reason: req.reason,
+      }),
+    ),
+  ),
+  insurance_bill_get: route('insurance_bill_get', async (ctx, req) =>
+    insurance.billFromBackend(
+      await send(ctx.backend, 'insurance_bill_get', { bill_id: req.bill_id }),
+    ),
+  ),
+  insurance_bill_search: route('insurance_bill_search', async (ctx, req) => {
+    const res = await send(ctx.backend, 'insurance_bill_search', insurance.searchToBackend(req));
+    return res.rows.map(insurance.summaryFromBackend);
+  }),
+  insurance_bill_print: route('insurance_bill_print', async (ctx, req) =>
+    insurance.printFromBackend(
+      await send(ctx.backend, 'insurance_bill_print', { bill_id: req.bill_id }),
+    ),
+  ),
+  insurance_bill_from_invoice: route('insurance_bill_from_invoice', async (ctx, req) =>
+    insurance.billFromBackend(
+      await send(ctx.backend, 'insurance_bill_from_invoice', {
+        client_request_id: req.client_request_id,
+        invoice_id: req.invoice_id,
+      }),
+    ),
+  ),
 
   // F14 — labels. The backend makes a label job per GRN first; a preview reads a job kept per user,
   // GRN and template (the request id replays it), and a print makes a job of its own.

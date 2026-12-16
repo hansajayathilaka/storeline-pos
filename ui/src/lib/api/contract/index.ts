@@ -10,4 +10,5 @@ export * from './receivables';
 export * from './reports';
 export * from './dashboard';
 export * from './p1';
+export * from './insurance';
 export * from './commands';

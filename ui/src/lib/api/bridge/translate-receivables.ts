@@ -13,7 +13,14 @@ import type {
   ReceiptTenderInput,
   ReceiptValidateResult,
 } from '../contract/receivables';
-import type { Cheque, ChequeDirection, ChequeDueFilter, ChequeStatus } from '../contract/p1';
+import type {
+  BankAccount,
+  Cheque,
+  ChequeDirection,
+  ChequeDueFilter,
+  ChequeReturnReason,
+  ChequeStatus,
+} from '../contract/p1';
 import { fieldFault } from './backend';
 
 type BReceipt = BackendResponse<'receipt_get'>;
@@ -278,5 +285,111 @@ export function chequesSearchToBackend(req: {
     // The backend searches the cheque number; a typed query is matched against it.
     ...(query !== '' ? { cheque_no: query } : {}),
     ...(req.limit !== undefined ? { limit: req.limit } : {}),
+  };
+}
+
+// ── F11 cheque actions and bank accounts ──────────────────────────────────────
+
+type BDepositDetail = BackendResponse<'bank_deposit_post'>;
+type BChequeDetail = BackendResponse<'cheque_get'>;
+type BBankAccount = BackendResponse<'bank_accounts_list'>['bank_accounts'][number];
+
+/** The cheque a detail answers (the backend detail carries the register row and its history). */
+export function chequeFromDetail(d: BChequeDetail): Cheque {
+  return chequeFromBackend(d.cheque);
+}
+
+/**
+ * The cheque of a deposit the action was for: the deposited cheque itself when it is in the deposit,
+ * else the first cheque of the deposit (a batch has one row per cheque).
+ */
+export function chequeFromDeposit(d: BDepositDetail, chequeId: number): Cheque {
+  const row = d.cheques.find((c) => c.id === chequeId) ?? d.cheques[0];
+  if (!row) throw fieldFault('cheque_id', 'The deposit has no cheque.');
+  return chequeFromBackend(row);
+}
+
+/** The deposit draft, from the screen's bank account and cheques. The date is the deposit day. */
+export function depositCreateToBackend(input: {
+  clientRequestId: string;
+  bankAccountId: number;
+  depositDate?: Ymd;
+  chequeIds: number[];
+}): BackendRequest<'bank_deposit_create'> {
+  return {
+    client_request_id: input.clientRequestId,
+    bank_account_id: input.bankAccountId,
+    ...(input.depositDate !== undefined ? { business_date: input.depositDate } : {}),
+    cheque_ids: input.chequeIds,
+    cash_total: 0,
+  };
+}
+
+/** Posts a deposit. The early-deposit approval is passed when a cheque is dated after the deposit day. */
+export function depositPostToBackend(
+  depositId: number,
+  approvalToken: string | undefined,
+): BackendRequest<'bank_deposit_post'> {
+  return {
+    deposit_id: depositId,
+    ...(approvalToken ? { approval_token: approvalToken } : {}),
+    acknowledged_warnings: [],
+  };
+}
+
+/**
+ * The cheques (of a deposit) dated after the deposit day. The backend refuses to post such a deposit
+ * without the early-deposit approval (F11-BR-001), so the route checks it before it makes a draft.
+ */
+export function earlyChequeIds(
+  depositDate: Ymd,
+  cheques: { id: number; cheque_date: Ymd }[],
+): number[] {
+  return cheques.filter((c) => c.cheque_date > depositDate).map((c) => c.id);
+}
+
+export function returnToBackend(input: {
+  chequeId: number;
+  reason: ChequeReturnReason;
+  charges: number;
+  recover: boolean;
+  businessDate?: Ymd;
+  note?: string;
+}): BackendRequest<'cheque_return'> {
+  const note = input.note?.trim() ?? '';
+  return {
+    cheque_id: input.chequeId,
+    reason: input.reason,
+    charges: input.charges,
+    recover: input.recover,
+    ...(input.businessDate !== undefined ? { business_date: input.businessDate } : {}),
+    ...(note !== '' ? { note } : {}),
+  };
+}
+
+export function redepositToBackend(input: {
+  clientRequestId: string;
+  chequeId: number;
+  bankAccountId: number;
+  businessDate?: Ymd;
+}): BackendRequest<'cheque_redeposit'> {
+  return {
+    client_request_id: input.clientRequestId,
+    cheque_id: input.chequeId,
+    bank_account_id: input.bankAccountId,
+    ...(input.businessDate !== undefined ? { business_date: input.businessDate } : {}),
+  };
+}
+
+export function bankAccountFromBackend(b: BBankAccount): BankAccount {
+  return {
+    id: b.id,
+    name: b.name,
+    bank_name: b.bank_name ?? null,
+    branch: b.branch ?? null,
+    account_no: b.account_no,
+    gl_account_code: b.gl_account_code,
+    next_cheque_no: b.next_cheque_no ?? null,
+    is_active: b.is_active,
   };
 }

@@ -18,6 +18,9 @@ function walk(dir: string): string[] {
 /** Namespaces that hold user-visible text. A literal that starts with one must exist in en.json. */
 const NAMESPACES = [...new Set(Object.keys(messages).map((k) => k.split('.')[0]))];
 
+/** Backend approval action ids that look like keys. They name a permission, not a UI string. */
+const APPROVAL_ACTIONS = new Set(['cheques.deposit.early']);
+
 describe('i18n', () => {
   it('t() replaces {params} and leaves unknown keys visible', () => {
     expect(t('tabs.close', { title: 'Items' })).toBe('Close Items');
@@ -31,11 +34,13 @@ describe('i18n', () => {
       const text = readFileSync(file, 'utf8');
       for (const m of text.matchAll(literal)) {
         const key = m[1] ?? '';
-        if (!(key in messages)) missing.add(`${key}  (${file.replace(SRC, 'src')})`);
+        if (!(key in messages) && !APPROVAL_ACTIONS.has(key))
+          missing.add(`${key}  (${file.replace(SRC, 'src')})`);
       }
       for (const m of text.matchAll(/\bt\(\s*['"]([A-Za-z0-9_.]+)['"]/g)) {
         const key = m[1] ?? '';
-        if (!(key in messages)) missing.add(`${key}  (${file.replace(SRC, 'src')})`);
+        if (!(key in messages) && !APPROVAL_ACTIONS.has(key))
+          missing.add(`${key}  (${file.replace(SRC, 'src')})`);
       }
     }
     expect([...missing]).toEqual([]);

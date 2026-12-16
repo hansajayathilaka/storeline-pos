@@ -46,6 +46,9 @@ export const chequeHandlers: HandlerTable = {
     const cheque = ctx.db.cheques.find((c) => c.id === req.cheque_id);
     if (!cheque) fail('NOT_FOUND', 'That cheque no longer exists.');
     const today = ctx.db.anchor_date;
+    if (req.action !== 'DEPOSIT' && req.action !== 'CLEAR' && req.action !== 'RETURN') {
+      fail('NOT_FOUND', 'This cheque action is not in the prototype. The real backend has it.');
+    }
 
     if (req.action === 'DEPOSIT') {
       if (cheque.status !== 'RECEIVED' && cheque.status !== 'PDC') {
@@ -64,11 +67,12 @@ export const chequeHandlers: HandlerTable = {
         fail('VALIDATION', 'Only a deposited or issued cheque can be cleared.');
       }
       cheque.status = 'CLEARED';
-    } else {
+    } else if (req.action === 'RETURN') {
       if (cheque.status !== 'DEPOSITED') {
         fail('VALIDATION', 'Only a deposited cheque can be returned.');
       }
-      const reason = (req.reason ?? '').trim();
+      // The prototype keeps one text reason: the note if given, else the bounce reason.
+      const reason = (req.reason ?? req.return_reason ?? '').trim();
       if (reason === '') fail('VALIDATION', 'Enter a reason for the return.', { field: 'reason' });
       cheque.status = 'RETURNED';
       cheque.return_reason = reason;

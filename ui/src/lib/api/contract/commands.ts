@@ -81,6 +81,20 @@ import type {
   ReportRunRequest,
 } from './reports';
 import type {
+  StockAdjustment,
+  StockAdjustmentCreateRequest,
+  StockAdjustmentIdRequest,
+  StockAdjustmentPostRequest,
+  StockAdjustmentPostResult,
+  StockAdjustmentUpdateRequest,
+  StockCount,
+  StockCountAddLinesRequest,
+  StockCountIdRequest,
+  StockCountCreateRequest,
+  StockCountPostRequest,
+  StockCountPostResult,
+  StockCountScanRequest,
+  StockCountVariance,
   ItemCard,
   ItemSuggestCodeRequest,
   ItemSuggestCodeResult,
@@ -111,9 +125,22 @@ import type {
 } from './purchasing';
 import type { ApEntry, ApLedgerRequest, SupplierCard } from './payables';
 import type {
+  InsuranceBill,
+  InsuranceBillCancelRequest,
+  InsuranceBillCreateRequest,
+  InsuranceBillFromInvoiceRequest,
+  InsuranceBillIdRequest,
+  InsuranceBillSearchRequest,
+  InsuranceBillSummary,
+  InsuranceBillUpdateRequest,
+  InsurancePrintResult,
+} from './insurance';
+import type {
   AuditPage,
   AuditSearchRequest,
   BackupRunResult,
+  BankAccount,
+  BankAccountsListRequest,
   Cheque,
   ChequeActionRequest,
   ChequesSearchRequest,
@@ -182,6 +209,18 @@ export const COMMAND_NAMES = [
   'stock_on_hand',
   'stock_history',
   'stock_valuation',
+  // F05 stock counts (opening count included) and adjustments
+  'stock_count_create',
+  'stock_count_add_lines',
+  'stock_count_scan',
+  'stock_count_get',
+  'stock_count_variance',
+  'stock_count_post',
+  'stock_count_cancel',
+  'stock_adjustment_create',
+  'stock_adjustment_update',
+  'stock_adjustment_get',
+  'stock_adjustment_post',
   // F06
   'sales_invoice_new_draft',
   'sales_invoice_save_draft',
@@ -232,9 +271,20 @@ export const COMMAND_NAMES = [
   'sales_return_validate',
   'sales_return_post',
   'sales_return_list',
-  // F11 cheques
+  // F11 cheques and bank accounts
   'cheques_search',
   'cheque_action',
+  'bank_accounts_list',
+  // F09 insurance claim bills
+  'insurance_bill_create',
+  'insurance_bill_update',
+  'insurance_bill_issue',
+  'insurance_bill_revise',
+  'insurance_bill_cancel',
+  'insurance_bill_get',
+  'insurance_bill_search',
+  'insurance_bill_print',
+  'insurance_bill_from_invoice',
   // F15 mechanics and commission
   'mechanics_overview',
   'mechanics_card',
@@ -298,6 +348,17 @@ export interface CommandMap {
   stock_on_hand: { req: StockOnHandRequest; res: StockOnHandRow[] };
   stock_history: { req: StockHistoryRequest; res: StockHistoryResult };
   stock_valuation: { req: StockValuationRequest; res: StockValuationResult };
+  stock_count_create: { req: StockCountCreateRequest; res: StockCount };
+  stock_count_add_lines: { req: StockCountAddLinesRequest; res: StockCount };
+  stock_count_scan: { req: StockCountScanRequest; res: StockCount };
+  stock_count_get: { req: StockCountIdRequest; res: StockCount };
+  stock_count_variance: { req: StockCountIdRequest; res: StockCountVariance };
+  stock_count_post: { req: StockCountPostRequest; res: StockCountPostResult };
+  stock_count_cancel: { req: StockCountIdRequest; res: StockCount };
+  stock_adjustment_create: { req: StockAdjustmentCreateRequest; res: StockAdjustment };
+  stock_adjustment_update: { req: StockAdjustmentUpdateRequest; res: StockAdjustment };
+  stock_adjustment_get: { req: StockAdjustmentIdRequest; res: StockAdjustment };
+  stock_adjustment_post: { req: StockAdjustmentPostRequest; res: StockAdjustmentPostResult };
   customers_search: { req: CustomersSearchRequest; res: Customer[] };
   customers_get: { req: { id: number }; res: Customer };
   customers_create: { req: CustomersCreateRequest; res: Customer };
@@ -327,6 +388,16 @@ export interface CommandMap {
   sales_return_list: { req: SalesReturnListRequest; res: SalesReturn[] };
   cheques_search: { req: ChequesSearchRequest; res: Cheque[] };
   cheque_action: { req: ChequeActionRequest; res: Cheque };
+  bank_accounts_list: { req: BankAccountsListRequest; res: BankAccount[] };
+  insurance_bill_create: { req: InsuranceBillCreateRequest; res: InsuranceBill };
+  insurance_bill_update: { req: InsuranceBillUpdateRequest; res: InsuranceBill };
+  insurance_bill_issue: { req: InsuranceBillIdRequest; res: InsuranceBill };
+  insurance_bill_revise: { req: InsuranceBillIdRequest; res: InsuranceBill };
+  insurance_bill_cancel: { req: InsuranceBillCancelRequest; res: InsuranceBill };
+  insurance_bill_get: { req: InsuranceBillIdRequest; res: InsuranceBill };
+  insurance_bill_search: { req: InsuranceBillSearchRequest; res: InsuranceBillSummary[] };
+  insurance_bill_print: { req: InsuranceBillIdRequest; res: InsurancePrintResult };
+  insurance_bill_from_invoice: { req: InsuranceBillFromInvoiceRequest; res: InsuranceBill };
   mechanics_overview: { req: Record<string, never>; res: MechanicSummary[] };
   mechanics_card: { req: { id: number }; res: MechanicCard };
   audit_search: { req: AuditSearchRequest; res: AuditPage };
