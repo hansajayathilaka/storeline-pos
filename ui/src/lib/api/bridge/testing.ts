@@ -6,6 +6,10 @@ import type { Item } from '../generated/Item';
 import type { ItemCard } from '../generated/ItemCard';
 import type { Mechanic } from '../generated/Mechanic';
 import type { MechanicCard } from '../generated/MechanicCard';
+import type { CommissionEntry } from '../generated/CommissionEntry';
+import type { CommissionPayment } from '../generated/CommissionPayment';
+import type { CommissionStatement } from '../generated/CommissionStatement';
+import type { CommissionTierSettlement } from '../generated/CommissionTierSettlement';
 import type { RefEntry } from '../generated/RefEntry';
 import type { Role } from '../generated/Role';
 import type { Session } from '../generated/Session';
@@ -885,4 +889,76 @@ export function backendChequeRow(over: Partial<ChequeRow> = {}): ChequeRow {
 
 export function backendChequeDetail(over: Partial<ChequeRow> = {}): ChequeDetail {
   return { cheque: backendChequeRow(over), events: [] };
+}
+
+export function backendCommissionEntry(over: Partial<CommissionEntry> = {}): CommissionEntry {
+  return {
+    id: 1,
+    mechanic_id: 1,
+    invoice_id: 10,
+    kind: 'ACCRUAL',
+    source_type: 'SALE',
+    doc_no: 'INV-000010',
+    business_date: '2026-12-10',
+    tier_month: null,
+    base_amount: 100_000,
+    amount: 5_000,
+    status: 'PAYABLE',
+    payment_id: null,
+    paid_at: null,
+    ...over,
+  };
+}
+
+export function backendCommissionStatement(
+  over: Partial<CommissionStatement> = {},
+): CommissionStatement {
+  return {
+    mechanic: backendMechanic(),
+    from: null,
+    to: null,
+    lines: [],
+    base_total: 0,
+    commission_total: 0,
+    paid_total: 0,
+    balance_due: 0,
+    ...over,
+  };
+}
+
+export function backendCommissionPayment(over: Partial<CommissionPayment> = {}): CommissionPayment {
+  return {
+    id: 1,
+    number: 'CP-000001',
+    business_date: '2026-12-15',
+    mechanic_id: 1,
+    mechanic_name: 'Sunil Mechanic',
+    amount: 5_000,
+    method: 'CASH',
+    cash_account_id: 1,
+    bank_account_id: null,
+    cheque_id: null,
+    cheque_no: null,
+    journal_number: 'JE-000001',
+    notes: null,
+    printed_count: 0,
+    reversal: null,
+    entries: [],
+    ...over,
+  };
+}
+
+export function backendCommissionSettlement(
+  over: Partial<CommissionTierSettlement> = {},
+): CommissionTierSettlement {
+  return {
+    mechanic_id: 1,
+    month: '2026-11',
+    sales_base: 1_200_000,
+    commission: 33_000,
+    provisional: 32_000,
+    adjustment: 1_000,
+    entry: null,
+    ...over,
+  };
 }

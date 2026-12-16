@@ -6,6 +6,12 @@
 //!   rate (item, then make, then category) or the scheme default (F15-FR-021).
 //! * FIXED_PER_ITEM schemes earn `fixed amount × qty` for each line that has a
 //!   matching rule (item, then make, then category).
+//! * TIERED schemes (F15-FR-021, F15-FR-025) are calculated per calendar month on the
+//!   mechanic's attributed net sales. Each posted invoice earns a provisional amount at
+//!   the band rate ([`provisional_tier_commission`]); the month-end settlement trues the
+//!   month up to [`month_commission`]. Tier rates are marginal: each band's rate applies
+//!   to the part of the month's sales inside that band. A band's `fixed_amount` is added
+//!   once the month's sales are above the band's `from_amount`.
 //! * The base is the line net (`SALES`) or the line net less its FIFO cost
 //!   (`GROSS_PROFIT`).
 //! * Each invoice is rounded once, to cents, half away from zero (F15-BR-002).
@@ -17,7 +23,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-/// Scheme type (F15-FR-021). `Tiered` is recognised but not calculated yet.
+/// Scheme type (F15-FR-021). `Tiered` is calculated by month, not by invoice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchemeType {
     Flat,
@@ -140,8 +146,10 @@ pub enum CommissionError {
     UnknownBase,
     UnknownPayableOn,
     UnknownStatus,
-    /// `TIERED` schemes are deferred (F15-FR-021, F15 deferred scope).
-    TieredDeferred,
+    /// A `TIERED` scheme is calculated by month ([`month_commission`]), not per invoice.
+    TieredByMonth,
+    /// The tier bands are not a valid ladder; the message names the fault.
+    InvalidTiers(&'static str),
 }
 
 impl fmt::Display for CommissionError {
@@ -151,7 +159,8 @@ impl fmt::Display for CommissionError {
             Self::UnknownBase => "unknown commission base",
             Self::UnknownPayableOn => "unknown payable rule",
             Self::UnknownStatus => "unknown commission entry status",
-            Self::TieredDeferred => "tiered commission schemes are not available yet",
+            Self::TieredByMonth => "a tiered scheme is calculated by month, not by invoice",
+            Self::InvalidTiers(why) => return f.write_str(why),
         };
         f.write_str(text)
     }
@@ -219,14 +228,15 @@ fn matching_rule<'a>(line: &CommissionLine, rules: &'a [RuleSpec]) -> Option<&'a
 /// The commission an invoice earns under a scheme, in cents (F15-BR-002: rounded once,
 /// half away from zero, and never negative).
 ///
-/// `TIERED` is refused with [`CommissionError::TieredDeferred`].
+/// `TIERED` is refused with [`CommissionError::TieredByMonth`]; use
+/// [`provisional_tier_commission`] and [`month_commission`].
 pub fn invoice_commission(
     spec: &SchemeSpec,
     rules: &[RuleSpec],
     lines: &[CommissionLine],
 ) -> Result<i64, CommissionError> {
     match spec.scheme_type {
-        SchemeType::Tiered => Err(CommissionError::TieredDeferred),
+        SchemeType::Tiered => Err(CommissionError::TieredByMonth),
         SchemeType::Flat | SchemeType::Category => {
             // Σ base × rate in cents × bp; one division at the end.
             let mut numerator: i128 = 0;
@@ -271,6 +281,121 @@ pub fn status_for(payable_on: PayableOn, invoice_settled: bool) -> EntryStatus {
         PayableOn::FullPayment if invoice_settled => EntryStatus::Payable,
         PayableOn::FullPayment => EntryStatus::Pending,
     }
+}
+
+/// One band of a TIERED scheme (F15-FR-021). `to_amount` is exclusive; `None` is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TierSpec {
+    pub from_amount: i64,
+    pub to_amount: Option<i64>,
+    pub rate_bp: i64,
+    pub fixed_amount: i64,
+}
+
+impl TierSpec {
+    fn contains(&self, base: i64) -> bool {
+        base >= self.from_amount && self.to_amount.is_none_or(|to| base < to)
+    }
+}
+
+/// Checks a tier ladder (F15-FR-021): at least one band, the first band starts at zero,
+/// each band starts where the previous one ends, only the last band is open, rates are
+/// 0 to 100 % and fixed amounts are not negative.
+pub fn validate_tiers(tiers: &[TierSpec]) -> Result<(), CommissionError> {
+    let Some(first) = tiers.first() else {
+        return Err(CommissionError::InvalidTiers(
+            "a tiered scheme needs at least one band",
+        ));
+    };
+    if first.from_amount != 0 {
+        return Err(CommissionError::InvalidTiers(
+            "the first band must start at 0",
+        ));
+    }
+    for (i, tier) in tiers.iter().enumerate() {
+        if !(0..=10_000).contains(&tier.rate_bp) {
+            return Err(CommissionError::InvalidTiers(
+                "a band rate must be 0 to 100 %",
+            ));
+        }
+        if tier.fixed_amount < 0 {
+            return Err(CommissionError::InvalidTiers(
+                "a band fixed amount cannot be negative",
+            ));
+        }
+        let last = i + 1 == tiers.len();
+        match (tier.to_amount, last) {
+            (None, true) => {}
+            (None, false) => {
+                return Err(CommissionError::InvalidTiers(
+                    "only the last band can be open",
+                ));
+            }
+            (Some(_), true) => {
+                return Err(CommissionError::InvalidTiers("the last band must be open"));
+            }
+            (Some(to), false) => {
+                if to <= tier.from_amount {
+                    return Err(CommissionError::InvalidTiers(
+                        "a band must end above its start",
+                    ));
+                }
+                if tiers[i + 1].from_amount != to {
+                    return Err(CommissionError::InvalidTiers(
+                        "each band must start where the previous one ends",
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The band a sales base sits in, if any (`None` below the first band or for a base of
+/// zero or less).
+#[must_use]
+pub fn tier_band(tiers: &[TierSpec], base: i64) -> Option<&TierSpec> {
+    if base <= 0 {
+        return None;
+    }
+    tiers.iter().find(|t| t.contains(base))
+}
+
+/// The commission a mechanic earns for a whole month on `base` cents of attributed sales
+/// (F15-FR-021, F15-FR-025). Each band's rate applies to the part of the base inside the
+/// band; each band's fixed amount is added once the base is above the band's start. The
+/// rate part is rounded once, half away from zero, and the result is never negative.
+#[must_use]
+pub fn month_commission(tiers: &[TierSpec], base: i64) -> i64 {
+    if base <= 0 {
+        return 0;
+    }
+    let mut numerator: i128 = 0;
+    let mut fixed: i128 = 0;
+    for tier in tiers {
+        let top = tier.to_amount.map_or(base, |to| to.min(base));
+        let part = top - tier.from_amount;
+        if part > 0 {
+            numerator += i128::from(part) * i128::from(tier.rate_bp);
+        }
+        if base > tier.from_amount {
+            fixed += i128::from(tier.fixed_amount);
+        }
+    }
+    clamp_nonnegative(div_round_half_away(numerator, 10_000) + fixed)
+}
+
+/// The provisional commission on one invoice of a TIERED scheme (F15-FR-021): the invoice
+/// `base` at the rate of the band the month's running base sits in once the invoice is
+/// added (`base_before` is the month's base before it). The month-end settlement
+/// corrects the difference (F15-FR-025).
+#[must_use]
+pub fn provisional_tier_commission(tiers: &[TierSpec], base_before: i64, base: i64) -> i64 {
+    let rate = tier_band(tiers, base_before + base).map_or(0, |t| t.rate_bp);
+    clamp_nonnegative(div_round_half_away(
+        i128::from(base) * i128::from(rate),
+        10_000,
+    ))
 }
 
 /// `n / d` rounded half away from zero. `d` must be positive.
@@ -459,15 +584,85 @@ mod tests {
     }
 
     #[test]
-    fn f15_fr_021_tiered_is_refused_until_it_is_built() {
+    fn f15_fr_021_tiered_is_not_calculated_per_invoice() {
         let spec = SchemeSpec {
             scheme_type: SchemeType::Tiered,
             ..flat(500)
         };
         assert_eq!(
             invoice_commission(&spec, &[], &[stock(1, 10_000)]),
-            Err(CommissionError::TieredDeferred)
+            Err(CommissionError::TieredByMonth)
         );
+    }
+
+    fn band(from: i64, to: Option<i64>, rate: i64, fixed: i64) -> TierSpec {
+        TierSpec {
+            from_amount: from,
+            to_amount: to,
+            rate_bp: rate,
+            fixed_amount: fixed,
+        }
+    }
+
+    /// 0–100,000 at 2 %, 100,000–500,000 at 3 % with a 5,000 bonus, above 500,000 at 4 %.
+    fn ladder() -> Vec<TierSpec> {
+        vec![
+            band(0, Some(10_000_000), 200, 0),
+            band(10_000_000, Some(50_000_000), 300, 500_000),
+            band(50_000_000, None, 400, 0),
+        ]
+    }
+
+    #[test]
+    fn f15_fr_021_month_commission_is_marginal_by_band_with_fixed_bonus_once_reached() {
+        let tiers = ladder();
+        // 80,000 is inside the first band: 2 %.
+        assert_eq!(month_commission(&tiers, 8_000_000), 160_000);
+        // 200,000: 2 % of 100,000 + 3 % of 100,000 + the 5,000 bonus of the second band.
+        assert_eq!(
+            month_commission(&tiers, 20_000_000),
+            200_000 + 300_000 + 500_000
+        );
+        // 600,000: 2,000 + 12,000 + bonus 5,000 + 4 % of 100,000 = 4,000.
+        assert_eq!(
+            month_commission(&tiers, 60_000_000),
+            200_000 + 1_200_000 + 500_000 + 400_000
+        );
+        assert_eq!(month_commission(&tiers, 0), 0);
+        assert_eq!(month_commission(&tiers, -500), 0);
+    }
+
+    #[test]
+    fn f15_fr_021_a_band_fixed_amount_needs_the_base_above_its_start() {
+        let tiers = vec![band(0, Some(100_000), 0, 0), band(100_000, None, 0, 25_000)];
+        assert_eq!(month_commission(&tiers, 100_000), 0);
+        assert_eq!(month_commission(&tiers, 100_001), 25_000);
+    }
+
+    #[test]
+    fn f15_fr_025_provisional_uses_the_band_of_the_running_month_total() {
+        let tiers = ladder();
+        // The month is at 90,000; an invoice of 20,000 takes it into the 3 % band.
+        assert_eq!(
+            provisional_tier_commission(&tiers, 9_000_000, 2_000_000),
+            60_000
+        );
+        // A small invoice stays in the first band at 2 %.
+        assert_eq!(provisional_tier_commission(&tiers, 0, 1_000_000), 20_000);
+        // Rounded once, half away from zero: 333 at 2 % is 6.66 → 7.
+        assert_eq!(provisional_tier_commission(&tiers, 0, 333), 7);
+    }
+
+    #[test]
+    fn f15_fr_021_tier_ladders_must_be_contiguous_and_end_open() {
+        assert!(validate_tiers(&ladder()).is_ok());
+        assert!(validate_tiers(&[]).is_err());
+        assert!(validate_tiers(&[band(10, None, 0, 0)]).is_err());
+        assert!(validate_tiers(&[band(0, Some(100), 0, 0), band(200, None, 0, 0)]).is_err());
+        assert!(validate_tiers(&[band(0, Some(100), 0, 0)]).is_err());
+        assert!(validate_tiers(&[band(0, None, 0, 0), band(100, None, 0, 0)]).is_err());
+        assert!(validate_tiers(&[band(0, None, 10_001, 0)]).is_err());
+        assert!(validate_tiers(&[band(0, None, 0, -1)]).is_err());
     }
 
     #[test]

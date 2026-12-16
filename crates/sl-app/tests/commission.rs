@@ -47,6 +47,7 @@ fn scheme(
                 payable_on: "FULL_PAYMENT".into(),
                 default_rate_bp: rate,
                 rules,
+                tiers: vec![],
             },
         )
         .unwrap()
@@ -607,29 +608,6 @@ fn f15_fr_020_commission_disabled_creates_no_entry() {
     assert_integrity(&f.t.db).expect("integrity holds");
 }
 
-#[test]
-fn f15_fr_021_tiered_schemes_are_refused_until_they_are_built() {
-    let f = fx();
-    let err =
-        f.t.app
-            .commission_schemes_create(
-                &f.owner,
-                CommissionSchemeCreateRequest {
-                    client_request_id: "tier".into(),
-                    name: "Tiers".into(),
-                    scheme_type: "TIERED".into(),
-                    base: "SALES".into(),
-                    include_non_stock: false,
-                    payable_on: "FULL_PAYMENT".into(),
-                    default_rate_bp: 500,
-                    rules: vec![],
-                },
-            )
-            .unwrap_err();
-    assert_eq!(err.code, ErrorCode::Validation);
-    assert_eq!(err.details.unwrap()["reason"], "TIERED_DEFERRED");
-}
-
 // ── Void, reassignment and the payable transition ────────────────────────────
 
 #[test]
@@ -999,6 +977,7 @@ fn permissions_only_the_owner_edits_schemes_and_cashiers_cannot_pay_commission()
                     payable_on: "FULL_PAYMENT".into(),
                     default_rate_bp: 500,
                     rules: vec![],
+                    tiers: vec![],
                 },
             )
             .unwrap_err();
@@ -1039,6 +1018,7 @@ fn schemes_can_be_listed_and_updated_with_their_rules() {
                     default_rate_bp: 600,
                     is_active: true,
                     rules: vec![],
+                    tiers: vec![],
                     row_version: None,
                 },
             )

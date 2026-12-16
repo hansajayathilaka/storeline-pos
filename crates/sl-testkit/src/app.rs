@@ -46,6 +46,14 @@ impl FixedClock {
         let mut t = self.0.lock();
         *t = t.plus_minutes(minutes);
     }
+
+    /// Moves the clock to `iso`, forwards or backwards (month-end tests need both).
+    /// # Panics
+    /// On an invalid ISO-8601 timestamp (test set-up only).
+    #[allow(clippy::expect_used)]
+    pub fn set(&self, iso: &str) {
+        *self.0.lock() = Timestamp::from_iso8601(iso).expect("valid test timestamp");
+    }
 }
 
 impl Clock for FixedClock {

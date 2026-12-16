@@ -13,6 +13,7 @@ import {
   backendItemCard,
   backendItemEquivalent,
   backendMechanic,
+  backendCommissionStatement,
   backendMechanicCard,
   backendPrinter,
   backendRef,
@@ -901,10 +902,10 @@ describe('BridgeTransport: customers, suppliers, mechanics (F10, F12, F15)', () 
     ]);
   });
 
-  it('mechanics_card maps the card, with an empty period and entries (the backend has none yet)', async () => {
-    const backend = new FakeBackend().on('mechanics_card', () =>
-      backendMechanicCard({ attributed_sales: 5000 }),
-    );
+  it('mechanics_card maps the card with an empty period; with no statement lines the entries are empty', async () => {
+    const backend = new FakeBackend()
+      .on('mechanics_card', () => backendMechanicCard({ attributed_sales: 5000 }))
+      .on('commission_statement', () => backendCommissionStatement());
     const card = await bridgeOver(backend).call<unknown, Record<string, unknown>>(
       'mechanics_card',
       { id: 21 },

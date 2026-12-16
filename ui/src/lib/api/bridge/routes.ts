@@ -611,7 +611,8 @@ export const MAPPED = {
     });
   }),
 
-  // F15 — mechanics. The overview's commission figures come from each mechanic's card.
+  // F15 — mechanics. The overview's commission figures come from each mechanic's card. The card
+  // also loads the commission statement, which carries the entries the card lists.
   mechanics_list: route('mechanics_list', async (ctx) => {
     const res = await send(ctx.backend, 'mechanics_search', { include_inactive: false });
     return res.mechanics.map(master.mechanicFromBackend);
@@ -623,8 +624,42 @@ export const MAPPED = {
     );
     return cards.map(master.mechanicSummaryFromCard);
   }),
-  mechanics_card: route('mechanics_card', async (ctx, req) =>
-    master.mechanicCardFromBackend(await send(ctx.backend, 'mechanics_card', { id: req.id })),
+  mechanics_card: route('mechanics_card', async (ctx, req) => {
+    const [card, statement] = await Promise.all([
+      send(ctx.backend, 'mechanics_card', { id: req.id }),
+      send(ctx.backend, 'commission_statement', { mechanic_id: req.id }),
+    ]);
+    return master.mechanicCardFromBackend(card, statement);
+  }),
+  mechanics_tier_settle: route('mechanics_tier_settle', async (ctx, req) =>
+    master.settlementFromBackend(
+      await send(ctx.backend, 'commission_tier_settle', {
+        client_request_id: ctx.newId(),
+        mechanic_id: req.mechanic_id,
+        month: req.month,
+      }),
+    ),
+  ),
+  mechanics_pay: route('mechanics_pay', async (ctx, req) =>
+    master.paymentFromBackend(
+      await send(ctx.backend, 'commission_payment_post', {
+        client_request_id: ctx.newId(),
+        mechanic_id: req.mechanic_id,
+        method: req.method,
+        // Every payable entry of the mechanic is paid; the account is the one the method needs.
+        ...(req.cash_account_id !== null ? { cash_account_id: req.cash_account_id } : {}),
+        ...(req.bank_account_id !== null ? { bank_account_id: req.bank_account_id } : {}),
+      }),
+    ),
+  ),
+  mechanics_payment_reverse: route('mechanics_payment_reverse', async (ctx, req) =>
+    master.paymentFromBackend(
+      await send(ctx.backend, 'commission_payment_reverse', {
+        client_request_id: ctx.newId(),
+        payment_id: req.payment_id,
+        reason: req.reason,
+      }),
+    ),
   ),
 
   // F05 — stock. The backend answers with item ids and balances; names, units and reorder levels come

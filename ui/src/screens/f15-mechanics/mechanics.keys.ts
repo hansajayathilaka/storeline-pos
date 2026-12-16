@@ -1,5 +1,5 @@
 import type { BindingSpec } from '../../lib/keyboard/manager.svelte';
-import type { MechanicMode } from './mechanics.state.svelte';
+import type { MechanicForm, MechanicMode } from './mechanics.state.svelte';
 
 export interface MechanicKeyActions {
   mode: () => MechanicMode;
@@ -9,10 +9,18 @@ export interface MechanicKeyActions {
   open: () => void;
   back: () => void;
   run: () => void;
+  formOpen: () => boolean;
+  closeForm: () => void;
+  openForm: (form: Exclude<MechanicForm, 'none'>) => void;
 }
 
 /** Mechanic list and card keys (plan §5, S43). */
 export function mechanicKeys(a: MechanicKeyActions): BindingSpec[] {
+  const onCard = (fn: () => void) => () => {
+    if (a.mode() !== 'card') return false;
+    fn();
+    return true;
+  };
   return [
     {
       keys: 'arrowdown',
@@ -30,10 +38,18 @@ export function mechanicKeys(a: MechanicKeyActions): BindingSpec[] {
       allowInInput: true,
     },
     { keys: 'f5', handler: () => (a.run(), true), legend: 'legend.refresh' },
+    { keys: 'alt+t', handler: onCard(() => a.openForm('settle')), legend: 'mech.key.settle' },
+    { keys: 'alt+p', handler: onCard(() => a.openForm('pay')), legend: 'mech.key.pay' },
+    { keys: 'alt+v', handler: onCard(() => a.openForm('reverse')), legend: 'mech.key.reverse' },
     {
       keys: 'escape',
       handler: () => {
         if (a.mode() === 'list') return false;
+        // An open action form closes first; the card is left on the next Escape.
+        if (a.formOpen()) {
+          a.closeForm();
+          return true;
+        }
         a.back();
         return true;
       },

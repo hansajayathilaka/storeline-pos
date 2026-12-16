@@ -106,6 +106,8 @@ export function createClient(t: CommandTransport) {
       payable: bind(t, 'commission_payable'),
       paymentPost: bind(t, 'commission_payment_post'),
       paymentPrint: bind(t, 'commission_payment_print'),
+      paymentReverse: bind(t, 'commission_payment_reverse'),
+      tierSettle: bind(t, 'commission_tier_settle'),
       statement: bind(t, 'commission_statement'),
       summary: bind(t, 'commission_summary'),
     },

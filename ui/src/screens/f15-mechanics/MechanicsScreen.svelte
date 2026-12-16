@@ -1,6 +1,6 @@
 ﻿<script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import type { CommissionEntry } from '../../lib/api/types';
+  import type { CommissionEntry, CommissionPaymentMethod } from '../../lib/api/types';
   import { formatDate, formatMoney, formatPct } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
@@ -37,6 +37,9 @@
         open: () => void vm.open(),
         back: () => vm.back(),
         run: () => void vm.run(),
+        formOpen: () => vm.formOpen,
+        closeForm: () => vm.closeForm(),
+        openForm: (form) => void vm.openForm(form),
       }),
     ),
   );
@@ -48,6 +51,18 @@
 
   function statusClass(entry: CommissionEntry): string {
     return entry.status.toLowerCase();
+  }
+
+  function kindLabel(entry: CommissionEntry): string {
+    const kind = entry.kind ? t(`mech.kind.${entry.kind}`) : '';
+    return entry.tier_month ? `${kind} · ${entry.tier_month}` : kind;
+  }
+
+  function submitForm(e: SubmitEvent): void {
+    e.preventDefault();
+    if (vm.form === 'settle') void vm.submitSettle();
+    else if (vm.form === 'pay') void vm.submitPay();
+    else if (vm.form === 'reverse') void vm.submitReverse();
   }
 </script>
 
@@ -131,11 +146,88 @@
         </p>
       </div>
       <div class="tools">
+        <button class="btn" onclick={() => void vm.openForm('settle')}>
+          {t('mech.action.settle')} <kbd>Alt+T</kbd>
+        </button>
+        <button class="btn" onclick={() => void vm.openForm('pay')}>
+          {t('mech.action.pay')} <kbd>Alt+P</kbd>
+        </button>
+        <button class="btn" onclick={() => void vm.openForm('reverse')}>
+          {t('mech.action.reverse')} <kbd>Alt+V</kbd>
+        </button>
         <button class="btn" onclick={() => vm.back()}>
           {t('legend.back')} <kbd>Esc</kbd>
         </button>
       </div>
     </header>
+
+    {#if vm.form !== 'none' || vm.formError || vm.notice}
+      <form class="actionbar" onsubmit={submitForm}>
+        {#if vm.form === 'settle'}
+          <label>
+            {t('mech.settleMonth')}
+            <input class="mono" bind:value={vm.settleMonth} placeholder="YYYY-MM" maxlength="7" />
+          </label>
+          <button class="btn primary" type="submit" disabled={vm.busy}>
+            {t('mech.settle.submit')} <kbd>Enter</kbd>
+          </button>
+        {:else if vm.form === 'pay'}
+          <label>
+            {t('mech.payMethod')}
+            <select
+              value={vm.payMethod}
+              onchange={(e) =>
+                vm.setPayMethod(
+                  (e.currentTarget as HTMLSelectElement).value as CommissionPaymentMethod,
+                )}
+            >
+              <option value="CASH">{t('mech.method.CASH')}</option>
+              <option value="BANK_TRANSFER">{t('mech.method.BANK_TRANSFER')}</option>
+              <option value="SETOFF">{t('mech.method.SETOFF')}</option>
+            </select>
+          </label>
+          {#if vm.payMethod === 'CASH'}
+            <label>
+              {t('mech.account')}
+              <select bind:value={vm.payAccountId}>
+                {#each vm.cashAccounts as account (account.id)}
+                  <option value={account.id}>{account.name}</option>
+                {/each}
+              </select>
+            </label>
+          {:else if vm.payMethod === 'BANK_TRANSFER'}
+            <label>
+              {t('mech.account')}
+              <select bind:value={vm.payAccountId}>
+                {#each vm.bankAccounts as account (account.id)}
+                  <option value={account.id}>{account.name}</option>
+                {/each}
+              </select>
+            </label>
+          {:else}
+            <span class="muted small">{t('mech.setoffNote')}</span>
+          {/if}
+          <button class="btn primary" type="submit" disabled={vm.busy}>
+            {t('mech.pay.submit')} <kbd>Enter</kbd>
+          </button>
+        {:else if vm.form === 'reverse'}
+          <label>
+            {t('mech.reason')}
+            <input bind:value={vm.reverseReason} maxlength="200" />
+          </label>
+          <button class="btn primary" type="submit" disabled={vm.busy}>
+            {t('mech.reverse.submit')} <kbd>Enter</kbd>
+          </button>
+        {/if}
+        {#if vm.form !== 'none'}
+          <button class="btn" type="button" onclick={() => vm.closeForm()}>
+            {t('legend.back')} <kbd>Esc</kbd>
+          </button>
+        {/if}
+        {#if vm.notice}<span class="notice">{vm.notice}</span>{/if}
+        <ErrorPanel message={vm.formError} />
+      </form>
+    {/if}
 
     <div class="tiles">
       <div class="tile">
@@ -179,7 +271,7 @@
             <tr>
               <td class="mono">{formatDate(entry.business_date)}</td>
               <td class="mono">{entry.source_no}</td>
-              <td>{entry.description}</td>
+              <td>{kindLabel(entry)}</td>
               <td class="num mono">{formatMoney(entry.base_amount)}</td>
               <td class="num mono">{formatMoney(entry.amount)}</td>
               <td>
@@ -307,5 +399,24 @@
   }
   .loading {
     padding: var(--sp-6);
+  }
+  .actionbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .actionbar label {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .notice {
+    color: var(--success);
+    font-weight: 600;
   }
 </style>

@@ -21,7 +21,15 @@ import type {
   ItemsCreateRequest,
   ItemsUpdateRequest,
 } from '../contract/inventory';
-import type { CustomerCard, MechanicCard, MechanicSummary, SupplierCard } from '../contract';
+import type {
+  CommissionEntry,
+  CommissionPaymentView,
+  CommissionTierSettlementView,
+  CustomerCard,
+  MechanicCard,
+  MechanicSummary,
+  SupplierCard,
+} from '../contract';
 import type { EquivalentHit, ItemSearchHit } from '../contract/master';
 
 type BItem = BackendResponse<'items_get'>;
@@ -33,6 +41,9 @@ type BSupplier = BackendResponse<'suppliers_get'>;
 type BSupplierCard = BackendResponse<'suppliers_card'>;
 type BMechanic = BackendResponse<'mechanics_get'>;
 type BMechanicCard = BackendResponse<'mechanics_card'>;
+type BStatement = BackendResponse<'commission_statement'>;
+type BPayment = BackendResponse<'commission_payment_post'>;
+type BSettlement = BackendResponse<'commission_tier_settle'>;
 
 /** Resolved ids for the names in an item or search request. */
 export interface ItemRefIds {
@@ -325,8 +336,11 @@ export function mechanicFromBackend(m: BMechanic): Mechanic {
   };
 }
 
-/** Commission figures are 0 until sales are attributed (M4); the period and entries are not in the backend card. */
-export function mechanicCardFromBackend(c: BMechanicCard): MechanicCard {
+/**
+ * The card: the backend card's figures, and the entries from the commission statement (the backend
+ * card does not list them). The period is not sent by the screen, so it is left empty.
+ */
+export function mechanicCardFromBackend(c: BMechanicCard, statement: BStatement): MechanicCard {
   return {
     mechanic: mechanicFromBackend(c.mechanic),
     period_from: '',
@@ -335,7 +349,50 @@ export function mechanicCardFromBackend(c: BMechanicCard): MechanicCard {
     commission_earned: c.commission_earned,
     commission_paid: c.commission_paid,
     balance_due: c.balance_due,
-    entries: [],
+    entries: statement.lines
+      .map((line) => commissionEntryFromBackend(line.entry))
+      .sort((a, b) => b.business_date.localeCompare(a.business_date) || b.id - a.id),
+  };
+}
+
+function commissionEntryFromBackend(e: BStatement['lines'][number]['entry']): CommissionEntry {
+  return {
+    id: e.id,
+    mechanic_id: e.mechanic_id,
+    business_date: e.business_date,
+    source_type: e.source_type,
+    source_no: e.doc_no,
+    description: e.tier_month ?? '',
+    base_amount: e.base_amount,
+    amount: e.amount,
+    status: e.status as CommissionEntry['status'],
+    payment_id: e.payment_id,
+    kind: e.kind,
+    tier_month: e.tier_month,
+  };
+}
+
+/** A payment or a reversal of one, as the screen shows it. */
+export function paymentFromBackend(p: BPayment): CommissionPaymentView {
+  return {
+    id: p.id,
+    number: p.number,
+    business_date: p.business_date,
+    amount: p.amount,
+    method: p.method as CommissionPaymentView['method'],
+    reversed: p.reversal !== null,
+    reversal_reason: p.reversal?.reason ?? null,
+  };
+}
+
+export function settlementFromBackend(s: BSettlement): CommissionTierSettlementView {
+  return {
+    mechanic_id: s.mechanic_id,
+    month: s.month,
+    sales_base: s.sales_base,
+    commission: s.commission,
+    provisional: s.provisional,
+    adjustment: s.adjustment,
   };
 }
 

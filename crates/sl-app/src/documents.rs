@@ -504,8 +504,13 @@ fn commission_document(d: &sl_contract::dto::CommissionPayment) -> DocumentView 
         sl_contract::dto::CommissionPaymentMethod::Cash => "Cash",
         sl_contract::dto::CommissionPaymentMethod::BankTransfer => "Bank transfer",
         sl_contract::dto::CommissionPaymentMethod::Cheque => "Cheque",
+        sl_contract::dto::CommissionPaymentMethod::Setoff => "Set off against the customer account",
     };
     view.meta.push(meta("Method", method));
+    if let Some(r) = &d.reversal {
+        view.meta.push(meta("Reversed on", dmy(&r.business_date)));
+        view.meta.push(meta("Reversal reason", r.reason.clone()));
+    }
     if let Some(no) = &d.cheque_no {
         view.meta.push(meta("Cheque no", no.clone()));
     }

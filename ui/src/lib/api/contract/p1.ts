@@ -300,6 +300,52 @@ export interface CommissionEntry {
   base_amount: Cents;
   amount: Cents;
   status: CommissionStatus;
+  /** The payment that settled the entry (PAID entries); null otherwise. */
+  payment_id?: number | null;
+  /** `ACCRUAL`, `RETURN`, `VOID`, `REASSIGN_OUT`, `REASSIGN_IN` or `TIER_ADJUST`. */
+  kind?: string;
+  /** The month a tier adjustment trues up (`YYYY-MM`). */
+  tier_month?: string | null;
+}
+
+/** How a commission payment is made (F15-FR-030). The screen pays in cash, by bank transfer or by set-off. */
+export type CommissionPaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'SETOFF' | 'CHEQUE';
+
+export interface CommissionPaymentView {
+  id: number;
+  number: string;
+  business_date: Ymd;
+  amount: Cents;
+  method: CommissionPaymentMethod;
+  reversed: boolean;
+  reversal_reason: string | null;
+}
+
+export interface CommissionPayRequest {
+  mechanic_id: number;
+  method: CommissionPaymentMethod;
+  cash_account_id: number | null;
+  bank_account_id: number | null;
+}
+
+export interface CommissionTierSettleRequest {
+  mechanic_id: number;
+  /** The month to settle, `YYYY-MM`. It must have ended. */
+  month: string;
+}
+
+export interface CommissionTierSettlementView {
+  mechanic_id: number;
+  month: string;
+  sales_base: Cents;
+  commission: Cents;
+  provisional: Cents;
+  adjustment: Cents;
+}
+
+export interface CommissionPaymentReverseRequest {
+  payment_id: number;
+  reason: string;
 }
 
 export interface MechanicSummary {

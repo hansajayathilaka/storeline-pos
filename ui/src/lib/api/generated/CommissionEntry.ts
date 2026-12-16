@@ -2,16 +2,21 @@
 
 /**
  * One commission entry (F15 §6). `amount` is negative for a return, void or reversal.
+ * A `TIER_ADJUST` entry (the month-end tier settlement) has no invoice and names its month.
  */
-export type CommissionEntry = { id: number, mechanic_id: number, invoice_id: number, 
+export type CommissionEntry = { id: number, mechanic_id: number, invoice_id: number | null, 
 /**
- * `ACCRUAL`, `RETURN`, `VOID`, `REASSIGN_OUT` or `REASSIGN_IN`.
+ * `ACCRUAL`, `RETURN`, `VOID`, `REASSIGN_OUT`, `REASSIGN_IN` or `TIER_ADJUST`.
  */
 kind: string, 
 /**
- * `SALE`, `SALE_RETURN`, `SALE_VOID` or `SALE_REASSIGN`.
+ * `SALE`, `SALE_RETURN`, `SALE_VOID`, `SALE_REASSIGN` or `TIER_SETTLEMENT`.
  */
-source_type: string, doc_no: string, business_date: string, base_amount: number, amount: number, 
+source_type: string, doc_no: string, business_date: string, 
+/**
+ * The month a tier adjustment trues up (`YYYY-MM`).
+ */
+tier_month: string | null, base_amount: number, amount: number, 
 /**
  * `PENDING`, `PAYABLE` or `PAID`.
  */

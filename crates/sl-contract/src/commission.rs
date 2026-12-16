@@ -1,5 +1,6 @@
-//! F15 mechanics and commission DTOs: schemes and rules (Owner), bulk attribution,
-//! payable entries, commission payments (CP-), statements and the summary.
+//! F15 mechanics and commission DTOs: schemes, rules and tiers (Owner), bulk attribution,
+//! payable entries, commission payments (CP-) and their reversal, the month-end tier
+//! settlement, statements and the summary.
 //! Money is `i64` cents; rates are `i64` basis points; dates are `YYYY-MM-DD`.
 
 use crate::dto::Mechanic;
@@ -39,9 +40,35 @@ pub struct CommissionRule {
     pub fixed_amount: i64,
 }
 
-/// A commission scheme with its rules. `scheme_type` is `FLAT`, `CATEGORY` or
-/// `FIXED_PER_ITEM` (`TIERED` is deferred); `base` is `SALES` or `GROSS_PROFIT`;
-/// `payable_on` is `POSTING` or `FULL_PAYMENT`.
+/// One band of a TIERED scheme (F15-FR-021). `to_amount` is exclusive; the last band is
+/// open (`None`). `rate_bp` applies to the part of the month's sales inside the band;
+/// `fixed_amount` is added once the month's sales are above the band's `from_amount`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CommissionTierInput {
+    pub from_amount: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to_amount: Option<i64>,
+    #[serde(default)]
+    pub rate_bp: i64,
+    #[serde(default)]
+    pub fixed_amount: i64,
+}
+
+/// A saved tier band.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CommissionTier {
+    pub from_amount: i64,
+    pub to_amount: Option<i64>,
+    pub rate_bp: i64,
+    pub fixed_amount: i64,
+}
+
+/// A commission scheme with its rules and tiers. `scheme_type` is `FLAT`, `CATEGORY`,
+/// `FIXED_PER_ITEM` or `TIERED`; `base` is `SALES` or `GROSS_PROFIT` (a TIERED scheme
+/// takes `SALES` only); `payable_on` is `POSTING` or `FULL_PAYMENT`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct CommissionScheme {
@@ -55,6 +82,8 @@ pub struct CommissionScheme {
     pub is_active: bool,
     pub row_version: i64,
     pub rules: Vec<CommissionRule>,
+    /// The bands of a TIERED scheme, lowest first; empty for other types.
+    pub tiers: Vec<CommissionTier>,
     /// Mechanics that have this scheme.
     pub mechanic_count: i64,
 }
@@ -94,9 +123,12 @@ pub struct CommissionSchemeCreateRequest {
     pub default_rate_bp: i64,
     #[serde(default)]
     pub rules: Vec<CommissionRuleInput>,
+    /// The bands of a TIERED scheme, lowest first.
+    #[serde(default)]
+    pub tiers: Vec<CommissionTierInput>,
 }
 
-/// `commission_schemes_update` (Owner). Rules are replaced as a whole. Changes apply to
+/// `commission_schemes_update` (Owner). Rules and tiers are replaced as a whole. Changes apply to
 /// invoices posted after the change; posted commission entries keep their amounts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -114,6 +146,9 @@ pub struct CommissionSchemeUpdateRequest {
     pub is_active: bool,
     #[serde(default)]
     pub rules: Vec<CommissionRuleInput>,
+    /// The bands of a TIERED scheme, lowest first.
+    #[serde(default)]
+    pub tiers: Vec<CommissionTierInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub row_version: Option<i64>,
@@ -148,18 +183,21 @@ pub struct MechanicBulkAssignResponse {
 }
 
 /// One commission entry (F15 §6). `amount` is negative for a return, void or reversal.
+/// A `TIER_ADJUST` entry (the month-end tier settlement) has no invoice and names its month.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct CommissionEntry {
     pub id: i64,
     pub mechanic_id: i64,
-    pub invoice_id: i64,
-    /// `ACCRUAL`, `RETURN`, `VOID`, `REASSIGN_OUT` or `REASSIGN_IN`.
+    pub invoice_id: Option<i64>,
+    /// `ACCRUAL`, `RETURN`, `VOID`, `REASSIGN_OUT`, `REASSIGN_IN` or `TIER_ADJUST`.
     pub kind: String,
-    /// `SALE`, `SALE_RETURN`, `SALE_VOID` or `SALE_REASSIGN`.
+    /// `SALE`, `SALE_RETURN`, `SALE_VOID`, `SALE_REASSIGN` or `TIER_SETTLEMENT`.
     pub source_type: String,
     pub doc_no: String,
     pub business_date: String,
+    /// The month a tier adjustment trues up (`YYYY-MM`).
+    pub tier_month: Option<String>,
     pub base_amount: i64,
     pub amount: i64,
     /// `PENDING`, `PAYABLE` or `PAID`.
@@ -185,14 +223,16 @@ pub struct CommissionPayable {
     pub pending_total: i64,
 }
 
-/// How a commission payment is made. Set-off against the mechanic's customer account is
-/// deferred (see the F15 deferred scope).
+/// How a commission payment is made. `Setoff` credits the mechanic's customer account
+/// with the amount (an AR credit item) and clears the commission; the mechanic must have a
+/// linked customer account (F15-FR-030).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum CommissionPaymentMethod {
     Cash,
     BankTransfer,
     Cheque,
+    Setoff,
 }
 
 /// The cheque written for a commission payment (F11, issued cheque).
@@ -253,13 +293,63 @@ pub struct CommissionPayment {
     pub journal_number: Option<String>,
     pub notes: Option<String>,
     pub printed_count: i64,
+    /// Set when the payment has been reversed (its entries are payable again).
+    pub reversal: Option<CommissionPaymentReversal>,
     pub entries: Vec<CommissionEntry>,
+}
+
+/// The reversal of a commission payment (F15-FR-030). The journal of the payment is
+/// reversed on `business_date`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CommissionPaymentReversal {
+    pub business_date: String,
+    pub reason: String,
+    pub journal_number: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct CommissionPaymentIdRequest {
     pub payment_id: i64,
+}
+
+/// `commission_payment_reverse` (F15-FR-030). Refused for a cleared cheque, for a set-off
+/// whose credit has been applied, and for a payment already reversed. A cheque still issued
+/// is cancelled; the payable entries of the payment are payable again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CommissionPaymentReverseRequest {
+    pub client_request_id: String,
+    pub payment_id: i64,
+    pub reason: String,
+}
+
+/// `commission_tier_settle` (F15-FR-025): trues a TIERED mechanic's month up to the tier
+/// total. `month` is `YYYY-MM` and must be a month that has ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CommissionTierSettleRequest {
+    pub client_request_id: String,
+    pub mechanic_id: i64,
+    pub month: String,
+}
+
+/// The result of a tier settlement. `adjustment` is `commission - provisional`; `entry` is
+/// absent when there is nothing to true up (the settlement is then a no-op).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CommissionTierSettlement {
+    pub mechanic_id: i64,
+    pub month: String,
+    /// Attributed net sales of the month.
+    pub sales_base: i64,
+    /// What the tier bands earn on `sales_base`.
+    pub commission: i64,
+    /// What the month's entries already carry (invoices, returns and earlier settlements).
+    pub provisional: i64,
+    pub adjustment: i64,
+    pub entry: Option<CommissionEntry>,
 }
 
 /// `commission_statement` (F15-FR-031). The lines are the entries dated in the period; the

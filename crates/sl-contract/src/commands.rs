@@ -134,6 +134,8 @@ macro_rules! for_each_command {
             (commission_payable, CommissionPayableRequest, CommissionPayable, Session),
             (commission_payment_post, CommissionPaymentPostRequest, CommissionPayment, Session),
             (commission_payment_print, CommissionPaymentIdRequest, DocumentTextResponse, Session),
+            (commission_payment_reverse, CommissionPaymentReverseRequest, CommissionPayment, Session),
+            (commission_tier_settle, CommissionTierSettleRequest, CommissionTierSettlement, Session),
             (commission_statement, CommissionStatementRequest, CommissionStatement, Session),
             (commission_summary, CommissionSummaryRequest, CommissionSummary, Session),
             // F17 — tax engine (built, off by default)

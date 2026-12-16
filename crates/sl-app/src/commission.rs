@@ -6,7 +6,12 @@
 //! (one business event = one transaction). Entries are append-only; a return, void or
 //! reassignment adds offsetting rows. Commission GL: Dr COMMISSION.EXPENSE / Cr
 //! COMMISSION.PAYABLE (party: mechanic) when earned, the reverse when reversed, and
-//! Dr COMMISSION.PAYABLE / Cr cash or bank when paid.
+//! Dr COMMISSION.PAYABLE / Cr cash, bank or (set-off) receivables when paid.
+//!
+//! TIERED schemes (F15-FR-021, F15-FR-025): each posted invoice earns a provisional amount
+//! at the band rate of the mechanic's running month total; the month-end settlement
+//! (`commission_tier_settle`) posts one `TIER_ADJUST` entry for the difference between the
+//! tier total of the month and what the month's entries already carry.
 
 use crate::app::{App, Diff, idempotent};
 use crate::ctx::{Actor, Ctx};
@@ -16,25 +21,30 @@ use crate::inventory::{self, Source};
 use crate::ledger::{LineAccount, PostLine, auto_narration};
 use crate::number_series::allocate_number;
 use crate::ports::{
-    CommissionEntryRow, NewCommissionEntry, NewIssuedCheque, NewPayment, PaymentRow, RuleRow,
-    RuleWrite, SalesInvoiceRow, SalesLineRow, SchemeRow, SchemeWrite, Tx,
+    ChequeStateUpdate, CommissionEntryRow, NewArAllocation, NewArEntry, NewChequeEvent,
+    NewCommissionEntry, NewIssuedCheque, NewPayment, NewReversal, PaymentRow, RuleRow, RuleWrite,
+    SalesInvoiceRow, SalesLineRow, SchemeRow, SchemeWrite, TierRow, TierWrite, Tx,
 };
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
     CommissionEntry, CommissionPayable, CommissionPayableRequest, CommissionPayment,
     CommissionPaymentIdRequest, CommissionPaymentMethod, CommissionPaymentPostRequest,
-    CommissionRule, CommissionRuleInput, CommissionScheme, CommissionSchemeCreateRequest,
+    CommissionPaymentReversal, CommissionPaymentReverseRequest, CommissionRule,
+    CommissionRuleInput, CommissionScheme, CommissionSchemeCreateRequest,
     CommissionSchemeIdRequest, CommissionSchemeListRequest, CommissionSchemeListResponse,
     CommissionSchemeUpdateRequest, CommissionStatement, CommissionStatementLine,
     CommissionStatementRequest, CommissionSummary, CommissionSummaryRequest, CommissionSummaryRow,
+    CommissionTier, CommissionTierInput, CommissionTierSettleRequest, CommissionTierSettlement,
     DocType, DocumentTextResponse, Mechanic,
 };
 use sl_contract::permissions::{
     COMMISSION_PAY, COMMISSION_SCHEMES, DOCUMENTS_BACKDATE, REPORTS_SALES,
 };
+use sl_domain::cheques::{ChequeStatus, ChequeStep};
 use sl_domain::commission::{
     CommissionBase, CommissionError, CommissionLine, EntryStatus, PayableOn, RuleSpec, SchemeSpec,
-    SchemeType, invoice_commission, scaled, status_for,
+    SchemeType, TierSpec, invoice_commission, month_commission, provisional_tier_commission,
+    scaled, status_for, validate_tiers,
 };
 use sl_domain::date::DateYmd;
 use sl_domain::money::Money;
@@ -65,10 +75,21 @@ pub(crate) struct SchemeSetup {
     pub id: i64,
     pub spec: SchemeSpec,
     pub rules: Vec<RuleSpec>,
+    /// The bands of a TIERED scheme, lowest first.
+    pub tiers: Vec<TierSpec>,
     pub payable_on: PayableOn,
 }
 
-fn parse_scheme(row: &SchemeRow, rules: &[RuleRow]) -> AppResult<SchemeSetup> {
+fn tier_spec(t: &TierRow) -> TierSpec {
+    TierSpec {
+        from_amount: t.from_amount,
+        to_amount: t.to_amount,
+        rate_bp: t.rate_bp,
+        fixed_amount: t.fixed_amount,
+    }
+}
+
+fn parse_scheme(row: &SchemeRow, rules: &[RuleRow], tiers: &[TierRow]) -> AppResult<SchemeSetup> {
     let corrupt = |_: CommissionError| AppError::internal("stored commission scheme is invalid");
     let scheme_type: SchemeType = row.scheme_type.parse().map_err(corrupt)?;
     let base: CommissionBase = row.base.parse().map_err(corrupt)?;
@@ -91,6 +112,7 @@ fn parse_scheme(row: &SchemeRow, rules: &[RuleRow]) -> AppResult<SchemeSetup> {
                 fixed_amount: r.fixed_amount,
             })
             .collect(),
+        tiers: tiers.iter().map(tier_spec).collect(),
         payable_on,
     })
 }
@@ -111,7 +133,45 @@ pub(crate) fn mechanic_scheme(tx: &dyn Tx, mechanic_id: i64) -> AppResult<Option
         return Ok(None);
     }
     let rules = tx.commission().rules(scheme_id)?;
-    Ok(Some(parse_scheme(&row, &rules)?))
+    let tiers = tx.commission().tiers(scheme_id)?;
+    Ok(Some(parse_scheme(&row, &rules, &tiers)?))
+}
+
+/// The commission a scheme earns on one invoice (`base` cents of net sales), for the posting
+/// hooks. A TIERED scheme gives its provisional amount at the band of the month's running
+/// total (`base_before` is the mechanic's attributed sales in the month before the invoice).
+fn invoice_amount(
+    setup: &SchemeSetup,
+    lines: &[CommissionLine],
+    base: i64,
+    base_before: i64,
+) -> AppResult<i64> {
+    if setup.spec.scheme_type == SchemeType::Tiered {
+        return Ok(provisional_tier_commission(&setup.tiers, base_before, base));
+    }
+    invoice_commission(&setup.spec, &setup.rules, lines)
+        .map_err(|e| invalid("scheme", "UNSUPPORTED", e.to_string()))
+}
+
+/// The attributed sales of a mechanic on a scheme in one month (`YYYY-MM`): the base of every
+/// sale and return row dated in the month. Tier adjustments carry no sales and are left out.
+pub(crate) fn month_base(
+    tx: &dyn Tx,
+    mechanic_id: i64,
+    scheme_id: i64,
+    month: &str,
+) -> AppResult<i64> {
+    Ok(tx
+        .commission()
+        .entries_of_mechanic(mechanic_id)?
+        .iter()
+        .filter(|r| {
+            r.scheme_id == scheme_id
+                && r.kind != "TIER_ADJUST"
+                && r.business_date.starts_with(month)
+        })
+        .map(|r| r.base_amount)
+        .sum())
 }
 
 /// The commission lines of an invoice. The line nets are the posted line amounts scaled so
@@ -160,6 +220,11 @@ pub(crate) fn invoice_settled(tx: &dyn Tx, inv: &SalesInvoiceRow) -> AppResult<b
         Some(entry) => Ok(tx.receivables().allocated_on(entry.id)? >= entry.amount),
         None => Ok(true),
     }
+}
+
+/// `YYYY-MM` of a `YYYY-MM-DD` date.
+pub(crate) fn month_of(date: &str) -> &str {
+    date.get(..7).unwrap_or(date)
 }
 
 /// The GL journal of one commission row: Dr expense / Cr payable (party: the mechanic) when
@@ -253,9 +318,17 @@ pub(crate) fn accrue_on_post(
     let Some(setup) = mechanic_scheme(tx, mechanic_id)? else {
         return Ok(());
     };
-    let commission_lines = invoice_lines(tx, lines, net)?;
-    let amount = invoice_commission(&setup.spec, &setup.rules, &commission_lines)
-        .map_err(|e| invalid("scheme", "UNSUPPORTED", e.to_string()))?;
+    let commission_lines = if setup.spec.scheme_type == SchemeType::Tiered {
+        Vec::new()
+    } else {
+        invoice_lines(tx, lines, net)?
+    };
+    let base_before = if setup.spec.scheme_type == SchemeType::Tiered {
+        month_base(tx, mechanic_id, setup.id, month_of(&inv.business_date))?
+    } else {
+        0
+    };
+    let amount = invoice_amount(&setup, &commission_lines, net, base_before)?;
     if amount == 0 {
         return Ok(());
     }
@@ -264,7 +337,8 @@ pub(crate) fn accrue_on_post(
     let id = tx.commission().insert_entry(&NewCommissionEntry {
         mechanic_id,
         scheme_id: setup.id,
-        invoice_id: inv.id,
+        invoice_id: Some(inv.id),
+        tier_month: None,
         kind: "ACCRUAL",
         source_type: "SALE",
         source_id: inv.id,
@@ -333,7 +407,8 @@ pub(crate) fn reverse_on_return(
     let id = tx.commission().insert_entry(&NewCommissionEntry {
         mechanic_id,
         scheme_id,
-        invoice_id,
+        invoice_id: Some(invoice_id),
+        tier_month: None,
         kind: "RETURN",
         source_type: "SALE_RETURN",
         source_id: return_id,
@@ -418,7 +493,8 @@ pub(crate) fn reverse_on_void(
     let id = tx.commission().insert_entry(&NewCommissionEntry {
         mechanic_id,
         scheme_id: rows[0].scheme_id,
-        invoice_id: inv.id,
+        invoice_id: Some(inv.id),
+        tier_month: None,
         kind: "VOID",
         source_type: "SALE_VOID",
         source_id: inv.id,
@@ -486,7 +562,8 @@ pub(crate) fn reassign(
             let id = tx.commission().insert_entry(&NewCommissionEntry {
                 mechanic_id: old,
                 scheme_id: rows[0].scheme_id,
-                invoice_id,
+                invoice_id: Some(invoice_id),
+                tier_month: None,
                 kind: "REASSIGN_OUT",
                 source_type: "SALE_REASSIGN",
                 source_id: invoice_id,
@@ -520,10 +597,19 @@ pub(crate) fn reassign(
     if enabled(tx)?
         && let Some(setup) = mechanic_scheme(tx, new_mechanic_id)?
     {
-        let lines = tx.sales().lines(invoice_id)?;
-        let commission_lines = invoice_lines(tx, &lines, inv.net_total)?;
-        let full = invoice_commission(&setup.spec, &setup.rules, &commission_lines)
-            .map_err(|e| invalid("scheme", "UNSUPPORTED", e.to_string()))?;
+        let commission_lines = if setup.spec.scheme_type == SchemeType::Tiered {
+            Vec::new()
+        } else {
+            let lines = tx.sales().lines(invoice_id)?;
+            invoice_lines(tx, &lines, inv.net_total)?
+        };
+        // A tiered scheme earns on the new mechanic's running month total (today's month).
+        let base_before = if setup.spec.scheme_type == SchemeType::Tiered {
+            month_base(tx, new_mechanic_id, setup.id, month_of(&date.format()))?
+        } else {
+            0
+        };
+        let full = invoice_amount(&setup, &commission_lines, inv.net_total, base_before)?;
         let prior = tx.commission().posted_return_value(invoice_id, 0)?;
         let open = inv.net_total - prior;
         let amount = scaled(full, open, inv.net_total);
@@ -533,7 +619,8 @@ pub(crate) fn reassign(
             let id = tx.commission().insert_entry(&NewCommissionEntry {
                 mechanic_id: new_mechanic_id,
                 scheme_id: setup.id,
-                invoice_id,
+                invoice_id: Some(invoice_id),
+                tier_month: None,
                 kind: "REASSIGN_IN",
                 source_type: "SALE_REASSIGN",
                 source_id: invoice_id,
@@ -622,6 +709,31 @@ pub(crate) fn sync_customer(tx: &dyn Tx, customer_id: i64) -> AppResult<()> {
             let desired = status_for(payable_on, settled);
             tx.commission().set_status(row.id, desired.as_str())?;
         }
+        if let Some(mechanic_id) = inv.mechanic_id {
+            promote_adjustments(tx, mechanic_id)?;
+        }
+    }
+    Ok(())
+}
+
+/// A tier adjustment waits, like the sales it trues up, until every sale row of its month is
+/// no longer pending (F15-FR-024); then it becomes payable.
+fn promote_adjustments(tx: &dyn Tx, mechanic_id: i64) -> AppResult<()> {
+    let rows = tx.commission().entries_of_mechanic(mechanic_id)?;
+    for adj in rows
+        .iter()
+        .filter(|r| r.kind == "TIER_ADJUST" && r.status == "PENDING")
+    {
+        let month = adj.tier_month.as_deref().unwrap_or_default();
+        let waiting = rows.iter().any(|r| {
+            r.kind != "TIER_ADJUST"
+                && r.scheme_id == adj.scheme_id
+                && r.status == "PENDING"
+                && r.business_date.starts_with(month)
+        });
+        if !waiting {
+            tx.commission().set_status(adj.id, "PAYABLE")?;
+        }
     }
     Ok(())
 }
@@ -647,6 +759,17 @@ pub(crate) fn payment_detail(tx: &dyn Tx, p: &PaymentRow) -> AppResult<Commissio
         .into_iter()
         .map(|e| entry_dto(&e))
         .collect();
+    let reversal = match tx.commission().payment_reversal(p.id)? {
+        Some(r) => Some(CommissionPaymentReversal {
+            business_date: r.business_date.clone(),
+            reason: r.reason.clone(),
+            journal_number: match r.journal_entry_id {
+                Some(id) => tx.gl().entry(id)?.map(|e| e.number),
+                None => None,
+            },
+        }),
+        None => None,
+    };
     Ok(CommissionPayment {
         id: p.id,
         number: p.number.clone(),
@@ -662,6 +785,7 @@ pub(crate) fn payment_detail(tx: &dyn Tx, p: &PaymentRow) -> AppResult<Commissio
         journal_number,
         notes: p.notes.clone(),
         printed_count: p.printed_count,
+        reversal,
         entries,
     })
 }
@@ -671,6 +795,7 @@ fn method_of(text: &str) -> AppResult<CommissionPaymentMethod> {
         "CASH" => Ok(CommissionPaymentMethod::Cash),
         "BANK_TRANSFER" => Ok(CommissionPaymentMethod::BankTransfer),
         "CHEQUE" => Ok(CommissionPaymentMethod::Cheque),
+        "SETOFF" => Ok(CommissionPaymentMethod::Setoff),
         _ => Err(AppError::internal("stored payment method is invalid")),
     }
 }
@@ -680,6 +805,7 @@ fn method_text(m: CommissionPaymentMethod) -> &'static str {
         CommissionPaymentMethod::Cash => "CASH",
         CommissionPaymentMethod::BankTransfer => "BANK_TRANSFER",
         CommissionPaymentMethod::Cheque => "CHEQUE",
+        CommissionPaymentMethod::Setoff => "SETOFF",
     }
 }
 
@@ -692,6 +818,7 @@ pub(crate) fn entry_dto(e: &CommissionEntryRow) -> CommissionEntry {
         source_type: e.source_type.clone(),
         doc_no: e.doc_no.clone(),
         business_date: e.business_date.clone(),
+        tier_month: e.tier_month.clone(),
         base_amount: e.base_amount,
         amount: e.amount,
         status: e.status.clone(),
@@ -797,6 +924,16 @@ pub(crate) fn post_payment(
     let date_text = date.format();
 
     // The money out, and the issued cheque for a cheque payment (F11).
+    let setoff_customer = match req.method {
+        CommissionPaymentMethod::Setoff => Some(mechanic.customer_id.ok_or_else(|| {
+            AppError::new(
+                ErrorCode::Validation,
+                "This mechanic has no customer account to set the commission off against",
+            )
+            .with_details(serde_json::json!({ "reason": "NO_CUSTOMER_ACCOUNT" }))
+        })?),
+        _ => None,
+    };
     let (cash_account_id, bank_account_id, cash_gl, cheque_id) = match req.method {
         CommissionPaymentMethod::Cash => {
             let id = req
@@ -807,7 +944,7 @@ pub(crate) fn post_payment(
                 .cash_account(id)?
                 .ok_or_else(|| AppError::not_found("Cash account not found"))?
                 .gl_account_id;
-            (Some(id), None, gl, None)
+            (Some(id), None, Some(gl), None)
         }
         CommissionPaymentMethod::BankTransfer | CommissionPaymentMethod::Cheque => {
             let id = req
@@ -855,8 +992,10 @@ pub(crate) fn post_payment(
             } else {
                 None
             };
-            (None, Some(id), bank.gl_account_id, cheque_id)
+            (None, Some(id), Some(bank.gl_account_id), cheque_id)
         }
+        // Set-off: no money moves; the mechanic's customer account is credited (F15-FR-030).
+        CommissionPaymentMethod::Setoff => (None, None, None, None),
     };
 
     let number = allocate_number(tx, "CP", date.to_time().year())?;
@@ -883,13 +1022,37 @@ pub(crate) fn post_payment(
         tx.commission().mark_paid(row.id, payment_id, at)?;
     }
 
-    // Dr commission payable (party: the mechanic), Cr cash or bank.
+    // A set-off is a credit item on the customer account (doc COMMISSION_SETOFF, F10): the
+    // customer's balance falls by the amount. It is applied to invoices by `ar_apply_credits`.
+    if let Some(customer_id) = setoff_customer {
+        tx.receivables().insert_entry(&NewArEntry {
+            customer_id,
+            business_date: &date_text,
+            due_date: None,
+            doc_type: "COMMISSION_SETOFF",
+            doc_id: payment_id,
+            doc_no: &number,
+            amount: -amount,
+            at,
+            by: actor.user_id,
+        })?;
+    }
+
+    // Dr commission payable (party: the mechanic), Cr cash, bank or the customer's receivable.
     let mut debit = PostLine::debit(event("COMMISSION.PAYABLE"), Money(amount));
     debit.party = Some(("MECHANIC".to_string(), mechanic.id));
-    let lines = vec![
-        debit,
-        PostLine::credit(LineAccount::Id(cash_gl), Money(amount)),
-    ];
+    let credit = match (setoff_customer, cash_gl) {
+        (Some(customer_id), _) => {
+            let mut line = PostLine::credit(event("RECEIPT.AR"), Money(amount));
+            line.party = Some(("CUSTOMER".to_string(), customer_id));
+            line
+        }
+        (None, Some(gl)) => PostLine::credit(LineAccount::Id(gl), Money(amount)),
+        (None, None) => {
+            return Err(AppError::internal("a commission payment needs an account"));
+        }
+    };
+    let lines = vec![debit, credit];
     let journal = inventory::post_journal(
         tx,
         date,
@@ -1107,32 +1270,48 @@ pub(crate) fn scheme_dto(tx: &dyn Tx, row: &SchemeRow) -> AppResult<CommissionSc
             .iter()
             .map(rule_dto)
             .collect(),
+        tiers: tx
+            .commission()
+            .tiers(row.id)?
+            .iter()
+            .map(|t| CommissionTier {
+                from_amount: t.from_amount,
+                to_amount: t.to_amount,
+                rate_bp: t.rate_bp,
+                fixed_amount: t.fixed_amount,
+            })
+            .collect(),
         mechanic_count,
     })
 }
 
-/// Validates a scheme and turns its rules into write rows. `TIERED` is refused until built.
+/// The validated form of a scheme write: name, type, rule rows and tier rows.
+pub(crate) struct SchemeCheck {
+    pub name: String,
+    pub scheme_type: SchemeType,
+    pub rules: Vec<RuleWrite>,
+    pub tiers: Vec<TierWrite>,
+}
+
+/// Validates a scheme and turns its rules and tiers into write rows (F15-FR-021).
+#[allow(clippy::too_many_arguments)]
 fn check_scheme(
     name: &str,
     scheme_type: &str,
     base: &str,
+    include_non_stock: bool,
     payable_on: &str,
     default_rate_bp: i64,
     rules: &[CommissionRuleInput],
-) -> AppResult<(String, SchemeType, Vec<RuleWrite>)> {
+    tiers: &[CommissionTierInput],
+) -> AppResult<SchemeCheck> {
     let name = crate::auth::require_text("name", name, "Name")?;
     let scheme_type: SchemeType = scheme_type
         .parse()
         .map_err(|e: CommissionError| invalid("scheme_type", "INVALID", e.to_string()))?;
-    if scheme_type == SchemeType::Tiered {
-        return Err(AppError::new(
-            ErrorCode::Validation,
-            "Tiered commission schemes are not available yet",
-        )
-        .with_details(serde_json::json!({ "reason": "TIERED_DEFERRED" })));
-    }
-    base.parse::<CommissionBase>()
-        .map_err(|e| invalid("base", "INVALID", e.to_string()))?;
+    let base_kind: CommissionBase = base
+        .parse()
+        .map_err(|e: CommissionError| invalid("base", "INVALID", e.to_string()))?;
     payable_on
         .parse::<PayableOn>()
         .map_err(|e| invalid("payable_on", "INVALID", e.to_string()))?;
@@ -1142,6 +1321,58 @@ fn check_scheme(
             "RANGE",
             "The rate must be 0 to 100 %",
         ));
+    }
+    if scheme_type == SchemeType::Tiered {
+        // A tiered scheme is calculated on the month's net sales, so it has no per-line
+        // base, no non-stock switch and no rules; its bands carry the rates.
+        if base_kind != CommissionBase::Sales {
+            return Err(invalid(
+                "base",
+                "NOT_ALLOWED",
+                "A tiered scheme earns on net sales",
+            ));
+        }
+        if include_non_stock {
+            return Err(invalid(
+                "include_non_stock",
+                "NOT_ALLOWED",
+                "A tiered scheme does not take a non-stock switch",
+            ));
+        }
+        if default_rate_bp != 0 || !rules.is_empty() {
+            return Err(invalid(
+                "rules",
+                "NOT_ALLOWED",
+                "A tiered scheme has bands, not a default rate or rules",
+            ));
+        }
+    } else if !tiers.is_empty() {
+        return Err(invalid(
+            "tiers",
+            "NOT_ALLOWED",
+            "Only a tiered scheme has bands",
+        ));
+    }
+    let mut tier_writes = Vec::with_capacity(tiers.len());
+    for t in tiers {
+        tier_writes.push(TierWrite {
+            from_amount: t.from_amount,
+            to_amount: t.to_amount,
+            rate_bp: t.rate_bp,
+            fixed_amount: t.fixed_amount,
+        });
+    }
+    if scheme_type == SchemeType::Tiered {
+        let specs: Vec<TierSpec> = tier_writes
+            .iter()
+            .map(|t| TierSpec {
+                from_amount: t.from_amount,
+                to_amount: t.to_amount,
+                rate_bp: t.rate_bp,
+                fixed_amount: t.fixed_amount,
+            })
+            .collect();
+        validate_tiers(&specs).map_err(|e| invalid("tiers", "INVALID", e.to_string()))?;
     }
     if scheme_type == SchemeType::Flat && !rules.is_empty() {
         return Err(invalid(
@@ -1193,7 +1424,12 @@ fn check_scheme(
             },
         });
     }
-    Ok((name, scheme_type, writes))
+    Ok(SchemeCheck {
+        name,
+        scheme_type,
+        rules: writes,
+        tiers: tier_writes,
+    })
 }
 
 impl App {
@@ -1237,13 +1473,20 @@ impl App {
         req: CommissionSchemeCreateRequest,
     ) -> AppResult<CommissionScheme> {
         let actor = self.authorize(ctx, Some(COMMISSION_SCHEMES))?;
-        let (name, scheme_type, writes) = check_scheme(
+        let SchemeCheck {
+            name,
+            scheme_type,
+            rules: writes,
+            tiers,
+        } = check_scheme(
             &req.name,
             &req.scheme_type,
             &req.base,
+            req.include_non_stock,
             &req.payable_on,
             req.default_rate_bp,
             &req.rules,
+            &req.tiers,
         )?;
         let at = self.now_iso();
         self.write(|tx| {
@@ -1268,6 +1511,7 @@ impl App {
                         actor.user_id,
                     )?;
                     tx.commission().replace_rules(id, &writes)?;
+                    tx.commission().replace_tiers(id, &tiers)?;
                     let mut rec = self.audit_record(
                         ctx,
                         actor.user_id,
@@ -1295,13 +1539,20 @@ impl App {
         req: CommissionSchemeUpdateRequest,
     ) -> AppResult<CommissionScheme> {
         let actor = self.authorize(ctx, Some(COMMISSION_SCHEMES))?;
-        let (name, scheme_type, writes) = check_scheme(
+        let SchemeCheck {
+            name,
+            scheme_type,
+            rules: writes,
+            tiers,
+        } = check_scheme(
             &req.name,
             &req.scheme_type,
             &req.base,
+            req.include_non_stock,
             &req.payable_on,
             req.default_rate_bp,
             &req.rules,
+            &req.tiers,
         )?;
         let at = self.now_iso();
         self.write(|tx| {
@@ -1327,6 +1578,7 @@ impl App {
                 actor.user_id,
             )?;
             tx.commission().replace_rules(req.id, &writes)?;
+            tx.commission().replace_tiers(req.id, &tiers)?;
             let after = tx
                 .commission()
                 .scheme(req.id)?
@@ -1435,5 +1687,358 @@ impl App {
     ) -> AppResult<CommissionSummary> {
         self.authorize(ctx, Some(REPORTS_SALES))?;
         self.read(|tx| summary(tx, &req))
+    }
+}
+
+// ── Payment reversal (F15-FR-030) and month-end tier settlement (F15-FR-025) ─────
+
+/// `YYYY-MM` with a month 01 to 12. Every byte is checked before slicing, so any input is safe.
+fn valid_month(m: &str) -> bool {
+    let bytes = m.as_bytes();
+    bytes.len() == 7
+        && bytes[4] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || b.is_ascii_digit())
+        && matches!(m[5..].parse::<u32>(), Ok(1..=12))
+}
+
+/// F15-FR-030: reverses a CP- payment. The payment's journal is reversed, its entries become
+/// payable again, and a set-off gives its credit back as a debit item (allocated against the
+/// credit it undoes). A cheque still issued is cancelled; a cleared cheque refuses the
+/// reversal (as F12 does). A set-off whose credit has been applied to an invoice refuses too.
+pub(crate) fn reverse_payment(
+    app: &App,
+    tx: &dyn Tx,
+    ctx: &Ctx,
+    actor: &Actor,
+    at: &str,
+    req: &CommissionPaymentReverseRequest,
+    reason: &str,
+) -> AppResult<CommissionPayment> {
+    let p = payment_row(tx, req.payment_id)?;
+    if tx.commission().payment_reversal(p.id)?.is_some() {
+        return Err(AppError::conflict("This payment has already been reversed")
+            .with_details(serde_json::json!({ "reason": "ALREADY_REVERSED" })));
+    }
+    let today = app.clock.now().colombo_date();
+    let today_text = today.format();
+
+    // The cheque of a cheque payment: cancelled while issued, refused once cleared.
+    if let Some(cheque_id) = p.cheque_id {
+        let cheque = tx
+            .cheques()
+            .cheque_record(cheque_id)?
+            .ok_or_else(|| AppError::internal("payment cheque not found"))?;
+        match cheque.status.as_str() {
+            "ISSUED" => {
+                let from = ChequeStatus::parse(&cheque.status)
+                    .ok_or_else(|| AppError::internal("unknown cheque status"))?;
+                let to = sl_domain::cheques::next_status(from, ChequeStep::Cancel)
+                    .map_err(|e| AppError::conflict(e.to_string()))?;
+                tx.cheques().set_cheque_state(&ChequeStateUpdate {
+                    id: cheque_id,
+                    status: to.as_str(),
+                    deposit_id: None,
+                    bank_account_id: None,
+                    cleared_date: None,
+                    return_reason: None,
+                    charges: None,
+                    at,
+                    by: actor.user_id,
+                })?;
+                tx.cheques().insert_cheque_event(&NewChequeEvent {
+                    cheque_id,
+                    event: "CANCELLED",
+                    business_date: &today_text,
+                    at,
+                    by: actor.user_id,
+                    deposit_id: None,
+                    journal_entry_id: None,
+                    ar_entry_id: None,
+                    return_reason: None,
+                    charges: 0,
+                    recovered: None,
+                    reason: Some(reason),
+                })?;
+            }
+            "CLEARED" => {
+                return Err(AppError::conflict(
+                    "The cheque of this payment has cleared. The payment cannot be reversed",
+                )
+                .with_details(serde_json::json!({ "reason": "CHEQUE_CLEARED" })));
+            }
+            "CANCELLED" => {}
+            other => {
+                return Err(
+                    AppError::conflict(format!("The cheque of this payment is {other}"))
+                        .with_details(serde_json::json!({ "reason": "CHEQUE_STATE" })),
+                );
+            }
+        }
+    }
+
+    // A set-off: its credit must still be unapplied, so the debit that undoes it can be
+    // allocated against it in full.
+    let setoff = if p.method == "SETOFF" {
+        let credit = tx
+            .receivables()
+            .entry_for_doc("COMMISSION_SETOFF", p.id)?
+            .ok_or_else(|| AppError::internal("set-off credit missing"))?;
+        if tx.receivables().allocated_on(credit.id)? != 0 {
+            return Err(AppError::conflict(
+                "The set-off credit has been applied to invoices. Undo the application first",
+            )
+            .with_details(serde_json::json!({ "reason": "SETOFF_APPLIED" })));
+        }
+        Some(credit)
+    } else {
+        None
+    };
+
+    // The payment journal, reversed (F16).
+    let original = p
+        .journal_entry_id
+        .ok_or_else(|| AppError::internal("payment has no journal"))?;
+    let journal = tx
+        .gl()
+        .entry(original)?
+        .ok_or_else(|| AppError::internal("payment journal not found"))?;
+    let reversed = crate::ledger::reverse_entry(tx, &journal, today, reason, actor.user_id, at)?;
+
+    // The reversal record first: the 0035 triggers release only the entries it lists.
+    let reversal_id = tx.commission().insert_reversal(&NewReversal {
+        payment_id: p.id,
+        business_date: &today_text,
+        reason,
+        journal_entry_id: Some(reversed.entry_id),
+        client_request_id: &req.client_request_id,
+        at,
+        by: actor.user_id,
+    })?;
+    for entry in tx.commission().payment_entries(p.id)? {
+        tx.commission()
+            .insert_reversal_entry(reversal_id, entry.id)?;
+        tx.commission().release_paid(entry.id)?;
+    }
+
+    // A set-off: the customer owes the credit back (a debit item), allocated against it.
+    if let Some(credit) = setoff {
+        let debit = tx.receivables().insert_entry(&NewArEntry {
+            customer_id: credit.customer_id,
+            business_date: &today_text,
+            due_date: Some(&today_text),
+            doc_type: "COMMISSION_SETOFF_VOID",
+            doc_id: reversal_id,
+            doc_no: &p.number,
+            amount: p.amount,
+            at,
+            by: actor.user_id,
+        })?;
+        tx.receivables().insert_allocation(&NewArAllocation {
+            debit_entry_id: debit,
+            credit_entry_id: credit.id,
+            amount: p.amount,
+            discount_amount: 0,
+            source_type: "COMMISSION_SETOFF_VOID",
+            source_id: reversal_id,
+            business_date: &today_text,
+            at,
+            by: actor.user_id,
+        })?;
+    }
+
+    let mut rec = app.audit_record(
+        ctx,
+        actor.user_id,
+        "commission_payment.reversed",
+        "commission_payment",
+    );
+    rec.entity_id = Some(p.id);
+    rec.entity_code = Some(p.number.clone());
+    rec.summary = Some(format!("Reversed {}: {reason}", p.number));
+    tx.audit().insert(&rec)?;
+
+    payment_detail(tx, &payment_row(tx, p.id)?)
+}
+
+/// F15-FR-025: trues a tiered mechanic's month up to what the tier bands earn on the month's
+/// attributed sales. The difference from the entries the month already carries (provisional
+/// amounts on each invoice, returns, and any earlier settlement of the month) becomes one
+/// `TIER_ADJUST` entry dated today. Running it again with no new sales posts nothing.
+pub(crate) fn tier_settle(
+    app: &App,
+    tx: &dyn Tx,
+    ctx: &Ctx,
+    actor: &Actor,
+    at: &str,
+    req: &CommissionTierSettleRequest,
+) -> AppResult<CommissionTierSettlement> {
+    let mechanic = tx
+        .mechanics()
+        .get(req.mechanic_id)?
+        .ok_or_else(|| AppError::not_found("Mechanic not found"))?;
+    let month = req.month.trim().to_string();
+    if !valid_month(&month) {
+        return Err(invalid(
+            "month",
+            "INVALID_MONTH",
+            "Use the month as YYYY-MM",
+        ));
+    }
+    let today = app.clock.now().colombo_date();
+    if month.as_str() >= month_of(&today.format()) {
+        return Err(AppError::conflict("The month has not ended yet")
+            .with_details(serde_json::json!({ "reason": "MONTH_OPEN" })));
+    }
+    let setup = mechanic_scheme(tx, mechanic.id)?
+        .filter(|s| s.spec.scheme_type == SchemeType::Tiered)
+        .ok_or_else(|| {
+            AppError::new(
+                ErrorCode::Validation,
+                "This mechanic has no tiered commission scheme",
+            )
+            .with_details(serde_json::json!({ "reason": "NOT_TIERED" }))
+        })?;
+
+    let entries = tx.commission().entries_of_mechanic(mechanic.id)?;
+    let sales: Vec<&CommissionEntryRow> = entries
+        .iter()
+        .filter(|r| {
+            r.scheme_id == setup.id
+                && r.kind != "TIER_ADJUST"
+                && r.business_date.starts_with(month.as_str())
+        })
+        .collect();
+    let base: i64 = sales.iter().map(|r| r.base_amount).sum();
+    let sales_amount: i64 = sales.iter().map(|r| r.amount).sum();
+    let prior: i64 = entries
+        .iter()
+        .filter(|r| {
+            r.scheme_id == setup.id
+                && r.kind == "TIER_ADJUST"
+                && r.tier_month.as_deref() == Some(month.as_str())
+        })
+        .map(|r| r.amount)
+        .sum();
+    let commission = month_commission(&setup.tiers, base);
+    let provisional = sales_amount + prior;
+    let adjustment = commission - provisional;
+
+    let mut entry = None;
+    if adjustment != 0 {
+        // The adjustment waits while any sale of the month is still pending (F15-FR-024).
+        let waiting = sales.iter().any(|r| r.status == "PENDING");
+        let status = if waiting {
+            EntryStatus::Pending
+        } else {
+            EntryStatus::Payable
+        };
+        let date = today.format();
+        let doc_no = format!("TIER {month}");
+        let id = tx.commission().insert_entry(&NewCommissionEntry {
+            mechanic_id: mechanic.id,
+            scheme_id: setup.id,
+            invoice_id: None,
+            tier_month: Some(month.as_str()),
+            kind: "TIER_ADJUST",
+            source_type: "TIER_SETTLEMENT",
+            source_id: mechanic.id,
+            doc_no: &doc_no,
+            business_date: &date,
+            base_amount: 0,
+            amount: adjustment,
+            status: status.as_str(),
+            at,
+            by: actor.user_id,
+        })?;
+        post_row_journal(
+            tx,
+            id,
+            mechanic.id,
+            adjustment,
+            today,
+            auto_narration("Commission tier settlement", &doc_no, None),
+            actor.user_id,
+            at,
+        )?;
+        let mut rec = app.audit_record(
+            ctx,
+            actor.user_id,
+            "commission.tier_settled",
+            "commission_entry",
+        );
+        rec.entity_id = Some(id);
+        rec.entity_code = Some(doc_no.clone());
+        rec.summary = Some(format!(
+            "{doc_no}: tier total {commission} cents, adjusted by {adjustment} cents"
+        ));
+        tx.audit().insert(&rec)?;
+        let row = tx
+            .commission()
+            .entry(id)?
+            .ok_or_else(|| AppError::internal("tier entry vanished"))?;
+        entry = Some(entry_dto(&row));
+    }
+
+    Ok(CommissionTierSettlement {
+        mechanic_id: mechanic.id,
+        month,
+        sales_base: base,
+        commission,
+        provisional,
+        adjustment,
+        entry,
+    })
+}
+
+impl App {
+    /// `commission_payment_reverse` (F15-FR-030). Needs `commission.pay`.
+    pub fn commission_payment_reverse(
+        &self,
+        ctx: &Ctx,
+        req: CommissionPaymentReverseRequest,
+    ) -> AppResult<CommissionPayment> {
+        let actor = self.authorize(ctx, Some(COMMISSION_PAY))?;
+        let reason = crate::auth::require_text("reason", &req.reason, "Reason")?;
+        if reason.chars().count() > 200 {
+            return Err(invalid(
+                "reason",
+                "TOO_LONG",
+                "The reason is at most 200 characters",
+            ));
+        }
+        let at = self.now_iso();
+        self.write(|tx| {
+            idempotent(
+                tx,
+                &req.client_request_id,
+                "commission_payment_reverse",
+                actor.user_id,
+                &at,
+                || reverse_payment(self, tx, ctx, &actor, &at, &req, &reason),
+            )
+        })
+    }
+
+    /// `commission_tier_settle` (F15-FR-025). Needs `commission.pay`.
+    pub fn commission_tier_settle(
+        &self,
+        ctx: &Ctx,
+        req: CommissionTierSettleRequest,
+    ) -> AppResult<CommissionTierSettlement> {
+        let actor = self.authorize(ctx, Some(COMMISSION_PAY))?;
+        let at = self.now_iso();
+        self.write(|tx| {
+            idempotent(
+                tx,
+                &req.client_request_id,
+                "commission_tier_settle",
+                actor.user_id,
+                &at,
+                || tier_settle(self, tx, ctx, &actor, &at, &req),
+            )
+        })
     }
 }

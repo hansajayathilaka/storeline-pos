@@ -3234,13 +3234,34 @@ pub struct RuleWrite {
     pub fixed_amount: i64,
 }
 
+/// One `commission_tiers` row (F15-FR-021).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TierRow {
+    pub id: i64,
+    pub scheme_id: i64,
+    pub from_amount: i64,
+    pub to_amount: Option<i64>,
+    pub rate_bp: i64,
+    pub fixed_amount: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TierWrite {
+    pub from_amount: i64,
+    pub to_amount: Option<i64>,
+    pub rate_bp: i64,
+    pub fixed_amount: i64,
+}
+
 /// One `commission_entries` row (append-only; only status and the payment and journal links move).
+/// A `TIER_ADJUST` row has no invoice and names its `tier_month`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommissionEntryRow {
     pub id: i64,
     pub mechanic_id: i64,
     pub scheme_id: i64,
-    pub invoice_id: i64,
+    pub invoice_id: Option<i64>,
+    pub tier_month: Option<String>,
     pub kind: String,
     pub source_type: String,
     pub source_id: i64,
@@ -3260,7 +3281,8 @@ pub struct CommissionEntryRow {
 pub struct NewCommissionEntry<'a> {
     pub mechanic_id: i64,
     pub scheme_id: i64,
-    pub invoice_id: i64,
+    pub invoice_id: Option<i64>,
+    pub tier_month: Option<&'a str>,
     pub kind: &'a str,
     pub source_type: &'a str,
     pub source_id: i64,
@@ -3311,7 +3333,30 @@ pub struct NewPayment<'a> {
     pub by: i64,
 }
 
-/// Commission schemes, rules, entries and payments (F15 §6).
+/// One `commission_payment_reversals` row: the reversal of a CP- payment (F15-FR-030).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReversalRow {
+    pub id: i64,
+    pub payment_id: i64,
+    pub business_date: String,
+    pub reason: String,
+    pub journal_entry_id: Option<i64>,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewReversal<'a> {
+    pub payment_id: i64,
+    pub business_date: &'a str,
+    pub reason: &'a str,
+    pub journal_entry_id: Option<i64>,
+    pub client_request_id: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// Commission schemes, rules, tiers, entries and payments (F15 §6).
 pub trait CommissionRepo {
     fn scheme(&self, id: i64) -> AppResult<Option<SchemeRow>>;
     fn schemes(&self, include_inactive: bool) -> AppResult<Vec<SchemeRow>>;
@@ -3319,6 +3364,9 @@ pub trait CommissionRepo {
     fn update_scheme(&self, id: i64, s: &SchemeWrite<'_>, at: &str, by: i64) -> AppResult<()>;
     fn rules(&self, scheme_id: i64) -> AppResult<Vec<RuleRow>>;
     fn replace_rules(&self, scheme_id: i64, rules: &[RuleWrite]) -> AppResult<()>;
+    /// The bands of a TIERED scheme, lowest first.
+    fn tiers(&self, scheme_id: i64) -> AppResult<Vec<TierRow>>;
+    fn replace_tiers(&self, scheme_id: i64, tiers: &[TierWrite]) -> AppResult<()>;
 
     fn insert_entry(&self, e: &NewCommissionEntry<'_>) -> AppResult<i64>;
     fn entry(&self, id: i64) -> AppResult<Option<CommissionEntryRow>>;
@@ -3330,10 +3378,15 @@ pub trait CommissionRepo {
         from: Option<&str>,
         to: Option<&str>,
     ) -> AppResult<Vec<CommissionEntryRow>>;
+    /// Every entry of one mechanic, in posting order.
+    fn entries_of_mechanic(&self, mechanic_id: i64) -> AppResult<Vec<CommissionEntryRow>>;
     /// Payable and unpaid entries of one mechanic.
     fn payable_entries(&self, mechanic_id: i64) -> AppResult<Vec<CommissionEntryRow>>;
     fn set_status(&self, id: i64, status: &str) -> AppResult<()>;
     fn mark_paid(&self, id: i64, payment_id: i64, paid_at: &str) -> AppResult<()>;
+    /// Releases a paid entry of a reversed payment: payable again, payment link cleared.
+    /// Only allowed once a reversal lists the entry (the 0035 triggers).
+    fn release_paid(&self, id: i64) -> AppResult<()>;
     fn set_entry_journal(&self, id: i64, journal_entry_id: i64) -> AppResult<()>;
     /// Invoices of a customer that still have unpaid commission (for the payable sync).
     fn open_invoices_of_customer(&self, customer_id: i64) -> AppResult<Vec<i64>>;
@@ -3346,6 +3399,10 @@ pub trait CommissionRepo {
     fn payment_entries(&self, payment_id: i64) -> AppResult<Vec<CommissionEntryRow>>;
     fn set_payment_journal(&self, id: i64, journal_entry_id: i64) -> AppResult<()>;
     fn set_payment_printed(&self, id: i64, printed_count: i64) -> AppResult<()>;
+    /// The reversal of a payment, if it has one.
+    fn payment_reversal(&self, payment_id: i64) -> AppResult<Option<ReversalRow>>;
+    fn insert_reversal(&self, r: &NewReversal<'_>) -> AppResult<i64>;
+    fn insert_reversal_entry(&self, reversal_id: i64, entry_id: i64) -> AppResult<()>;
 }
 
 // ---- F17 tax engine ----

@@ -162,6 +162,11 @@ import type {
   LabelsPreviewRequest,
   LabelsPrintRequest,
   LabelsPrintResult,
+  CommissionPayRequest,
+  CommissionPaymentReverseRequest,
+  CommissionPaymentView,
+  CommissionTierSettleRequest,
+  CommissionTierSettlementView,
   MechanicCard,
   MechanicSummary,
   PrinterSetup,
@@ -354,6 +359,9 @@ export const COMMAND_NAMES = [
   // F15 mechanics and commission
   'mechanics_overview',
   'mechanics_card',
+  'mechanics_tier_settle',
+  'mechanics_pay',
+  'mechanics_payment_reverse',
   // F21 audit log
   'audit_search',
   // F20 backups, restore, settings, integrity and maintenance
@@ -495,6 +503,9 @@ export interface CommandMap {
   insurance_bill_from_invoice: { req: InsuranceBillFromInvoiceRequest; res: InsuranceBill };
   mechanics_overview: { req: Record<string, never>; res: MechanicSummary[] };
   mechanics_card: { req: { id: number }; res: MechanicCard };
+  mechanics_tier_settle: { req: CommissionTierSettleRequest; res: CommissionTierSettlementView };
+  mechanics_pay: { req: CommissionPayRequest; res: CommissionPaymentView };
+  mechanics_payment_reverse: { req: CommissionPaymentReverseRequest; res: CommissionPaymentView };
   audit_search: { req: AuditSearchRequest; res: AuditPage };
   backup_run: { req: Record<string, never>; res: BackupRunResult };
   backup_verify: { req: { id: number }; res: BackupInfo };

@@ -564,6 +564,7 @@ fn scheme(f: &Fx) -> i64 {
                 payable_on: "FULL_PAYMENT".into(),
                 default_rate_bp: 1_000,
                 rules: Vec::<CommissionRuleInput>::new(),
+                tiers: Vec::new(),
             },
         )
         .unwrap()

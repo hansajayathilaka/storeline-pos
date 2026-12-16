@@ -6,8 +6,8 @@ use super::{SqlResultExt, SqlTx, opt};
 use rusqlite::{Row, params};
 use sl_app::error::AppResult;
 use sl_app::ports::{
-    CommissionEntryRow, CommissionRepo, NewCommissionEntry, NewPayment, PaymentRow, RuleRow,
-    RuleWrite, SchemeRow, SchemeWrite,
+    CommissionEntryRow, CommissionRepo, NewCommissionEntry, NewPayment, NewReversal, PaymentRow,
+    ReversalRow, RuleRow, RuleWrite, SchemeRow, SchemeWrite, TierRow, TierWrite,
 };
 
 const SCHEME_COLS: &str = "id, name, type, base, include_non_stock, payable_on, default_rate_bp,
@@ -15,7 +15,7 @@ const SCHEME_COLS: &str = "id, name, type, base, include_non_stock, payable_on, 
 
 const ENTRY_COLS: &str = "id, mechanic_id, scheme_id, invoice_id, kind, source_type, source_id,
      doc_no, business_date, base_amount, amount, status, payment_id, paid_at, journal_entry_id,
-     created_at, created_by";
+     created_at, created_by, tier_month";
 
 const PAYMENT_COLS: &str = "id, number, business_date, mechanic_id, amount, method,
      cash_account_id, bank_account_id, cheque_id, entry_count, journal_entry_id, notes,
@@ -66,6 +66,30 @@ fn entry_row(r: &Row<'_>) -> rusqlite::Result<CommissionEntryRow> {
         journal_entry_id: r.get(14)?,
         created_at: r.get(15)?,
         created_by: r.get(16)?,
+        tier_month: r.get(17)?,
+    })
+}
+
+fn tier_row(r: &Row<'_>) -> rusqlite::Result<TierRow> {
+    Ok(TierRow {
+        id: r.get(0)?,
+        scheme_id: r.get(1)?,
+        from_amount: r.get(2)?,
+        to_amount: r.get(3)?,
+        rate_bp: r.get(4)?,
+        fixed_amount: r.get(5)?,
+    })
+}
+
+fn reversal_row(r: &Row<'_>) -> rusqlite::Result<ReversalRow> {
+    Ok(ReversalRow {
+        id: r.get(0)?,
+        payment_id: r.get(1)?,
+        business_date: r.get(2)?,
+        reason: r.get(3)?,
+        journal_entry_id: r.get(4)?,
+        created_at: r.get(5)?,
+        created_by: r.get(6)?,
     })
 }
 
@@ -200,13 +224,51 @@ impl CommissionRepo for SqlTx<'_> {
         Ok(())
     }
 
+    fn tiers(&self, scheme_id: i64) -> AppResult<Vec<TierRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, scheme_id, from_amount, to_amount, rate_bp, fixed_amount
+                 FROM commission_tiers WHERE scheme_id = ?1 ORDER BY from_amount, id",
+            )
+            .app()?;
+        collect(stmt.query_map([scheme_id], tier_row))
+    }
+
+    fn replace_tiers(&self, scheme_id: i64, tiers: &[TierWrite]) -> AppResult<()> {
+        self.conn
+            .execute(
+                "DELETE FROM commission_tiers WHERE scheme_id = ?1",
+                [scheme_id],
+            )
+            .app()?;
+        for t in tiers {
+            self.conn
+                .execute(
+                    "INSERT INTO commission_tiers
+                        (scheme_id, from_amount, to_amount, rate_bp, fixed_amount)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        scheme_id,
+                        t.from_amount,
+                        t.to_amount,
+                        t.rate_bp,
+                        t.fixed_amount
+                    ],
+                )
+                .app()?;
+        }
+        Ok(())
+    }
+
     fn insert_entry(&self, e: &NewCommissionEntry<'_>) -> AppResult<i64> {
         self.conn
             .execute(
                 "INSERT INTO commission_entries
                     (mechanic_id, scheme_id, invoice_id, kind, source_type, source_id, doc_no,
-                     business_date, base_amount, amount, status, created_at, created_by)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                     business_date, base_amount, amount, status, created_at, created_by,
+                     tier_month)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     e.mechanic_id,
                     e.scheme_id,
@@ -220,11 +282,74 @@ impl CommissionRepo for SqlTx<'_> {
                     e.amount,
                     e.status,
                     e.at,
-                    e.by
+                    e.by,
+                    e.tier_month
                 ],
             )
             .app()?;
         Ok(self.conn.last_insert_rowid())
+    }
+
+    fn entries_of_mechanic(&self, mechanic_id: i64) -> AppResult<Vec<CommissionEntryRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "SELECT {ENTRY_COLS} FROM commission_entries WHERE mechanic_id = ?1 ORDER BY id"
+            ))
+            .app()?;
+        collect(stmt.query_map([mechanic_id], entry_row))
+    }
+
+    fn release_paid(&self, id: i64) -> AppResult<()> {
+        self.conn
+            .execute(
+                "UPDATE commission_entries SET status = 'PAYABLE', payment_id = NULL, paid_at = NULL
+                 WHERE id = ?1 AND status = 'PAID'",
+                [id],
+            )
+            .app()?;
+        Ok(())
+    }
+
+    fn payment_reversal(&self, payment_id: i64) -> AppResult<Option<ReversalRow>> {
+        opt(self.conn.query_row(
+            "SELECT id, payment_id, business_date, reason, journal_entry_id, created_at, created_by
+             FROM commission_payment_reversals WHERE payment_id = ?1",
+            [payment_id],
+            reversal_row,
+        ))
+    }
+
+    fn insert_reversal(&self, r: &NewReversal<'_>) -> AppResult<i64> {
+        self.conn
+            .execute(
+                "INSERT INTO commission_payment_reversals
+                    (payment_id, business_date, reason, journal_entry_id, client_request_id,
+                     created_at, created_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    r.payment_id,
+                    r.business_date,
+                    r.reason,
+                    r.journal_entry_id,
+                    r.client_request_id,
+                    r.at,
+                    r.by
+                ],
+            )
+            .app()?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    fn insert_reversal_entry(&self, reversal_id: i64, entry_id: i64) -> AppResult<()> {
+        self.conn
+            .execute(
+                "INSERT INTO commission_payment_reversal_entries (reversal_id, entry_id)
+                 VALUES (?1, ?2)",
+                params![reversal_id, entry_id],
+            )
+            .app()?;
+        Ok(())
     }
 
     fn entry(&self, id: i64) -> AppResult<Option<CommissionEntryRow>> {

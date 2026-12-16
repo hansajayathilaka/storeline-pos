@@ -245,6 +245,14 @@ export function createApi(tr: Transport) {
       list: () => invoke(tr, 'mechanics_list', none),
       overview: () => invoke(tr, 'mechanics_overview', none),
       card: (id: number) => invoke(tr, 'mechanics_card', { id }),
+      /** Settle a TIERED mechanic's month (F15-FR-025). */
+      tierSettle: (req: CommandMap['mechanics_tier_settle']['req']) =>
+        invoke(tr, 'mechanics_tier_settle', req),
+      /** Pay every payable commission entry of the mechanic (F15-FR-030). */
+      pay: (req: CommandMap['mechanics_pay']['req']) => invoke(tr, 'mechanics_pay', req),
+      /** Reverse a commission payment with a reason (F15-FR-030). */
+      reversePayment: (req: CommandMap['mechanics_payment_reverse']['req']) =>
+        invoke(tr, 'mechanics_payment_reverse', req),
     },
     suppliers: {
       search: (req: CommandMap['suppliers_search']['req']) => invoke(tr, 'suppliers_search', req),

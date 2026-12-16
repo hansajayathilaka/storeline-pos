@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 34);
+        assert_eq!(migrations::schema_version(), 35);
         Ok(())
     })
     .unwrap();
@@ -76,8 +76,10 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("commission_schemes", &["id", "name", "type", "base", "include_non_stock", "payable_on", "default_rate_bp", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("commission_rules", &["id", "scheme_id", "category_id", "make_id", "item_id", "rate_bp", "fixed_amount"]),
     ("commission_tiers", &["id", "scheme_id", "from_amount", "to_amount", "rate_bp", "fixed_amount"]),
-    ("commission_entries", &["id", "mechanic_id", "scheme_id", "invoice_id", "kind", "source_type", "source_id", "doc_no", "business_date", "base_amount", "amount", "status", "payment_id", "paid_at", "journal_entry_id", "created_at", "created_by"]),
+    ("commission_entries", &["id", "mechanic_id", "scheme_id", "invoice_id", "kind", "source_type", "source_id", "doc_no", "business_date", "tier_month", "base_amount", "amount", "status", "payment_id", "paid_at", "journal_entry_id", "created_at", "created_by"]),
     ("commission_payments", &["id", "number", "business_date", "mechanic_id", "amount", "method", "cash_account_id", "bank_account_id", "cheque_id", "entry_count", "journal_entry_id", "notes", "client_request_id", "printed_count", "created_at", "created_by"]),
+    ("commission_payment_reversals", &["id", "payment_id", "business_date", "reason", "journal_entry_id", "client_request_id", "created_at", "created_by"]),
+    ("commission_payment_reversal_entries", &["reversal_id", "entry_id"]),
     ("mechanics", &["id", "code", "name", "garage_name", "area", "mobile", "nic", "scheme_id", "customer_id", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
     ("items", &["id", "code", "part_no", "description", "make_id", "category_id", "country_id", "unit", "is_stock", "bin_location", "selling_price", "min_price", "last_cost", "last_supplier_price", "last_supplier_discount_bp", "margin_bp", "preferred_supplier_id", "last_supplier_id", "reorder_level", "reorder_qty", "tax_code_id", "notes", "is_sundry", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
     ("item_barcodes", &["id", "item_id", "barcode", "kind", "is_primary"]),

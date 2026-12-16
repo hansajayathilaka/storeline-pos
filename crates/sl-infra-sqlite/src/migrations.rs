@@ -65,6 +65,7 @@ migration_set!(
     "0032_backup_maintenance.sql",
     "0033_bank_reconciliation.sql",
     "0034_year_close.sql",
+    "0035_commission_tiers_setoff.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

@@ -88,6 +88,7 @@ import type { CommissionPayableRequest } from './CommissionPayableRequest';
 import type { CommissionPayment } from './CommissionPayment';
 import type { CommissionPaymentIdRequest } from './CommissionPaymentIdRequest';
 import type { CommissionPaymentPostRequest } from './CommissionPaymentPostRequest';
+import type { CommissionPaymentReverseRequest } from './CommissionPaymentReverseRequest';
 import type { CommissionScheme } from './CommissionScheme';
 import type { CommissionSchemeCreateRequest } from './CommissionSchemeCreateRequest';
 import type { CommissionSchemeIdRequest } from './CommissionSchemeIdRequest';
@@ -98,6 +99,8 @@ import type { CommissionStatement } from './CommissionStatement';
 import type { CommissionStatementRequest } from './CommissionStatementRequest';
 import type { CommissionSummary } from './CommissionSummary';
 import type { CommissionSummaryRequest } from './CommissionSummaryRequest';
+import type { CommissionTierSettleRequest } from './CommissionTierSettleRequest';
+import type { CommissionTierSettlement } from './CommissionTierSettlement';
 import type { CompanyProfile } from './CompanyProfile';
 import type { CompanyUpdateRequest } from './CompanyUpdateRequest';
 import type { Customer } from './Customer';
@@ -461,6 +464,8 @@ export interface Commands {
   commission_payable: { req: CommissionPayableRequest; res: CommissionPayable; access: 'SESSION' };
   commission_payment_post: { req: CommissionPaymentPostRequest; res: CommissionPayment; access: 'SESSION' };
   commission_payment_print: { req: CommissionPaymentIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  commission_payment_reverse: { req: CommissionPaymentReverseRequest; res: CommissionPayment; access: 'SESSION' };
+  commission_tier_settle: { req: CommissionTierSettleRequest; res: CommissionTierSettlement; access: 'SESSION' };
   commission_statement: { req: CommissionStatementRequest; res: CommissionStatement; access: 'SESSION' };
   commission_summary: { req: CommissionSummaryRequest; res: CommissionSummary; access: 'SESSION' };
   tax_settings_get: { req: Empty; res: TaxSettingsView; access: 'SESSION' };
@@ -734,6 +739,8 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   commission_payable: 'SESSION',
   commission_payment_post: 'SESSION',
   commission_payment_print: 'SESSION',
+  commission_payment_reverse: 'SESSION',
+  commission_tier_settle: 'SESSION',
   commission_statement: 'SESSION',
   commission_summary: 'SESSION',
   tax_settings_get: 'SESSION',
