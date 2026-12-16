@@ -8,6 +8,25 @@ use sl_app::ports::{AuditQuery, AuditRecord, AuditRepo};
 use sl_contract::dto::AuditEntry;
 
 impl AuditRepo for SqlTx<'_> {
+    fn max_id(&self) -> AppResult<i64> {
+        self.conn
+            .query_row("SELECT COALESCE(MAX(id), 0) FROM audit_log", [], |r| {
+                r.get(0)
+            })
+            .app()
+    }
+
+    fn data_changes_since(&self, id: i64) -> AppResult<i64> {
+        self.conn
+            .query_row(
+                "SELECT COUNT(*) FROM audit_log
+                 WHERE id > ?1 AND action NOT LIKE 'backup.%' AND action NOT LIKE 'maintenance.%'",
+                [id],
+                |r| r.get(0),
+            )
+            .app()
+    }
+
     fn insert(&self, r: &AuditRecord) -> AppResult<i64> {
         Ok(audit::insert(
             self.conn,

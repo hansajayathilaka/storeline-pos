@@ -29,9 +29,17 @@ import type { ArStatementResponse } from './ArStatementResponse';
 import type { AuditChainReport } from './AuditChainReport';
 import type { AuditPage } from './AuditPage';
 import type { AuditSearchRequest } from './AuditSearchRequest';
+import type { BackupIdRequest } from './BackupIdRequest';
 import type { BackupInfo } from './BackupInfo';
 import type { BackupListResponse } from './BackupListResponse';
+import type { BackupManifestView } from './BackupManifestView';
+import type { BackupRestoreRequest } from './BackupRestoreRequest';
+import type { BackupRestoreResponse } from './BackupRestoreResponse';
+import type { BackupRunRequest } from './BackupRunRequest';
 import type { BackupRunResponse } from './BackupRunResponse';
+import type { BackupSettings } from './BackupSettings';
+import type { BackupSettingsUpdateRequest } from './BackupSettingsUpdateRequest';
+import type { BackupTestRestoreResponse } from './BackupTestRestoreResponse';
 import type { BackupVerifyRequest } from './BackupVerifyRequest';
 import type { BalanceSheet } from './BalanceSheet';
 import type { BalanceSheetRequest } from './BalanceSheetRequest';
@@ -137,6 +145,7 @@ import type { InsuranceBillIdRequest } from './InsuranceBillIdRequest';
 import type { InsuranceBillSearchRequest } from './InsuranceBillSearchRequest';
 import type { InsuranceBillSearchResponse } from './InsuranceBillSearchResponse';
 import type { InsuranceBillUpdateRequest } from './InsuranceBillUpdateRequest';
+import type { IntegrityRunResponse } from './IntegrityRunResponse';
 import type { Item } from './Item';
 import type { ItemCard } from './ItemCard';
 import type { ItemCreateRequest } from './ItemCreateRequest';
@@ -165,6 +174,8 @@ import type { LabelsPreviewRequest } from './LabelsPreviewRequest';
 import type { LabelsPrintRequest } from './LabelsPrintRequest';
 import type { LabelsReprintRequest } from './LabelsReprintRequest';
 import type { LoginRequest } from './LoginRequest';
+import type { MaintenanceRunRequest } from './MaintenanceRunRequest';
+import type { MaintenanceRunResponse } from './MaintenanceRunResponse';
 import type { Mechanic } from './Mechanic';
 import type { MechanicBulkAssignRequest } from './MechanicBulkAssignRequest';
 import type { MechanicBulkAssignResponse } from './MechanicBulkAssignResponse';
@@ -393,8 +404,15 @@ export interface Commands {
   audit_search: { req: AuditSearchRequest; res: AuditPage; access: 'SESSION' };
   audit_verify_chain: { req: Empty; res: AuditChainReport; access: 'SESSION' };
   backup_list: { req: Empty; res: BackupListResponse; access: 'SESSION' };
-  backup_run: { req: Empty; res: BackupRunResponse; access: 'SESSION' };
+  backup_run: { req: BackupRunRequest; res: BackupRunResponse; access: 'SESSION' };
   backup_verify: { req: BackupVerifyRequest; res: BackupInfo; access: 'SESSION' };
+  backup_manifest_get: { req: BackupIdRequest; res: BackupManifestView; access: 'SESSION' };
+  backup_test_restore: { req: BackupIdRequest; res: BackupTestRestoreResponse; access: 'SESSION' };
+  backup_restore: { req: BackupRestoreRequest; res: BackupRestoreResponse; access: 'SESSION' };
+  backup_settings_get: { req: Empty; res: BackupSettings; access: 'SESSION' };
+  backup_settings_update: { req: BackupSettingsUpdateRequest; res: BackupSettings; access: 'SESSION' };
+  integrity_check_run: { req: Empty; res: IntegrityRunResponse; access: 'SESSION' };
+  maintenance_run: { req: MaintenanceRunRequest; res: MaintenanceRunResponse; access: 'SESSION' };
   items_search: { req: ItemSearchRequest; res: ItemSearchResponse; access: 'SESSION' };
   items_get: { req: ItemGetRequest; res: Item; access: 'SESSION' };
   items_create: { req: ItemCreateRequest; res: ItemCreateResponse; access: 'SESSION' };
@@ -649,6 +667,13 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   backup_list: 'SESSION',
   backup_run: 'SESSION',
   backup_verify: 'SESSION',
+  backup_manifest_get: 'SESSION',
+  backup_test_restore: 'SESSION',
+  backup_restore: 'SESSION',
+  backup_settings_get: 'SESSION',
+  backup_settings_update: 'SESSION',
+  integrity_check_run: 'SESSION',
+  maintenance_run: 'SESSION',
   items_search: 'SESSION',
   items_get: 'SESSION',
   items_create: 'SESSION',

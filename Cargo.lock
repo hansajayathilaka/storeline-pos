@@ -3516,9 +3516,14 @@ dependencies = [
 name = "sl-host"
 version = "0.1.0"
 dependencies = [
+ "rusqlite",
+ "serde_json",
  "sl-app",
+ "sl-contract",
+ "sl-infra-backup",
  "sl-infra-print",
  "sl-infra-sqlite",
+ "tempfile",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",

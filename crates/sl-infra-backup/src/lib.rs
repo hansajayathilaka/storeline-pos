@@ -13,6 +13,6 @@ pub mod online;
 pub use error::{BackupError, Result};
 pub use manifest::BackupManifest;
 pub use online::{
-    BackupPace, create_backup, integrity_check, now_utc_iso, restore_backup, sha256_file,
-    verify_backup,
+    BackupPace, COUNTED_TABLES, copy_backup_to_folder, create_backup, integrity_check, now_utc_iso,
+    remove_backup_files, restore_backup, row_counts, sha256_file, verify_backup,
 };

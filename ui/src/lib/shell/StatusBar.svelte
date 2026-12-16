@@ -8,17 +8,24 @@
   import { demo } from './demo.svelte';
 
   let lastBackup = $state('');
+  /** The newest backup run failed or its check did not pass: F20-FR-002 alert in the status bar. */
+  let backupAlert = $state(false);
   $effect(() => {
     if (!session.user) return;
     api.admin
       .backups()
-      .then((list) => {
-        const latest = list
+      .then((view) => {
+        const latest = view.backups
           .filter((b) => b.ok)
           .sort((a, b) => b.finished_at.localeCompare(a.finished_at))[0];
         lastBackup = latest ? formatTimestamp(latest.finished_at) : '';
+        const newest = view.backups.slice().sort((a, b) => b.id - a.id)[0];
+        backupAlert = newest !== undefined && (!newest.ok || newest.verified === false);
       })
-      .catch(() => (lastBackup = ''));
+      .catch(() => {
+        lastBackup = '';
+        backupAlert = false;
+      });
   });
 
   // Priority keys only: the status bar stays readable at 1366, F1 shows everything.
@@ -35,7 +42,11 @@
       <i class="led" class:off={demo.state.printerOffline}></i>
       {t('status.printer')}: {demo.state.printerOffline ? t('status.offline') : t('status.ready')}
     </span>
-    <span class="seg">{t('status.backup')}: {lastBackup || t('status.never')}</span>
+    <span class="seg" class:bad={backupAlert} title={backupAlert ? t('status.backupAlert') : ''}>
+      {t('status.backup')}: {backupAlert
+        ? t('status.backupAlert')
+        : lastBackup || t('status.never')}
+    </span>
     {#if prototypeTools}
       <span class="badge" title={t('status.prototypeHint')}>{t('status.prototype')}</span>
     {/if}

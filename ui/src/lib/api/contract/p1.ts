@@ -344,7 +344,8 @@ export interface AuditSearchRequest {
 
 export interface BackupRunResult {
   info: BackupInfo;
-  warning: string | null;
+  /** Warnings, for example a missing extra backup folder. The primary backup is still made. */
+  warnings: string[];
 }
 
 // ── F14 labels ────────────────────────────────────────────────────────────────

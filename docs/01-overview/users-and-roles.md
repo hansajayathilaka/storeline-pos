@@ -65,6 +65,8 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `settings.*`, `users.*`, `roles.*` | ✔ | | | | |
 | `backup.run` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `backup.restore` | ✔ | | | | |
+| `integrity.run` (integrity report, F20) | ✔ | ✔ | | | |
+| `maintenance.run` (maintenance, F20) | ✔ | | | | |
 | `audit.view` | ✔ | | | | |
 
 A limited (◐) entry is its own permission: `customers.create` and `reports.sales.own_day`. The full permission includes the limited one, so every role with `customers.edit` also holds `customers.create`, and every role with `reports.sales` also holds `reports.sales.own_day`. A wildcard such as `settings.*` grants every permission that starts with `settings.`. The permissions marked ✔ in the Owner column alone (`items.last_cost.approve`, `stock.opening.approve`, `gl.year.close`, `gl.period.reopen`, `gl.accounts.manage`, `backup.restore`, `audit.view`) and the Owner-only wildcards are held by the Owner role only: a custom role cannot be given them by name or through a wildcard (F01-BR-005).

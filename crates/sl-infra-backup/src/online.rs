@@ -9,6 +9,7 @@ use rusqlite::Connection;
 use rusqlite::backup::Backup;
 use sha2::{Digest, Sha256};
 use sl_domain::date::Timestamp;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -33,11 +34,46 @@ impl BackupPace {
     }
 }
 
+/// Tables whose row counts go into every manifest and are compared on verify (F20-FR-001).
+/// Only tables that exist in the copy are counted.
+pub const COUNTED_TABLES: &[&str] = &[
+    "users",
+    "customers",
+    "suppliers",
+    "items",
+    "stock_movements",
+    "sales_invoices",
+    "grns",
+    "journal_entries",
+    "ar_entries",
+    "ap_entries",
+    "audit_log",
+];
+
+/// Row count of each [`COUNTED_TABLES`] table that exists in `conn`.
+pub fn row_counts(conn: &Connection) -> Result<BTreeMap<String, i64>> {
+    let mut counts = BTreeMap::new();
+    for table in COUNTED_TABLES {
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table],
+            |r| r.get(0),
+        )?;
+        if exists == 1 {
+            let n: i64 =
+                conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))?;
+            counts.insert((*table).to_string(), n);
+        }
+    }
+    Ok(counts)
+}
+
 /// Create an online backup of `src` into `dest_path`, verify it and write a
 /// sidecar manifest (`<dest_path>.manifest.json`).
 ///
 /// `from_version`/`to_version` are the schema versions recorded in the manifest
-/// (equal for a plain backup; `from < to` for a pre-upgrade backup).
+/// (equal for a plain backup; `from < to` for a pre-upgrade backup). `app_version`
+/// is the Storeline version that takes the backup.
 ///
 /// Fails with [`BackupError::IntegrityFailed`] (and removes the copy) when
 /// `PRAGMA integrity_check` on the copy is not `ok`, so a caller can never go on
@@ -48,6 +84,7 @@ pub fn create_backup(
     from_version: i32,
     to_version: i32,
     pace: BackupPace,
+    app_version: &str,
 ) -> Result<BackupManifest> {
     remove_file_if_exists(dest_path)?;
     // A stale -wal/-shm/-journal next to the destination belongs to a file that
@@ -62,8 +99,13 @@ pub fn create_backup(
         backup.run_to_completion(pages, pause, None)?;
     }
 
-    // Verify the copy before committing to it.
+    // The live database runs in WAL mode and the copy inherits that. Store the copy as a
+    // single file: leaving WAL mode checkpoints it and removes its -wal/-shm sidecars.
+    dst.pragma_update(None, "journal_mode", "DELETE")?;
+
+    // Verify the copy before committing to it, and count its rows for the manifest.
     let integrity = integrity_check(&dst)?;
+    let counts = row_counts(&dst)?;
     // Close the destination so its contents are fully on disk before hashing.
     drop(dst);
 
@@ -80,6 +122,8 @@ pub fn create_backup(
         created_at: now_utc_iso(),
         sha256,
         integrity_check: integrity,
+        app_version: app_version.to_string(),
+        row_counts: counts,
     };
     manifest.write_sidecar(dest_path)?;
     Ok(manifest)
@@ -106,8 +150,59 @@ pub fn verify_backup(backup_path: &Path) -> Result<BackupManifest> {
     if integrity != "ok" {
         return Err(BackupError::IntegrityFailed(integrity));
     }
+    let actual = row_counts(&conn)?;
+    for (table, expected) in &manifest.row_counts {
+        let got = actual.get(table).copied().unwrap_or(-1);
+        if got != *expected {
+            return Err(BackupError::RowCountMismatch {
+                table: table.clone(),
+                expected: *expected,
+                actual: got,
+            });
+        }
+    }
 
     Ok(manifest)
+}
+
+/// Copy a verified backup (file and sidecar manifest) into `folder`, creating the folder
+/// when needed (F20-FR-004: extra targets such as a USB drive or a synced folder). The
+/// copy keeps the file name, is flushed to disk and must hash the same as the source.
+/// An existing file of that name is never overwritten.
+pub fn copy_backup_to_folder(backup_path: &Path, folder: &Path) -> Result<PathBuf> {
+    std::fs::create_dir_all(folder)?;
+    let name = backup_path.file_name().ok_or_else(|| {
+        BackupError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "backup path has no file name",
+        ))
+    })?;
+    let dest = folder.join(name);
+    if dest.exists() {
+        return Err(BackupError::Io(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "a backup of this name already exists in the folder",
+        )));
+    }
+    copy_and_sync(backup_path, &dest)?;
+    let sidecar = BackupManifest::sidecar_path(backup_path);
+    if sidecar.exists() {
+        copy_and_sync(&sidecar, &BackupManifest::sidecar_path(&dest))?;
+    }
+    let expected = sha256_file(backup_path)?;
+    let actual = sha256_file(&dest)?;
+    if expected != actual {
+        remove_backup_files(&dest)?;
+        return Err(BackupError::ShaMismatch { expected, actual });
+    }
+    Ok(dest)
+}
+
+/// Delete a backup file and its sidecar manifest (rotation, F20-FR-003). A missing file
+/// is not an error.
+pub fn remove_backup_files(backup_path: &Path) -> Result<()> {
+    remove_file_if_exists(backup_path)?;
+    remove_file_if_exists(&BackupManifest::sidecar_path(backup_path))
 }
 
 /// Restore a backup file over `dest_path` (F20-FR-006).

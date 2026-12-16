@@ -29,7 +29,7 @@ Column-level definitions are in each feature spec. This page lists every table, 
 | `tax_codes`, `tax_rates`, `document_tax_lines` | F17 | Tax |
 | `report_presets` | F18 | Saved report filters |
 | `document_templates`, `print_log` | F19 | Templates and print history |
-| `backup_runs` | F20 | Backup history |
+| `backup_runs` | F20 | Backup history (migration 0032 adds `audit_seq`, the audit position of the run, and `pruned_at`, set when rotation removes the file) |
 | `audit_log` | F21 | Audit trail |
 | `import_runs`, `import_issues` | F22 | Data import tracking |
 

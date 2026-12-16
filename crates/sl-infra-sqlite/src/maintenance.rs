@@ -86,3 +86,60 @@ pub fn record_manual_backup(
         Ok(())
     })
 }
+
+/// Record an applied restore (F20-FR-006) in the restored database. The restore replaced the
+/// file, so the safety copy's `backup_runs` row and the `backup.restored` audit row are
+/// written now, in one transaction. The audit row is attributed to the system user (the
+/// requester is named in its summary, because the restored file may not hold that user).
+pub fn record_restore(
+    db: &Db,
+    marker: &sl_contract::backup::RestoreMarker,
+    restored_at: &str,
+    app_version: &str,
+) -> Result<()> {
+    let size = std::fs::metadata(&marker.safety_file)
+        .ok()
+        .and_then(|m| i64::try_from(m.len()).ok());
+    db.write(|conn| {
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "INSERT INTO backup_runs
+                 (started_at, finished_at, kind, file_path, size, sha256, verified)
+             VALUES (?1, ?2, 'SAFETY', ?3, ?4, ?5, 1)",
+            rusqlite::params![
+                marker.safety_started_at,
+                restored_at,
+                marker.safety_file,
+                size,
+                marker.safety_sha256
+            ],
+        )?;
+        let safety_id = tx.last_insert_rowid();
+        let summary = format!(
+            "restored backup {} (run {}); safety copy {} kept; restore requested by user {} at {}",
+            marker.backup_file,
+            marker.backup_run_id,
+            marker.safety_file,
+            marker.requested_by,
+            marker.requested_at
+        );
+        audit::insert(
+            &tx,
+            AuditRow {
+                at: restored_at,
+                user_id: 1,
+                approver_id: None,
+                action: "backup.restored",
+                entity_type: Some("backup_run"),
+                entity_id: Some(safety_id),
+                entity_code: None,
+                summary: Some(&summary),
+                diff_json: None,
+                client: Some("host"),
+                app_version: Some(app_version),
+            },
+        )?;
+        tx.commit()?;
+        Ok(())
+    })
+}

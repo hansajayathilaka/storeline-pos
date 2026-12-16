@@ -264,7 +264,7 @@ describe('slice 6 backup (F20)', () => {
     const result = await m.call<unknown, BackupRunResult>('backup_run', {});
     expect(result.info.kind).toBe('MANUAL');
     expect(result.info.verified).toBe(true);
-    expect(result.warning).toBeTruthy();
+    expect(result.warnings.length).toBeGreaterThan(0);
   });
 });
 

@@ -9,6 +9,7 @@
 #![deny(clippy::float_arithmetic)]
 
 pub mod auth;
+pub mod backup_retention;
 pub mod barcode;
 pub mod cash_up;
 pub mod cheques;

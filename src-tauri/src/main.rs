@@ -51,12 +51,23 @@ fn main() {
             Ok(())
         })
         .invoke_handler(sl_adapter_tauri::invoke_handler())
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
 
-    if let Err(err) = result {
-        eprintln!("the desktop shell stopped with an error: {err}");
-        std::process::exit(1);
-    }
+    let app = match result {
+        Ok(app) => app,
+        Err(err) => {
+            eprintln!("the desktop shell stopped with an error: {err}");
+            std::process::exit(1);
+        }
+    };
+    app.run(|handle, event| {
+        // Backup on close (F20-FR-001): when the app exits, a backup is taken if data changed.
+        if let tauri::RunEvent::Exit = event
+            && let Some(state) = handle.try_state::<ApiState>()
+        {
+            sl_host::scheduler::backup_on_close(state.app());
+        }
+    });
 }
 
 /// The setup hook: everything that touches the data folder. On success the app state
@@ -93,6 +104,10 @@ fn start(app: &mut tauri::App) {
         "starting storeline desktop"
     );
 
+    // Scheduled backups (F20-FR-001): the daily backup, checked once a minute.
+    if let Err(err) = sl_host::scheduler::spawn(wiring.app.clone()) {
+        tracing::error!(error = %err, "the backup schedule could not start");
+    }
     app.manage(ApiState::new(wiring.app, Some(client_label())));
     app.manage(Mutex::new(log_guard));
     create_main_window(app);

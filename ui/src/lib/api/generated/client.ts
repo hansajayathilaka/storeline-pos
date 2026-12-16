@@ -53,6 +53,11 @@ export function createClient(t: CommandTransport) {
       list: bind(t, 'backup_list'),
       run: bind(t, 'backup_run'),
       verify: bind(t, 'backup_verify'),
+      manifestGet: bind(t, 'backup_manifest_get'),
+      testRestore: bind(t, 'backup_test_restore'),
+      restore: bind(t, 'backup_restore'),
+      settingsGet: bind(t, 'backup_settings_get'),
+      settingsUpdate: bind(t, 'backup_settings_update'),
     },
     balance: {
       sheet: bind(t, 'balance_sheet'),
@@ -156,6 +161,9 @@ export function createClient(t: CommandTransport) {
       billPrint: bind(t, 'insurance_bill_print'),
       billFromInvoice: bind(t, 'insurance_bill_from_invoice'),
     },
+    integrity: {
+      checkRun: bind(t, 'integrity_check_run'),
+    },
     items: {
       search: bind(t, 'items_search'),
       get: bind(t, 'items_get'),
@@ -177,6 +185,9 @@ export function createClient(t: CommandTransport) {
       print: bind(t, 'labels_print'),
       reprint: bind(t, 'labels_reprint'),
       decode: bind(t, 'labels_decode'),
+    },
+    maintenance: {
+      run: bind(t, 'maintenance_run'),
     },
     mechanics: {
       search: bind(t, 'mechanics_search'),

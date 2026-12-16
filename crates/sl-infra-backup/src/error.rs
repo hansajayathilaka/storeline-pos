@@ -19,6 +19,16 @@ pub enum BackupError {
 
     #[error("backup file sha256 mismatch: expected {expected}, got {actual}")]
     ShaMismatch { expected: String, actual: String },
+
+    #[error("row count of `{table}` is {actual}, the manifest says {expected}")]
+    RowCountMismatch {
+        table: String,
+        expected: i64,
+        actual: i64,
+    },
+
+    #[error("backup has no manifest: {0}")]
+    NoManifest(String),
 }
 
 /// Crate result alias.

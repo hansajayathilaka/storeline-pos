@@ -35,6 +35,10 @@ pub fn build(
         std::fs::create_dir_all(parent)?;
     }
 
+    // A restore requested in the last session is applied here, before the database is
+    // opened or migrated (F20-FR-006). The restored file is then checked by bootstrap.
+    let applied = crate::restore::apply_pending_restore(data_dir, &db_path);
+
     let report = bootstrap(&db_path, &data_dir.join("backups"), app_version)?;
     tracing::info!(
         from_version = report.from_version,
@@ -44,6 +48,15 @@ pub fn build(
     );
 
     let db = Db::open(&db_path, OpenMode::ReadWrite)?;
+    if let Some(marker) = &applied {
+        let restored_at = sl_infra_backup::now_utc_iso();
+        sl_infra_sqlite::maintenance::record_restore(&db, marker, &restored_at, app_version)?;
+        tracing::warn!(
+            backup = %marker.backup_file,
+            safety = %marker.safety_file,
+            "a backup was restored at start-up"
+        );
+    }
     let store = Arc::new(SqliteStore::new(db));
     let app = App::new(AppDeps {
         store: store.clone(),
@@ -52,8 +65,10 @@ pub fn build(
         hasher: Arc::new(Argon2Hasher),
         renderer: Arc::new(PrintRenderer),
         print_sink: Arc::new(FileSink::at(print_out_dir)),
-        backups: store,
+        backups: store.clone(),
+        maintenance: store,
         backups_dir: data_dir.join("backups"),
+        logs_dir: Some(data_dir.join("logs")),
         app_version: app_version.to_string(),
     })?;
 

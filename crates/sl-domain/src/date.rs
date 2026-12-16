@@ -64,6 +64,25 @@ impl DateYmd {
     pub fn colombo_start(self) -> Timestamp {
         Timestamp(self.0.midnight().assume_offset(colombo_offset()))
     }
+
+    /// The Monday of the week that contains this date (ISO weeks, F20 rotation).
+    #[must_use]
+    pub fn week_start(self) -> Self {
+        let back = i64::from(self.0.weekday().number_days_from_monday());
+        Self(self.0 - Duration::days(back))
+    }
+
+    /// `(year, month)`, the calendar month this date falls in (F20 rotation).
+    #[must_use]
+    pub fn month_key(self) -> (i32, u8) {
+        (self.0.year(), u8::from(self.0.month()))
+    }
+
+    /// Whole days from `earlier` to `self` (negative when `self` is before it).
+    #[must_use]
+    pub fn days_since(self, earlier: Self) -> i64 {
+        (self.0 - earlier.0).whole_days()
+    }
 }
 
 /// UTC timestamp (ISO-8601). Displayed in Asia/Colombo (+05:30), a fixed offset
@@ -128,6 +147,13 @@ impl Timestamp {
     /// The calendar year in Asia/Colombo (used for yearly number-series resets).
     pub fn colombo_year(self) -> i32 {
         self.0.to_offset(colombo_offset()).year()
+    }
+
+    /// Minutes since local midnight in Asia/Colombo (0..1440), for the daily backup time.
+    #[must_use]
+    pub fn colombo_minute_of_day(self) -> i64 {
+        let t = self.0.to_offset(colombo_offset());
+        i64::from(t.hour()) * 60 + i64::from(t.minute())
     }
 }
 

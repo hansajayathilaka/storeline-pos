@@ -8,11 +8,18 @@ authors.workspace = true
 
 [dependencies]
 sl-app = { path = "../sl-app" }
+sl-contract = { path = "../sl-contract" }
+sl-infra-backup = { path = "../sl-infra-backup" }
 sl-infra-print = { path = "../sl-infra-print" }
 sl-infra-sqlite = { path = "../sl-infra-sqlite" }
+serde_json = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
+
+[dev-dependencies]
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+tempfile = "3"
 
 [lints]
 workspace = true

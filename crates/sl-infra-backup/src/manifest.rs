@@ -6,6 +6,7 @@
 
 use crate::error::Result;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Metadata for one backup file.
@@ -25,6 +26,15 @@ pub struct BackupManifest {
     pub sha256: String,
     /// Result of `PRAGMA integrity_check` run on the copy ("ok" or the reported problem).
     pub integrity_check: String,
+    /// The Storeline version that took the backup (F20-FR-001). Empty for manifests
+    /// written before this field existed.
+    #[serde(default)]
+    pub app_version: String,
+    /// Rows per counted table (see [`crate::online::COUNTED_TABLES`]) in the copy. Checked
+    /// again by `verify_backup` (F20-FR-002). Empty for manifests written before this
+    /// field existed.
+    #[serde(default)]
+    pub row_counts: BTreeMap<String, i64>,
 }
 
 impl BackupManifest {

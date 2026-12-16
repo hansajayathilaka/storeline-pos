@@ -127,6 +127,8 @@ export interface BackupInfo {
   verified?: boolean;
   error?: string | null;
   targets?: string[];
+  /** Rotation removed the file; the run stays in the history. */
+  pruned: boolean;
 }
 
 export type { Cents };

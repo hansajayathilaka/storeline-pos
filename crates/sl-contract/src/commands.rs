@@ -84,10 +84,17 @@ macro_rules! for_each_command {
             // F21 — audit
             (audit_search, AuditSearchRequest, AuditPage, Session),
             (audit_verify_chain, Empty, AuditChainReport, Session),
-            // F20 — backup history and manual backup
+            // F20 — backups, restore, backup settings, integrity check, maintenance
             (backup_list, Empty, BackupListResponse, Session),
-            (backup_run, Empty, BackupRunResponse, Session),
+            (backup_run, BackupRunRequest, BackupRunResponse, Session),
             (backup_verify, BackupVerifyRequest, BackupInfo, Session),
+            (backup_manifest_get, BackupIdRequest, BackupManifestView, Session),
+            (backup_test_restore, BackupIdRequest, BackupTestRestoreResponse, Session),
+            (backup_restore, BackupRestoreRequest, BackupRestoreResponse, Session),
+            (backup_settings_get, Empty, BackupSettings, Session),
+            (backup_settings_update, BackupSettingsUpdateRequest, BackupSettings, Session),
+            (integrity_check_run, Empty, IntegrityRunResponse, Session),
+            (maintenance_run, MaintenanceRunRequest, MaintenanceRunResponse, Session),
             // F04 — items
             (items_search, ItemSearchRequest, ItemSearchResponse, Session),
             (items_get, ItemGetRequest, Item, Session),

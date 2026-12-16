@@ -524,8 +524,10 @@ fn d6_restart_ends_open_sessions() {
         hasher: std::sync::Arc::new(sl_infra_sqlite::Argon2Hasher),
         renderer: std::sync::Arc::new(sl_infra_print::PrintRenderer),
         print_sink: t.sink.clone(),
-        backups: store,
+        backups: store.clone(),
+        maintenance: store,
         backups_dir: t.backups_dir(),
+        logs_dir: None,
         app_version: "test".into(),
     })
     .unwrap();

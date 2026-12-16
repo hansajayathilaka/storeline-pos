@@ -102,6 +102,7 @@ pub const OWNER_ONLY_PERMISSIONS: &[&str] = &[
     "gl.accounts.manage",
     "gl.period.reopen",
     "backup.restore",
+    "maintenance.run",
     "audit.view",
 ];
 

@@ -23,6 +23,7 @@ fn contract_type(spec: &SettingSpec) -> SettingType {
         D::PriceCodeKey => SettingType::PriceCodeKey,
         D::Time => SettingType::Time,
         D::Text => SettingType::Text,
+        D::Folder => SettingType::Folder,
     }
 }
 
@@ -42,7 +43,7 @@ pub(crate) fn validate_json(spec: &SettingSpec, value: &Value) -> Result<(), Set
     // the error is the setting's own typed error.
     let fallback = || spec.validate(SettingValue::Int(i64::MIN));
     match spec.ty {
-        D::Enum | D::PriceCodeKey | D::Time | D::Text => match value.as_str() {
+        D::Enum | D::PriceCodeKey | D::Time | D::Text | D::Folder => match value.as_str() {
             Some(s) => spec.validate(SettingValue::Str(s)),
             None => fallback(),
         },

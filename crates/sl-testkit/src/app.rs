@@ -185,8 +185,10 @@ impl TestApp {
             hasher: Arc::new(Argon2Hasher),
             renderer: Arc::new(sl_infra_print::PrintRenderer),
             print_sink: sink.clone(),
-            backups: store,
+            backups: store.clone(),
+            maintenance: store,
             backups_dir: backups.path().to_path_buf(),
+            logs_dir: None,
             app_version: "test".to_string(),
         })
         .expect("app");

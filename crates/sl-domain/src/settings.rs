@@ -22,6 +22,8 @@ pub enum SettingType {
     Time,
     /// Free text (non-empty).
     Text,
+    /// An absolute folder path, or empty for "not set" (F20-FR-004 extra backup targets).
+    Folder,
 }
 
 /// A setting value borrowed from its source: `'static` for catalogue defaults,
@@ -70,6 +72,8 @@ pub enum SettingsError {
     InvalidTime { key: &'static str },
     #[error("setting `{key}`: text must not be empty")]
     EmptyText { key: &'static str },
+    #[error("setting `{key}`: a folder must be empty or a full path, at most 260 characters")]
+    InvalidFolder { key: &'static str },
 }
 
 /// The fixed set of settings keys (F02 §4, plus the `backup.*` rows from F20).
@@ -103,6 +107,8 @@ pub enum SettingKey {
     BackupKeepDaily,
     BackupKeepWeekly,
     BackupKeepMonthly,
+    BackupExtraFolder1,
+    BackupExtraFolder2,
     SessionIdleMinutesCashier,
     SessionIdleMinutesOther,
 }
@@ -138,6 +144,8 @@ impl SettingKey {
             SettingKey::BackupKeepDaily => "backup.keep_daily",
             SettingKey::BackupKeepWeekly => "backup.keep_weekly",
             SettingKey::BackupKeepMonthly => "backup.keep_monthly",
+            SettingKey::BackupExtraFolder1 => "backup.extra_folder_1",
+            SettingKey::BackupExtraFolder2 => "backup.extra_folder_2",
             SettingKey::SessionIdleMinutesCashier => "session.idle_minutes.cashier",
             SettingKey::SessionIdleMinutesOther => "session.idle_minutes.other",
         }
@@ -173,6 +181,8 @@ impl SettingKey {
         SettingKey::BackupKeepDaily,
         SettingKey::BackupKeepWeekly,
         SettingKey::BackupKeepMonthly,
+        SettingKey::BackupExtraFolder1,
+        SettingKey::BackupExtraFolder2,
         SettingKey::SessionIdleMinutesCashier,
         SettingKey::SessionIdleMinutesOther,
     ];
@@ -209,6 +219,8 @@ impl SettingKey {
             SettingKey::BackupKeepDaily => &BACKUP_KEEP_DAILY,
             SettingKey::BackupKeepWeekly => &BACKUP_KEEP_WEEKLY,
             SettingKey::BackupKeepMonthly => &BACKUP_KEEP_MONTHLY,
+            SettingKey::BackupExtraFolder1 => &BACKUP_EXTRA_FOLDER_1,
+            SettingKey::BackupExtraFolder2 => &BACKUP_EXTRA_FOLDER_2,
             SettingKey::SessionIdleMinutesCashier => &SESSION_IDLE_MINUTES_CASHIER,
             SettingKey::SessionIdleMinutesOther => &SESSION_IDLE_MINUTES_OTHER,
         }
@@ -432,7 +444,7 @@ const BACKUP_AUTO_TIME: SettingSpec = SettingSpec {
     ty: SettingType::Time,
     default: SettingValue::Str("13:00"),
     options: &[],
-    owner_only: false,
+    owner_only: true,
 };
 const BACKUP_KEEP_DAILY: SettingSpec = SettingSpec {
     key: "backup.keep_daily",
@@ -440,7 +452,7 @@ const BACKUP_KEEP_DAILY: SettingSpec = SettingSpec {
     ty: SettingType::Int { min: 0, max: 365 },
     default: SettingValue::Int(7),
     options: &[],
-    owner_only: false,
+    owner_only: true,
 };
 const BACKUP_KEEP_WEEKLY: SettingSpec = SettingSpec {
     key: "backup.keep_weekly",
@@ -448,7 +460,23 @@ const BACKUP_KEEP_WEEKLY: SettingSpec = SettingSpec {
     ty: SettingType::Int { min: 0, max: 120 },
     default: SettingValue::Int(4),
     options: &[],
-    owner_only: false,
+    owner_only: true,
+};
+const BACKUP_EXTRA_FOLDER_1: SettingSpec = SettingSpec {
+    key: "backup.extra_folder_1",
+    module: "backup",
+    ty: SettingType::Folder,
+    default: SettingValue::Str(""),
+    options: &[],
+    owner_only: true,
+};
+const BACKUP_EXTRA_FOLDER_2: SettingSpec = SettingSpec {
+    key: "backup.extra_folder_2",
+    module: "backup",
+    ty: SettingType::Folder,
+    default: SettingValue::Str(""),
+    options: &[],
+    owner_only: true,
 };
 const BACKUP_KEEP_MONTHLY: SettingSpec = SettingSpec {
     key: "backup.keep_monthly",
@@ -456,7 +484,7 @@ const BACKUP_KEEP_MONTHLY: SettingSpec = SettingSpec {
     ty: SettingType::Int { min: 0, max: 120 },
     default: SettingValue::Int(12),
     options: &[],
-    owner_only: false,
+    owner_only: true,
 };
 const SESSION_IDLE_MINUTES_CASHIER: SettingSpec = SettingSpec {
     key: "session.idle_minutes.cashier",
@@ -506,6 +534,8 @@ pub const SETTINGS: &[SettingSpec] = &[
     BACKUP_KEEP_DAILY,
     BACKUP_KEEP_WEEKLY,
     BACKUP_KEEP_MONTHLY,
+    BACKUP_EXTRA_FOLDER_1,
+    BACKUP_EXTRA_FOLDER_2,
     SESSION_IDLE_MINUTES_CASHIER,
     SESSION_IDLE_MINUTES_OTHER,
 ];
@@ -571,8 +601,31 @@ impl SettingSpec {
                 SettingValue::Str(s) if !s.trim().is_empty() => Ok(()),
                 _ => Err(SettingsError::EmptyText { key: self.key }),
             },
+            SettingType::Folder => match value {
+                SettingValue::Str(s) if is_valid_folder(s) => Ok(()),
+                _ => Err(SettingsError::InvalidFolder { key: self.key }),
+            },
         }
     }
+}
+
+/// F20-FR-004: a folder setting is empty (not set) or an absolute path (Unix `/…`,
+/// Windows `C:\…` or `\\server\share`), at most 260 characters.
+#[must_use]
+pub fn is_valid_folder(text: &str) -> bool {
+    let t = text.trim();
+    if t.is_empty() {
+        return true;
+    }
+    if t.chars().count() > 260 || t.chars().any(char::is_control) {
+        return false;
+    }
+    let bytes = t.as_bytes();
+    let windows_drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/');
+    t.starts_with('/') || t.starts_with("\\\\") || windows_drive
 }
 
 /// All settings keys, in catalogue order.

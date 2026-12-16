@@ -16,7 +16,7 @@ export interface CompanyProfile {
 }
 
 export type SettingType =
-  'bool' | 'int' | 'pct' | 'enum' | 'text' | 'int_list' | 'price_code_key' | 'time';
+  'bool' | 'int' | 'pct' | 'enum' | 'text' | 'int_list' | 'price_code_key' | 'time' | 'folder';
 
 export interface SettingDef {
   key: string;

@@ -2,6 +2,7 @@
 import type { BackupInfo } from "./BackupInfo";
 
 /**
- * `backup_run`: the new backup and any warning (for example a missing extra target).
+ * `backup_run`: the new backup and the warnings, for example a missing extra target
+ * (F20-FR-004). The primary backup is made even when a target is missing.
  */
-export type BackupRunResponse = { info: BackupInfo, warning: string | null, };
+export type BackupRunResponse = { info: BackupInfo, warnings: Array<string>, };

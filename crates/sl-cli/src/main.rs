@@ -280,6 +280,7 @@ fn run_backup(db_path: &Path, out: &Path) -> Result<()> {
             version,
             version,
             BackupPace::Online,
+            APP_VERSION,
         )?)
     })?;
     maintenance::record_manual_backup(&db, &path, &manifest, APP_VERSION)?;

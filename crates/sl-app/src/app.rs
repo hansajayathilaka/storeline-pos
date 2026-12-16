@@ -4,12 +4,16 @@
 
 use crate::ctx::{Ctx, SessionStore};
 use crate::error::{AppError, AppResult};
-use crate::ports::{AuditRecord, BackupFiles, Clock, EndReason, IdGen, SecretHasher, Store, Tx};
+use crate::ports::{
+    AuditRecord, BackupFiles, Clock, DbMaintenance, EndReason, IdGen, SecretHasher, Store, Tx,
+};
 use crate::render::{PrintSink, Renderer};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use sl_contract::backup::RESTORE_MARKER_FILE;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The reserved, non-login user that owns migrations, seeds and jobs (D-5).
 pub const SYSTEM_USER_ID: i64 = 1;
@@ -24,7 +28,13 @@ pub struct AppDeps {
     pub print_sink: Arc<dyn PrintSink>,
     /// Online copies, verification and the folder backups are written to (F20).
     pub backups: Arc<dyn BackupFiles>,
+    /// Upkeep and diagnostics on the live database (F20-FR-008, FR-009).
+    pub maintenance: Arc<dyn DbMaintenance>,
+    /// The primary backup folder (`<data folder>/backups`).
     pub backups_dir: PathBuf,
+    /// The folder of the rolling log files, pruned by maintenance (F20-FR-009). `None`
+    /// when the host keeps no log files.
+    pub logs_dir: Option<PathBuf>,
     pub app_version: String,
 }
 
@@ -36,10 +46,16 @@ pub struct App {
     pub(crate) renderer: Arc<dyn Renderer>,
     pub(crate) print_sink: Arc<dyn PrintSink>,
     pub(crate) backups: Arc<dyn BackupFiles>,
+    pub(crate) maintenance: Arc<dyn DbMaintenance>,
     pub(crate) backups_dir: PathBuf,
+    pub(crate) logs_dir: Option<PathBuf>,
     pub(crate) sessions: SessionStore,
     pub(crate) dummy_hash: std::sync::OnceLock<String>,
     pub(crate) app_version: String,
+    /// A restore was requested and waits for the next start (F20-FR-006). While it is
+    /// set, no write is accepted, so nothing entered now is lost when the database file
+    /// is replaced.
+    pub(crate) restore_pending: AtomicBool,
 }
 
 impl App {
@@ -54,13 +70,20 @@ impl App {
             renderer: deps.renderer,
             print_sink: deps.print_sink,
             backups: deps.backups,
+            maintenance: deps.maintenance,
             backups_dir: deps.backups_dir,
+            logs_dir: deps.logs_dir,
             sessions: SessionStore::default(),
             dummy_hash: std::sync::OnceLock::new(),
             app_version: deps.app_version,
+            restore_pending: AtomicBool::new(false),
         };
         let at = app.now_iso();
         app.write(|tx| tx.sessions().end_all_open(&at, EndReason::Restart))?;
+        // A marker left by a restore request that has not been applied yet keeps writes
+        // refused from now on (the host applies it before it opens the database).
+        let pending = app.backups_dir.join(RESTORE_MARKER_FILE).exists();
+        app.restore_pending.store(pending, Ordering::SeqCst);
         Ok(app)
     }
 
@@ -82,8 +105,14 @@ impl App {
         out.ok_or_else(|| AppError::internal("read closure not called"))
     }
 
-    /// Run `f` in one write transaction (rule 2); commits only on `Ok`.
+    /// Run `f` in one write transaction (rule 2); commits only on `Ok`. Refused while a
+    /// restore waits for the next start (F20-FR-006).
     pub fn write<T>(&self, f: impl FnOnce(&dyn Tx) -> AppResult<T>) -> AppResult<T> {
+        if self.restore_pending.load(Ordering::SeqCst) {
+            return Err(AppError::conflict(
+                "A backup restore is waiting. Close and reopen Storeline to finish it; changes made now would be lost",
+            ));
+        }
         let mut f = Some(f);
         let mut out = None;
         self.store.write_tx(&mut |tx| {

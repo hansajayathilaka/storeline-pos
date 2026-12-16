@@ -309,11 +309,6 @@ export const adminHandlers: HandlerTable = {
     requireSession(ctx);
     return structuredClone(ctx.db.printer_profiles);
   },
-
-  backup_list(ctx) {
-    requireSession(ctx);
-    return structuredClone(ctx.db.backups);
-  },
 };
 
 export { fail };

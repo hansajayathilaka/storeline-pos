@@ -229,6 +229,7 @@ pub enum SettingType {
     IntList,
     PriceCodeKey,
     Time,
+    Folder,
 }
 
 /// One setting with its current value (override or default).

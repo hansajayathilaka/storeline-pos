@@ -8,6 +8,8 @@
 
 pub mod data_dir;
 pub mod logging;
+pub mod restore;
+pub mod scheduler;
 pub mod wiring;
 
 pub use data_dir::{Platform, default_data_dir, default_data_dir_for};

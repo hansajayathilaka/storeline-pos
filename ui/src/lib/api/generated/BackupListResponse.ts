@@ -2,6 +2,15 @@
 import type { BackupInfo } from "./BackupInfo";
 
 /**
- * `backup_list`: the backup history, newest first.
+ * `backup_list`: the backup history, newest first, with the state the screen needs.
  */
-export type BackupListResponse = { backups: Array<BackupInfo>, };
+export type BackupListResponse = { backups: Array<BackupInfo>, 
+/**
+ * The primary backup folder (`<data folder>/backups`).
+ */
+primary_folder: string, 
+/**
+ * A restore was requested and waits for the next start (F20-FR-006). Writes are
+ * refused until then.
+ */
+restore_pending: boolean, };

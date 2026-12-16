@@ -4,8 +4,13 @@
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
+  import { session } from '../../lib/session/session.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { toasts } from '../../lib/shell/toasts.svelte';
+  import BackupSettingsDialog from './BackupSettingsDialog.svelte';
+  import IntegrityDialog from './IntegrityDialog.svelte';
+  import MaintenanceDialog from './MaintenanceDialog.svelte';
+  import RestoreDialog from './RestoreDialog.svelte';
   import { backupKeys } from './backup.keys';
   import { BackupState } from './backup.state.svelte';
 
@@ -13,9 +18,24 @@
   const vm = new BackupState(untrack(() => tab.state));
   let tableEl: HTMLElement | undefined = $state();
 
+  // Permissions are enforced by the services; these only decide what the screen offers.
+  const canRun = $derived(session.can('backup.run'));
+  const canRestore = $derived(session.can('backup.restore'));
+  const canSettings = $derived(session.can('settings.*'));
+  const canIntegrity = $derived(session.can('integrity.run'));
+  const canMaintenance = $derived(session.can('maintenance.run'));
+
   onMount(() => {
     void vm.run();
   });
+
+  /** Runs `action` only when the signed-in user may use it; the key is consumed either way. */
+  function allowed(granted: boolean, action: () => void): () => boolean {
+    return () => {
+      if (granted && vm.dialog === 'none') action();
+      return true;
+    };
+  }
 
   $effect(() =>
     keys.mount(
@@ -34,8 +54,13 @@
           void focusRow();
         },
         run: () => void vm.run(),
-        backupNow: () => void backupNow(),
-        verify: () => void verify(),
+        backupNow: allowed(canRun && !vm.restorePending, () => void backupNow()),
+        verify: allowed(canRun, () => void verify()),
+        settings: allowed(canSettings, () => void vm.openSettings()),
+        integrity: allowed(canIntegrity, () => void vm.openIntegrity()),
+        maintenance: allowed(canMaintenance, () => vm.openMaintenance()),
+        testRestore: allowed(canRestore && !!vm.current(), () => openRestore()),
+        restore: allowed(canRestore && !!vm.current(), () => openRestore()),
       }),
     ),
   );
@@ -53,9 +78,15 @@
     if (await vm.verify()) toasts.show(t('backup.verifiedToast'), 'success');
   }
 
+  function openRestore(): void {
+    vm.openRestore();
+  }
+
   function sizeMb(bytes: number): string {
     return `${(bytes / 1_000_000).toFixed(1)} MB`;
   }
+
+  const current = $derived(vm.current());
 </script>
 
 <section class="page">
@@ -65,13 +96,34 @@
       <p class="muted">{t('backup.subtitle')}</p>
     </div>
     <div class="tools">
-      <button class="btn btn-primary" disabled={vm.running} onclick={() => void backupNow()}>
-        {vm.running ? t('backup.running') : t('backup.now')} <kbd>F6</kbd>
-      </button>
-      <button class="btn" disabled={!vm.current()} onclick={() => void verify()}>
-        {t('backup.verify')} <kbd>F7</kbd>
-      </button>
+      {#if canRun}
+        <button
+          class="btn btn-primary"
+          disabled={vm.running || vm.restorePending}
+          onclick={() => void backupNow()}
+        >
+          {vm.running ? t('backup.running') : t('backup.now')} <kbd>F6</kbd>
+        </button>
+        <button class="btn" disabled={!current} onclick={() => void verify()}>
+          {t('backup.verify')} <kbd>F7</kbd>
+        </button>
+      {/if}
       <button class="btn" onclick={() => void vm.run()}>{t('common.refresh')} <kbd>F5</kbd></button>
+      {#if canSettings}
+        <button class="btn" onclick={() => void vm.openSettings()}>
+          {t('backup.settings')} <kbd>F8</kbd>
+        </button>
+      {/if}
+      {#if canIntegrity}
+        <button class="btn" onclick={() => void vm.openIntegrity()}>
+          {t('backup.integrity')} <kbd>F9</kbd>
+        </button>
+      {/if}
+      {#if canMaintenance}
+        <button class="btn" onclick={() => vm.openMaintenance()}>
+          {t('backup.maintenance')} <kbd>F11</kbd>
+        </button>
+      {/if}
     </div>
   </header>
 
@@ -88,8 +140,13 @@
     </div>
   {/if}
 
-  {#if vm.warning}<p class="warning">{vm.warning}</p>{/if}
-  <ErrorPanel message={vm.error} />
+  {#if vm.restorePending}
+    <p class="banner" role="status">{t('backup.restorePending')}</p>
+  {/if}
+  {#each vm.warnings as warning, i (i)}
+    <p class="warning">{warning}</p>
+  {/each}
+  <ErrorPanel message={vm.error || vm.settingsError} />
 
   <div class="tablewrap">
     <table>
@@ -114,7 +171,9 @@
           >
             <td class="mono">{formatTimestamp(row.finished_at)}</td>
             <td>{t(`backup.kind.${row.kind}`)}</td>
-            <td class="mono">{row.file_name ?? `backup-${row.id}.bmbak`}</td>
+            <td class="mono" title={row.error ?? ''}>
+              {row.file_name ?? `backup-${row.id}.bmbak`}
+            </td>
             <td class="num mono">{sizeMb(row.size_bytes)}</td>
             <td>
               <span class="pill" class:ok={row.verified} class:warn={!row.verified}>
@@ -125,6 +184,7 @@
               <span class="pill" class:ok={row.ok} class:bad={!row.ok}>
                 {row.ok ? t('backup.ok') : t('backup.failedShort')}
               </span>
+              {#if row.pruned}<span class="muted small">{t('backup.pruned')}</span>{/if}
             </td>
           </tr>
         {:else}
@@ -139,9 +199,24 @@
   </div>
 
   <section class="restore">
-    <h2 class="th">{t('backup.restore')}</h2>
-    <p class="muted">{t('backup.restoreDisabled')}</p>
-    <button class="btn" disabled>{t('backup.restoreNow')}</button>
+    <div class="restore-text">
+      <h2 class="th">{t('backup.restore')}</h2>
+      <p class="muted">
+        {canRestore ? t('backup.restoreHint') : t('backup.restoreOwnerOnly')}
+      </p>
+    </div>
+    {#if canRestore}
+      <button class="btn" disabled={!current} onclick={() => openRestore()}>
+        {t('backup.testRestore')} <kbd>Alt+T</kbd>
+      </button>
+      <button
+        class="btn danger"
+        disabled={!current || vm.restorePending}
+        onclick={() => openRestore()}
+      >
+        {t('backup.restoreNow')} <kbd>Alt+R</kbd>
+      </button>
+    {/if}
   </section>
 
   <p class="muted hint">
@@ -149,8 +224,23 @@
     {t('legend.move')} · <kbd>F6</kbd>
     {t('legend.backupNow')} · <kbd>F7</kbd>
     {t('legend.verify')}
+    {#if canRestore}· <kbd>Alt+R</kbd> {t('legend.restore')}{/if}
   </p>
 </section>
+
+{#if vm.dialog === 'settings' && vm.settings}
+  <BackupSettingsDialog {vm} settings={vm.settings} />
+{:else if vm.dialog === 'integrity'}
+  <IntegrityDialog {vm} />
+{:else if vm.dialog === 'maintenance'}
+  <MaintenanceDialog {vm} />
+{:else if vm.dialog === 'restore' && current}
+  <RestoreDialog
+    {vm}
+    id={current.id}
+    fileName={current.file_name ?? `backup-${current.id}.bmbak`}
+  />
+{/if}
 
 <style>
   .page {
@@ -166,6 +256,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--sp-4);
+    flex-wrap: wrap;
   }
   h1 {
     font-size: 22px;
@@ -174,6 +265,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-2);
+    justify-content: flex-end;
   }
   .progress {
     position: relative;
@@ -197,11 +289,18 @@
     font-size: var(--fs-xs);
     color: var(--text);
   }
+  .banner,
   .warning {
     padding: var(--sp-2) var(--sp-3);
+    border-radius: var(--radius);
+  }
+  .banner {
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+  .warning {
     background: var(--warning-bg);
     color: var(--warning);
-    border-radius: var(--radius);
   }
   .tablewrap {
     flex: 1;
@@ -247,6 +346,10 @@
     background: var(--danger-bg);
     color: var(--danger);
   }
+  .small {
+    font-size: var(--fs-xs);
+    margin-left: var(--sp-2);
+  }
   .empty {
     height: 80px;
     text-align: center;
@@ -261,11 +364,14 @@
     border: 1px dashed var(--border-strong);
     border-radius: var(--radius);
   }
-  .restore h2 {
-    width: 100%;
+  .restore-text {
+    flex: 1 1 280px;
   }
-  .restore .btn {
-    margin-left: auto;
+  .restore-text h2 {
+    margin: 0;
+  }
+  .restore-text p {
+    margin: 0;
   }
   .hint {
     font-size: var(--fs-xs);

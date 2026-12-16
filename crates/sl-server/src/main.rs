@@ -129,6 +129,8 @@ async fn run(config: config::Config) -> Result<(), Box<dyn Error>> {
         dev = config.dev,
         "starting storeline server"
     );
+    // Scheduled backups (F20-FR-001): the daily backup, checked once a minute.
+    sl_host::scheduler::spawn(wiring.app.clone())?;
 
     let http = sl_adapter_http::router(
         wiring.app,

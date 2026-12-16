@@ -17,7 +17,11 @@ vi.mock('../api/client', () => ({
 describe('StatusBar demo badge', () => {
   beforeEach(() => {
     api.admin.backups.mockReset();
-    api.admin.backups.mockResolvedValue([]);
+    api.admin.backups.mockResolvedValue({
+      backups: [],
+      primary_folder: '',
+      restore_pending: false,
+    });
   });
 
   it('production build (prototype tools off): no demo badge and no PROTOTYPE wording', () => {

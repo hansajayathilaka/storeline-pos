@@ -49,6 +49,16 @@ impl SessionRepo for SqlTx<'_> {
             )
             .app()
     }
+
+    fn count_open_except(&self, user_id: i64) -> AppResult<i64> {
+        self.conn
+            .query_row(
+                "SELECT COUNT(*) FROM sessions WHERE ended_at IS NULL AND user_id <> ?1",
+                params![user_id],
+                |r| r.get(0),
+            )
+            .app()
+    }
 }
 
 impl ApprovalRepo for SqlTx<'_> {

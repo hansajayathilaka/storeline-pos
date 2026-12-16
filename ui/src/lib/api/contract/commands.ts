@@ -1,4 +1,16 @@
 import type {
+  BackupIdRequest,
+  BackupListView,
+  BackupManifestView,
+  BackupRestoreRequest,
+  BackupRestoreResponse,
+  BackupSettings,
+  BackupSettingsUpdateRequest,
+  BackupTestRestoreResponse,
+  IntegrityRunResponse,
+  MaintenanceRunResponse,
+} from './backup';
+import type {
   ApproveRequest,
   ApproveResponse,
   BackupInfo,
@@ -290,7 +302,14 @@ export const COMMAND_NAMES = [
   'mechanics_card',
   // F21 audit log
   'audit_search',
-  // F20 backup
+  // F20 backups, restore, settings, integrity and maintenance
+  'backup_manifest_get',
+  'backup_test_restore',
+  'backup_restore',
+  'backup_settings_get',
+  'backup_settings_update',
+  'integrity_check_run',
+  'maintenance_run',
   'backup_run',
   'backup_verify',
   // F14 labels
@@ -403,6 +422,13 @@ export interface CommandMap {
   audit_search: { req: AuditSearchRequest; res: AuditPage };
   backup_run: { req: Record<string, never>; res: BackupRunResult };
   backup_verify: { req: { id: number }; res: BackupInfo };
+  backup_manifest_get: { req: BackupIdRequest; res: BackupManifestView };
+  backup_test_restore: { req: BackupIdRequest; res: BackupTestRestoreResponse };
+  backup_restore: { req: BackupRestoreRequest; res: BackupRestoreResponse };
+  backup_settings_get: { req: Record<string, never>; res: BackupSettings };
+  backup_settings_update: { req: BackupSettingsUpdateRequest; res: BackupSettings };
+  integrity_check_run: { req: Record<string, never>; res: IntegrityRunResponse };
+  maintenance_run: { req: Record<string, never>; res: MaintenanceRunResponse };
   label_templates_list: { req: Record<string, never>; res: LabelTemplate[] };
   labels_preview_from_grn: { req: LabelsPreviewRequest; res: LabelSheetPreview };
   labels_print: { req: LabelsPrintRequest; res: LabelsPrintResult };
@@ -433,7 +459,7 @@ export interface CommandMap {
   report_presets_list: { req: Record<string, never>; res: ReportPreset[] };
   report_presets_save: { req: ReportPresetSaveRequest; res: ReportPreset };
   dashboard_get: { req: Record<string, never>; res: DashboardData };
-  backup_list: { req: Record<string, never>; res: BackupInfo[] };
+  backup_list: { req: Record<string, never>; res: BackupListView };
   proto_demo_users: { req: Record<string, never>; res: DemoUser[] };
   proto_session_get: { req: Record<string, never>; res: Session };
 }

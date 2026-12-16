@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 31);
+        assert_eq!(migrations::schema_version(), 32);
         Ok(())
     })
     .unwrap();
@@ -57,7 +57,7 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("document_templates", &["id", "doc_type", "printer_kind", "name", "version", "source", "is_builtin", "is_default", "created_at", "created_by"]),
     ("print_log", &["id", "doc_type", "doc_id", "template_id", "template_version", "printer_profile_id", "user_id", "copy_no", "is_reprint", "printed_at", "status", "error"]),
     ("audit_log", &["id", "at", "user_id", "approver_id", "action", "entity_type", "entity_id", "entity_code", "summary", "diff_json", "client", "app_version", "prev_hash", "hash"]),
-    ("backup_runs", &["id", "started_at", "finished_at", "kind", "file_path", "size", "sha256", "targets_json", "verified", "error"]),
+    ("backup_runs", &["id", "started_at", "finished_at", "kind", "file_path", "size", "sha256", "targets_json", "verified", "error", "audit_seq", "pruned_at"]),
     ("import_runs", &["id", "started_at", "finished_at", "source_path", "source_hashes_json", "mode", "counts_json", "status", "user_id"]),
     ("import_issues", &["id", "run_id", "severity", "file", "record_no", "field", "value", "problem", "action"]),
     ("categories", &["id", "name", "name_key", "short_code", "parent_id", "default_margin_bp", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
@@ -201,7 +201,7 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
         assert_eq!(
             count(conn, "SELECT count(*) FROM role_permissions"),
-            116 + 8 + 4 + 4 + 4 + 2 + 1 // F15 (0026): commission.schemes for Owner; F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
+            116 + 8 + 4 + 4 + 4 + 2 + 1 + 3 // F20 (0032): integrity.run for Owner and Manager, maintenance.run for Owner; F15 (0026): commission.schemes for Owner; F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
         );
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
@@ -278,6 +278,8 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("roles.*", "O"),
     ("backup.run", "OMCSA"),
     ("backup.restore", "O"),
+    ("integrity.run", "OM"),
+    ("maintenance.run", "O"),
     ("audit.view", "O"),
     ("gl.view", "OA"),
     ("gl.accounts.manage", "O"),

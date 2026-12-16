@@ -9,7 +9,7 @@ use sl_app::ports::{BackupRepo, BackupRunRow, NewBackupRun};
 use sl_contract::ErrorCode;
 
 const COLS: &str = "id, started_at, finished_at, kind, file_path, size, sha256, targets_json,
-    verified, error";
+    verified, error, audit_seq, pruned_at";
 
 fn of(r: &Row<'_>) -> rusqlite::Result<BackupRunRow> {
     let verified: i64 = r.get(8)?;
@@ -24,6 +24,8 @@ fn of(r: &Row<'_>) -> rusqlite::Result<BackupRunRow> {
         targets_json: r.get(7)?,
         verified: verified != 0,
         error: r.get(9)?,
+        audit_seq: r.get(10)?,
+        pruned_at: r.get(11)?,
     })
 }
 
@@ -54,8 +56,8 @@ impl BackupRepo for SqlTx<'_> {
             .execute(
                 "INSERT INTO backup_runs
                      (started_at, finished_at, kind, file_path, size, sha256, targets_json,
-                      verified, error)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                      verified, error, audit_seq)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     row.started_at,
                     row.finished_at,
@@ -66,6 +68,7 @@ impl BackupRepo for SqlTx<'_> {
                     row.targets_json,
                     i64::from(row.verified),
                     row.error,
+                    row.audit_seq,
                 ],
             )
             .app()?;
@@ -78,6 +81,24 @@ impl BackupRepo for SqlTx<'_> {
             .execute(
                 "UPDATE backup_runs SET verified = ?2, error = ?3 WHERE id = ?1",
                 params![id, i64::from(verified), error],
+            )
+            .app()?;
+        if changed == 1 {
+            Ok(())
+        } else {
+            Err(AppError::new(
+                ErrorCode::NotFound,
+                "That backup no longer exists",
+            ))
+        }
+    }
+
+    fn set_pruned(&self, id: i64, at: &str) -> AppResult<()> {
+        let changed = self
+            .conn
+            .execute(
+                "UPDATE backup_runs SET pruned_at = ?2 WHERE id = ?1 AND pruned_at IS NULL",
+                params![id, at],
             )
             .app()?;
         if changed == 1 {

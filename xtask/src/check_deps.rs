@@ -114,11 +114,18 @@ const RULES: &[CrateRule] = &[
         None,
         &["sl-infra", "sl-host", "axum", "rusqlite"],
     ),
-    // Shared start-up composition (data folder, logging, wiring). Used by both hosts,
-    // so it must stay free of tauri: sl-server depends on it and must not reach tauri.
+    // Shared start-up composition (data folder, logging, wiring, the pending-restore
+    // step and the backup scheduler). Used by both hosts, so it must stay free of tauri:
+    // sl-server depends on it and must not reach tauri.
     rule(
         "sl-host",
-        Some(&["sl-app", "sl-infra-print", "sl-infra-sqlite"]),
+        Some(&[
+            "sl-app",
+            "sl-contract",
+            "sl-infra-backup",
+            "sl-infra-print",
+            "sl-infra-sqlite",
+        ]),
         None,
         &["tauri", "axum"],
     ),

@@ -35,3 +35,19 @@ Backup status & history · Backup settings (time, targets, rotation, encryption)
 - F20-AC-002 After 40 days of daily backups, 7 daily + 4 weekly + the monthly backups remain.
 - F20-AC-003 Restore takes a safety backup first; restoring that returns the previous state.
 - F20-AC-004 With the USB target unplugged, the primary backup succeeds and a warning is shown.
+
+## 8. Status (built)
+Built and tested: backup run (primary folder plus up to two extra folders, `shop_YYYYMMDD_HHMM.bmbak`, manifest with app and schema version, row counts and SHA-256, one file with no sidecars), verify (hash, `integrity_check`, row counts), rotation (7 daily, 4 weekly, 12 monthly from settings, pure rule in `sl_domain::backup_retention`), the daily and close-of-app automatic backups (`sl-host` scheduler; the first run after the set time takes today's automatic backup when none exists), restore request (Owner; safety backup first; applied at the next start by `sl-host`, the database is never removed before its replacement is in place), test restore (read only), settings (Owner only, validated), integrity report (IC-1…IC-12 grouped, report only), maintenance (search index rebuild, `ANALYZE` and `VACUUM`, log clean-up of files older than 30 days, integrity check; refused while another user is signed in).
+
+Permissions: `backup.run` (any user), `backup.restore` (Owner), settings (`settings.*`, Owner), `integrity.run` (Owner, Manager), `maintenance.run` (Owner). Migration `0032_backup_maintenance`.
+
+Restore is written to `backups/restore-pending.json` and the app refuses writes until it restarts. A request that cannot be applied at start-up (missing file, checksum mismatch, failed check) is set aside as `restore-pending.failed.json` and the current database is kept.
+
+## 9. Deferred
+- F20-FR-001 compression: backups are stored uncompressed (a compression dependency needs a decision).
+- F20-FR-007 encryption: deferred; no passphrase handling yet.
+- F20-FR-005 "Backup to USB" wizard: the extra folder settings and "Backup now" cover the targets; no separate wizard.
+- F20-FR-008 nightly integrity run: integrity runs on demand only.
+- F20-FR-011 `data_export_all` (CSV/XLSX zip): not built.
+- Restore from the command line (`sl-cli`): not built; restore is an Owner action in the app.
+- Backup on close is wired to the desktop app's exit; the server build runs the timed backup only.

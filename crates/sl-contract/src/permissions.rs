@@ -109,6 +109,8 @@ permissions! {
     ROLES_EDIT = "roles.edit", "admin";
     BACKUP_RUN = "backup.run", "admin";
     BACKUP_RESTORE = "backup.restore", "admin";
+    INTEGRITY_RUN = "integrity.run", "admin";
+    MAINTENANCE_RUN = "maintenance.run", "admin";
     AUDIT_VIEW = "audit.view", "admin";
 }
 
@@ -208,6 +210,8 @@ mod tests {
             "roles.*",
             "backup.run",
             "backup.restore",
+            "integrity.run",
+            "maintenance.run",
             "audit.view",
         ] {
             assert!(is_known(name), "{name} missing from PERMISSIONS");

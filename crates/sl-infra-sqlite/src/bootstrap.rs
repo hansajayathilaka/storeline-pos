@@ -89,7 +89,14 @@ fn bootstrap_with(
     std::fs::create_dir_all(&pre_dir)?;
     let backup_path = pre_dir.join(format!("shop_{current}_{target}_{}.db", now_compact()?));
 
-    let manifest = create_backup(&conn, &backup_path, current, target, BackupPace::Fast)?;
+    let manifest = create_backup(
+        &conn,
+        &backup_path,
+        current,
+        target,
+        BackupPace::Fast,
+        app_version,
+    )?;
 
     let outcome = migrate_and_record(
         &mut conn,

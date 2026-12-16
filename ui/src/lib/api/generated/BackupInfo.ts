@@ -6,8 +6,8 @@ import type { BackupKind } from "./BackupKind";
  */
 export type BackupInfo = { id: number, finished_at: string, 
 /**
- * No error is recorded on the run: its copy succeeded, and its latest verification
- * (if any) passed.
+ * No error is recorded on the run, its file is still on disk, and its latest
+ * verification (if any) passed.
  */
 ok: boolean, size_bytes: number, kind: BackupKind, 
 /**
@@ -15,10 +15,14 @@ ok: boolean, size_bytes: number, kind: BackupKind,
  */
 file_name: string | null, sha256: string | null, 
 /**
- * The file was checked (integrity and SHA-256) and matched.
+ * The file was checked (integrity, row counts and SHA-256) and matched.
  */
 verified: boolean, error: string | null, 
 /**
- * Folders the backup was written to.
+ * Folders the backup was written to (the primary folder first).
  */
-targets: Array<string>, };
+targets: Array<string>, 
+/**
+ * Rotation removed the file (F20-FR-003). The run stays in the history.
+ */
+pruned: boolean, };

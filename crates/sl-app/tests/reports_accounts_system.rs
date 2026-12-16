@@ -12,7 +12,7 @@ use common::*;
 use sl_app::Ctx;
 use sl_contract::ErrorCode;
 use sl_contract::admin::RolesCreateRequest;
-use sl_contract::common::Empty;
+
 use sl_contract::dto::{
     AccountHistoryRequest, BalanceSheetRequest, BankAccountCreateRequest, CompanyUpdateRequest,
     GlVoucherLineInput, GlVoucherPostRequest, StatementRequest, TaxEnableRequest,
@@ -844,8 +844,16 @@ fn cash_sale_for_audit(f: &Fx) {
 #[test]
 fn f20_backup_history_lists_runs_and_the_size_total() {
     let f = fx();
-    f.t.app.backup_run(&f.owner, Empty {}).unwrap();
-    f.t.app.backup_run(&f.owner, Empty {}).unwrap();
+    for id in ["bk-history-1", "bk-history-2"] {
+        f.t.app
+            .backup_run(
+                &f.owner,
+                sl_contract::backup::BackupRunRequest {
+                    client_request_id: id.into(),
+                },
+            )
+            .unwrap();
+    }
     let r = run(
         &f.owner,
         &f,

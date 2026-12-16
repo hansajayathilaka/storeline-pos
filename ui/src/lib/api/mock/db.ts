@@ -148,6 +148,7 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
     size_bytes: 4_800_000 + i * 31_000,
     kind: 'AUTO' as const,
     file_name: `shop_${addDays(today, -i - 1).replace(/-/g, '')}_0200.bmbak`,
+    pruned: false,
     sha256: `${(i + 1).toString(16).padStart(8, '0')}${'a1b2c3d4'.repeat(7)}`,
     verified: i !== 11,
     targets: ['C:\\Storeline\\Backups'],

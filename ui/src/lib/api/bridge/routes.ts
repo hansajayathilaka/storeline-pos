@@ -986,15 +986,35 @@ export const MAPPED = {
   ),
   cash_up_post: route('cash_up_post', async (ctx, req) => send(ctx.backend, 'cash_up_post', req)),
 
-  // F20 — backups (F20-FR-001, FR-002, FR-005). The list is the backup history, newest first. Restore is not
-  // a command here (CLI only), so the screen does not offer it.
-  backup_list: route(
-    'backup_list',
-    async (ctx) => (await send(ctx.backend, 'backup_list', NONE)).backups,
+  // F20 — backups, restore, settings, integrity and maintenance (F20-FR-001…FR-009). Create-style
+  // commands get a fresh client_request_id from the bridge (rule 9); the screen never sends one.
+  backup_list: route('backup_list', async (ctx) => send(ctx.backend, 'backup_list', NONE)),
+  backup_run: route('backup_run', async (ctx) =>
+    send(ctx.backend, 'backup_run', { client_request_id: ctx.newId() }),
   ),
-  backup_run: route('backup_run', async (ctx) => send(ctx.backend, 'backup_run', NONE)),
   backup_verify: route('backup_verify', async (ctx, req) =>
     send(ctx.backend, 'backup_verify', req),
+  ),
+  backup_manifest_get: route('backup_manifest_get', async (ctx, req) =>
+    send(ctx.backend, 'backup_manifest_get', { id: req.id }),
+  ),
+  backup_test_restore: route('backup_test_restore', async (ctx, req) =>
+    send(ctx.backend, 'backup_test_restore', { id: req.id }),
+  ),
+  backup_restore: route('backup_restore', async (ctx, req) =>
+    send(ctx.backend, 'backup_restore', { id: req.id, client_request_id: ctx.newId() }),
+  ),
+  backup_settings_get: route('backup_settings_get', async (ctx) =>
+    send(ctx.backend, 'backup_settings_get', NONE),
+  ),
+  backup_settings_update: route('backup_settings_update', async (ctx, req) =>
+    send(ctx.backend, 'backup_settings_update', req),
+  ),
+  integrity_check_run: route('integrity_check_run', async (ctx) =>
+    send(ctx.backend, 'integrity_check_run', NONE),
+  ),
+  maintenance_run: route('maintenance_run', async (ctx) =>
+    send(ctx.backend, 'maintenance_run', { client_request_id: ctx.newId() }),
   ),
 
   // F10 — receipts. A receipt is auto-allocated to the oldest open items; the screen has no

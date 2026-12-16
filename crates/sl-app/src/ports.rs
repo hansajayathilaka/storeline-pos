@@ -232,6 +232,8 @@ pub trait SessionRepo {
     fn end(&self, id: i64, at: &str, reason: EndReason) -> AppResult<()>;
     /// End every open session (start-up: `RESTART`). Returns how many.
     fn end_all_open(&self, at: &str, reason: EndReason) -> AppResult<usize>;
+    /// Open sessions of users other than `user_id` (maintenance waits until the shop is idle).
+    fn count_open_except(&self, user_id: i64) -> AppResult<i64>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1356,6 +1358,11 @@ pub struct AuditQuery {
 pub trait AuditRepo {
     /// Append one row to the hash chain (F21-FR-003).
     fn insert(&self, record: &AuditRecord) -> AppResult<i64>;
+    /// The highest audit row id, or 0 when the log is empty.
+    fn max_id(&self) -> AppResult<i64>;
+    /// Rows after `id` that record a change to the shop's data: every row except the
+    /// backup and maintenance rows, which the scheduler itself writes (F20 backup on close).
+    fn data_changes_since(&self, id: i64) -> AppResult<i64>;
     /// Matching rows, newest first, and the total count.
     fn search(&self, query: &AuditQuery) -> AppResult<(Vec<AuditEntry>, i64)>;
     /// `(rows_checked, first_bad_id)`.
@@ -4114,6 +4121,10 @@ pub struct BackupRunRow {
     pub targets_json: Option<String>,
     pub verified: bool,
     pub error: Option<String>,
+    /// Highest `audit_log` id the copy holds (`None` for a failed run).
+    pub audit_seq: Option<i64>,
+    /// When rotation removed the file.
+    pub pruned_at: Option<String>,
 }
 
 /// A `backup_runs` row to insert.
@@ -4128,6 +4139,7 @@ pub struct NewBackupRun<'a> {
     pub targets_json: Option<&'a str>,
     pub verified: bool,
     pub error: Option<&'a str>,
+    pub audit_seq: Option<i64>,
 }
 
 pub trait BackupRepo {
@@ -4135,8 +4147,10 @@ pub trait BackupRepo {
     fn list(&self) -> AppResult<Vec<BackupRunRow>>;
     fn get(&self, id: i64) -> AppResult<Option<BackupRunRow>>;
     fn insert(&self, row: &NewBackupRun<'_>) -> AppResult<i64>;
-    /// Set the verification result of a run (the only change a run ever gets).
+    /// Set the verification result of a run.
     fn record_verify(&self, id: i64, verified: bool, error: Option<&str>) -> AppResult<()>;
+    /// Record that rotation removed the run's files (the run stays in the history).
+    fn set_pruned(&self, id: i64, at: &str) -> AppResult<()>;
 }
 
 /// The result of an online copy of the live database.
@@ -4148,22 +4162,68 @@ pub struct BackupCopy {
     pub size: i64,
 }
 
+/// What a backup's manifest says (F20-FR-001).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifestSummary {
+    pub schema_version: i64,
+    pub app_version: String,
+    pub created_at: String,
+    pub integrity_check: String,
+    /// Rows per counted table, sorted by table name.
+    pub row_counts: Vec<(String, i64)>,
+}
+
 /// The result of checking a backup file. `problem` is `None` when the file matches its
-/// manifest and passes `PRAGMA integrity_check`.
+/// manifest, passes `PRAGMA integrity_check` and its row counts match the manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackupCheck {
     pub sha256: Option<String>,
     pub size: Option<i64>,
     pub problem: Option<String>,
+    pub manifest: Option<ManifestSummary>,
+}
+
+/// A read-only look inside a backup file (test restore, F20-FR-006).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupInspection {
+    /// Every problem the checks found in the copy (empty when it is sound).
+    pub problems: Vec<String>,
+    /// Rows per counted table, sorted by table name.
+    pub row_counts: Vec<(String, i64)>,
+    pub schema_version: i64,
 }
 
 /// File-level backup work that needs the live database or the file system. The SQLite
 /// adapter implements it (rule 1: `sl-app` does not depend on `sl-infra-backup`).
 pub trait BackupFiles: Send + Sync {
-    /// Online copy of the live database into a new file at `dest`, with its manifest.
-    /// The copy is checked (`integrity_check`) before it is reported; a failed copy is
-    /// removed and returns an error.
-    fn copy_live(&self, dest: &std::path::Path) -> AppResult<BackupCopy>;
-    /// Check a backup file: its SHA-256 against its manifest, and `integrity_check`.
+    /// Online copy of the live database into a new file at `dest`, with its manifest
+    /// (which records `app_version`). The copy is checked before it is reported; a failed
+    /// copy is removed and returns an error.
+    fn copy_live(&self, dest: &std::path::Path, app_version: &str) -> AppResult<BackupCopy>;
+    /// Check a backup file: its SHA-256 against its manifest, `integrity_check` and the row
+    /// counts.
     fn check_file(&self, path: &std::path::Path) -> AppResult<BackupCheck>;
+    /// Copy a checked backup (with its manifest) into `folder`. Returns the new file.
+    fn copy_to_folder(
+        &self,
+        backup: &std::path::Path,
+        folder: &std::path::Path,
+    ) -> AppResult<std::path::PathBuf>;
+    /// Delete a backup file and its manifest. A missing file is not an error.
+    fn remove_files(&self, backup: &std::path::Path) -> AppResult<()>;
+    /// Open a backup read-only and run every check on the copy (test restore).
+    fn inspect(&self, path: &std::path::Path) -> AppResult<BackupInspection>;
+}
+
+/// Database upkeep and diagnostics on the live database (F20-FR-008, FR-009). The SQLite
+/// adapter implements it.
+pub trait DbMaintenance: Send + Sync {
+    /// `ANALYZE`, then `VACUUM`. Runs outside any transaction.
+    fn analyze_and_vacuum(&self) -> AppResult<()>;
+    /// Rebuild the item search index from the item tables. Returns the rows written.
+    fn rebuild_search_index(&self) -> AppResult<usize>;
+    /// Every problem of the live database: IC-1…IC-12, the audit hash chain, foreign keys
+    /// and SQLite `integrity_check`. Each problem starts with its check name. Changes
+    /// nothing.
+    fn integrity_problems(&self) -> AppResult<Vec<String>>;
 }

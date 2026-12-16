@@ -69,6 +69,17 @@ export function createApi(tr: Transport) {
       backups: () => invoke(tr, 'backup_list', none),
       runBackup: () => invoke(tr, 'backup_run', none),
       verifyBackup: (req: CommandMap['backup_verify']['req']) => invoke(tr, 'backup_verify', req),
+      backupManifest: (req: CommandMap['backup_manifest_get']['req']) =>
+        invoke(tr, 'backup_manifest_get', req),
+      testRestore: (req: CommandMap['backup_test_restore']['req']) =>
+        invoke(tr, 'backup_test_restore', req),
+      restoreBackup: (req: CommandMap['backup_restore']['req']) =>
+        invoke(tr, 'backup_restore', req),
+      backupSettings: () => invoke(tr, 'backup_settings_get', none),
+      updateBackupSettings: (req: CommandMap['backup_settings_update']['req']) =>
+        invoke(tr, 'backup_settings_update', req),
+      integrityCheck: () => invoke(tr, 'integrity_check_run', none),
+      maintenance: () => invoke(tr, 'maintenance_run', none),
     },
     audit: {
       search: (req: CommandMap['audit_search']['req']) => invoke(tr, 'audit_search', req),
