@@ -117,6 +117,8 @@ Accountant (vouchers, reconciliation, period close), Owner (year close, statemen
 - F16-BR-004 Accounts receivable = Σ customer balances; Accounts payable = Σ supplier balances; Inventory = Σ FIFO value; Commission payable = Σ unpaid commission (integrity checks).
 - F16-BR-005 Entry date = document business date; the period is derived from it.
 - F16-BR-006 A manual journal line may name a party only if it exists as a customer, supplier or mechanic.
+- F16-BR-007 A reconciliation can finish only when its difference is zero, or when it carries a documented reason of 3 to 200 characters. The difference is the statement balance less the expected balance (book balance, less deposits not yet on the statement, plus payments not yet on it).
+- F16-BR-008 A bank account has at most one draft reconciliation. A new statement date must be after the last finished statement date of the account, and it cannot be in the future. A finished or cancelled reconciliation is never changed.
 
 ## 7. Screens
 Chart of accounts · Posting map · Bank & cash accounts · Payment / receipt voucher · Transfer · General journal · Cash/bank book · Bank reconciliation · Periods · Year-end close · Financial reports.
@@ -129,10 +131,11 @@ Chart of accounts · Posting map · Bank & cash accounts · Payment / receipt vo
 `posting_map` (event_key, qualifier NULL, account_id)
 `bank_accounts` (id, bank_id, branch, account_no, gl_account_id, next_cheque_no, is_active) · `cash_accounts` (id, name, gl_account_id)
 `gl_vouchers` (id, number, kind PAYMENT/RECEIPT/TRANSFER/JOURNAL, business_date, cash_account_id NULL, bank_account_id NULL, payee, total, journal_entry_id) · `gl_voucher_lines` (voucher_id, account_id, description, amount)
-`bank_reconciliations` (id, bank_account_id, statement_date, statement_balance, book_balance, status) · `bank_reconciliation_items` (reconciliation_id, journal_line_id, cleared)
+`bank_reconciliations` (id, bank_account_id, statement_date, statement_balance, book_balance, expected_balance, difference, difference_reason, status DRAFT/FINISHED/CANCELLED, cleared_count, finished_at, finished_by, cancelled_at, cancelled_by, created_at) · `bank_reconciliation_items` (reconciliation_id, journal_line_id, cleared)
+Migration `0033_bank_reconciliation.sql` rebuilds `bank_reconciliations` with the lifecycle columns and CHECKs (a finished row needs its finish fields, a non-zero difference needs a reason), a partial unique index for one draft per bank account, and triggers: a reconciliation cannot be deleted, its identity fields cannot change, items change only while the reconciliation is a draft, and a journal line is cleared only by a draft of its own bank GL account (`journal_lines_recon_once`, `journal_lines_recon_pair`, `journal_lines_recon_link`). It also grants `gl.bank.reconcile` to Owner, Manager and Accountant.
 
 ## 9. Backend commands
-`gl_accounts_*`, `posting_map_get/update/validate`, `bank_accounts_*`, `cash_accounts_*`, `gl_voucher_post/reverse/print`, `gl_journal_post/reverse`, `cash_book(account, from, to)`, `bank_rec_start/toggle/finish/report`, `periods_list/close/reopen`, `year_close`, `trial_balance`, `profit_and_loss`, `balance_sheet`, `gl_account_history`, `day_book`.
+`gl_accounts_*`, `posting_map_get/update/validate`, `bank_accounts_*`, `cash_accounts_*`, `gl_voucher_post/reverse/print`, `gl_journal_post/reverse`, `cash_book(account, from, to)`, `bank_book(account, from, to)`, `bank_rec_list/start/get/toggle/add_adjustment/finish/cancel/report`, `periods_list/close/reopen`, `year_close`, `trial_balance`, `profit_and_loss`, `balance_sheet`, `gl_account_history`, `day_book`.
 
 ## 10. Acceptance criteria
 - F16-AC-001 After any mix of 1,000 generated documents, trial balance debits = credits and all control-account checks hold.
@@ -156,10 +159,21 @@ Implemented in migration `0017_gl_core.sql`, `sl-domain::gl`, `sl-app` (`gl_acco
 
 Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit tests in `sl-domain::gl`, and schema, permission-matrix and immutability tests in `sl-infra-sqlite`.
 
-### Deferred (not in slice 9)
+### Cash book, bank book and bank reconciliation (slice 13)
 
-- Year-end close and the retained-earnings transfer (F16-FR-042, F16-AC-004); `FY LOCKED` status is not enforced in posting.
-- Bank reconciliation workflow (tables exist; no service or screen yet), cash book and bank book screens, `bank_rec_*`, `cash_book`.
+- **Books (F16-FR-030):** `cash_book` and `bank_book` take the account's own id and an optional date range. Opening is the balance before `from`; each line carries its receipt (debit), payment (credit), running balance and `cleared_date`. Permission: `gl.view` or `gl.bank.reconcile`.
+- **Reconciliation (F16-FR-032):** `bank_rec_start` takes the bank account, statement date and statement balance; the draft lists the bank GL account's lines dated up to the statement date that are not yet cleared. `bank_rec_toggle` ticks or unticks one line of that account. `bank_rec_add_adjustment` posts a bank charge (payment, GL 6500) or interest (receipt, GL 4900) as a voucher on the bank account and ticks it at once; it follows the back-dating rule. `bank_rec_finish` saves the figures, marks the ticked lines cleared with the statement date, and sets F11 cheques deposited for those lines to Cleared. `bank_rec_cancel` discards a draft. `bank_rec_report` returns a finished reconciliation with its saved figures. The F18 bank reconciliation report reads the saved reconciliations.
+- **Rules:** F16-BR-007, F16-BR-008 (§6). Starting a second draft for one account returns `RECONCILIATION_IN_PROGRESS` with the open draft's id, and the screen opens it.
+- **Period close:** `BANK_NOT_RECONCILED` is acknowledged per account, with the key `BANK_NOT_RECONCILED:<gl code>`.
+- **Screens:** Accounts menu: bank and cash accounts (list, create, edit; writes need `gl.accounts.manage`), cash book and bank book (account, date range, running balance, Report / print through the F18 viewer), bank reconciliation (start, tick, charge or interest, finish with a reason when the difference is not zero, cancel, saved list).
+- **Tests:** `crates/sl-app/tests/bank_rec.rs` (`f16_fr_030_*`, `f16_fr_032_*`, `f16_br_007_*`, `f16_br_008_*`); unit tests in `sl-domain::bank_rec`; schema and permission-matrix tests in `sl-infra-sqlite`; UI tests in `ui/src/lib/api/bridge/BridgeLedger.test.ts` and `ui/src/screens/f16-ledger/ledger.logic.test.ts`.
+
+### Deferred
+
+- Year-end close and the retained-earnings transfer (F16-FR-042, F16-AC-004); `FY LOCKED` status is not enforced in posting. Owner decision still open.
+- Bank statement import and auto-match (F16-FR-033, Could): the reconciliation is manual.
+- Cheques issued by a voucher have no F11 cheque row (pre-existing gap); their clearing is only through the reconciliation tick. Supplier and commission payment cheques are cleared through the F11 link, which has no test yet.
+- Dashboard tile for balances and uncleared cheques (F16-FR-031, Should).
 - Voucher and journal printing (`gl_voucher_print`) and CSV or Excel export.
 - Monthly comparison in reports (F16-FR-055), recurring journal templates (C).
 - Failure-injection rollback tests (`FailAfter` in the testkit is not built yet). Rollback is covered by refusals that happen before any write.

@@ -1636,6 +1636,77 @@ pub struct VoucherLineRow {
     pub amount: i64,
 }
 
+/// One `bank_reconciliations` row with its bank account (F16-FR-032).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecRow {
+    pub id: i64,
+    pub bank_account_id: i64,
+    pub bank_account_name: String,
+    pub gl_account_id: i64,
+    pub gl_account_code: String,
+    pub statement_date: String,
+    pub statement_balance: i64,
+    pub book_balance: i64,
+    pub expected_balance: i64,
+    pub difference: i64,
+    pub difference_reason: Option<String>,
+    pub status: String,
+    pub cleared_count: i64,
+    pub finished_at: Option<String>,
+    pub cancelled_at: Option<String>,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+/// A new DRAFT reconciliation.
+#[derive(Debug, Clone)]
+pub struct NewRec<'a> {
+    pub bank_account_id: i64,
+    pub statement_date: &'a str,
+    pub statement_balance: i64,
+    pub book_balance: i64,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// The finish fields of a reconciliation (`DRAFT` → `FINISHED`).
+#[derive(Debug, Clone)]
+pub struct RecFinish<'a> {
+    pub id: i64,
+    pub book_balance: i64,
+    pub expected_balance: i64,
+    pub difference: i64,
+    pub difference_reason: Option<&'a str>,
+    pub cleared_count: i64,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// A journal line of a bank GL account, joined to its entry: a line a reconciliation lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BankLineRow {
+    pub line_id: i64,
+    pub account_id: i64,
+    pub entry_id: i64,
+    pub entry_number: String,
+    pub business_date: String,
+    pub narration: String,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+    pub description: Option<String>,
+    pub debit: i64,
+    pub credit: i64,
+    pub cleared_date: Option<String>,
+    pub reconciliation_id: Option<i64>,
+}
+
+/// A draft item: a listed line and whether it is ticked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecItemRow {
+    pub line: BankLineRow,
+    pub cleared: bool,
+}
+
 pub trait GlRepo {
     // Chart of accounts
     fn accounts(
@@ -1778,6 +1849,38 @@ pub trait GlRepo {
         at: &str,
         by: i64,
     ) -> AppResult<()>;
+
+    // Bank reconciliation (F16-FR-032). Writes run in the caller's transaction; the database
+    // guards (migration 0033) refuse a change to a finished reconciliation or a cleared line.
+    fn rec_insert(&self, r: &NewRec<'_>) -> AppResult<i64>;
+    fn rec(&self, id: i64) -> AppResult<Option<RecRow>>;
+    /// Reconciliations, newest statement first. `bank_account_id` and `status` filter when given.
+    fn recs(&self, bank_account_id: Option<i64>, status: Option<&str>) -> AppResult<Vec<RecRow>>;
+    /// The statement date of the latest finished reconciliation of an account.
+    fn rec_last_finished_date(&self, bank_account_id: i64) -> AppResult<Option<String>>;
+    fn rec_set_finished(&self, f: &RecFinish<'_>) -> AppResult<()>;
+    fn rec_set_cancelled(&self, id: i64, at: &str, by: i64) -> AppResult<()>;
+    /// Inserts or updates the draft item of a line (its tick).
+    fn rec_item_set(&self, rec_id: i64, line_id: i64, cleared: bool) -> AppResult<()>;
+    fn rec_items(&self, rec_id: i64) -> AppResult<Vec<RecItemRow>>;
+    /// Uncleared lines of one GL account, dated on or before `to`, oldest first.
+    fn uncleared_account_lines(&self, account_id: i64, to: &str) -> AppResult<Vec<BankLineRow>>;
+    /// Every line of one GL account dated in `[from, to]` (either bound optional), oldest first,
+    /// with its clearing (cash and bank books, F16-FR-030).
+    fn account_lines_between(
+        &self,
+        account_id: i64,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<BankLineRow>>;
+    fn journal_line(&self, line_id: i64) -> AppResult<Option<BankLineRow>>;
+    /// The first line of an entry that posts to `account_id`, if any.
+    fn entry_line_for_account(&self, entry_id: i64, account_id: i64) -> AppResult<Option<i64>>;
+    /// Sets the cleared date and reconciliation of a line, once (migration 0033).
+    fn line_mark_cleared(&self, line_id: i64, rec_id: i64, cleared_date: &str) -> AppResult<()>;
+    /// Cheques (id, status) that a bank line of this source clears: a deposit's cheques, or
+    /// the cheque of a supplier or commission payment.
+    fn source_cheques(&self, source_type: &str, source_id: i64) -> AppResult<Vec<(i64, String)>>;
 }
 
 // ── Purchasing: GRN, purchase returns, payables (F13, F12 §6) ─────────────────
@@ -2822,6 +2925,8 @@ pub trait ChequeRepo {
     fn cheque_record(&self, id: i64) -> AppResult<Option<ChequeRecord>>;
     fn search_cheques(&self, q: &ChequeSearch) -> AppResult<Vec<ChequeRecord>>;
     fn set_cheque_state(&self, u: &ChequeStateUpdate<'_>) -> AppResult<()>;
+    /// Links a cheque to the bank reconciliation that cleared it (F16-FR-032).
+    fn set_cheque_reconciliation(&self, id: i64, reconciliation_id: i64) -> AppResult<()>;
     /// A cheque (not cancelled) with this bank, number and amount, other than `exclude_id`.
     fn duplicate_cheque(
         &self,
@@ -3761,8 +3866,6 @@ pub trait ReportRepo {
     ) -> AppResult<Vec<DayBookLineRow>>;
     /// Lines of one bank account not yet cleared, dated on or before `to`, oldest first.
     fn uncleared_bank_lines(&self, account_id: i64, to: &str) -> AppResult<Vec<LedgerRow>>;
-    /// Saved bank reconciliations of one bank account, newest statement first.
-    fn reconciliations_of(&self, bank_account_id: i64) -> AppResult<Vec<ReconciliationRow>>;
     /// Every import run, newest first, with the user and the number of issues.
     fn import_runs(&self) -> AppResult<Vec<ImportRunRow>>;
 }
@@ -3784,16 +3887,6 @@ pub struct DayBookLineRow {
     pub description: Option<String>,
     pub debit: i64,
     pub credit: i64,
-}
-
-/// A saved bank reconciliation (F16-FR-032) of one bank account.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReconciliationRow {
-    pub id: i64,
-    pub statement_date: String,
-    pub statement_balance: i64,
-    pub book_balance: i64,
-    pub status: String,
 }
 
 /// One import run (F22) with the user who ran it and its issue count.

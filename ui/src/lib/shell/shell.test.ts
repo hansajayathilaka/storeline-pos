@@ -21,9 +21,15 @@ describe('menu by role (F01-AC-002, plan §3)', () => {
     expect(v).toEqual(expect.arrayContaining(['sales', 'stock', 'customers', 'reports']));
     expect(v).not.toContain('purchasing');
   });
-  it('owner sees every module, accounts included but disabled', () => {
+  it('owner sees every module, accounts included (F16 screens are live)', () => {
     expect(visibleModules('OWNER')).toEqual(MODULES.map((m) => m.id));
-    expect(MODULES.find((m) => m.id === 'accounts')?.disabled).toBe(true);
+    const accounts = MODULES.find((m) => m.id === 'accounts');
+    expect(accounts?.disabled).toBeFalsy();
+    expect(accounts?.entries.map((e) => e.screen)).toEqual([
+      'accounts.bank_cash',
+      'accounts.books',
+      'accounts.bank_rec',
+    ]);
   });
   it('storekeeper gets purchasing and suppliers but no reports', () => {
     const v = visibleModules('STOREKEEPER');

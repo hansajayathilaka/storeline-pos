@@ -25,7 +25,7 @@ Column-level definitions are in each feature spec. This page lists every table, 
 | `label_templates`, `label_jobs`, `label_job_lines`, `label_sheet_state` | F14 | Labels |
 | `mechanics`, `commission_schemes`, `commission_rules`, `commission_tiers`, `commission_entries`, `commission_payments` | F15 | Mechanics and commission |
 | `gl_accounts`, `fiscal_years`, `gl_periods`, `journal_entries`, `journal_lines`, `posting_map` | F16 | General ledger |
-| `bank_accounts`, `cash_accounts`, `gl_vouchers`, `gl_voucher_lines`, `bank_reconciliations`, `bank_reconciliation_items` | F16 | Cash, bank, reconciliation |
+| `bank_accounts`, `cash_accounts`, `gl_vouchers`, `gl_voucher_lines`, `bank_reconciliations`, `bank_reconciliation_items` | F16 | Cash, bank, reconciliation (migration 0033 adds the reconciliation lifecycle, its CHECKs, one-draft index and append-only triggers) |
 | `tax_codes`, `tax_rates`, `document_tax_lines` | F17 | Tax |
 | `report_presets` | F18 | Saved report filters |
 | `document_templates`, `print_log` | F19 | Templates and print history |

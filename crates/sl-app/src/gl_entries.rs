@@ -262,7 +262,7 @@ impl App {
         })
     }
 
-    fn voucher_post_in(
+    pub(crate) fn voucher_post_in(
         &self,
         ctx: &Ctx,
         tx: &dyn Tx,

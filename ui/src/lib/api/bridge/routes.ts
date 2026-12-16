@@ -1151,6 +1151,51 @@ export const MAPPED = {
     );
     return res.bank_accounts.map(recv.bankAccountFromBackend);
   }),
+  bank_refs_list: route('bank_refs_list', async (ctx) => {
+    const res = await send(ctx.backend, 'refdata_list', { kind: 'BANK' });
+    return res.entries.flatMap((e) =>
+      e.is_active && e.id !== null ? [{ id: e.id, name: e.name }] : [],
+    );
+  }),
+  bank_accounts_create: route('bank_accounts_create', async (ctx, req) =>
+    recv.bankAccountFromBackend(await send(ctx.backend, 'bank_accounts_create', req)),
+  ),
+  bank_accounts_update: route('bank_accounts_update', async (ctx, req) =>
+    recv.bankAccountFromBackend(await send(ctx.backend, 'bank_accounts_update', req)),
+  ),
+
+  // F16 — bank and cash accounts (F16-FR-003), the cash and bank books (F16-FR-030) and the bank
+  // reconciliation (F16-FR-032). The backend answers the screens' shapes; the list is unwrapped.
+  cash_accounts_list: route('cash_accounts_list', async (ctx, req) => {
+    const res = await send(ctx.backend, 'cash_accounts_list', req);
+    return res.cash_accounts;
+  }),
+  cash_accounts_create: route('cash_accounts_create', (ctx, req) =>
+    send(ctx.backend, 'cash_accounts_create', req),
+  ),
+  cash_accounts_update: route('cash_accounts_update', (ctx, req) =>
+    send(ctx.backend, 'cash_accounts_update', req),
+  ),
+  cash_book: route('cash_book', (ctx, req) => send(ctx.backend, 'cash_book', req)),
+  bank_book: route('bank_book', (ctx, req) => send(ctx.backend, 'bank_book', req)),
+  bank_rec_list: route('bank_rec_list', (ctx, req) => send(ctx.backend, 'bank_rec_list', req)),
+  bank_rec_start: route('bank_rec_start', (ctx, req) => send(ctx.backend, 'bank_rec_start', req)),
+  bank_rec_get: route('bank_rec_get', (ctx, req) => send(ctx.backend, 'bank_rec_get', req)),
+  bank_rec_toggle: route('bank_rec_toggle', (ctx, req) =>
+    send(ctx.backend, 'bank_rec_toggle', req),
+  ),
+  bank_rec_add_adjustment: route('bank_rec_add_adjustment', (ctx, req) =>
+    send(ctx.backend, 'bank_rec_add_adjustment', req),
+  ),
+  bank_rec_finish: route('bank_rec_finish', (ctx, req) =>
+    send(ctx.backend, 'bank_rec_finish', req),
+  ),
+  bank_rec_cancel: route('bank_rec_cancel', (ctx, req) =>
+    send(ctx.backend, 'bank_rec_cancel', req),
+  ),
+  bank_rec_report: route('bank_rec_report', (ctx, req) =>
+    send(ctx.backend, 'bank_rec_report', req),
+  ),
 
   // F05 — stock counts, normal and opening (F05-FR-020..026). The count is one whole document: its
   // lines come with every read. Posting reads the count again so the screen has its lines.

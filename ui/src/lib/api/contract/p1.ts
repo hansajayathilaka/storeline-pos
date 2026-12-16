@@ -270,12 +270,16 @@ export interface ChequeActionRequest {
 export interface BankAccount {
   id: number;
   name: string;
+  /** The bank of the account (reference `BANK`); absent in fixtures that predate F16 management. */
+  bank_id?: number | null;
   bank_name: string | null;
   branch: string | null;
   account_no: string;
   gl_account_code: string;
   next_cheque_no: number | null;
   is_active: boolean;
+  /** Optimistic concurrency token for updates (F16-FR-003). */
+  row_version?: number;
 }
 
 export interface BankAccountsListRequest {

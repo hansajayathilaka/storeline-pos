@@ -57,6 +57,7 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `gl.period.close` | ✔ | | | | ✔ |
 | `gl.period.reopen` | ✔ | | | | |
 | `gl.accounts.manage` (chart of accounts, posting map, bank and cash accounts, fiscal periods) | ✔ | | | | |
+| `gl.bank.reconcile` (cash book, bank book, bank reconciliation) | ✔ | ✔ | | | ✔ |
 | `gl.year.close` | ✔ | | | | |
 | `documents.backdate` (date a document before today; a future date is never allowed) | ✔ | ✔ | | | ✔ |
 | `reports.sales` | ✔ | ✔ | ◐ own day | | ✔ |

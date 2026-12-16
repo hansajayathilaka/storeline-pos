@@ -90,6 +90,7 @@ permissions! {
     GL_VIEW = "gl.view", "gl";
     GL_ACCOUNTS_MANAGE = "gl.accounts.manage", "gl";
     GL_PERIOD_REOPEN = "gl.period.reopen", "gl";
+    GL_BANK_RECONCILE = "gl.bank.reconcile", "gl";
     DOCUMENTS_BACKDATE = "documents.backdate", "gl";
     // Reports (F18)
     REPORTS_SALES = "reports.sales", "reports";
@@ -200,6 +201,7 @@ mod tests {
             "gl.view",
             "gl.accounts.manage",
             "gl.period.reopen",
+            "gl.bank.reconcile",
             "documents.backdate",
             "reports.sales",
             "reports.sales.own_day",

@@ -11,9 +11,9 @@ use sl_app::ports::{
     DaySalesTotals, GrnLineReportRow, GrnPriceChangeRow, ImportRunRow, InsuranceBillReportRow,
     InsuranceReportFilter, InvoiceRegisterFilter, InvoiceRegisterRow, LedgerRow,
     ManualPriceChangeRow, MechanicSalesRow, NewReportPreset, PaymentReportRow, PriceOverrideRow,
-    QuotationReportFilter, QuotationReportRow, ReceiptReportRow, ReconciliationRow,
-    ReorderLevelRow, ReportPresetRow, ReportPurchaseReturnRow, ReportRepo, ReportSalesReturnRow,
-    SalesMovementFilter, SalesMovementRow,
+    QuotationReportFilter, QuotationReportRow, ReceiptReportRow, ReorderLevelRow, ReportPresetRow,
+    ReportPurchaseReturnRow, ReportRepo, ReportSalesReturnRow, SalesMovementFilter,
+    SalesMovementRow,
 };
 
 fn register_row(r: &Row<'_>) -> rusqlite::Result<InvoiceRegisterRow> {
@@ -1001,30 +1001,6 @@ impl ReportRepo for SqlTx<'_> {
                 description: r.get(7)?,
                 debit: r.get(8)?,
                 credit: r.get(9)?,
-            })
-        })
-        .app()?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .app()
-    }
-
-    fn reconciliations_of(&self, bank_account_id: i64) -> AppResult<Vec<ReconciliationRow>> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT id, statement_date, statement_balance, book_balance, status
-                 FROM bank_reconciliations
-                 WHERE bank_account_id = ?1
-                 ORDER BY statement_date DESC, id DESC",
-            )
-            .app()?;
-        stmt.query_map(params![bank_account_id], |r| {
-            Ok(ReconciliationRow {
-                id: r.get(0)?,
-                statement_date: r.get(1)?,
-                statement_balance: r.get(2)?,
-                book_balance: r.get(3)?,
-                status: r.get(4)?,
             })
         })
         .app()?

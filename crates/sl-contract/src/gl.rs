@@ -704,3 +704,183 @@ pub struct DayBook {
     pub entries: Vec<JournalEntry>,
     pub total_count: i64,
 }
+
+// ── Cash and bank books (F16-FR-030) ────────────────────────────────────────
+
+/// A cash or bank book: the cash account (`cash_book`) or bank account (`bank_book`) by
+/// its own id, with an optional date range. Open bounds read from the start or the end.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct AccountBookRequest {
+    pub account_id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to_date: Option<String>,
+}
+
+/// One line of a cash or bank book. `receipt` is money in (debit), `payment` money out
+/// (credit); `running_balance` is the balance after the line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct BookLine {
+    pub entry_id: i64,
+    pub entry_number: String,
+    pub business_date: String,
+    pub narration: String,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+    pub description: Option<String>,
+    pub receipt: i64,
+    pub payment: i64,
+    pub running_balance: i64,
+    /// Set once a finished bank reconciliation has cleared the line (bank books only).
+    pub cleared_date: Option<String>,
+}
+
+/// A cash book (`kind` CASH) or bank book (`kind` BANK): opening balance, receipts,
+/// payments, closing balance and the lines in date order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct AccountBook {
+    pub kind: String,
+    pub account_id: i64,
+    pub account_name: String,
+    pub gl_account_id: i64,
+    pub gl_account_code: String,
+    pub from_date: Option<String>,
+    pub to_date: Option<String>,
+    pub opening_balance: i64,
+    pub receipts: i64,
+    pub payments: i64,
+    pub closing_balance: i64,
+    pub lines: Vec<BookLine>,
+}
+
+// ── Bank reconciliation (F16-FR-032) ────────────────────────────────────────
+
+/// Reconciliations, optionally of one bank account and one status (`DRAFT`, `FINISHED`, `CANCELLED`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct BankRecListRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bank_account_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub status: Option<String>,
+}
+
+/// One reconciliation. For a draft, the balances are live; for a finished one they are
+/// the saved values (`book_balance`, `expected_balance`, `difference` at finish).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct BankReconciliation {
+    pub id: i64,
+    pub bank_account_id: i64,
+    pub bank_account_name: String,
+    pub gl_account_code: String,
+    pub statement_date: String,
+    pub statement_balance: i64,
+    pub book_balance: i64,
+    pub expected_balance: i64,
+    pub difference: i64,
+    pub difference_reason: Option<String>,
+    pub status: String,
+    pub cleared_count: i64,
+    pub finished_at: Option<String>,
+    pub cancelled_at: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct BankRecListResponse {
+    pub reconciliations: Vec<BankReconciliation>,
+}
+
+/// Start a reconciliation of a bank account at a statement date and balance (F16-BR-008).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct BankRecStartRequest {
+    pub client_request_id: String,
+    pub bank_account_id: i64,
+    pub statement_date: String,
+    pub statement_balance: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct BankRecIdRequest {
+    pub reconciliation_id: i64,
+}
+
+/// Tick (`cleared` true) or untick a listed line of a draft.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct BankRecToggleRequest {
+    pub reconciliation_id: i64,
+    pub journal_line_id: i64,
+    pub cleared: bool,
+}
+
+/// A bank charge (`CHARGE`) or interest credit (`INTEREST`) entered from a draft. It posts a
+/// voucher to the bank account and is ticked on the statement at once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct BankRecAdjustmentRequest {
+    pub client_request_id: String,
+    pub reconciliation_id: i64,
+    pub kind: String,
+    pub amount: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub business_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub description: Option<String>,
+}
+
+/// Finish a draft. A non-zero difference needs `difference_reason` (F16-BR-007).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct BankRecFinishRequest {
+    pub client_request_id: String,
+    pub reconciliation_id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub difference_reason: Option<String>,
+}
+
+/// One line of a reconciliation: an uncleared bank line up to the statement date.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct BankRecLine {
+    pub line_id: i64,
+    pub entry_id: i64,
+    pub entry_number: String,
+    pub business_date: String,
+    pub narration: String,
+    pub description: Option<String>,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+    pub debit: i64,
+    pub credit: i64,
+    /// Ticked on the statement.
+    pub cleared: bool,
+    /// Set on a finished line (the statement date it was cleared on).
+    pub cleared_date: Option<String>,
+}
+
+/// A reconciliation with its lines and the outstanding totals. `outstanding_*` are the
+/// unticked lines: a deposit not yet on the statement and a payment not yet on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct BankReconciliationDetail {
+    pub reconciliation: BankReconciliation,
+    pub lines: Vec<BankRecLine>,
+    pub outstanding_deposits: i64,
+    pub outstanding_payments: i64,
+}

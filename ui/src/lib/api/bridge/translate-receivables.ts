@@ -385,11 +385,13 @@ export function bankAccountFromBackend(b: BBankAccount): BankAccount {
   return {
     id: b.id,
     name: b.name,
+    bank_id: b.bank_id ?? null,
     bank_name: b.bank_name ?? null,
     branch: b.branch ?? null,
     account_no: b.account_no,
     gl_account_code: b.gl_account_code,
     next_cheque_no: b.next_cheque_no ?? null,
     is_active: b.is_active,
+    row_version: b.row_version,
   };
 }

@@ -319,6 +319,18 @@ macro_rules! for_each_command {
             (balance_sheet, BalanceSheetRequest, BalanceSheet, Session),
             (gl_account_history, AccountHistoryRequest, AccountHistory, Session),
             (day_book, DayBookRequest, DayBook, Session),
+            // F16 — cash and bank books (F16-FR-030)
+            (cash_book, AccountBookRequest, AccountBook, Session),
+            (bank_book, AccountBookRequest, AccountBook, Session),
+            // F16 — bank reconciliation (F16-FR-032)
+            (bank_rec_list, BankRecListRequest, BankRecListResponse, Session),
+            (bank_rec_start, BankRecStartRequest, BankReconciliationDetail, Session),
+            (bank_rec_get, BankRecIdRequest, BankReconciliationDetail, Session),
+            (bank_rec_toggle, BankRecToggleRequest, BankReconciliationDetail, Session),
+            (bank_rec_add_adjustment, BankRecAdjustmentRequest, BankReconciliationDetail, Session),
+            (bank_rec_finish, BankRecFinishRequest, BankReconciliationDetail, Session),
+            (bank_rec_cancel, BankRecIdRequest, BankReconciliationDetail, Session),
+            (bank_rec_report, BankRecIdRequest, BankReconciliationDetail, Session),
             // F18 — reports, saved report views and the owner dashboard (F18 §6)
             (report_run, ReportRunRequest, ReportResult, Session),
             (report_export, ReportExportRequest, ReportExportResult, Session),

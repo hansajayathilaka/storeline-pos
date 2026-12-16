@@ -9,9 +9,10 @@ use super::{SqlResultExt, SqlTx, one_row, opt};
 use rusqlite::params;
 use sl_app::error::AppResult;
 use sl_app::ports::{
-    AccountFields, AccountRow, AccountSums, BankAccountFields, BankAccountRow, CashAccountRow,
-    EntryRow, FiscalYearRow, GlRepo, LedgerRow, LineRow, NewAccount, NewEntry, NewLine, NewPeriod,
-    NewVoucher, PeriodRow, PostingMapRow, VoucherLineRow, VoucherRow,
+    AccountFields, AccountRow, AccountSums, BankAccountFields, BankAccountRow, BankLineRow,
+    CashAccountRow, EntryRow, FiscalYearRow, GlRepo, LedgerRow, LineRow, NewAccount, NewEntry,
+    NewLine, NewPeriod, NewRec, NewVoucher, PeriodRow, PostingMapRow, RecFinish, RecItemRow,
+    RecRow, VoucherLineRow, VoucherRow,
 };
 
 const ACCOUNT_SELECT: &str = "SELECT a.id, a.code, a.name, a.type, a.sub_type, a.parent_id,
@@ -888,6 +889,274 @@ impl GlRepo for SqlTx<'_> {
             .app()?;
         one_row(n, "Cash account")
     }
+
+    fn rec_insert(&self, r: &NewRec<'_>) -> AppResult<i64> {
+        self.conn
+            .execute(
+                "INSERT INTO bank_reconciliations
+                    (bank_account_id, statement_date, statement_balance, book_balance, status,
+                     created_at, created_by)
+                 VALUES (?1, ?2, ?3, ?4, 'DRAFT', ?5, ?6)",
+                params![
+                    r.bank_account_id,
+                    r.statement_date,
+                    r.statement_balance,
+                    r.book_balance,
+                    r.at,
+                    r.by
+                ],
+            )
+            .app()?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    fn rec(&self, id: i64) -> AppResult<Option<RecRow>> {
+        opt(self
+            .conn
+            .query_row(&format!("{REC_SELECT} WHERE r.id = ?1"), [id], rec_row))
+    }
+
+    fn recs(&self, bank_account_id: Option<i64>, status: Option<&str>) -> AppResult<Vec<RecRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "{REC_SELECT}
+                 WHERE (?1 IS NULL OR r.bank_account_id = ?1) AND (?2 IS NULL OR r.status = ?2)
+                 ORDER BY r.statement_date DESC, r.id DESC"
+            ))
+            .app()?;
+        stmt.query_map(params![bank_account_id, status], rec_row)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()
+    }
+
+    fn rec_last_finished_date(&self, bank_account_id: i64) -> AppResult<Option<String>> {
+        self.conn
+            .query_row(
+                "SELECT MAX(statement_date) FROM bank_reconciliations
+                 WHERE bank_account_id = ?1 AND status = 'FINISHED'",
+                [bank_account_id],
+                |r| r.get(0),
+            )
+            .app()
+    }
+
+    fn rec_set_finished(&self, f: &RecFinish<'_>) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE bank_reconciliations
+                 SET status = 'FINISHED', book_balance = ?2, expected_balance = ?3,
+                     difference = ?4, difference_reason = ?5, cleared_count = ?6,
+                     finished_at = ?7, finished_by = ?8
+                 WHERE id = ?1 AND status = 'DRAFT'",
+                params![
+                    f.id,
+                    f.book_balance,
+                    f.expected_balance,
+                    f.difference,
+                    f.difference_reason,
+                    f.cleared_count,
+                    f.at,
+                    f.by
+                ],
+            )
+            .app()?;
+        one_row(n, "Draft reconciliation")
+    }
+
+    fn rec_set_cancelled(&self, id: i64, at: &str, by: i64) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE bank_reconciliations
+                 SET status = 'CANCELLED', cancelled_at = ?2, cancelled_by = ?3
+                 WHERE id = ?1 AND status = 'DRAFT'",
+                params![id, at, by],
+            )
+            .app()?;
+        one_row(n, "Draft reconciliation")
+    }
+
+    fn rec_item_set(&self, rec_id: i64, line_id: i64, cleared: bool) -> AppResult<()> {
+        self.conn
+            .execute(
+                "INSERT INTO bank_reconciliation_items (reconciliation_id, journal_line_id, cleared)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT (reconciliation_id, journal_line_id) DO UPDATE SET cleared = excluded.cleared",
+                params![rec_id, line_id, i64::from(cleared)],
+            )
+            .app()?;
+        Ok(())
+    }
+
+    fn rec_items(&self, rec_id: i64) -> AppResult<Vec<RecItemRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT l.id, l.account_id, e.id, e.number, e.business_date, e.narration,
+                        e.source_type, e.source_id, l.description, l.debit, l.credit,
+                        l.cleared_date, l.bank_reconciliation_id, i.cleared
+                 FROM bank_reconciliation_items i
+                 JOIN journal_lines l ON l.id = i.journal_line_id
+                 JOIN journal_entries e ON e.id = l.entry_id
+                 WHERE i.reconciliation_id = ?1
+                 ORDER BY e.business_date, e.id, l.line_no",
+            )
+            .app()?;
+        stmt.query_map([rec_id], |r| {
+            Ok(RecItemRow {
+                line: bank_line_row(r)?,
+                cleared: r.get::<_, i64>(13)? != 0,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
+    }
+
+    fn uncleared_account_lines(&self, account_id: i64, to: &str) -> AppResult<Vec<BankLineRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "{BANK_LINE_SELECT}
+                 WHERE l.account_id = ?1 AND l.cleared_date IS NULL AND e.business_date <= ?2
+                 ORDER BY e.business_date, e.id, l.line_no"
+            ))
+            .app()?;
+        stmt.query_map(params![account_id, to], bank_line_row)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()
+    }
+
+    fn account_lines_between(
+        &self,
+        account_id: i64,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<BankLineRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "{BANK_LINE_SELECT}
+                 WHERE l.account_id = ?1
+                   AND (?2 IS NULL OR e.business_date >= ?2)
+                   AND (?3 IS NULL OR e.business_date <= ?3)
+                 ORDER BY e.business_date, e.id, l.line_no"
+            ))
+            .app()?;
+        stmt.query_map(params![account_id, from, to], bank_line_row)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()
+    }
+
+    fn journal_line(&self, line_id: i64) -> AppResult<Option<BankLineRow>> {
+        opt(self.conn.query_row(
+            &format!("{BANK_LINE_SELECT} WHERE l.id = ?1"),
+            [line_id],
+            bank_line_row,
+        ))
+    }
+
+    fn entry_line_for_account(&self, entry_id: i64, account_id: i64) -> AppResult<Option<i64>> {
+        opt(self.conn.query_row(
+            "SELECT id FROM journal_lines WHERE entry_id = ?1 AND account_id = ?2
+             ORDER BY line_no LIMIT 1",
+            params![entry_id, account_id],
+            |r| r.get(0),
+        ))
+    }
+
+    fn line_mark_cleared(&self, line_id: i64, rec_id: i64, cleared_date: &str) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE journal_lines SET bank_reconciliation_id = ?2, cleared_date = ?3
+                 WHERE id = ?1 AND cleared_date IS NULL AND bank_reconciliation_id IS NULL",
+                params![line_id, rec_id, cleared_date],
+            )
+            .app()?;
+        one_row(n, "Uncleared journal line")
+    }
+
+    fn source_cheques(&self, source_type: &str, source_id: i64) -> AppResult<Vec<(i64, String)>> {
+        let sql = match source_type {
+            "BANK_DEPOSIT" => {
+                "SELECT c.id, c.status FROM cheques c WHERE c.deposit_id = ?1 ORDER BY c.id"
+            }
+            "SUPPLIER_PAYMENT" => {
+                "SELECT c.id, c.status FROM supplier_payments p
+                 JOIN cheques c ON c.id = p.cheque_id WHERE p.id = ?1"
+            }
+            "COMMISSION_PAYMENT" => {
+                "SELECT c.id, c.status FROM commission_payments p
+                 JOIN cheques c ON c.id = p.cheque_id WHERE p.id = ?1"
+            }
+            _ => return Ok(Vec::new()),
+        };
+        let mut stmt = self.conn.prepare(sql).app()?;
+        stmt.query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()
+    }
+}
+
+const REC_SELECT: &str = "SELECT r.id, r.bank_account_id, b.name, a.id, a.code, r.statement_date,
+        r.statement_balance, r.book_balance, r.expected_balance, r.difference,
+        r.difference_reason, r.status, r.cleared_count, r.finished_at, r.cancelled_at,
+        r.created_at, r.created_by
+    FROM bank_reconciliations r
+    JOIN bank_accounts b ON b.id = r.bank_account_id
+    JOIN gl_accounts a ON a.id = b.gl_account_id";
+
+fn rec_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecRow> {
+    Ok(RecRow {
+        id: r.get(0)?,
+        bank_account_id: r.get(1)?,
+        bank_account_name: r.get(2)?,
+        gl_account_id: r.get(3)?,
+        gl_account_code: r.get(4)?,
+        statement_date: r.get(5)?,
+        statement_balance: r.get(6)?,
+        book_balance: r.get(7)?,
+        expected_balance: r.get(8)?,
+        difference: r.get(9)?,
+        difference_reason: r.get(10)?,
+        status: r.get(11)?,
+        cleared_count: r.get(12)?,
+        finished_at: r.get(13)?,
+        cancelled_at: r.get(14)?,
+        created_at: r.get(15)?,
+        created_by: r.get(16)?,
+    })
+}
+
+const BANK_LINE_SELECT: &str = "SELECT l.id, l.account_id, e.id, e.number, e.business_date,
+        e.narration, e.source_type, e.source_id, l.description, l.debit, l.credit,
+        l.cleared_date, l.bank_reconciliation_id
+    FROM journal_lines l
+    JOIN journal_entries e ON e.id = l.entry_id";
+
+fn bank_line_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BankLineRow> {
+    Ok(BankLineRow {
+        line_id: r.get(0)?,
+        account_id: r.get(1)?,
+        entry_id: r.get(2)?,
+        entry_number: r.get(3)?,
+        business_date: r.get(4)?,
+        narration: r.get(5)?,
+        source_type: r.get(6)?,
+        source_id: r.get(7)?,
+        description: r.get(8)?,
+        debit: r.get(9)?,
+        credit: r.get(10)?,
+        cleared_date: r.get(11)?,
+        reconciliation_id: r.get(12)?,
+    })
 }
 
 fn fiscal_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FiscalYearRow> {

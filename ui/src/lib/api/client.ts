@@ -108,6 +108,36 @@ export function createApi(tr: Transport) {
     },
     bankAccounts: {
       list: (req: CommandMap['bank_accounts_list']['req']) => invoke(tr, 'bank_accounts_list', req),
+      create: (req: CommandMap['bank_accounts_create']['req']) =>
+        invoke(tr, 'bank_accounts_create', req),
+      update: (req: CommandMap['bank_accounts_update']['req']) =>
+        invoke(tr, 'bank_accounts_update', req),
+    },
+    /** The banks a bank account is held at (reference `BANK`): id and name, active banks only. */
+    bankRefs: () => invoke(tr, 'bank_refs_list', none),
+    cashAccounts: {
+      list: (req: CommandMap['cash_accounts_list']['req']) => invoke(tr, 'cash_accounts_list', req),
+      create: (req: CommandMap['cash_accounts_create']['req']) =>
+        invoke(tr, 'cash_accounts_create', req),
+      update: (req: CommandMap['cash_accounts_update']['req']) =>
+        invoke(tr, 'cash_accounts_update', req),
+    },
+    /** F16-FR-030 cash book and bank book. */
+    books: {
+      cash: (req: CommandMap['cash_book']['req']) => invoke(tr, 'cash_book', req),
+      bank: (req: CommandMap['bank_book']['req']) => invoke(tr, 'bank_book', req),
+    },
+    /** F16-FR-032 bank reconciliation. Every write returns the reconciliation's full detail. */
+    bankRec: {
+      list: (req: CommandMap['bank_rec_list']['req']) => invoke(tr, 'bank_rec_list', req),
+      start: (req: CommandMap['bank_rec_start']['req']) => invoke(tr, 'bank_rec_start', req),
+      get: (req: CommandMap['bank_rec_get']['req']) => invoke(tr, 'bank_rec_get', req),
+      toggle: (req: CommandMap['bank_rec_toggle']['req']) => invoke(tr, 'bank_rec_toggle', req),
+      addAdjustment: (req: CommandMap['bank_rec_add_adjustment']['req']) =>
+        invoke(tr, 'bank_rec_add_adjustment', req),
+      finish: (req: CommandMap['bank_rec_finish']['req']) => invoke(tr, 'bank_rec_finish', req),
+      cancel: (req: CommandMap['bank_rec_cancel']['req']) => invoke(tr, 'bank_rec_cancel', req),
+      report: (req: CommandMap['bank_rec_report']['req']) => invoke(tr, 'bank_rec_report', req),
     },
     stockCounts: {
       create: (req: CommandMap['stock_count_create']['req']) =>

@@ -39,6 +39,21 @@ registerScreens([
     load: () => import('./f18-reports/ReportViewerScreen.svelte'),
   },
   {
+    id: 'accounts.bank_cash',
+    titleKey: 'ledger.accounts.title',
+    load: () => import('./f16-ledger/AccountsScreen.svelte'),
+  },
+  {
+    id: 'accounts.books',
+    titleKey: 'ledger.books.title',
+    load: () => import('./f16-ledger/BooksScreen.svelte'),
+  },
+  {
+    id: 'accounts.bank_rec',
+    titleKey: 'ledger.rec.title',
+    load: () => import('./f16-ledger/BankRecScreen.svelte'),
+  },
+  {
     id: 'sales.invoice.new',
     titleKey: 'screen.invoice',
     multiInstance: true,

@@ -1099,6 +1099,48 @@ fn post_deposit_entries(
     Ok(number)
 }
 
+/// F11-FR-005 clearing made by a bank reconciliation (F16-FR-032): the cheque becomes
+/// CLEARED on the statement date and is linked to the reconciliation. No journal: the bank
+/// line posted when the cheque was deposited or paid.
+pub(crate) fn clear_cheque_by_reconciliation(
+    tx: &dyn Tx,
+    by: i64,
+    cheque_id: i64,
+    cleared_date: &str,
+    reconciliation_id: i64,
+    at: &str,
+) -> AppResult<()> {
+    let rec = load(tx, cheque_id)?;
+    let from = status_of(&rec)?;
+    let to = rules::next_status(from, ChequeStep::Clear).map_err(map_rule)?;
+    tx.cheques().set_cheque_state(&ChequeStateUpdate {
+        id: rec.id,
+        status: to.as_str(),
+        deposit_id: None,
+        bank_account_id: None,
+        cleared_date: Some(cleared_date),
+        return_reason: None,
+        charges: None,
+        at,
+        by,
+    })?;
+    tx.cheques()
+        .set_cheque_reconciliation(rec.id, reconciliation_id)?;
+    record_event(
+        tx,
+        &rec,
+        "CLEARED",
+        cleared_date,
+        at,
+        by,
+        EventDetail {
+            reason: Some("Bank reconciliation"),
+            ..EventDetail::default()
+        },
+    )?;
+    Ok(())
+}
+
 /// Optional fields of a history row (see `cheque_events`).
 #[derive(Default)]
 struct EventDetail<'a> {

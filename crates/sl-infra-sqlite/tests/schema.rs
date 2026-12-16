@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 32);
+        assert_eq!(migrations::schema_version(), 33);
         Ok(())
     })
     .unwrap();
@@ -119,7 +119,7 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("gl_accounts", &["id", "code", "name", "type", "sub_type", "parent_id", "is_control", "control_kind", "is_cash", "is_bank", "allow_manual", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("cash_accounts", &["id", "name", "gl_account_id", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("bank_accounts", &["id", "name", "bank_id", "branch", "account_no", "gl_account_id", "next_cheque_no", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
-    ("bank_reconciliations", &["id", "bank_account_id", "statement_date", "statement_balance", "book_balance", "status", "created_at", "created_by"]),
+    ("bank_reconciliations", &["id", "bank_account_id", "statement_date", "statement_balance", "book_balance", "status", "expected_balance", "difference", "difference_reason", "cleared_count", "finished_at", "finished_by", "cancelled_at", "cancelled_by", "created_at", "created_by"]),
     ("bank_reconciliation_items", &["reconciliation_id", "journal_line_id", "cleared"]),
     ("fiscal_years", &["id", "name", "start_date", "end_date", "status", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("gl_periods", &["id", "fiscal_year_id", "period_no", "start_date", "end_date", "status", "closed_by", "closed_at", "reopened_by", "reopened_at", "reopen_reason", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
@@ -201,7 +201,7 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
         assert_eq!(
             count(conn, "SELECT count(*) FROM role_permissions"),
-            116 + 8 + 4 + 4 + 4 + 2 + 1 + 3 // F20 (0032): integrity.run for Owner and Manager, maintenance.run for Owner; F15 (0026): commission.schemes for Owner; F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
+            116 + 8 + 4 + 4 + 4 + 2 + 1 + 3 + 3 // F16 (0033): gl.bank.reconcile for Owner, Manager and Accountant; F20 (0032): integrity.run for Owner and Manager, maintenance.run for Owner; F15 (0026): commission.schemes for Owner; F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
         );
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
@@ -284,6 +284,7 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("gl.view", "OA"),
     ("gl.accounts.manage", "O"),
     ("gl.period.reopen", "O"),
+    ("gl.bank.reconcile", "OMA"),
 ];
 
 #[test]

@@ -735,12 +735,14 @@ describe('cheques', () => {
       {
         id: 5,
         name: 'Main current',
+        bank_id: 2,
         bank_name: 'Commercial Bank',
         branch: null,
         account_no: '1234',
         gl_account_code: '1020',
         next_cheque_no: 4600,
         is_active: true,
+        row_version: 1,
       },
     ]);
   });

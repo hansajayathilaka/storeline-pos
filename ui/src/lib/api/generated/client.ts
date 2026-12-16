@@ -69,6 +69,15 @@ export function createClient(t: CommandTransport) {
       accountsList: bind(t, 'bank_accounts_list'),
       accountsCreate: bind(t, 'bank_accounts_create'),
       accountsUpdate: bind(t, 'bank_accounts_update'),
+      book: bind(t, 'bank_book'),
+      recList: bind(t, 'bank_rec_list'),
+      recStart: bind(t, 'bank_rec_start'),
+      recGet: bind(t, 'bank_rec_get'),
+      recToggle: bind(t, 'bank_rec_toggle'),
+      recAddAdjustment: bind(t, 'bank_rec_add_adjustment'),
+      recFinish: bind(t, 'bank_rec_finish'),
+      recCancel: bind(t, 'bank_rec_cancel'),
+      recReport: bind(t, 'bank_rec_report'),
     },
     cash: {
       upCreate: bind(t, 'cash_up_create'),
@@ -76,6 +85,7 @@ export function createClient(t: CommandTransport) {
       accountsList: bind(t, 'cash_accounts_list'),
       accountsCreate: bind(t, 'cash_accounts_create'),
       accountsUpdate: bind(t, 'cash_accounts_update'),
+      book: bind(t, 'cash_book'),
     },
     cheque: {
       get: bind(t, 'cheque_get'),

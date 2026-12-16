@@ -182,6 +182,25 @@ import type {
   SalesReturnValidateRequest,
   SalesReturnValidateResult,
 } from './p1';
+import type {
+  AccountBook,
+  AccountBookRequest,
+  BankRef,
+  BankAccountCreateRequest,
+  BankAccountUpdateRequest,
+  BankRecAdjustmentRequest,
+  BankRecFinishRequest,
+  BankRecIdRequest,
+  BankRecListRequest,
+  BankRecListResponse,
+  BankRecStartRequest,
+  BankRecToggleRequest,
+  BankReconciliationDetail,
+  CashAccount,
+  CashAccountCreateRequest,
+  CashAccountUpdateRequest,
+  CashAccountsListRequest,
+} from './ledger';
 
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
 export const COMMAND_NAMES = [
@@ -287,6 +306,23 @@ export const COMMAND_NAMES = [
   'cheques_search',
   'cheque_action',
   'bank_accounts_list',
+  // F16 — bank and cash accounts, the books and the bank reconciliation (F16-FR-003, FR-030, FR-032)
+  'bank_refs_list',
+  'bank_accounts_create',
+  'bank_accounts_update',
+  'cash_accounts_list',
+  'cash_accounts_create',
+  'cash_accounts_update',
+  'cash_book',
+  'bank_book',
+  'bank_rec_list',
+  'bank_rec_start',
+  'bank_rec_get',
+  'bank_rec_toggle',
+  'bank_rec_add_adjustment',
+  'bank_rec_finish',
+  'bank_rec_cancel',
+  'bank_rec_report',
   // F09 insurance claim bills
   'insurance_bill_create',
   'insurance_bill_update',
@@ -408,6 +444,22 @@ export interface CommandMap {
   cheques_search: { req: ChequesSearchRequest; res: Cheque[] };
   cheque_action: { req: ChequeActionRequest; res: Cheque };
   bank_accounts_list: { req: BankAccountsListRequest; res: BankAccount[] };
+  bank_refs_list: { req: Record<string, never>; res: BankRef[] };
+  bank_accounts_create: { req: BankAccountCreateRequest; res: BankAccount };
+  bank_accounts_update: { req: BankAccountUpdateRequest; res: BankAccount };
+  cash_accounts_list: { req: CashAccountsListRequest; res: CashAccount[] };
+  cash_accounts_create: { req: CashAccountCreateRequest; res: CashAccount };
+  cash_accounts_update: { req: CashAccountUpdateRequest; res: CashAccount };
+  cash_book: { req: AccountBookRequest; res: AccountBook };
+  bank_book: { req: AccountBookRequest; res: AccountBook };
+  bank_rec_list: { req: BankRecListRequest; res: BankRecListResponse };
+  bank_rec_start: { req: BankRecStartRequest; res: BankReconciliationDetail };
+  bank_rec_get: { req: BankRecIdRequest; res: BankReconciliationDetail };
+  bank_rec_toggle: { req: BankRecToggleRequest; res: BankReconciliationDetail };
+  bank_rec_add_adjustment: { req: BankRecAdjustmentRequest; res: BankReconciliationDetail };
+  bank_rec_finish: { req: BankRecFinishRequest; res: BankReconciliationDetail };
+  bank_rec_cancel: { req: BankRecIdRequest; res: BankReconciliationDetail };
+  bank_rec_report: { req: BankRecIdRequest; res: BankReconciliationDetail };
   insurance_bill_create: { req: InsuranceBillCreateRequest; res: InsuranceBill };
   insurance_bill_update: { req: InsuranceBillUpdateRequest; res: InsuranceBill };
   insurance_bill_issue: { req: InsuranceBillIdRequest; res: InsuranceBill };

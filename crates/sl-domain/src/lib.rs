@@ -10,6 +10,7 @@
 
 pub mod auth;
 pub mod backup_retention;
+pub mod bank_rec;
 pub mod barcode;
 pub mod cash_up;
 pub mod cheques;

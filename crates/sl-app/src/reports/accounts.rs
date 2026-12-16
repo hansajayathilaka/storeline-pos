@@ -1014,8 +1014,9 @@ fn account_book(
 
 /// F16-FR-032 bank reconciliation, read-only: the uncleared lines of one bank account up to
 /// the statement date, the expected statement balance and, with a statement balance given,
-/// the difference. The reconciliation workflow is not built yet, so the saved reconciliations
-/// of the account are listed by state only.
+/// the difference. Lines cleared by a finished reconciliation are not listed (they carry a
+/// cleared date). The saved reconciliations of the account are summarised from the workflow
+/// records: the latest one with its state and, when finished, its saved difference.
 fn bank_reconciliation(
     tx: &dyn Tx,
     actor: &Actor,
@@ -1103,15 +1104,22 @@ fn bank_reconciliation(
         })
         .collect();
 
-    let saved = tx.reports().reconciliations_of(bank.id)?;
+    let saved = tx.gl().recs(Some(bank.id), None)?;
     let saved_text = match saved.first() {
         None => "None saved".to_string(),
-        Some(latest) => format!(
-            "{} saved; latest {} ({})",
-            saved.len(),
-            dmy(&latest.statement_date),
-            latest.status
-        ),
+        Some(latest) => {
+            let base = format!(
+                "{} saved; latest {} ({})",
+                saved.len(),
+                dmy(&latest.statement_date),
+                latest.status
+            );
+            if latest.status == "FINISHED" {
+                format!("{base}; difference {}", money_text(latest.difference))
+            } else {
+                base
+            }
+        }
     };
     let mut filters = vec![
         FilterLine {

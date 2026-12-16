@@ -3,7 +3,7 @@
 //! migration 0024 (identity frozen, one bank account per cheque, draft deposits only,
 //! append-only history).
 
-use super::{SqlResultExt, SqlTx, opt};
+use super::{SqlResultExt, SqlTx, one_row, opt};
 use rusqlite::{Row, params};
 use sl_app::error::AppResult;
 use sl_app::ports::{
@@ -163,6 +163,17 @@ impl ChequeRepo for SqlTx<'_> {
             )
             .app()?;
         rows.collect::<rusqlite::Result<Vec<_>>>().app()
+    }
+
+    fn set_cheque_reconciliation(&self, id: i64, reconciliation_id: i64) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE cheques SET bank_reconciliation_id = ?2 WHERE id = ?1",
+                params![id, reconciliation_id],
+            )
+            .app()?;
+        one_row(n, "Cheque")
     }
 
     fn set_cheque_state(&self, u: &ChequeStateUpdate<'_>) -> AppResult<()> {
