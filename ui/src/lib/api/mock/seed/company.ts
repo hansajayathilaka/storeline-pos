@@ -41,6 +41,10 @@ export function buildNumberSeries(): NumberSeries[] {
     row('STOCK_COUNT', 'CNT-', 2),
     row('COMMISSION_PAYMENT', 'CP-', 14),
     row('BANK_DEPOSIT', 'DEP-', 21),
+    row('CN', 'CN-', 0),
+    row('DN', 'DN-', 0),
+    row('SCN', 'SCN-', 0),
+    row('SDN', 'SDN-', 0),
   ];
 }
 

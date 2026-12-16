@@ -524,6 +524,12 @@ pub const POSTING_KEYS: &[PostingKeySpec] = &[
         control: Some("AR"),
     },
     PostingKeySpec {
+        key: "CUSTOMER_NOTE.AR",
+        expected: AccountType::Asset,
+        bank_linked: false,
+        control: Some("AR"),
+    },
+    PostingKeySpec {
         key: "DISCOUNT.ALLOWED",
         expected: AccountType::Expense,
         bank_linked: false,

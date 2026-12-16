@@ -82,7 +82,7 @@ Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `
 - Posting keys added: `RECEIPT.CARD` (account 1040) and `SALE_RETURN.AR` (account 1200, AR control).
 - Permissions added: `receivables.receipt.reverse`, `receivables.receipt.discount` (Owner, Manager).
 - IC-3 now checks each customer, not only the total. IC-12 is new. Both run in `violations()`, so `assert_integrity` checks them after every posting test.
-- Deferred: `customer_notes` and `customer_note_lines` (F10-FR-030), not in the migration yet.
+- Migration `0036_customer_notes_write_off.sql`: `customer_notes` (one row per CN-/DN- note; `source` MANUAL or WRITE_OFF; links to its `ar_entries` row and journal, set once) and `customer_note_lines` (line amount and GL account, optional `debit_entry_id` for a credit note that settles an invoice). Both are append-only. `ar_entries` and `ar_allocations` are rebuilt to allow the note document types and the `CUSTOMER_NOTE` allocation source. Posting key `CUSTOMER_NOTE.AR` (AR control). Permission `receivables.write_off` (Owner, Manager).
 
 ## 7. Implementation status (F19 printing, F14 labels, slice 15)
 

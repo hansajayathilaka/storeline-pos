@@ -67,7 +67,11 @@ import type {
   CashUpCreateRequest,
   CashUpDraft,
   CashUpPostRequest,
+  ArWriteOffRequest,
+  ArWriteOffResult,
   CustomerCard,
+  CustomerNotePostRequest,
+  CustomerNotePostResult,
   DaySummary,
   DaySummaryRequest,
   ReceiptPostRequest,
@@ -135,7 +139,13 @@ import type {
   GrnValidateResult,
   SavedGrnDraft,
 } from './purchasing';
-import type { ApEntry, ApLedgerRequest, SupplierCard } from './payables';
+import type {
+  ApEntry,
+  ApLedgerRequest,
+  SupplierCard,
+  SupplierNotePostRequest,
+  SupplierNotePostResult,
+} from './payables';
 import type {
   InsuranceBill,
   InsuranceBillCancelRequest,
@@ -216,6 +226,8 @@ import type {
   YearClosePreviewRequest,
   YearCloseRequest,
   YearCloseResponse,
+  GlAccountsListRequest,
+  GlAccountsListResponse,
 } from './ledger';
 
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
@@ -293,6 +305,9 @@ export const COMMAND_NAMES = [
   'ar_ageing',
   'receipt_validate',
   'receipt_post',
+  'customer_note_post',
+  'ar_write_off',
+  'supplier_note_post',
   'suppliers_search',
   'suppliers_get',
   'suppliers_card',
@@ -322,6 +337,8 @@ export const COMMAND_NAMES = [
   'cheques_search',
   'cheque_action',
   'bank_accounts_list',
+  // The chart of accounts: the GL account a note line posts to (F10-FR-030, F12-FR-031).
+  'gl_accounts_list',
   // F16 — bank and cash accounts, the books and the bank reconciliation (F16-FR-003, FR-030, FR-032)
   'bank_refs_list',
   'bank_accounts_create',
@@ -470,6 +487,7 @@ export interface CommandMap {
   cheques_search: { req: ChequesSearchRequest; res: Cheque[] };
   cheque_action: { req: ChequeActionRequest; res: Cheque };
   bank_accounts_list: { req: BankAccountsListRequest; res: BankAccount[] };
+  gl_accounts_list: { req: GlAccountsListRequest; res: GlAccountsListResponse };
   bank_refs_list: { req: Record<string, never>; res: BankRef[] };
   bank_accounts_create: { req: BankAccountCreateRequest; res: BankAccount };
   bank_accounts_update: { req: BankAccountUpdateRequest; res: BankAccount };
@@ -539,6 +557,9 @@ export interface CommandMap {
   ar_ageing: { req: ArAgeingRequest; res: ArAgeingResult };
   receipt_validate: { req: ReceiptValidateRequest; res: ReceiptValidateResult };
   receipt_post: { req: ReceiptPostRequest; res: ReceiptPostResult };
+  customer_note_post: { req: CustomerNotePostRequest; res: CustomerNotePostResult };
+  ar_write_off: { req: ArWriteOffRequest; res: ArWriteOffResult };
+  supplier_note_post: { req: SupplierNotePostRequest; res: SupplierNotePostResult };
   print_preview: { req: PrintPreviewRequest; res: PrintPreviewResult };
   report_run: { req: ReportRunRequest; res: ReportResult };
   report_export: { req: ReportExportRequest; res: ReportExportResult };

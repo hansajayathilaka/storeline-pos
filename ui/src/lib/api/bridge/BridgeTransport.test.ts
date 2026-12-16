@@ -784,7 +784,41 @@ describe('BridgeTransport: customers, suppliers, mechanics (F10, F12, F15)', () 
   it('customers_get and customers_card map the customer, with balances as the backend gives them', async () => {
     const backend = new FakeBackend()
       .on('customers_get', () => backendCustomer())
-      .on('customers_card', () => backendCustomerCard());
+      .on('customers_card', () =>
+        backendCustomerCard({
+          cheques_held: [
+            {
+              id: 5,
+              cheque_no: '000123',
+              bank_name: 'BOC',
+              cheque_date: '2026-12-31',
+              amount: 50000,
+              status: 'PDC',
+            },
+          ],
+          cheques_held_total: 50000,
+          items_bought: [
+            {
+              item_id: 3,
+              item_code: 'BRK-001',
+              description: 'Brake pad',
+              qty: 2000,
+              last_unit_price: 35000,
+              last_date: '2026-12-10',
+              times: 2,
+            },
+          ],
+        }),
+      )
+      .on('ar_open_items', () => ({ customer_id: 11, as_of: '2026-12-17', items: [], balance: 0 }))
+      .on('ar_ledger', () => ({
+        customer_id: 11,
+        customer_name: 'Nimal Fernando',
+        opening_balance: 0,
+        lines: [],
+        closing_balance: 0,
+        balance: 0,
+      }));
     const bridge = bridgeOver(backend);
     const customer = await bridge.call<unknown, { code: string }>('customers_get', { id: 11 });
     const card = await bridge.call<unknown, Record<string, unknown>>('customers_card', { id: 11 });
@@ -794,10 +828,14 @@ describe('BridgeTransport: customers, suppliers, mechanics (F10, F12, F15)', () 
       credit_available: 488000,
       open_total: 12000,
       overdue_total: 0,
+      as_of: '2026-12-17',
       open_items: [],
       ledger: [],
       last_invoice: null,
       last_receipt: null,
+      cheques_held_total: 50000,
+      cheques_held: [{ id: 5, cheque_no: '000123', bank_name: 'BOC', status: 'PDC' }],
+      items_bought: [{ item_id: 3, code: 'BRK-001', qty: 2000, times: 2 }],
     });
   });
 
@@ -1737,5 +1775,196 @@ describe('BridgeTransport: purchasing, GRN (F13)', () => {
       lines: ['GOODS RECEIVED', 'Line 1'],
       prototype: false,
     });
+  });
+});
+
+describe('BridgeTransport: customer and supplier notes, write-off (F10-FR-030/031, F12-FR-030)', () => {
+  const customerNote = {
+    id: 40,
+    number: 'CN-000001',
+    kind: 'CREDIT',
+    source: 'MANUAL',
+    business_date: '2026-12-17',
+    customer_id: 11,
+    customer_name: 'Nimal Fernando',
+    reason: 'Damaged goods',
+    total: 5000,
+    allocated_total: 5000,
+    lines: [
+      {
+        line_no: 1,
+        debit_entry_id: 3,
+        doc_no: 'INV-000231',
+        description: 'Damaged brake pad',
+        gl_account_id: 7,
+        gl_account_code: 'DISCOUNT.ALLOWED',
+        amount: 5000,
+      },
+    ],
+    journal_number: 'JE-000040',
+  };
+
+  it('customer_note_post sends the lines in order and maps the posted note', async () => {
+    const backend = new FakeBackend().on('customer_note_post', () => ({ note: customerNote }));
+    const res = await bridgeOver(backend).call<
+      unknown,
+      { note: { number: string; lines: unknown[] } }
+    >('customer_note_post', {
+      client_request_id: 'n-1',
+      kind: 'CREDIT',
+      customer_id: 11,
+      reason: 'Damaged goods',
+      lines: [{ description: 'Damaged brake pad', amount: 5000, debit_entry_id: 3 }],
+    });
+
+    expect(backend.requestsFor('customer_note_post')).toEqual([
+      {
+        client_request_id: 'n-1',
+        kind: 'CREDIT',
+        customer_id: 11,
+        reason: 'Damaged goods',
+        lines: [{ description: 'Damaged brake pad', amount: 5000, debit_entry_id: 3 }],
+      },
+    ]);
+    expect(res.note.number).toBe('CN-000001');
+    expect(res.note.lines).toMatchObject([{ line_no: 1, debit_entry_id: 3, amount: 5000 }]);
+  });
+
+  it('ar_write_off sends the threshold and the dry run, and maps the rows', async () => {
+    const backend = new FakeBackend().on('ar_write_off', () => ({
+      business_date: '2026-12-17',
+      threshold: 2000,
+      posted: false,
+      rows: [
+        {
+          customer_id: 11,
+          customer_code: 'A0011',
+          customer_name: 'Nimal Fernando',
+          balance: 1200,
+          amount: 1200,
+        },
+      ],
+      total: 1200,
+    }));
+    const res = await bridgeOver(backend).call<unknown, { rows: unknown[]; posted: boolean }>(
+      'ar_write_off',
+      {
+        client_request_id: 'w-1',
+        threshold: 2000,
+        reason: 'Small balances',
+        customer_ids: [],
+        dry_run: true,
+      },
+    );
+
+    expect(backend.requestsFor('ar_write_off')).toEqual([
+      {
+        client_request_id: 'w-1',
+        threshold: 2000,
+        reason: 'Small balances',
+        customer_ids: [],
+        dry_run: true,
+      },
+    ]);
+    expect(res.posted).toBe(false);
+    expect(res.rows).toHaveLength(1);
+  });
+
+  it('supplier_note_post sends no acknowledged warnings and maps the note', async () => {
+    const backend = new FakeBackend().on('supplier_note_post', () => ({
+      note: {
+        id: 12,
+        number: 'SCN-000001',
+        kind: 'CREDIT',
+        business_date: '2026-12-17',
+        supplier_id: 9,
+        supplier_name: 'Lanka Spares',
+        reason: 'Supplier discount',
+        total: 1000,
+        lines: [
+          {
+            line_no: 1,
+            owed_entry_id: 5,
+            invoice_no: 'SI-778',
+            description: 'Early payment discount',
+            gl_account_id: 8,
+            gl_account_code: 'DISCOUNT.RECEIVED',
+            amount: 1000,
+          },
+        ],
+        journal_number: 'JE-000041',
+      },
+      warnings: [],
+    }));
+    const res = await bridgeOver(backend).call<unknown, { note: { number: string } }>(
+      'supplier_note_post',
+      {
+        client_request_id: 's-1',
+        kind: 'CREDIT',
+        supplier_id: 9,
+        reason: 'Supplier discount',
+        lines: [{ description: 'Early payment discount', percent_bp: 100, owed_entry_id: 5 }],
+      },
+    );
+
+    expect(backend.requestsFor('supplier_note_post')).toEqual([
+      expect.objectContaining({
+        client_request_id: 's-1',
+        supplier_id: 9,
+        acknowledged_warnings: [],
+        lines: [{ description: 'Early payment discount', percent_bp: 100, owed_entry_id: 5 }],
+      }),
+    ]);
+    expect(res.note.number).toBe('SCN-000001');
+  });
+
+  it('customers_card shows the invoice and note document types under the names the screens link by', async () => {
+    const backend = new FakeBackend()
+      .on('customers_get', () => backendCustomer())
+      .on('customers_card', () => backendCustomerCard())
+      .on('ar_open_items', () => ({
+        customer_id: 11,
+        as_of: '2026-12-17',
+        balance: 0,
+        items: [
+          {
+            entry_id: 3,
+            doc_type: 'SALE',
+            doc_id: 231,
+            doc_no: 'INV-000231',
+            business_date: '2026-12-01',
+            due_date: '2026-12-31',
+            original_amount: 5000,
+            open_amount: 5000,
+            status: 'OPEN',
+            overdue_days: 0,
+          },
+        ],
+      }))
+      .on('ar_ledger', () => ({
+        customer_id: 11,
+        customer_name: 'Nimal Fernando',
+        opening_balance: 0,
+        lines: [
+          {
+            entry_id: 4,
+            business_date: '2026-12-17',
+            doc_type: 'CUSTOMER_DEBIT_NOTE',
+            doc_no: 'DN-000002',
+            debit: 700,
+            credit: 0,
+            running_balance: 700,
+          },
+        ],
+        closing_balance: 700,
+        balance: 700,
+      }));
+    const card = await bridgeOver(backend).call<
+      unknown,
+      { open_items: { doc_type: string; id: number }[]; ledger: { doc_type: string }[] }
+    >('customers_card', { id: 11 });
+
+    expect(card.open_items).toMatchObject([{ id: 3, doc_type: 'INVOICE' }]);
+    expect(card.ledger).toMatchObject([{ doc_type: 'DEBIT_NOTE' }]);
   });
 });

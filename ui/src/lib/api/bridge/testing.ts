@@ -362,8 +362,14 @@ export function backendCustomerCard(over: Partial<CustomerCard> = {}): CustomerC
     balance: 12000,
     overdue: 0,
     credit_available: 488000,
+    as_of: '2026-12-17',
     open_items: [],
     ledger: [],
+    last_invoice: null,
+    last_receipt: null,
+    cheques_held: [],
+    cheques_held_total: 0,
+    items_bought: [],
     ...over,
   };
 }
@@ -394,7 +400,18 @@ export function backendSupplier(over: Partial<Supplier> = {}): Supplier {
 }
 
 export function backendSupplierCard(over: Partial<SupplierCard> = {}): SupplierCard {
-  return { supplier: backendSupplier(), balance: 0, open_items: [], ledger: [], ...over };
+  return {
+    supplier: backendSupplier(),
+    balance: 0,
+    overdue: 0,
+    as_of: '2026-12-17',
+    open_items: [],
+    ledger: [],
+    last_grn: null,
+    last_payment: null,
+    items_supplied: [],
+    ...over,
+  };
 }
 
 export function backendMechanic(over: Partial<Mechanic> = {}): Mechanic {

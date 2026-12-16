@@ -3,13 +3,14 @@
 //! notes. Guards live in migration 0024 (append-only ledger, one allocation link per
 //! owed and settling item, posted headers final).
 
+use super::receivables::{card_doc_of, card_item_of};
 use super::{SqlResultExt, SqlTx, opt};
 use rusqlite::{Row, params};
 use sl_app::error::AppResult;
 use sl_app::ports::{
-    ApAllocationRow, ApEntryRow, NewApAllocation, NewApEntry, NewSupplierBill, NewSupplierLine,
-    NewSupplierNote, NewSupplierPayment, PayablesRepo, SupplierBillLineRow, SupplierBillRow,
-    SupplierNoteLineRow, SupplierNoteRow, SupplierPaymentRow,
+    ApAllocationRow, ApEntryRow, CardDocRow, CardItemRow, NewApAllocation, NewApEntry,
+    NewSupplierBill, NewSupplierLine, NewSupplierNote, NewSupplierPayment, PayablesRepo,
+    SupplierBillLineRow, SupplierBillRow, SupplierNoteLineRow, SupplierNoteRow, SupplierPaymentRow,
 };
 
 /// Net settled on an item: owed-side − settle-side allocations. Open = amount − settled.
@@ -567,5 +568,52 @@ impl PayablesRepo for SqlTx<'_> {
             })
             .app()?;
         rows.collect::<rusqlite::Result<Vec<_>>>().app()
+    }
+
+    fn supplier_last_grn(&self, supplier_id: i64) -> AppResult<Option<CardDocRow>> {
+        opt(self.conn.query_row(
+            "SELECT id, number, business_date, grand_total FROM grns
+             WHERE supplier_id = ?1 AND status = 'POSTED'
+             ORDER BY business_date DESC, id DESC LIMIT 1",
+            params![supplier_id],
+            card_doc_of,
+        ))
+    }
+
+    fn supplier_last_payment(&self, supplier_id: i64) -> AppResult<Option<CardDocRow>> {
+        opt(self.conn.query_row(
+            "SELECT id, number, business_date, amount FROM supplier_payments
+             WHERE supplier_id = ?1 AND status = 'POSTED'
+             ORDER BY business_date DESC, id DESC LIMIT 1",
+            params![supplier_id],
+            card_doc_of,
+        ))
+    }
+
+    fn supplier_items_supplied(&self, supplier_id: i64, limit: i64) -> AppResult<Vec<CardItemRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT l.item_id, MAX(i.code), MAX(i.description), SUM(l.qty),
+                        (SELECT l2.supplier_price FROM grn_lines l2
+                           JOIN grns g2 ON g2.id = l2.grn_id
+                          WHERE g2.supplier_id = ?1 AND g2.status = 'POSTED' AND l2.item_id = l.item_id
+                          ORDER BY g2.business_date DESC, g2.id DESC, l2.line_no DESC LIMIT 1),
+                        MAX(g.business_date), COUNT(DISTINCT g.id)
+                 FROM grn_lines l
+                 JOIN grns g ON g.id = l.grn_id
+                 JOIN items i ON i.id = l.item_id
+                 WHERE g.supplier_id = ?1 AND g.status = 'POSTED'
+                 GROUP BY l.item_id
+                 ORDER BY MAX(g.business_date) DESC, MAX(g.id) DESC
+                 LIMIT ?2",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![supplier_id, limit], card_item_of)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
     }
 }

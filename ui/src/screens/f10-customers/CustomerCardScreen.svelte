@@ -18,6 +18,7 @@
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import { customerCardKeys } from './card.keys';
+  import CustomerNoteDialog from './CustomerNoteDialog.svelte';
   import { CustomerCardState } from './card.state.svelte';
 
   let { tab }: ScreenProps = $props();
@@ -30,7 +31,9 @@
 
   const canReceipt = $derived(session.can('receivables.receipt'));
   const canEdit = $derived(session.can('customers.edit'));
+  const canNote = $derived(session.can('receivables.adjust'));
   const card = $derived(vm.card);
+  let noteOpen = $state(false);
 
   let receiptOpen = $state(false);
   let receiptAmount = $state(0);
@@ -60,6 +63,7 @@
       customerCardKeys({
         refresh: () => void vm.load(),
         receipt: () => openReceipt(),
+        note: () => openNote(),
         edit: () => openEdit(),
       }),
     ),
@@ -77,6 +81,20 @@
     receiptError = '';
     receiptOpen = true;
     schedulePreview();
+  }
+
+  function openNote(): void {
+    if (!canNote) {
+      toasts.show(t('menu.noAccess'), 'warning');
+      return;
+    }
+    noteOpen = true;
+  }
+
+  function notePosted(number: string): void {
+    noteOpen = false;
+    toasts.show(t('note.saved', { number }), 'success');
+    void vm.load();
   }
 
   function schedulePreview(): void {
@@ -187,6 +205,9 @@
         <button class="btn btn-primary" onclick={openReceipt}>
           {t('card.receipt')} <kbd>Alt+R</kbd>
         </button>
+      {/if}
+      {#if canNote}
+        <button class="btn" onclick={openNote}>{t('note.open')} <kbd>Alt+N</kbd></button>
       {/if}
       {#if canEdit}
         <button class="btn" onclick={openEdit}>{t('card.edit')} <kbd>Alt+E</kbd></button>
@@ -337,11 +358,90 @@
           </table>
         </div>
       </div>
+      <div class="panel">
+        <h2 class="th">{t('card.chequesHeld')}</h2>
+        {#if card.cheques_held.length === 0}
+          <p class="muted">{t('card.noCheques')}</p>
+        {:else}
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('card.chequeNo')}</th>
+                  <th>{t('card.bank')}</th>
+                  <th>{t('card.chequeDate')}</th>
+                  <th>{t('card.status')}</th>
+                  <th class="num">{t('card.amount')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each card.cheques_held as c (c.id)}
+                  <tr>
+                    <td class="mono">{c.cheque_no}</td>
+                    <td>{c.bank_name}</td>
+                    <td>{formatDate(c.cheque_date)}</td>
+                    <td>{t(`cheques.status.${c.status}`)}</td>
+                    <td class="num">{formatMoney(c.amount)}</td>
+                  </tr>
+                {/each}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th colspan="4">{t('card.total')}</th>
+                  <th class="num">{formatMoney(card.cheques_held_total)}</th>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        {/if}
+      </div>
+      <div class="panel">
+        <h2 class="th">{t('card.itemsBought')}</h2>
+        {#if card.items_bought.length === 0}
+          <p class="muted">{t('card.noItems')}</p>
+        {:else}
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('card.itemCode')}</th>
+                  <th>{t('card.description')}</th>
+                  <th class="num">{t('card.qty')}</th>
+                  <th class="num">{t('card.lastPrice')}</th>
+                  <th>{t('card.lastDate')}</th>
+                  <th class="num">{t('card.times')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each card.items_bought as item (item.item_id)}
+                  <tr>
+                    <td class="mono">{item.code}</td>
+                    <td>{item.description}</td>
+                    <td class="num">{(item.qty / 1000).toFixed(3)}</td>
+                    <td class="num">{formatMoney(item.last_unit_price)}</td>
+                    <td>{formatDate(item.last_date)}</td>
+                    <td class="num">{item.times}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      </div>
     </div>
   {:else if vm.loading}
     <p class="muted">{t('common.loading')}</p>
   {/if}
 </section>
+
+{#if noteOpen && card}
+  <CustomerNoteDialog
+    {customerId}
+    openItems={card.open_items}
+    onclose={() => (noteOpen = false)}
+    onposted={(note) => notePosted(note.number)}
+  />
+{/if}
 
 {#if receiptOpen}
   <Modal

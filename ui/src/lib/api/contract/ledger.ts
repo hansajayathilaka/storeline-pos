@@ -17,6 +17,9 @@ export type { BankReconciliationDetail } from '../generated/BankReconciliationDe
 export type { BankAccountCreateRequest } from '../generated/BankAccountCreateRequest';
 export type { BankAccountUpdateRequest } from '../generated/BankAccountUpdateRequest';
 export type { CashAccount } from '../generated/CashAccount';
+export type { GlAccount } from '../generated/GlAccount';
+export type { GlAccountsListRequest } from '../generated/GlAccountsListRequest';
+export type { GlAccountsListResponse } from '../generated/GlAccountsListResponse';
 export type { CashAccountCreateRequest } from '../generated/CashAccountCreateRequest';
 export type { CashAccountUpdateRequest } from '../generated/CashAccountUpdateRequest';
 export type { CashAccountsListRequest } from '../generated/CashAccountsListRequest';

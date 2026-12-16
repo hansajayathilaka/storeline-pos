@@ -6,6 +6,7 @@ export interface CustomerListKeyActions {
   last: () => void;
   open: () => void;
   create: () => void;
+  writeOff: () => void;
   refresh: () => void;
   print: () => void;
 }
@@ -19,6 +20,7 @@ export function customerListKeys(a: CustomerListKeyActions): BindingSpec[] {
     { keys: 'end', handler: a.last },
     { keys: 'enter', handler: a.open, legend: 'legend.open' },
     { keys: 'insert', handler: a.create, legend: 'legend.newCustomer' },
+    { keys: 'alt+w', handler: a.writeOff, legend: 'legend.writeOff' },
     { keys: 'f5', handler: a.refresh, legend: 'legend.refresh' },
     { keys: 'f8', handler: a.print, legend: 'legend.print' },
   ];

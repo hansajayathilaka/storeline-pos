@@ -142,7 +142,7 @@ pub(crate) fn payment_row(tx: &dyn Tx, id: i64) -> AppResult<SupplierPaymentRow>
         .ok_or_else(|| AppError::not_found("Supplier payment not found"))
 }
 
-fn journal_number(tx: &dyn Tx, journal: Option<i64>) -> AppResult<Option<String>> {
+pub(crate) fn journal_number(tx: &dyn Tx, journal: Option<i64>) -> AppResult<Option<String>> {
     match journal {
         Some(j) => Ok(tx.gl().entry(j)?.map(|e| e.number)),
         None => Ok(None),

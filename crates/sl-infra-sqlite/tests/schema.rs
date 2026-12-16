@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 35);
+        assert_eq!(migrations::schema_version(), 36);
         Ok(())
     })
     .unwrap();
@@ -115,6 +115,8 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("report_presets", &["id", "user_id", "report_id", "name", "filters_json", "created_at"]),
     ("supplier_notes", &["id", "number", "kind", "business_date", "supplier_id", "supplier_name", "reason", "total", "ap_entry_id", "journal_entry_id", "client_request_id", "printed_count", "created_at", "created_by"]),
     ("supplier_note_lines", &["id", "note_id", "line_no", "owed_entry_id", "description", "gl_account_id", "amount"]),
+    ("customer_notes", &["id", "number", "kind", "source", "business_date", "customer_id", "customer_name", "reason", "total", "ar_entry_id", "journal_entry_id", "client_request_id", "printed_count", "created_at", "created_by"]),
+    ("customer_note_lines", &["id", "note_id", "line_no", "debit_entry_id", "description", "gl_account_id", "amount"]),
     ("ap_allocations", &["id", "owed_entry_id", "settle_entry_id", "amount", "source_type", "source_id", "business_date", "allocated_at", "allocated_by"]),
     ("grn_lines", &["id", "grn_id", "line_no", "item_id", "qty", "supplier_price", "discount_bp", "unit_cost", "landed_unit_cost", "margin_bp", "selling_price", "update_price", "previous_selling_price", "value", "label_qty", "tax_code_id", "stock_movement_id", "extra_cost_share", "tax_amount"]),
     ("grn_extra_costs", &["id", "grn_id", "description", "amount", "payable_to", "payee_supplier_id", "gl_account_id"]),
@@ -203,7 +205,7 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
         assert_eq!(
             count(conn, "SELECT count(*) FROM role_permissions"),
-            116 + 8 + 4 + 4 + 4 + 2 + 1 + 3 + 3 // F16 (0033): gl.bank.reconcile for Owner, Manager and Accountant; F20 (0032): integrity.run for Owner and Manager, maintenance.run for Owner; F15 (0026): commission.schemes for Owner; F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
+            116 + 8 + 4 + 4 + 4 + 2 + 1 + 3 + 3 + 2 // F10 (0036): receivables.write_off for Owner and Manager; F16 (0033): gl.bank.reconcile for Owner, Manager and Accountant; F20 (0032): integrity.run for Owner and Manager, maintenance.run for Owner; F15 (0026): commission.schemes for Owner; F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
         );
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
@@ -258,6 +260,7 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("receivables.adjust", "OMA"),
     ("receivables.receipt.reverse", "OM"),
     ("receivables.receipt.discount", "OM"),
+    ("receivables.write_off", "OM"),
     ("cheques.manage", "OMA"),
     ("cheques.deposit.early", "OM"),
     ("suppliers.edit", "OMSA"),

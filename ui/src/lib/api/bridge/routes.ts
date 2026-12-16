@@ -553,8 +553,26 @@ export const MAPPED = {
     const res = await send(ctx.backend, 'customers_update', master.customerUpdateToBackend(req));
     return master.customerFromBackend(res.customer);
   }),
-  customers_card: route('customers_card', async (ctx, req) =>
-    master.customerCardFromBackend(await send(ctx.backend, 'customers_card', { id: req.id })),
+  // The card's balances, credit and documents come from `customers_card`; its open items and
+  // ledger come from the receivables reads, which carry the document types the card shows.
+  customers_card: route('customers_card', async (ctx, req) => {
+    const [card, open, ledger] = await Promise.all([
+      send(ctx.backend, 'customers_card', { id: req.id }),
+      send(ctx.backend, 'ar_open_items', { customer_id: req.id }),
+      send(ctx.backend, 'ar_ledger', { customer_id: req.id }),
+    ]);
+    return master.customerCardFromBackend(card, {
+      openItems: open.items.map((i) => recv.openItemFromBackend(i, req.id)),
+      ledger: recv.ledgerFromBackend(req.id, ledger.opening_balance, ledger.lines),
+    });
+  }),
+  // F10-FR-030 customer credit and debit notes, and F10-FR-031 the bulk write-off.
+  customer_note_post: route('customer_note_post', async (ctx, req) => {
+    const res = await send(ctx.backend, 'customer_note_post', recv.customerNoteToBackend(req));
+    return { note: recv.customerNoteFromBackend(res.note) };
+  }),
+  ar_write_off: route('ar_write_off', async (ctx, req) =>
+    recv.writeOffFromBackend(await send(ctx.backend, 'ar_write_off', recv.writeOffToBackend(req))),
   ),
 
   // F12 — suppliers
@@ -593,6 +611,11 @@ export const MAPPED = {
         grns: grns.rows,
       }),
     };
+  }),
+  // F12-FR-030/031 supplier credit and debit notes (SCN-, SDN-).
+  supplier_note_post: route('supplier_note_post', async (ctx, req) => {
+    const res = await send(ctx.backend, 'supplier_note_post', payables.supplierNoteToBackend(req));
+    return { note: payables.supplierNoteFromBackend(res.note) };
   }),
   // The supplier ledger: the backend lines with the running balance; the dates filter them.
   ap_ledger: route('ap_ledger', async (ctx, req) => {
@@ -1178,6 +1201,9 @@ export const MAPPED = {
       }
     }
   }),
+  gl_accounts_list: route('gl_accounts_list', (ctx, req) =>
+    send(ctx.backend, 'gl_accounts_list', req),
+  ),
   bank_accounts_list: route('bank_accounts_list', async (ctx, req) => {
     const res = await send(
       ctx.backend,

@@ -115,6 +115,10 @@ export function createApi(tr: Transport) {
     },
     /** The banks a bank account is held at (reference `BANK`): id and name, active banks only. */
     bankRefs: () => invoke(tr, 'bank_refs_list', none),
+    /** The chart of accounts (F16), for the account a note line posts to. */
+    gl: {
+      accounts: (req: CommandMap['gl_accounts_list']['req']) => invoke(tr, 'gl_accounts_list', req),
+    },
     cashAccounts: {
       list: (req: CommandMap['cash_accounts_list']['req']) => invoke(tr, 'cash_accounts_list', req),
       create: (req: CommandMap['cash_accounts_create']['req']) =>
@@ -236,6 +240,10 @@ export function createApi(tr: Transport) {
       openItems: (req: CommandMap['ar_open_items']['req']) => invoke(tr, 'ar_open_items', req),
       ledger: (req: CommandMap['ar_ledger']['req']) => invoke(tr, 'ar_ledger', req),
       ageing: (req: CommandMap['ar_ageing']['req']) => invoke(tr, 'ar_ageing', req),
+      /** A customer credit (CN-) or debit (DN-) note (F10-FR-030). Needs receivables.adjust. */
+      note: (req: CommandMap['customer_note_post']['req']) => invoke(tr, 'customer_note_post', req),
+      /** Write off the small balances to Bad debts; `dry_run` previews (F10-FR-031). */
+      writeOff: (req: CommandMap['ar_write_off']['req']) => invoke(tr, 'ar_write_off', req),
     },
     receipts: {
       validate: (req: CommandMap['receipt_validate']['req']) => invoke(tr, 'receipt_validate', req),
@@ -261,6 +269,8 @@ export function createApi(tr: Transport) {
     },
     ap: {
       ledger: (req: CommandMap['ap_ledger']['req']) => invoke(tr, 'ap_ledger', req),
+      /** A supplier credit (SCN-) or debit (SDN-) note (F12-FR-030/031). Needs payables.adjust. */
+      note: (req: CommandMap['supplier_note_post']['req']) => invoke(tr, 'supplier_note_post', req),
     },
     grn: {
       newDraft: (req: CommandMap['grn_new_draft']['req']) => invoke(tr, 'grn_new_draft', req),

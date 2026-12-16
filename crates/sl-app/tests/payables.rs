@@ -5,6 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use sl_app::Ctx;
+use sl_contract::ErrorCode;
+use sl_contract::dto::SupplierIdRequest;
 use sl_contract::dto::{
     ApBalancesRequest, ApOpenItemsRequest, BankAccountCreateRequest, GrnLineInput,
     GrnNewDraftRequest, GrnPaymentType, GrnPostRequest, GrnPostResponse, GrnSaveDraftRequest,
@@ -540,5 +542,235 @@ fn f12_fr_020_allocation_over_the_open_amount_is_refused() {
         v.errors.iter().any(|e| e.code == "EXCEEDS_OPEN"),
         "errors: {:?}",
         v.errors
+    );
+}
+
+// ---------------------------------------------------------------------------
+// F12-FR-030/031 supplier credit and debit notes, F12-FR-002 supplier card.
+// ---------------------------------------------------------------------------
+
+/// The GL account a posting key maps to (F16 posting map).
+fn posting_account(f: &Fx, key: &str) -> i64 {
+    f.t.sql(|c| {
+        c.query_row(
+            "SELECT account_id FROM posting_map WHERE event_key = ?1",
+            [key],
+            |r| r.get(0),
+        )
+    })
+}
+
+/// The open-item id of a GRN, as `ap_open_items` lists it.
+fn open_item_id(f: &Fx, doc_no: &str) -> i64 {
+    f.t.app
+        .ap_open_items(
+            &f.owner,
+            ApOpenItemsRequest {
+                supplier_id: Some(f.supplier),
+                as_of: None,
+            },
+        )
+        .unwrap()
+        .items
+        .iter()
+        .find(|i| i.doc_no == doc_no)
+        .map(|i| i.entry_id)
+        .expect("open item")
+}
+
+fn note_line(
+    description: &str,
+    amount: Option<i64>,
+    gl: Option<i64>,
+    owed: Option<i64>,
+    percent: Option<i64>,
+) -> SupplierNoteLineInput {
+    SupplierNoteLineInput {
+        description: description.into(),
+        gl_account_id: gl,
+        owed_entry_id: owed,
+        amount,
+        percent_bp: percent,
+    }
+}
+
+fn sup_note(
+    key: &str,
+    kind: SupplierNoteKind,
+    supplier: i64,
+    date: &str,
+    lines: Vec<SupplierNoteLineInput>,
+) -> SupplierNotePostRequest {
+    SupplierNotePostRequest {
+        client_request_id: key.into(),
+        kind,
+        supplier_id: supplier,
+        business_date: Some(date.into()),
+        reason: "Supplier note".into(),
+        lines,
+        acknowledged_warnings: vec![],
+    }
+}
+
+#[test]
+fn f12_fr_030_credit_note_refuses_more_than_the_invoice_and_defaults_to_discount_received() {
+    let f = fx();
+    let grn = credit_grn(&f, "scn-over", "INV-OVER", 2_000_000);
+    let number = grn_number(&f, &grn);
+    let item = open_item_id(&f, &number);
+    let over =
+        f.t.app
+            .supplier_note_post(
+                &f.owner,
+                sup_note(
+                    "scn-over",
+                    SupplierNoteKind::Credit,
+                    f.supplier,
+                    "2026-12-15",
+                    vec![note_line(
+                        "Too much",
+                        Some(2_000_001),
+                        None,
+                        Some(item),
+                        None,
+                    )],
+                ),
+            )
+            .unwrap_err();
+    assert_eq!(over.code, ErrorCode::Validation);
+    assert_eq!(open_of(&f, &number), 2_000_000, "the invoice is untouched");
+
+    // Without an invoice the credit is on account, and books Discount received by default.
+    let note =
+        f.t.app
+            .supplier_note_post(
+                &f.owner,
+                sup_note(
+                    "scn-acct",
+                    SupplierNoteKind::Credit,
+                    f.supplier,
+                    "2026-12-15",
+                    vec![note_line("Goodwill", Some(50_000), None, None, None)],
+                ),
+            )
+            .unwrap()
+            .note;
+    assert!(note.number.starts_with("SCN-"));
+    assert_eq!(
+        note.lines[0].gl_account_id,
+        posting_account(&f, "DISCOUNT.RECEIVED")
+    );
+    assert_eq!(
+        payable_balance(&f),
+        1_950_000,
+        "the credit reduces what is owed"
+    );
+    assert_integrity(&f.t.db).expect("IC-4 after credit notes");
+}
+
+#[test]
+fn f12_fr_031_debit_note_raises_the_payable_and_debits_the_chosen_account() {
+    let f = fx();
+    let charges = posting_account(&f, "BANK.CHARGES");
+    let note =
+        f.t.app
+            .supplier_note_post(
+                &f.owner,
+                sup_note(
+                    "sdn-1",
+                    SupplierNoteKind::Debit,
+                    f.supplier,
+                    "2026-12-15",
+                    vec![note_line(
+                        "Freight recharge",
+                        Some(70_000),
+                        Some(charges),
+                        None,
+                        None,
+                    )],
+                ),
+            )
+            .unwrap()
+            .note;
+    assert!(note.number.starts_with("SDN-"), "number {}", note.number);
+    assert_eq!(payable_balance(&f), 70_000);
+    assert_eq!(gl_net(&f, charges), -70_000, "Dr the chosen account");
+    assert_eq!(
+        gl_net(&f, posting_account(&f, "SUPPLIER.PAYABLE")),
+        70_000,
+        "Cr payables"
+    );
+    assert_integrity(&f.t.db).expect("IC-4 after a debit note");
+}
+
+#[test]
+fn f12_fr_002_supplier_card_shows_balance_overdue_open_items_last_documents_and_items() {
+    let f = fx();
+    let grn = credit_grn(&f, "card", "INV-CARD", 3_000_000);
+    let number = grn_number(&f, &grn);
+    let card = |ctx: &Ctx| {
+        f.t.app
+            .suppliers_card(ctx, SupplierIdRequest { id: f.supplier })
+    };
+    let first = card(&f.owner).unwrap();
+    assert_eq!(first.balance, 3_000_000);
+    assert_eq!(first.overdue, 0, "the GRN is not yet due");
+    assert_eq!(first.open_items.len(), 1);
+    assert_eq!(first.open_items[0].doc_no, number);
+    assert_eq!(first.open_items[0].open_amount, 3_000_000);
+    assert_eq!(
+        first.last_grn.as_ref().map(|d| d.number.clone()),
+        Some(number.clone())
+    );
+    assert_eq!(first.items_supplied.len(), 1);
+    assert_eq!(first.items_supplied[0].times, 1);
+    assert!(first.last_payment.is_none());
+
+    // A debit note dated long ago is past its due date (the supplier terms are shorter).
+    f.t.app
+        .supplier_note_post(
+            &f.owner,
+            sup_note(
+                "card-sdn",
+                SupplierNoteKind::Debit,
+                f.supplier,
+                "2026-08-01",
+                vec![note_line(
+                    "Old charge",
+                    Some(40_000),
+                    Some(posting_account(&f, "BANK.CHARGES")),
+                    None,
+                    None,
+                )],
+            ),
+        )
+        .unwrap();
+    assert_eq!(card(&f.owner).unwrap().overdue, 40_000);
+
+    f.t.app
+        .supplier_payment_post(&f.owner, cheque_payment(&f, "sp-card", bank(&f), 1_000_000))
+        .unwrap();
+    let after = card(&f.owner).unwrap();
+    assert_eq!(after.balance, 3_000_000 + 40_000 - 1_000_000);
+    assert!(
+        after
+            .last_payment
+            .as_ref()
+            .is_some_and(|d| d.number.starts_with("SP-")),
+        "the last payment is shown"
+    );
+    assert_eq!(
+        after.ledger.len(),
+        3,
+        "the GRN, the debit note and the payment"
+    );
+    assert_eq!(after.ledger.last().map(|l| l.balance), Some(2_040_000));
+    assert_integrity(&f.t.db).expect("IC-4 after reading the supplier card");
+
+    let denied = card(&f.sk).unwrap_err();
+    assert_eq!(
+        denied.code,
+        ErrorCode::Forbidden,
+        "a storekeeper sees no supplier balances"
     );
 }

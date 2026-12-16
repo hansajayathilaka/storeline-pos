@@ -242,6 +242,8 @@ macro_rules! for_each_command {
             (receipt_print, ReceiptIdRequest, DocumentTextResponse, Session),
             (receipt_reverse, ReceiptReverseRequest, ReceiptDetail, Session),
             (ar_apply_credits, ArApplyCreditsRequest, ArApplyCreditsResponse, Session),
+            (customer_note_post, CustomerNotePostRequest, CustomerNotePostResponse, Session),
+            (ar_write_off, ArWriteOffRequest, ArWriteOffResponse, Session),
             (ar_open_items, ArOpenItemsRequest, ArOpenItemsResponse, Session),
             (ar_ledger, ArLedgerRequest, ArLedgerResponse, Session),
             (ar_statement, ArStatementRequest, ArStatementResponse, Session),

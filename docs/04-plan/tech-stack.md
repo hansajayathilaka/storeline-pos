@@ -140,7 +140,7 @@ In `sl-contract`, every `i64` is exported to TypeScript as `number` (`#[ts(type 
 | Keyboard | Central shortcut manager with scopes (global, screen, grid, dialog); the status bar shows the active legend |
 | Money in UI | Integers (cents) end to end; formatting and parsing helpers only; the backend returns authoritative totals |
 | i18n | `en.json` message catalogue + `t(key, params)`; no hard-coded UI text (NFR-USA-006) |
-| Bundle budget | < 510 KB gzip excluding fonts; checked in CI (raised from 500 KB in slice 17, see architecture §5) |
+| Bundle budget | < 520 KB gzip excluding fonts; checked in CI (raised from 500 KB in slice 17 and from 510 KB in the F10/F12 notes slice, see architecture §5) |
 
 ## 6. Printing
 

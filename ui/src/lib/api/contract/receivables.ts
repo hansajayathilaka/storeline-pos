@@ -4,7 +4,7 @@ import type { Customer } from './master';
 
 export type ArOpenStatus = 'OPEN' | 'PARTLY_PAID' | 'SETTLED';
 export type ArDocType =
-  'OPENING' | 'INVOICE' | 'RECEIPT' | 'ADVANCE' | 'ADJUSTMENT' | 'CREDIT_NOTE';
+  'OPENING' | 'INVOICE' | 'RECEIPT' | 'ADVANCE' | 'ADJUSTMENT' | 'CREDIT_NOTE' | 'DEBIT_NOTE';
 
 export interface ArOpenItem {
   id: number;
@@ -71,15 +71,117 @@ export interface ArAgeingResult {
   grand_total: Cents;
 }
 
+/** A cheque the customer has given that the shop still holds (F10-FR-004, F11-FR-001). */
+export interface CardCheque {
+  id: number;
+  cheque_no: string;
+  bank_name: string;
+  cheque_date: Ymd;
+  amount: Cents;
+  status: string;
+}
+
+/** An item a party has bought or been supplied, summarised (F10-FR-004, F12-FR-002). */
+export interface CardItem {
+  item_id: number;
+  code: string;
+  description: string;
+  qty: number;
+  last_unit_price: Cents;
+  last_date: Ymd;
+  times: number;
+}
+
 export interface CustomerCard {
   customer: Customer;
   credit_available: Cents;
+  /** The balance: Σ receivable items (F10-BR-001). Negative is an advance. */
   open_total: Cents;
   overdue_total: Cents;
+  as_of: Ymd;
   open_items: ArOpenItem[];
   ledger: ArEntry[];
   last_invoice: { id: number; number: string; business_date: Ymd; net_total: Cents } | null;
   last_receipt: { number: string; business_date: Ymd; total: Cents } | null;
+  cheques_held: CardCheque[];
+  cheques_held_total: Cents;
+  items_bought: CardItem[];
+}
+
+/** Credit note (reduces what the customer owes, CN-) or debit note (increases it, DN-), F10-FR-030. */
+export type CustomerNoteKind = 'CREDIT' | 'DEBIT';
+
+/** One line of a customer note. `debit_entry_id` names the invoice a credit note line settles. */
+export interface CustomerNoteLineInput {
+  description: string;
+  amount: Cents;
+  gl_account_id?: number;
+  debit_entry_id?: number;
+}
+
+export interface CustomerNotePostRequest {
+  client_request_id: string;
+  kind: CustomerNoteKind;
+  customer_id: number;
+  business_date?: Ymd;
+  reason: string;
+  lines: CustomerNoteLineInput[];
+}
+
+export interface CustomerNoteLine {
+  line_no: number;
+  debit_entry_id: number | null;
+  doc_no: string | null;
+  description: string;
+  gl_account_id: number;
+  gl_account_code: string;
+  amount: Cents;
+}
+
+export interface CustomerNote {
+  id: number;
+  number: string;
+  kind: CustomerNoteKind;
+  source: 'MANUAL' | 'WRITE_OFF';
+  business_date: Ymd;
+  customer_id: number;
+  customer_name: string;
+  reason: string;
+  total: Cents;
+  allocated_total: Cents;
+  lines: CustomerNoteLine[];
+  journal_number: string | null;
+}
+
+export interface CustomerNotePostResult {
+  note: CustomerNote;
+}
+
+/** Write off the small balances (0 < balance ≤ threshold) to Bad debts (F10-FR-031). */
+export interface ArWriteOffRequest {
+  client_request_id: string;
+  threshold: Cents;
+  reason: string;
+  customer_ids: number[];
+  business_date?: Ymd;
+  dry_run: boolean;
+}
+
+export interface ArWriteOffRow {
+  customer_id: number;
+  customer_code: string;
+  customer_name: string;
+  balance: Cents;
+  amount: Cents;
+  note_number: string | null;
+}
+
+export interface ArWriteOffResult {
+  business_date: Ymd;
+  threshold: Cents;
+  posted: boolean;
+  rows: ArWriteOffRow[];
+  total: Cents;
 }
 
 export type ReceiptKind = 'CASH' | 'CHEQUE' | 'CARD';

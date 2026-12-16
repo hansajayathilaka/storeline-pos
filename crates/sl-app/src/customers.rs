@@ -1,18 +1,21 @@
-//! F10 customer master: search, get, create, update, deactivate and card.
-//! Balances, open items and the ledger are `0`/empty until M5.
+//! F10 customer master: search, get, create, update, deactivate and card (F10-FR-004).
 
 use crate::app::{App, Diff, idempotent};
 use crate::auth::require_text;
 use crate::ctx::Ctx;
 use crate::error::{AppError, AppResult};
+use crate::ports::ChequeSearch;
 use crate::ports::{CustomerPatch, CustomerRow};
 use serde_json::json;
 use sl_contract::dto::{
-    Customer, CustomerCard, CustomerCreateRequest, CustomerCreateResponse, CustomerGroup,
-    CustomerIdRequest, CustomerSearchRequest, CustomerSearchResponse, CustomerUpdateRequest,
-    CustomerUpdateResponse, Warning,
+    CardCheque, CardDocument, CardItem, Customer, CustomerCard, CustomerCreateRequest,
+    CustomerCreateResponse, CustomerGroup, CustomerIdRequest, CustomerSearchRequest,
+    CustomerSearchResponse, CustomerUpdateRequest, CustomerUpdateResponse, LedgerEntry, OpenItem,
+    Warning,
 };
-use sl_contract::permissions::{CUSTOMERS_CREATE, CUSTOMERS_EDIT};
+use sl_contract::permissions::{
+    CUSTOMERS_CREATE, CUSTOMERS_EDIT, RECEIVABLES_ADJUST, RECEIVABLES_RECEIPT,
+};
 use sl_domain::code::{BusinessCode, CodeKind};
 use std::collections::BTreeMap;
 
@@ -347,23 +350,170 @@ impl App {
         })
     }
 
-    /// F10-FR-004: master data now; balance, overdue and open items are
-    /// `0`/empty until M5.
+    /// F10-FR-004 `customers_card`: the balance, overdue and credit available as at today,
+    /// the open items, the ledger (its last 100 lines, with the running balance), the last
+    /// invoice and receipt, the cheques held and the items bought. Needs `receivables.receipt`
+    /// or `receivables.adjust`, the permissions of the receivables reads.
     pub fn customers_card(&self, ctx: &Ctx, req: CustomerIdRequest) -> AppResult<CustomerCard> {
-        self.authorize(ctx, None)?;
-        let row = self
-            .read(|tx| tx.customers().get(req.id))?
-            .ok_or_else(|| AppError::not_found("Customer not found"))?;
-        let customer = to_dto(&row);
-        let credit_available = customer.credit_limit.saturating_sub(0);
-        Ok(CustomerCard {
-            customer,
-            balance: 0,
-            overdue: 0,
-            credit_available,
-            open_items: Vec::new(),
-            ledger: Vec::new(),
+        self.authorize_any(ctx, &[RECEIVABLES_RECEIPT, RECEIVABLES_ADJUST])?;
+        let today = self.clock.now().colombo_date();
+        let as_of = today.format();
+        self.read(|tx| {
+            let row = tx
+                .customers()
+                .get(req.id)?
+                .ok_or_else(|| AppError::not_found("Customer not found"))?;
+            let balance = tx.receivables().balance(req.id)?;
+            let mut open_items = Vec::new();
+            let mut overdue = 0i64;
+            for e in tx.receivables().customer_entries(req.id)? {
+                if e.open_amount == 0 {
+                    continue;
+                }
+                let item = crate::receivables::item_of(&e.entry, e.open_amount, &as_of)?;
+                if item.overdue_days.is_some_and(|d| d > 0) {
+                    overdue += e.open_amount;
+                }
+                open_items.push(open_item_of(&item));
+            }
+            let (_opening, lines) =
+                crate::receivables::ledger_lines(tx, req.id, "0001-01-01", "9999-12-31")?;
+            let skip = lines.len().saturating_sub(CARD_LEDGER_LINES);
+            let ledger = lines
+                .into_iter()
+                .skip(skip)
+                .map(|l| LedgerEntry {
+                    id: l.entry_id,
+                    description: ar_doc_text(&l.doc_type).to_string(),
+                    business_date: l.business_date,
+                    doc_no: l.doc_no,
+                    debit: l.debit,
+                    credit: l.credit,
+                    balance: l.running_balance,
+                })
+                .collect();
+            let mut cheques_held = Vec::new();
+            let mut cheques_held_total = 0i64;
+            let search = ChequeSearch {
+                direction: Some("IN".to_string()),
+                customer_id: Some(req.id),
+                limit: CARD_CHEQUE_LIMIT,
+                ..ChequeSearch::default()
+            };
+            for c in tx.cheques().search_cheques(&search)? {
+                // Held: received, or post-dated and not yet deposited (F11-FR-001).
+                if c.status == "RECEIVED" || c.status == "PDC" {
+                    cheques_held_total += c.amount;
+                    cheques_held.push(CardCheque {
+                        id: c.id,
+                        cheque_no: c.cheque_no,
+                        bank_name: c.bank_name,
+                        cheque_date: c.cheque_date,
+                        amount: c.amount,
+                        status: c.status,
+                    });
+                }
+            }
+            let items_bought = tx
+                .receivables()
+                .customer_items_bought(req.id, CARD_ITEMS)?
+                .into_iter()
+                .map(card_item_of)
+                .collect();
+            let credit_available = if row.credit_limit > 0 {
+                (row.credit_limit - balance).max(0)
+            } else {
+                0
+            };
+            Ok(CustomerCard {
+                customer: to_dto(&row),
+                balance,
+                overdue,
+                credit_available,
+                as_of,
+                open_items,
+                ledger,
+                last_invoice: tx
+                    .receivables()
+                    .last_posted_invoice(req.id)?
+                    .map(card_document_of),
+                last_receipt: tx
+                    .receivables()
+                    .last_posted_receipt(req.id)?
+                    .map(card_document_of),
+                cheques_held,
+                cheques_held_total,
+                items_bought,
+            })
         })
+    }
+}
+
+/// Ledger lines a card shows (F10-FR-012): the most recent ones.
+pub(crate) const CARD_LEDGER_LINES: usize = 100;
+/// Items a card lists, most recent first.
+pub(crate) const CARD_ITEMS: i64 = 20;
+/// Cheques read to find the ones held.
+const CARD_CHEQUE_LIMIT: i64 = 500;
+
+/// A card's open item from the receivables item (F10-FR-011).
+pub(crate) fn open_item_of(item: &sl_contract::dto::ArItem) -> OpenItem {
+    OpenItem {
+        id: item.entry_id,
+        doc_no: item.doc_no.clone(),
+        doc_date: item.business_date.clone(),
+        due_date: item.due_date.clone(),
+        original_amount: item.original_amount,
+        open_amount: item.open_amount,
+        status: match item.status {
+            sl_contract::dto::ArItemStatus::Open => "OPEN",
+            sl_contract::dto::ArItemStatus::PartlyPaid => "PARTLY_PAID",
+            sl_contract::dto::ArItemStatus::Settled => "SETTLED",
+        }
+        .to_string(),
+    }
+}
+
+/// The words a ledger line shows for a receivables entry type (F10-FR-012).
+pub(crate) fn ar_doc_text(doc_type: &str) -> &'static str {
+    match doc_type {
+        "SALE" => "Invoice",
+        "SALE_VOID" => "Invoice voided",
+        "SALE_RETURN" => "Sales return",
+        "RECEIPT" => "Receipt",
+        "RECEIPT_VOID" => "Receipt reversed",
+        "CHEQUE_RETURN" => "Cheque returned",
+        "CHEQUE_REDEPOSIT" => "Cheque re-deposited",
+        "OPENING" => "Opening balance",
+        "OPENING_CREDIT" => "Opening credit",
+        "COMMISSION_SETOFF" => "Commission set off",
+        "COMMISSION_SETOFF_VOID" => "Commission set-off reversed",
+        "CUSTOMER_CREDIT_NOTE" => "Credit note",
+        "CUSTOMER_DEBIT_NOTE" => "Debit note",
+        _ => "Entry",
+    }
+}
+
+/// A card's document reference from a read row.
+pub(crate) fn card_document_of(row: crate::ports::CardDocRow) -> CardDocument {
+    CardDocument {
+        id: row.id,
+        number: row.number,
+        business_date: row.business_date,
+        total: row.total,
+    }
+}
+
+/// A card's item from a read row.
+pub(crate) fn card_item_of(row: crate::ports::CardItemRow) -> CardItem {
+    CardItem {
+        item_id: row.item_id,
+        item_code: row.item_code,
+        description: row.description,
+        qty: row.qty,
+        last_unit_price: row.last_unit_price,
+        last_date: row.last_date,
+        times: row.times,
     }
 }
 

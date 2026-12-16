@@ -72,6 +72,7 @@ permissions! {
     RECEIVABLES_ADJUST = "receivables.adjust", "customers";
     RECEIVABLES_RECEIPT_REVERSE = "receivables.receipt.reverse", "customers";
     RECEIVABLES_RECEIPT_DISCOUNT = "receivables.receipt.discount", "customers";
+    RECEIVABLES_WRITE_OFF = "receivables.write_off", "customers";
     CHEQUES_MANAGE = "cheques.manage", "customers";
     CHEQUES_DEPOSIT_EARLY = "cheques.deposit.early", "customers";
     // Suppliers and payables (F12)
@@ -187,6 +188,7 @@ mod tests {
             "receivables.adjust",
             "receivables.receipt.reverse",
             "receivables.receipt.discount",
+            "receivables.write_off",
             "cheques.manage",
             "cheques.deposit.early",
             "suppliers.edit",

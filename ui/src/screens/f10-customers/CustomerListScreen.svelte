@@ -10,6 +10,7 @@
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import CustomerSearchModal from '../f06-sales/CustomerSearchModal.svelte';
+  import WriteOffDialog from './WriteOffDialog.svelte';
   import { customerListKeys } from './customers.keys';
   import { CustomersState } from './customers.state.svelte';
 
@@ -19,6 +20,8 @@
   let tableEl: HTMLElement | undefined = $state();
   let createOpen = $state(false);
   const canCreate = $derived(session.can(['customers.create', 'customers.edit']));
+  const canWriteOff = $derived(session.can('receivables.write_off'));
+  let writeOffOpen = $state(false);
 
   onMount(() => {
     void list.run();
@@ -43,6 +46,7 @@
         },
         open: () => void open(list.rows[list.cursor]),
         create: () => startCreate(),
+        writeOff: () => startWriteOff(),
         refresh: () => void list.run(),
         print: () => toasts.show(t('cust.printLater'), 'info'),
       }),
@@ -57,6 +61,20 @@
   async function open(customer: Customer | undefined): Promise<void> {
     if (!customer) return;
     await openScreen('customers.card', { id: customer.id }, `${customer.code} · ${customer.name}`);
+  }
+
+  function startWriteOff(): void {
+    if (!canWriteOff) {
+      toasts.show(t('menu.noAccess'), 'warning');
+      return;
+    }
+    writeOffOpen = true;
+  }
+
+  function writeOffPosted(count: number, total: number): void {
+    writeOffOpen = false;
+    toasts.show(t('writeOff.saved', { count, total: formatMoney(total) }), 'success');
+    void list.run();
   }
 
   function startCreate(): void {
@@ -77,6 +95,9 @@
     <div class="actions">
       {#if canCreate}
         <button class="btn" onclick={startCreate}>{t('cust.new')} <kbd>Ins</kbd></button>
+      {/if}
+      {#if canWriteOff}
+        <button class="btn" onclick={startWriteOff}>{t('writeOff.open')} <kbd>Alt+W</kbd></button>
       {/if}
       <button class="btn" onclick={() => void list.run()}>
         {t('common.refresh')} <kbd>F5</kbd>
@@ -170,6 +191,13 @@
     {t('legend.refresh')}
   </p>
 </section>
+
+{#if writeOffOpen}
+  <WriteOffDialog
+    onclose={() => (writeOffOpen = false)}
+    onposted={(res) => writeOffPosted(res.rows.length, res.total)}
+  />
+{/if}
 
 {#if createOpen}
   <CustomerSearchModal

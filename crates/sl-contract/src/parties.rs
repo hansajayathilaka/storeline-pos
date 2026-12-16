@@ -218,7 +218,7 @@ pub struct OpenItem {
     pub status: String,
 }
 
-/// A placeholder ledger entry; populated by the receivables ledger (M5).
+/// One line of a customer or supplier ledger, with the running balance (F10-FR-012).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct LedgerEntry {
@@ -231,17 +231,67 @@ pub struct LedgerEntry {
     pub balance: i64,
 }
 
-/// `customers_card` (F10-FR-004). Balance, overdue and open items are `0`/empty
-/// until M5.
+/// A document a card points at: the last invoice, receipt, GRN or payment (F10-FR-004,
+/// F12-FR-002).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CardDocument {
+    pub id: i64,
+    pub number: String,
+    pub business_date: String,
+    pub total: i64,
+}
+
+/// A cheque a customer has given that the shop still holds (F10-FR-004): received or
+/// post-dated, not yet deposited.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CardCheque {
+    pub id: i64,
+    pub cheque_no: String,
+    pub bank_name: String,
+    pub cheque_date: String,
+    pub amount: i64,
+    pub status: String,
+}
+
+/// An item a party has bought from or supplied to the shop, summarised (F10-FR-004,
+/// F12-FR-002). Quantities are thousandths, prices cents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CardItem {
+    pub item_id: i64,
+    pub item_code: String,
+    pub description: String,
+    pub qty: i64,
+    pub last_unit_price: i64,
+    pub last_date: String,
+    pub times: i64,
+}
+
+/// `customers_card` (F10-FR-004): the balance, overdue and credit available as at today,
+/// the open items and the ledger (the last 100 lines, with the running balance), the
+/// cheques held and the items bought.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct CustomerCard {
     pub customer: Customer,
+    /// Σ receivable items = the customer's balance (F10-BR-001). Negative = advance.
     pub balance: i64,
+    /// Open debit amounts whose due date has passed.
     pub overdue: i64,
+    /// Credit limit less the balance, never below zero; zero when there is no limit.
     pub credit_available: i64,
+    /// The day the figures are as at (Colombo date).
+    pub as_of: String,
     pub open_items: Vec<OpenItem>,
     pub ledger: Vec<LedgerEntry>,
+    pub last_invoice: Option<CardDocument>,
+    pub last_receipt: Option<CardDocument>,
+    pub cheques_held: Vec<CardCheque>,
+    pub cheques_held_total: i64,
+    /// The most recently bought items first, at most 20.
+    pub items_bought: Vec<CardItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -419,14 +469,24 @@ pub struct SupplierUpdateResponse {
     pub warnings: Vec<Warning>,
 }
 
-/// `suppliers_card` (F12-FR-002). Balance and open items are `0`/empty until M5.
+/// `suppliers_card` (F12-FR-002): the balance, overdue and open invoices as at today, the
+/// ledger (the last 100 lines), the last GRN and payment, and the items supplied.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct SupplierCard {
     pub supplier: Supplier,
+    /// Σ payable items = what the shop owes the supplier (F12-BR-001).
     pub balance: i64,
+    /// Owed amounts whose due date has passed (F12-BR-002).
+    pub overdue: i64,
+    /// The day the figures are as at (Colombo date).
+    pub as_of: String,
     pub open_items: Vec<OpenItem>,
     pub ledger: Vec<LedgerEntry>,
+    pub last_grn: Option<CardDocument>,
+    pub last_payment: Option<CardDocument>,
+    /// The most recently supplied items first, at most 20.
+    pub items_supplied: Vec<CardItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

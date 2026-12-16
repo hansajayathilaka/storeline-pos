@@ -9,6 +9,11 @@ import type {
   ArDocType,
   ArEntry,
   ArOpenItem,
+  ArWriteOffRequest,
+  ArWriteOffResult,
+  CustomerNoteKind,
+  CustomerNotePostRequest,
+  CustomerNote,
   Receipt,
   ReceiptTenderInput,
   ReceiptValidateResult,
@@ -135,12 +140,32 @@ export function receiptValidateFromBackend(input: {
 
 // ── F10 receivables ────────────────────────────────────────────────────────────
 
+/**
+ * The screen's name for a backend AR document type. The card links an invoice by `INVOICE`, so the
+ * backend's `SALE` is shown as that; the note types map to the credit and debit note names.
+ */
+export function arDocTypeFromBackend(docType: string): string {
+  switch (docType) {
+    case 'SALE':
+      return 'INVOICE';
+    case 'SALE_VOID':
+      return 'INVOICE_VOID';
+    case 'SALE_RETURN':
+    case 'CUSTOMER_CREDIT_NOTE':
+      return 'CREDIT_NOTE';
+    case 'CUSTOMER_DEBIT_NOTE':
+      return 'DEBIT_NOTE';
+    default:
+      return docType;
+  }
+}
+
 /** An open item as the screen reads it. The backend item has no customer id: the caller passes it. */
 export function openItemFromBackend(item: BOpenItem, customerId: number): ArOpenItem {
   return {
     id: item.entry_id,
     customer_id: customerId,
-    doc_type: item.doc_type as ArDocType,
+    doc_type: arDocTypeFromBackend(item.doc_type) as ArDocType,
     doc_id: item.doc_id,
     doc_no: item.doc_no,
     doc_date: item.business_date,
@@ -166,7 +191,7 @@ export function ledgerFromBackend(
     id: l.entry_id,
     customer_id: customerId,
     business_date: l.business_date,
-    doc_type: l.doc_type,
+    doc_type: arDocTypeFromBackend(l.doc_type),
     doc_id: null,
     doc_no: l.doc_no,
     // The backend ledger line has no description: the document number is the reference shown.
@@ -393,5 +418,88 @@ export function bankAccountFromBackend(b: BBankAccount): BankAccount {
     next_cheque_no: b.next_cheque_no ?? null,
     is_active: b.is_active,
     row_version: b.row_version,
+  };
+}
+
+// ── F10 customer notes and write-off (F10-FR-030/031) ──────────────────────────
+
+type BCustomerNote = BackendResponse<'customer_note_post'>['note'];
+type BWriteOff = BackendResponse<'ar_write_off'>;
+
+/**
+ * A customer note as the backend takes it. Optional fields are left out, not sent as `undefined`.
+ * The lines keep their order: the backend numbers them 1, 2, …
+ */
+export function customerNoteToBackend(
+  req: CustomerNotePostRequest,
+): BackendRequest<'customer_note_post'> {
+  return {
+    client_request_id: req.client_request_id,
+    kind: req.kind,
+    customer_id: req.customer_id,
+    ...(req.business_date !== undefined ? { business_date: req.business_date } : {}),
+    reason: req.reason,
+    lines: req.lines.map((l) => ({
+      description: l.description,
+      amount: l.amount,
+      ...(l.gl_account_id !== undefined ? { gl_account_id: l.gl_account_id } : {}),
+      ...(l.debit_entry_id !== undefined ? { debit_entry_id: l.debit_entry_id } : {}),
+    })),
+  };
+}
+
+/** A posted customer note as the screen reads it. */
+export function customerNoteFromBackend(n: BCustomerNote): CustomerNote {
+  return {
+    id: n.id,
+    number: n.number,
+    kind: n.kind as CustomerNoteKind,
+    source: n.source === 'WRITE_OFF' ? 'WRITE_OFF' : 'MANUAL',
+    business_date: n.business_date,
+    customer_id: n.customer_id,
+    customer_name: n.customer_name,
+    reason: n.reason,
+    total: n.total,
+    allocated_total: n.allocated_total,
+    lines: n.lines.map((l) => ({
+      line_no: l.line_no,
+      debit_entry_id: l.debit_entry_id ?? null,
+      doc_no: l.doc_no ?? null,
+      description: l.description,
+      gl_account_id: l.gl_account_id,
+      gl_account_code: l.gl_account_code,
+      amount: l.amount,
+    })),
+    journal_number: n.journal_number ?? null,
+  };
+}
+
+/** The write-off request as the backend takes it (`customer_ids` empty = every eligible customer). */
+export function writeOffToBackend(req: ArWriteOffRequest): BackendRequest<'ar_write_off'> {
+  return {
+    client_request_id: req.client_request_id,
+    threshold: req.threshold,
+    reason: req.reason,
+    customer_ids: req.customer_ids,
+    dry_run: req.dry_run,
+    ...(req.business_date !== undefined ? { business_date: req.business_date } : {}),
+  };
+}
+
+/** The write-off rows and total, as the screen shows them. A dry run has no note numbers. */
+export function writeOffFromBackend(res: BWriteOff): ArWriteOffResult {
+  return {
+    business_date: res.business_date,
+    threshold: res.threshold,
+    posted: res.posted,
+    total: res.total,
+    rows: res.rows.map((r) => ({
+      customer_id: r.customer_id,
+      customer_code: r.customer_code,
+      customer_name: r.customer_name,
+      balance: r.balance,
+      amount: r.amount,
+      note_number: r.note_number ?? null,
+    })),
   };
 }

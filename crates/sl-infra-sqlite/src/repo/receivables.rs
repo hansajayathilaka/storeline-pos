@@ -7,7 +7,8 @@ use super::{SqlResultExt, SqlTx, opt};
 use rusqlite::{Row, params};
 use sl_app::error::AppResult;
 use sl_app::ports::{
-    ArAllocationRow, ArEntryRow, ArOpenRow, NewArAllocation, NewArEntry, NewReceipt,
+    ArAllocationRow, ArEntryRow, ArOpenRow, CardDocRow, CardItemRow, CustomerNoteLineRow,
+    CustomerNoteRow, NewArAllocation, NewArEntry, NewCustomerNote, NewCustomerNoteLine, NewReceipt,
     NewReceiptTender, ReceiptRow, ReceiptTenderRow, ReceivablesRepo,
 };
 
@@ -385,4 +386,204 @@ impl ReceivablesRepo for SqlTx<'_> {
             .app()?;
         Ok(rows)
     }
+
+    fn last_posted_invoice(&self, customer_id: i64) -> AppResult<Option<CardDocRow>> {
+        opt(self.conn.query_row(
+            "SELECT id, COALESCE(number, ''), business_date, net_total FROM sales_invoices
+             WHERE customer_id = ?1 AND status = 'POSTED'
+             ORDER BY business_date DESC, id DESC LIMIT 1",
+            params![customer_id],
+            card_doc_of,
+        ))
+    }
+
+    fn last_posted_receipt(&self, customer_id: i64) -> AppResult<Option<CardDocRow>> {
+        opt(self.conn.query_row(
+            "SELECT id, number, business_date, tender_total FROM receipts
+             WHERE customer_id = ?1 AND status = 'POSTED'
+             ORDER BY business_date DESC, id DESC LIMIT 1",
+            params![customer_id],
+            card_doc_of,
+        ))
+    }
+
+    fn customer_items_bought(&self, customer_id: i64, limit: i64) -> AppResult<Vec<CardItemRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT l.item_id, MAX(l.item_code), MAX(l.description), SUM(l.qty),
+                        (SELECT l2.net_unit_price FROM sales_invoice_lines l2
+                           JOIN sales_invoices i2 ON i2.id = l2.invoice_id
+                          WHERE i2.customer_id = ?1 AND i2.status = 'POSTED' AND l2.item_id = l.item_id
+                          ORDER BY i2.business_date DESC, i2.id DESC, l2.line_no DESC LIMIT 1),
+                        MAX(i.business_date), COUNT(DISTINCT i.id)
+                 FROM sales_invoice_lines l
+                 JOIN sales_invoices i ON i.id = l.invoice_id
+                 WHERE i.customer_id = ?1 AND i.status = 'POSTED'
+                 GROUP BY l.item_id
+                 ORDER BY MAX(i.business_date) DESC, MAX(i.id) DESC
+                 LIMIT ?2",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![customer_id, limit], card_item_of)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn insert_customer_note(&self, n: &NewCustomerNote<'_>) -> AppResult<i64> {
+        self.conn
+            .execute(
+                "INSERT INTO customer_notes
+                 (number, kind, source, business_date, customer_id, customer_name, reason, total,
+                  client_request_id, printed_count, created_at, created_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11)",
+                params![
+                    n.number,
+                    n.kind,
+                    n.source,
+                    n.business_date,
+                    n.customer_id,
+                    n.customer_name,
+                    n.reason,
+                    n.total,
+                    n.client_request_id,
+                    n.at,
+                    n.by,
+                ],
+            )
+            .app()?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    fn customer_note(&self, id: i64) -> AppResult<Option<CustomerNoteRow>> {
+        opt(self.conn.query_row(
+            "SELECT id, number, kind, source, business_date, customer_id, customer_name, reason,
+                    total, ar_entry_id, journal_entry_id, client_request_id, printed_count,
+                    created_at, created_by
+             FROM customer_notes WHERE id = ?1",
+            params![id],
+            note_of,
+        ))
+    }
+
+    fn save_customer_note(&self, n: &CustomerNoteRow) -> AppResult<()> {
+        self.conn
+            .execute(
+                "UPDATE customer_notes
+                 SET ar_entry_id = ?2, journal_entry_id = ?3, printed_count = ?4
+                 WHERE id = ?1",
+                params![n.id, n.ar_entry_id, n.journal_entry_id, n.printed_count],
+            )
+            .app()?;
+        Ok(())
+    }
+
+    fn insert_customer_note_line(
+        &self,
+        note_id: i64,
+        l: &NewCustomerNoteLine<'_>,
+    ) -> AppResult<i64> {
+        self.conn
+            .execute(
+                "INSERT INTO customer_note_lines
+                 (note_id, line_no, debit_entry_id, description, gl_account_id, amount)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    note_id,
+                    l.line_no,
+                    l.debit_entry_id,
+                    l.description,
+                    l.gl_account_id,
+                    l.amount
+                ],
+            )
+            .app()?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    fn customer_note_lines(&self, note_id: i64) -> AppResult<Vec<CustomerNoteLineRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT l.line_no, l.debit_entry_id, e.doc_no, l.description, l.gl_account_id,
+                        a.code, l.amount
+                 FROM customer_note_lines l
+                 LEFT JOIN ar_entries e ON e.id = l.debit_entry_id
+                 JOIN gl_accounts a ON a.id = l.gl_account_id
+                 WHERE l.note_id = ?1 ORDER BY l.line_no",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![note_id], |r| {
+                Ok(CustomerNoteLineRow {
+                    line_no: r.get(0)?,
+                    debit_entry_id: r.get(1)?,
+                    doc_no: r.get(2)?,
+                    description: r.get(3)?,
+                    gl_account_id: r.get(4)?,
+                    gl_account_code: r.get(5)?,
+                    amount: r.get(6)?,
+                })
+            })
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn customer_note_allocated(&self, note_id: i64) -> AppResult<i64> {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(SUM(amount), 0) FROM ar_allocations
+                 WHERE source_type = 'CUSTOMER_NOTE' AND source_id = ?1",
+                params![note_id],
+                |r| r.get(0),
+            )
+            .app()
+    }
+}
+
+pub(crate) fn card_doc_of(r: &Row<'_>) -> rusqlite::Result<CardDocRow> {
+    Ok(CardDocRow {
+        id: r.get(0)?,
+        number: r.get(1)?,
+        business_date: r.get(2)?,
+        total: r.get(3)?,
+    })
+}
+
+/// A summarised item row: `item_id, code, description, qty, last price, last date, times`.
+pub(crate) fn card_item_of(r: &Row<'_>) -> rusqlite::Result<CardItemRow> {
+    Ok(CardItemRow {
+        item_id: r.get(0)?,
+        item_code: r.get(1)?,
+        description: r.get(2)?,
+        qty: r.get(3)?,
+        last_unit_price: r.get(4)?,
+        last_date: r.get(5)?,
+        times: r.get(6)?,
+    })
+}
+
+fn note_of(r: &Row<'_>) -> rusqlite::Result<CustomerNoteRow> {
+    Ok(CustomerNoteRow {
+        id: r.get(0)?,
+        number: r.get(1)?,
+        kind: r.get(2)?,
+        source: r.get(3)?,
+        business_date: r.get(4)?,
+        customer_id: r.get(5)?,
+        customer_name: r.get(6)?,
+        reason: r.get(7)?,
+        total: r.get(8)?,
+        ar_entry_id: r.get(9)?,
+        journal_entry_id: r.get(10)?,
+        client_request_id: r.get(11)?,
+        printed_count: r.get(12)?,
+        created_at: r.get(13)?,
+        created_by: r.get(14)?,
+    })
 }

@@ -360,3 +360,126 @@ pub struct ArBalancesResponse {
     /// The receivables control account (F16 control kind AR).
     pub control_balance: i64,
 }
+
+/// Kind of a customer note (F10-FR-030): a credit note reduces what the customer owes
+/// (CN-), a debit note increases it (DN-).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CustomerNoteKind {
+    Credit,
+    Debit,
+}
+
+/// One line of a customer note. The GL account defaults to Discount allowed on a credit
+/// note; a debit note line needs one. A credit note line may name the invoice (debit item)
+/// it settles: that amount is allocated to the invoice (F10-BR-003).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct CustomerNoteLineInput {
+    pub description: String,
+    pub amount: i64,
+    #[serde(default)]
+    #[ts(optional)]
+    pub gl_account_id: Option<i64>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub debit_entry_id: Option<i64>,
+}
+
+/// `customer_note_post` (F10-FR-030). Needs `receivables.adjust`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct CustomerNotePostRequest {
+    pub client_request_id: String,
+    pub kind: CustomerNoteKind,
+    pub customer_id: i64,
+    #[serde(default)]
+    #[ts(optional)]
+    pub business_date: Option<String>,
+    pub reason: String,
+    pub lines: Vec<CustomerNoteLineInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CustomerNoteLineDetail {
+    pub line_no: i64,
+    #[ts(optional)]
+    pub debit_entry_id: Option<i64>,
+    #[ts(optional)]
+    pub doc_no: Option<String>,
+    pub description: String,
+    pub gl_account_id: i64,
+    pub gl_account_code: String,
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CustomerNoteDetail {
+    pub id: i64,
+    pub number: String,
+    pub kind: String,
+    /// MANUAL, or WRITE_OFF for a note posted by the bulk write-off.
+    pub source: String,
+    pub business_date: String,
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub reason: String,
+    pub total: i64,
+    /// The part of a credit note allocated to invoices (the rest stays on account).
+    pub allocated_total: i64,
+    pub lines: Vec<CustomerNoteLineDetail>,
+    #[ts(optional)]
+    pub journal_number: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct CustomerNotePostResponse {
+    pub note: CustomerNoteDetail,
+}
+
+/// `ar_write_off` (F10-FR-031): write off the small balances (0 < balance ≤ threshold) of
+/// the customers named (all customers when none is named) to Bad debts, one credit note
+/// (CN-) per customer, in one transaction. `dry_run` previews the same rows and posts
+/// nothing. Needs `receivables.write_off` (Owner and Manager).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct ArWriteOffRequest {
+    pub client_request_id: String,
+    /// Largest balance written off, in cents (≥ 0).
+    pub threshold: i64,
+    pub reason: String,
+    #[serde(default)]
+    pub customer_ids: Vec<i64>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub business_date: Option<String>,
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ArWriteOffRow {
+    pub customer_id: i64,
+    pub customer_code: String,
+    pub customer_name: String,
+    /// The customer's balance before the write-off.
+    pub balance: i64,
+    /// The amount written off (equal to the balance).
+    pub amount: i64,
+    #[ts(optional)]
+    pub note_number: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ArWriteOffResponse {
+    pub business_date: String,
+    pub threshold: i64,
+    /// False for a dry run: nothing was posted and `note_number` is empty.
+    pub posted: bool,
+    pub rows: Vec<ArWriteOffRow>,
+    pub total: i64,
+}

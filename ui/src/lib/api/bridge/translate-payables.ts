@@ -6,7 +6,16 @@
 import type { BackendResponse } from './backend';
 import { bridgeFault } from './backend';
 import type { Cents, Ymd } from '../contract/common';
-import type { ApEntry, ApOpenItem, ApOpenStatus, SupplierCard } from '../contract/payables';
+import type {
+  ApEntry,
+  ApOpenItem,
+  ApOpenStatus,
+  SupplierCard,
+  SupplierNote,
+  SupplierNoteKind,
+  SupplierNotePostRequest,
+} from '../contract/payables';
+import type { BackendRequest } from './backend';
 
 type BApItem = BackendResponse<'ap_open_items'>['items'][number];
 type BLedger = BackendResponse<'ap_ledger'>;
@@ -116,8 +125,8 @@ export function lastGrnFromBackend(rows: BGrnSummary[]): SupplierCard['last_grn'
 }
 
 /**
- * The payables parts of a supplier card (the master part comes from `supplierCardFromBackend`). The
- * last payment and the items supplied have no backend read yet, so they stay empty.
+ * The payables parts of a supplier card (the master part comes from `supplierCardFromBackend`): the
+ * overdue amount from the ageing, the open items, the ledger and the last GRN, from the payables reads.
  */
 export function supplierCardPayables(input: {
   asOf: Ymd;
@@ -132,5 +141,57 @@ export function supplierCardPayables(input: {
     open_items: input.openItems.map((i) => apOpenItemFromBackend(i, { asOf: input.asOf, docIds })),
     ledger: apLedgerFromBackend(input.ledger, { docIds }),
     last_grn: lastGrnFromBackend(input.grns),
+  };
+}
+
+// ── F12 supplier notes (F12-FR-030/031) ───────────────────────────────────────
+
+type BSupplierNote = BackendResponse<'supplier_note_post'>['note'];
+
+/**
+ * A supplier note as the backend takes it. Optional fields are left out, not sent as `undefined`;
+ * the backend takes no acknowledged warnings for a note, so the list is sent empty.
+ */
+export function supplierNoteToBackend(
+  req: SupplierNotePostRequest,
+): BackendRequest<'supplier_note_post'> {
+  return {
+    client_request_id: req.client_request_id,
+    kind: req.kind,
+    supplier_id: req.supplier_id,
+    ...(req.business_date !== undefined ? { business_date: req.business_date } : {}),
+    reason: req.reason,
+    lines: req.lines.map((l) => ({
+      description: l.description,
+      ...(l.amount !== undefined ? { amount: l.amount } : {}),
+      ...(l.percent_bp !== undefined ? { percent_bp: l.percent_bp } : {}),
+      ...(l.gl_account_id !== undefined ? { gl_account_id: l.gl_account_id } : {}),
+      ...(l.owed_entry_id !== undefined ? { owed_entry_id: l.owed_entry_id } : {}),
+    })),
+    acknowledged_warnings: [],
+  };
+}
+
+/** A posted supplier note as the screen reads it. */
+export function supplierNoteFromBackend(n: BSupplierNote): SupplierNote {
+  return {
+    id: n.id,
+    number: n.number,
+    kind: n.kind as SupplierNoteKind,
+    business_date: n.business_date,
+    supplier_id: n.supplier_id,
+    supplier_name: n.supplier_name,
+    reason: n.reason,
+    total: n.total,
+    lines: n.lines.map((l) => ({
+      line_no: l.line_no,
+      owed_entry_id: l.owed_entry_id ?? null,
+      invoice_no: l.invoice_no ?? null,
+      description: l.description,
+      gl_account_id: l.gl_account_id,
+      gl_account_code: l.gl_account_code,
+      amount: l.amount,
+    })),
+    journal_number: n.journal_number ?? null,
   };
 }

@@ -5,11 +5,13 @@
   import { formatDate, formatMoney } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
+  import { session } from '../../lib/session/session.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import { supplierCardKeys } from './card.keys';
+  import SupplierNoteDialog from './SupplierNoteDialog.svelte';
   import { SupplierCardState } from './card.state.svelte';
 
   let { tab }: ScreenProps = $props();
@@ -17,6 +19,8 @@
   const supplierId = Number(params.id ?? 0);
   const vm = new SupplierCardState(supplierId);
   const card = $derived(vm.card);
+  const canNote = $derived(session.can('payables.adjust'));
+  let noteOpen = $state(false);
 
   onMount(() => void vm.load());
 
@@ -25,10 +29,25 @@
       'screen',
       supplierCardKeys({
         refresh: () => void vm.load(),
+        note: () => openNote(),
         print: () => toasts.show(t('catalog.printLater'), 'info'),
       }),
     ),
   );
+
+  function openNote(): void {
+    if (!canNote) {
+      toasts.show(t('menu.noAccess'), 'warning');
+      return;
+    }
+    noteOpen = true;
+  }
+
+  function notePosted(number: string): void {
+    noteOpen = false;
+    toasts.show(t('sup.note.saved', { number }), 'success');
+    void vm.load();
+  }
 
   async function openGrn(id: number | null, number: string): Promise<void> {
     if (id === null) return;
@@ -62,6 +81,9 @@
       </p>
     </div>
     <div class="actions">
+      {#if canNote}
+        <button class="btn" onclick={openNote}>{t('sup.note.open')} <kbd>Alt+N</kbd></button>
+      {/if}
       <button class="btn" onclick={() => void vm.load()}>
         {t('common.refresh')} <kbd>F5</kbd>
       </button>
@@ -206,6 +228,15 @@
     <p class="muted">{t('common.loading')}</p>
   {/if}
 </section>
+
+{#if noteOpen && card}
+  <SupplierNoteDialog
+    {supplierId}
+    openItems={card.open_items}
+    onclose={() => (noteOpen = false)}
+    onposted={(note) => notePosted(note.number)}
+  />
+{/if}
 
 <style>
   .card {

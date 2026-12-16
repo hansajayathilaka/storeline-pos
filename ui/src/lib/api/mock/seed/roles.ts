@@ -28,6 +28,7 @@ const MATRIX: [string, string, string][] = [
   ['customers.create', 'OMCA', 'Quick-create customers (limited edit right)'],
   ['receivables.receipt', 'OMCA', 'Customer receipts'],
   ['receivables.adjust', 'OMA', 'Receivable adjustments'],
+  ['receivables.write_off', 'OM', 'Write off small customer balances'],
   ['cheques.manage', 'OMA', 'Deposit, clear and return cheques'],
   ['suppliers.edit', 'OMSA', 'Edit suppliers'],
   ['payables.payment', 'OMA', 'Supplier payments'],

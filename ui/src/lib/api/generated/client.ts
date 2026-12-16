@@ -29,6 +29,7 @@ export function createClient(t: CommandTransport) {
     },
     ar: {
       applyCredits: bind(t, 'ar_apply_credits'),
+      writeOff: bind(t, 'ar_write_off'),
       openItems: bind(t, 'ar_open_items'),
       ledger: bind(t, 'ar_ledger'),
       statement: bind(t, 'ar_statement'),
@@ -114,6 +115,9 @@ export function createClient(t: CommandTransport) {
     company: {
       get: bind(t, 'company_get'),
       update: bind(t, 'company_update'),
+    },
+    customer: {
+      notePost: bind(t, 'customer_note_post'),
     },
     customers: {
       search: bind(t, 'customers_search'),

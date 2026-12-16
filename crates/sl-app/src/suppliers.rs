@@ -1,5 +1,4 @@
-//! F12 supplier master: search, get, create, update, deactivate and card.
-//! Balance and open items are `0`/empty until M5.
+//! F12 supplier master: search, get, create, update, deactivate and card (F12-FR-002).
 
 use crate::app::{App, Diff, idempotent};
 use crate::auth::require_text;
@@ -8,13 +7,14 @@ use crate::error::{AppError, AppResult};
 use crate::ports::{SupplierPatch, SupplierRow};
 use serde_json::json;
 use sl_contract::dto::{
-    Supplier, SupplierCard, SupplierCreateRequest, SupplierCreateResponse, SupplierIdRequest,
-    SupplierSearchRequest, SupplierSearchResponse, SupplierUpdateRequest, SupplierUpdateResponse,
-    Warning,
+    LedgerEntry, OpenItem, Supplier, SupplierCard, SupplierCreateRequest, SupplierCreateResponse,
+    SupplierIdRequest, SupplierSearchRequest, SupplierSearchResponse, SupplierUpdateRequest,
+    SupplierUpdateResponse, Warning,
 };
-use sl_contract::permissions::SUPPLIERS_EDIT;
+use sl_contract::permissions::{PAYABLES_ADJUST, PAYABLES_PAYMENT, SUPPLIERS_EDIT};
 use sl_domain::code::{BusinessCode, CodeKind};
-use std::collections::BTreeMap;
+use sl_domain::date::DateYmd;
+use std::collections::{BTreeMap, BTreeSet};
 
 const SEARCH_LIMIT: usize = 50;
 const DUP_SUPPLIER: &str = "DUPLICATE_SUPPLIER";
@@ -291,17 +291,117 @@ impl App {
         })
     }
 
+    /// F12-FR-002 `suppliers_card`: the balance, overdue and open invoices as at today, the
+    /// ledger (its last 100 lines), the last GRN and payment, and the items supplied. The
+    /// balances are a payables view: needs `payables.payment` or `payables.adjust` (F13).
     pub fn suppliers_card(&self, ctx: &Ctx, req: SupplierIdRequest) -> AppResult<SupplierCard> {
-        self.authorize(ctx, None)?;
-        let row = self
-            .read(|tx| tx.suppliers().get(req.id))?
-            .ok_or_else(|| AppError::not_found("Supplier not found"))?;
-        Ok(SupplierCard {
-            supplier: to_dto(&row),
-            balance: 0,
-            open_items: Vec::new(),
-            ledger: Vec::new(),
+        self.authorize_any(ctx, &[PAYABLES_PAYMENT, PAYABLES_ADJUST])?;
+        let today = self.clock.now().colombo_date();
+        let as_of = today.format();
+        self.read(|tx| {
+            let row = tx
+                .suppliers()
+                .get(req.id)?
+                .ok_or_else(|| AppError::not_found("Supplier not found"))?;
+            let balance = tx.payables().supplier_balance(req.id)?;
+            let entries = tx.payables().supplier_items(req.id)?;
+            // A reversed GRN's rows net to zero and are not open (the F13 rule, as in
+            // `supplier_payables_get`).
+            let reversed: BTreeSet<i64> = entries
+                .iter()
+                .filter(|e| e.doc_type == "GRN_REVERSAL")
+                .map(|e| e.doc_id)
+                .collect();
+            let mut open_items = Vec::new();
+            let mut overdue = 0i64;
+            for e in &entries {
+                let live = match e.doc_type.as_str() {
+                    "GRN_REVERSAL" => false,
+                    "GRN" | "GRN_EXTRA_COST" => !reversed.contains(&e.doc_id),
+                    _ => true,
+                };
+                let open = crate::payables::open_of(e);
+                if !live || open == 0 {
+                    continue;
+                }
+                let due = e.due_date.as_deref().and_then(|d| DateYmd::parse(d).ok());
+                if e.amount > 0 && due.is_some_and(|d| today.is_after(d)) {
+                    overdue += open;
+                }
+                open_items.push(OpenItem {
+                    id: e.id,
+                    doc_no: e.doc_no.clone(),
+                    doc_date: e.business_date.clone(),
+                    due_date: e.due_date.clone(),
+                    original_amount: e.amount,
+                    open_amount: open,
+                    status: crate::payables::item_status(e.amount, open).to_string(),
+                });
+            }
+            // The supplier ledger's sides (as `ap_ledger`): an owed amount is a credit, a settled
+            // amount a debit.
+            let mut running = 0i64;
+            let mut ledger: Vec<LedgerEntry> = entries
+                .iter()
+                .map(|e| {
+                    running += e.amount;
+                    LedgerEntry {
+                        id: e.id,
+                        description: ap_doc_text(&e.doc_type).to_string(),
+                        business_date: e.business_date.clone(),
+                        doc_no: e.doc_no.clone(),
+                        debit: (-e.amount).max(0),
+                        credit: e.amount.max(0),
+                        balance: running,
+                    }
+                })
+                .collect();
+            let skip = ledger
+                .len()
+                .saturating_sub(crate::customers::CARD_LEDGER_LINES);
+            ledger.drain(..skip);
+            let last_grn = tx
+                .payables()
+                .supplier_last_grn(req.id)?
+                .map(crate::customers::card_document_of);
+            let last_payment = tx
+                .payables()
+                .supplier_last_payment(req.id)?
+                .map(crate::customers::card_document_of);
+            let items_supplied = tx
+                .payables()
+                .supplier_items_supplied(req.id, crate::customers::CARD_ITEMS)?
+                .into_iter()
+                .map(crate::customers::card_item_of)
+                .collect();
+            Ok(SupplierCard {
+                supplier: to_dto(&row),
+                balance,
+                overdue,
+                as_of,
+                open_items,
+                ledger,
+                last_grn,
+                last_payment,
+                items_supplied,
+            })
         })
+    }
+}
+
+/// The words a supplier ledger line shows for a payables entry type (F12-FR-010).
+pub(crate) fn ap_doc_text(doc_type: &str) -> &'static str {
+    match doc_type {
+        "GRN" => "Goods received",
+        "GRN_EXTRA_COST" => "GRN extra cost",
+        "GRN_REVERSAL" => "GRN reversed",
+        "PURCHASE_RETURN" => "Purchase return",
+        "SUPPLIER_BILL" => "Supplier bill",
+        "SUPPLIER_DEBIT_NOTE" => "Debit note",
+        "SUPPLIER_CREDIT_NOTE" => "Credit note",
+        "SUPPLIER_PAYMENT" => "Payment",
+        "SUPPLIER_PAYMENT_VOID" => "Payment reversed",
+        _ => "Entry",
     }
 }
 

@@ -22,6 +22,9 @@ import type {
   ItemsUpdateRequest,
 } from '../contract/inventory';
 import type {
+  ArEntry,
+  ArOpenItem,
+  CardItem,
   CommissionEntry,
   CommissionPaymentView,
   CommissionTierSettlementView,
@@ -39,6 +42,7 @@ type BCustomer = BackendResponse<'customers_get'>;
 type BCustomerCard = BackendResponse<'customers_card'>;
 type BSupplier = BackendResponse<'suppliers_get'>;
 type BSupplierCard = BackendResponse<'suppliers_card'>;
+type BCardItem = BackendResponse<'customers_card'>['items_bought'][number];
 type BMechanic = BackendResponse<'mechanics_get'>;
 type BMechanicCard = BackendResponse<'mechanics_card'>;
 type BStatement = BackendResponse<'commission_statement'>;
@@ -245,17 +249,61 @@ export function customerFromBackend(c: BCustomer | BCustomerCard['customer']): C
   };
 }
 
-export function customerCardFromBackend(c: BCustomerCard): CustomerCard {
+/** A card item as the screen reads it (F10-FR-004, F12-FR-002). */
+export function cardItemFromBackend(i: BCardItem): CardItem {
+  return {
+    item_id: i.item_id,
+    code: i.item_code,
+    description: i.description,
+    qty: i.qty,
+    last_unit_price: i.last_unit_price,
+    last_date: i.last_date,
+    times: i.times,
+  };
+}
+
+/**
+ * The customer card: the backend's figures (balance, overdue, credit available, the last invoice and
+ * receipt, the cheques held and the items bought). The open items and the ledger come from the
+ * receivables reads, which carry the document types the screen shows (see routes.ts).
+ */
+export function customerCardFromBackend(
+  c: BCustomerCard,
+  parts: { openItems: ArOpenItem[]; ledger: ArEntry[] },
+): CustomerCard {
   return {
     customer: customerFromBackend(c.customer),
     credit_available: c.credit_available,
     open_total: c.balance,
     overdue_total: c.overdue,
-    // The backend returns no open items or ledger rows before M5.
-    open_items: [],
-    ledger: [],
-    last_invoice: null,
-    last_receipt: null,
+    as_of: c.as_of,
+    open_items: parts.openItems,
+    ledger: parts.ledger,
+    last_invoice: c.last_invoice
+      ? {
+          id: c.last_invoice.id,
+          number: c.last_invoice.number,
+          business_date: c.last_invoice.business_date,
+          net_total: c.last_invoice.total,
+        }
+      : null,
+    last_receipt: c.last_receipt
+      ? {
+          number: c.last_receipt.number,
+          business_date: c.last_receipt.business_date,
+          total: c.last_receipt.total,
+        }
+      : null,
+    cheques_held: c.cheques_held.map((h) => ({
+      id: h.id,
+      cheque_no: h.cheque_no,
+      bank_name: h.bank_name,
+      cheque_date: h.cheque_date,
+      amount: h.amount,
+      status: h.status,
+    })),
+    cheques_held_total: c.cheques_held_total,
+    items_bought: c.items_bought.map(cardItemFromBackend),
   };
 }
 
@@ -311,16 +359,26 @@ export function supplierFromBackend(s: BSupplier): Supplier {
   };
 }
 
+/**
+ * The supplier card's master and balance figures, the last payment and the items supplied. The open
+ * items, the ledger, the overdue total and the last GRN come from the payables reads (routes.ts).
+ */
 export function supplierCardFromBackend(c: BSupplierCard): SupplierCard {
   return {
     supplier: supplierFromBackend(c.supplier),
     open_total: c.balance,
-    overdue_total: 0,
+    overdue_total: c.overdue,
     open_items: [],
     ledger: [],
     last_grn: null,
-    last_payment: null,
-    items_supplied: [],
+    last_payment: c.last_payment
+      ? {
+          number: c.last_payment.number,
+          business_date: c.last_payment.business_date,
+          total: c.last_payment.total,
+        }
+      : null,
+    items_supplied: c.items_supplied.map(cardItemFromBackend),
   };
 }
 

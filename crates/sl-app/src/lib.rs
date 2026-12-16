@@ -21,6 +21,7 @@ pub mod cheques;
 pub mod commission;
 pub mod company;
 pub mod ctx;
+mod customer_notes;
 pub mod customers;
 mod documents;
 pub mod error;

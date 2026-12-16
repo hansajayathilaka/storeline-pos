@@ -2763,6 +2763,107 @@ pub trait ReceivablesRepo {
     fn receipt_tenders(&self, receipt_id: i64) -> AppResult<Vec<ReceiptTenderRow>>;
     /// The allocations a receipt made (source RECEIPT), oldest first.
     fn receipt_allocations(&self, receipt_id: i64) -> AppResult<Vec<ArAllocationRow>>;
+
+    /// The newest posted invoice of a customer (customer card, F10-FR-004).
+    fn last_posted_invoice(&self, customer_id: i64) -> AppResult<Option<CardDocRow>>;
+    /// The newest posted receipt of a customer (customer card, F10-FR-004).
+    fn last_posted_receipt(&self, customer_id: i64) -> AppResult<Option<CardDocRow>>;
+    /// The items a customer has bought on posted invoices, most recent first.
+    fn customer_items_bought(&self, customer_id: i64, limit: i64) -> AppResult<Vec<CardItemRow>>;
+
+    /// Insert a customer note header (F10-FR-030). The ledger and journal links are set
+    /// later, in the same transaction, by [`ReceivablesRepo::save_customer_note`].
+    fn insert_customer_note(&self, n: &NewCustomerNote<'_>) -> AppResult<i64>;
+    fn customer_note(&self, id: i64) -> AppResult<Option<CustomerNoteRow>>;
+    /// Save the header's ledger and journal links (set once) and the print count.
+    fn save_customer_note(&self, n: &CustomerNoteRow) -> AppResult<()>;
+    fn insert_customer_note_line(
+        &self,
+        note_id: i64,
+        l: &NewCustomerNoteLine<'_>,
+    ) -> AppResult<i64>;
+    fn customer_note_lines(&self, note_id: i64) -> AppResult<Vec<CustomerNoteLineRow>>;
+    /// Σ of the allocations a customer note made (source CUSTOMER_NOTE).
+    fn customer_note_allocated(&self, note_id: i64) -> AppResult<i64>;
+}
+
+/// A document a card points at (customer or supplier card): number, date and total.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardDocRow {
+    pub id: i64,
+    pub number: String,
+    pub business_date: String,
+    pub total: i64,
+}
+
+/// An item summarised on a card: quantity, the last price and date, and the number of
+/// documents it appears on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardItemRow {
+    pub item_id: i64,
+    pub item_code: String,
+    pub description: String,
+    pub qty: i64,
+    pub last_unit_price: i64,
+    pub last_date: String,
+    pub times: i64,
+}
+
+/// A customer note header to insert (`customer_notes`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewCustomerNote<'a> {
+    pub number: &'a str,
+    pub kind: &'a str,
+    pub source: &'a str,
+    pub business_date: &'a str,
+    pub customer_id: i64,
+    pub customer_name: &'a str,
+    pub reason: &'a str,
+    pub total: i64,
+    pub client_request_id: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// A customer note header (`customer_notes`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomerNoteRow {
+    pub id: i64,
+    pub number: String,
+    pub kind: String,
+    pub source: String,
+    pub business_date: String,
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub reason: String,
+    pub total: i64,
+    pub ar_entry_id: Option<i64>,
+    pub journal_entry_id: Option<i64>,
+    pub client_request_id: String,
+    pub printed_count: i64,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewCustomerNoteLine<'a> {
+    pub line_no: i64,
+    pub debit_entry_id: Option<i64>,
+    pub description: &'a str,
+    pub gl_account_id: i64,
+    pub amount: i64,
+}
+
+/// A customer note line with the invoice number it settles and the account code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomerNoteLineRow {
+    pub line_no: i64,
+    pub debit_entry_id: Option<i64>,
+    pub doc_no: Option<String>,
+    pub description: String,
+    pub gl_account_id: i64,
+    pub gl_account_code: String,
+    pub amount: i64,
 }
 
 // ── F11 cheques, bank deposits and cheque history (slice 14) ──────────────────
@@ -3184,6 +3285,12 @@ pub trait PayablesRepo {
     fn save_note(&self, n: &SupplierNoteRow) -> AppResult<()>;
     fn insert_note_line(&self, note_id: i64, l: &NewSupplierLine<'_>) -> AppResult<i64>;
     fn note_lines(&self, note_id: i64) -> AppResult<Vec<SupplierNoteLineRow>>;
+    /// The newest posted GRN of a supplier (supplier card, F12-FR-002).
+    fn supplier_last_grn(&self, supplier_id: i64) -> AppResult<Option<CardDocRow>>;
+    /// The newest posted payment of a supplier (supplier card, F12-FR-002).
+    fn supplier_last_payment(&self, supplier_id: i64) -> AppResult<Option<CardDocRow>>;
+    /// The items a supplier has supplied on posted GRNs, most recent first.
+    fn supplier_items_supplied(&self, supplier_id: i64, limit: i64) -> AppResult<Vec<CardItemRow>>;
 }
 
 // ── Commission (F15) ──────────────────────────────────────────────────────────

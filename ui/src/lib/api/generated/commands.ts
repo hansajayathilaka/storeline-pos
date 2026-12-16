@@ -28,6 +28,8 @@ import type { ArOpenItemsRequest } from './ArOpenItemsRequest';
 import type { ArOpenItemsResponse } from './ArOpenItemsResponse';
 import type { ArStatementRequest } from './ArStatementRequest';
 import type { ArStatementResponse } from './ArStatementResponse';
+import type { ArWriteOffRequest } from './ArWriteOffRequest';
+import type { ArWriteOffResponse } from './ArWriteOffResponse';
 import type { AuditChainReport } from './AuditChainReport';
 import type { AuditPage } from './AuditPage';
 import type { AuditSearchRequest } from './AuditSearchRequest';
@@ -108,6 +110,8 @@ import type { CustomerCard } from './CustomerCard';
 import type { CustomerCreateRequest } from './CustomerCreateRequest';
 import type { CustomerCreateResponse } from './CustomerCreateResponse';
 import type { CustomerIdRequest } from './CustomerIdRequest';
+import type { CustomerNotePostRequest } from './CustomerNotePostRequest';
+import type { CustomerNotePostResponse } from './CustomerNotePostResponse';
 import type { CustomerSearchRequest } from './CustomerSearchRequest';
 import type { CustomerSearchResponse } from './CustomerSearchResponse';
 import type { CustomerUpdateRequest } from './CustomerUpdateRequest';
@@ -563,6 +567,8 @@ export interface Commands {
   receipt_print: { req: ReceiptIdRequest; res: DocumentTextResponse; access: 'SESSION' };
   receipt_reverse: { req: ReceiptReverseRequest; res: ReceiptDetail; access: 'SESSION' };
   ar_apply_credits: { req: ArApplyCreditsRequest; res: ArApplyCreditsResponse; access: 'SESSION' };
+  customer_note_post: { req: CustomerNotePostRequest; res: CustomerNotePostResponse; access: 'SESSION' };
+  ar_write_off: { req: ArWriteOffRequest; res: ArWriteOffResponse; access: 'SESSION' };
   ar_open_items: { req: ArOpenItemsRequest; res: ArOpenItemsResponse; access: 'SESSION' };
   ar_ledger: { req: ArLedgerRequest; res: ArLedgerResponse; access: 'SESSION' };
   ar_statement: { req: ArStatementRequest; res: ArStatementResponse; access: 'SESSION' };
@@ -838,6 +844,8 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   receipt_print: 'SESSION',
   receipt_reverse: 'SESSION',
   ar_apply_credits: 'SESSION',
+  customer_note_post: 'SESSION',
+  ar_write_off: 'SESSION',
   ar_open_items: 'SESSION',
   ar_ledger: 'SESSION',
   ar_statement: 'SESSION',
