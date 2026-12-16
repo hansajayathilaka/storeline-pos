@@ -12,7 +12,6 @@ use crate::inventory::{self, Issue, NegativeGate, Source};
 use crate::ledger::{self, LineAccount, PostEntry, PostLine};
 use crate::number_series::allocate_number;
 use crate::ports::{NewApEntry, NewPurchaseReturn, NewPurchaseReturnLine, PurchaseReturnRow, Tx};
-use crate::purchasing::{money_text, qty_text};
 use sl_contract::ErrorCode;
 use sl_contract::common::Warning;
 use sl_contract::dto::{
@@ -177,7 +176,7 @@ fn line_costs(
     Ok(out)
 }
 
-fn detail(tx: &dyn Tx, id: i64, show: bool) -> AppResult<PurchaseReturnDetail> {
+pub(crate) fn detail(tx: &dyn Tx, id: i64, show: bool) -> AppResult<PurchaseReturnDetail> {
     let row = tx.purchasing().purchase_return(id)?.ok_or_else(not_found)?;
     let lines = tx.purchasing().return_lines(id)?;
     let mut out_lines = Vec::with_capacity(lines.len());
@@ -708,41 +707,10 @@ impl App {
         ctx: &Ctx,
         req: PurchaseReturnIdRequest,
     ) -> AppResult<DocumentTextResponse> {
-        let actor = self.authorize_any(ctx, &[STOCK_RECEIVE, STOCK_VIEW])?;
-        let show = actor.allows(ITEMS_VIEW_COST);
-        self.write(|tx| {
-            let mut row = tx
-                .purchasing()
-                .purchase_return(req.return_id)?
-                .ok_or_else(not_found)?;
-            let d = detail(tx, row.id, show)?;
-            let mut content = format!(
-                "PURCHASE RETURN {}\nDate: {}   Supplier: {}\nReason: {}\n",
-                d.number.clone().unwrap_or_else(|| "(draft)".to_string()),
-                d.business_date,
-                d.supplier_name,
-                d.reason
-            );
-            for l in &d.lines {
-                content.push_str(&format!(
-                    "{:<4} {:<14} {:<30} {:>10}\n",
-                    l.line_no,
-                    l.item_code,
-                    l.item_description.chars().take(30).collect::<String>(),
-                    qty_text(l.qty),
-                ));
-            }
-            if let Some(total) = d.total {
-                content.push_str(&format!("Total: {}\n", money_text(total)));
-            }
-            let copy_no = if row.status == "POSTED" {
-                row.printed_count += 1;
-                tx.purchasing().save_purchase_return(&row)?;
-                row.printed_count
-            } else {
-                1
-            };
-            Ok(DocumentTextResponse { content, copy_no })
-        })
+        self.document_text_print(
+            ctx,
+            sl_contract::dto::DocType::PurchaseReturn,
+            req.return_id,
+        )
     }
 }

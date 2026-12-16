@@ -8,7 +8,7 @@ use sl_app::ports::{
     LabelJobLineRow, LabelJobRow, LabelRepo, LabelTemplatePatch, NewLabelJob, NewLabelJobLine,
     NewLabelTemplate, NewPrintLog, PrintLogRepo,
 };
-use sl_contract::dto::{LabelTemplate, LabelTemplateKind};
+use sl_contract::dto::{LabelTemplate, LabelTemplateKind, PrintLogEntry};
 
 fn layout_value(raw: &str) -> serde_json::Value {
     serde_json::from_str(raw).unwrap_or(serde_json::Value::Null)
@@ -107,8 +107,9 @@ impl LabelRepo for SqlTx<'_> {
         self.conn
             .query_row(
                 "INSERT INTO label_jobs
-                     (created_at, user_id, template_id, source_type, source_id, start_position, total_labels, printer_profile_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id",
+                     (created_at, user_id, template_id, source_type, source_id, start_position, total_labels,
+                      printer_profile_id, requested_start_position)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id",
                 params![
                     job.at,
                     job.user_id,
@@ -117,7 +118,8 @@ impl LabelRepo for SqlTx<'_> {
                     job.source_id,
                     job.start_position,
                     job.total_labels,
-                    job.printer_profile_id
+                    job.printer_profile_id,
+                    job.requested_start_position
                 ],
                 |r| r.get(0),
             )
@@ -144,7 +146,8 @@ impl LabelRepo for SqlTx<'_> {
     fn job(&self, id: i64) -> AppResult<Option<LabelJobRow>> {
         opt(self.conn.query_row(
             "SELECT j.id, j.created_at, j.user_id, j.template_id, t.name, j.source_type, j.source_id,
-                    j.start_position, j.total_labels, j.printed_at, j.printer_profile_id, j.status
+                    j.start_position, j.total_labels, j.printed_at, j.printer_profile_id, j.status,
+                    j.requested_start_position
              FROM label_jobs j JOIN label_templates t ON t.id = j.template_id
              WHERE j.id = ?1",
             [id],
@@ -162,6 +165,7 @@ impl LabelRepo for SqlTx<'_> {
                     printed_at: r.get(9)?,
                     printer_profile_id: r.get(10)?,
                     status: r.get(11)?,
+                    requested_start_position: r.get(12)?,
                 })
             },
         ))
@@ -234,6 +238,43 @@ impl LabelRepo for SqlTx<'_> {
 }
 
 impl PrintLogRepo for SqlTx<'_> {
+    fn list(
+        &self,
+        doc_type: Option<&str>,
+        doc_id: Option<i64>,
+        limit: i64,
+    ) -> AppResult<Vec<PrintLogEntry>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, doc_type, doc_id, template_id, template_version, printer_profile_id,
+                        user_id, copy_no, is_reprint, printed_at, status, error
+                 FROM print_log
+                 WHERE (?1 IS NULL OR doc_type = ?1) AND (?2 IS NULL OR doc_id = ?2)
+                 ORDER BY id DESC LIMIT ?3",
+            )
+            .app()?;
+        stmt.query_map(params![doc_type, doc_id, limit], |r| {
+            Ok(PrintLogEntry {
+                id: r.get(0)?,
+                doc_type: r.get(1)?,
+                doc_id: r.get(2)?,
+                template_id: r.get(3)?,
+                template_version: r.get(4)?,
+                printer_profile_id: r.get(5)?,
+                user_id: r.get(6)?,
+                copy_no: r.get(7)?,
+                is_reprint: r.get(8)?,
+                printed_at: r.get(9)?,
+                status: r.get(10)?,
+                error: r.get(11)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
+    }
+
     fn insert(&self, entry: &NewPrintLog<'_>) -> AppResult<i64> {
         self.conn
             .query_row(

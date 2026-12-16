@@ -1411,25 +1411,7 @@ impl App {
     /// F13-FR-011: the GRN as plain text for printing (the dot-matrix template is F19).
     /// Printing a posted GRN counts a copy.
     pub fn grn_print(&self, ctx: &Ctx, req: GrnIdRequest) -> AppResult<DocumentTextResponse> {
-        let actor = self.authorize_any(ctx, &[STOCK_RECEIVE, STOCK_VIEW])?;
-        let show = actor.allows(ITEMS_VIEW_COST);
-        self.write(|tx| {
-            let mut row = tx.purchasing().grn(req.grn_id)?.ok_or_else(not_found)?;
-            let detail = grn_detail(tx, row.id, show)?;
-            let content = render_grn(&detail);
-            let copy_no = match row.status.as_str() {
-                "DRAFT" => 1,
-                // A reversed GRN prints as REVERSED and is not a counted copy: its
-                // `printed_count` is final (the immutability trigger refuses a change).
-                "REVERSED" => row.printed_count,
-                _ => {
-                    row.printed_count += 1;
-                    tx.purchasing().save_grn(&row)?;
-                    row.printed_count
-                }
-            };
-            Ok(DocumentTextResponse { content, copy_no })
-        })
+        self.document_text_print(ctx, sl_contract::dto::DocType::Grn, req.grn_id)
     }
 
     /// F13 §3.4: GRN lines from `from` to `to` (inclusive), posted and reversed GRNs.
@@ -1502,49 +1484,4 @@ pub(crate) fn pct_text(bp: i64) -> String {
     let sign = if bp < 0 { "-" } else { "" };
     let abs = bp.unsigned_abs();
     format!("{sign}{}.{:02}", abs / 100, abs % 100)
-}
-
-/// The plain-text GRN (F13-FR-011). Costs appear only for `items.view_cost` users.
-fn render_grn(d: &GrnDetail) -> String {
-    let mut out = String::new();
-    let title = d
-        .number
-        .clone()
-        .unwrap_or_else(|| "GRN (draft)".to_string());
-    out.push_str(&format!("GOODS RECEIVED NOTE {title}\n"));
-    if d.status == GrnStatus::Reversed {
-        out.push_str("*** REVERSED ***\n");
-    }
-    out.push_str(&format!(
-        "Date: {}   Supplier: {}\n",
-        d.business_date, d.supplier_name
-    ));
-    out.push_str(&format!("Supplier invoice: {}\n", d.supplier_invoice_no));
-    out.push_str(&format!(
-        "{:<4} {:<14} {:<30} {:>10} {:>12} {:>8}\n",
-        "No", "Code", "Description", "Qty", "Price", "Disc %"
-    ));
-    for l in &d.lines {
-        out.push_str(&format!(
-            "{:<4} {:<14} {:<30} {:>10} {:>12} {:>8}\n",
-            l.line_no,
-            l.item_code,
-            l.item_description.chars().take(30).collect::<String>(),
-            qty_text(l.qty),
-            l.supplier_price.map_or_else(String::new, money_text),
-            l.discount_bp
-                .map_or_else(String::new, |bp| pct_text(i64::from(bp))),
-        ));
-    }
-    // Totals are costs: a copy printed for a user without items.view_cost has none.
-    if let Some(net) = d.totals.net_total {
-        out.push_str(&format!("Net total: {}\n", money_text(net)));
-    }
-    if let Some(extra) = d.totals.extra_cost_total {
-        out.push_str(&format!("Extra costs: {}\n", money_text(extra)));
-    }
-    if let Some(grand) = d.totals.grand_total {
-        out.push_str(&format!("Grand total: {}\n", money_text(grand)));
-    }
-    out
 }

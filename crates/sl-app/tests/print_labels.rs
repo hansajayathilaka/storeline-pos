@@ -183,7 +183,9 @@ fn f02_ac_001_phone_change_shows_on_next_preview() {
             PrintPreviewRequest {
                 doc_type: DocType::Invoice,
                 source: sl_contract::dto::PrintSource::Sample,
+                doc_id: None,
                 template_id: None,
+                printer_kind: None,
             },
         )
         .unwrap();
@@ -645,7 +647,9 @@ fn f19_fr_001_invoice_preview_page_count_follows_the_document() {
             PrintPreviewRequest {
                 doc_type: DocType::Invoice,
                 source: sl_contract::dto::PrintSource::Sample,
+                doc_id: None,
                 template_id: None,
+                printer_kind: None,
             },
         )
         .unwrap();

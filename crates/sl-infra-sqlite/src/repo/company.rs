@@ -4,7 +4,9 @@
 use super::{SqlResultExt, SqlTx, one_row, opt};
 use rusqlite::params;
 use sl_app::error::AppResult;
-use sl_app::ports::{CompanyRepo, PrinterRepo, SeriesRepo, SeriesRow, SettingsRepo};
+use sl_app::ports::{
+    CompanyRepo, NewPrinterProfile, PrinterRepo, SeriesRepo, SeriesRow, SettingsRepo,
+};
 use sl_contract::dto::{CompanyProfile, DocumentPrinterMapEntry, PrinterKind, PrinterProfile};
 
 impl CompanyRepo for SqlTx<'_> {
@@ -159,37 +161,101 @@ impl SeriesRepo for SqlTx<'_> {
     }
 }
 
+const PROFILE_COLS: &str = "p.id, p.name, p.kind, p.os_printer_name, p.columns, p.lines_per_page,
+        p.condensed, p.cut_paper, p.drawer_kick, p.is_active,
+        EXISTS (SELECT 1 FROM document_printer_map m
+                WHERE m.printer_profile_id = p.id AND m.user_id IS NULL)";
+
+fn profile_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<PrinterProfile> {
+    let kind: String = r.get(2)?;
+    Ok(PrinterProfile {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        kind: PrinterKind::parse(&kind).unwrap_or(PrinterKind::Pdf),
+        os_printer_name: r.get(3)?,
+        columns: r.get(4)?,
+        lines_per_page: r.get(5)?,
+        condensed: r.get(6)?,
+        cut_paper: r.get(7)?,
+        drawer_kick: r.get(8)?,
+        is_active: r.get(9)?,
+        is_default: r.get(10)?,
+    })
+}
+
 impl PrinterRepo for SqlTx<'_> {
     fn profiles(&self) -> AppResult<Vec<PrinterProfile>> {
         let mut stmt = self
             .conn
-            .prepare(
-                "SELECT p.id, p.name, p.kind, p.os_printer_name, p.columns, p.lines_per_page,
-                        p.condensed, p.cut_paper, p.drawer_kick, p.is_active,
-                        EXISTS (SELECT 1 FROM document_printer_map m
-                                WHERE m.printer_profile_id = p.id AND m.user_id IS NULL)
-                 FROM printer_profiles p ORDER BY p.name",
+            .prepare(&format!(
+                "SELECT {PROFILE_COLS} FROM printer_profiles p ORDER BY p.name"
+            ))
+            .app()?;
+        stmt.query_map([], profile_row)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()
+    }
+
+    fn profile(&self, id: i64) -> AppResult<Option<PrinterProfile>> {
+        opt(self.conn.query_row(
+            &format!("SELECT {PROFILE_COLS} FROM printer_profiles p WHERE p.id = ?1"),
+            [id],
+            profile_row,
+        ))
+    }
+
+    fn insert_profile(&self, p: &NewPrinterProfile<'_>) -> AppResult<i64> {
+        self.conn
+            .query_row(
+                "INSERT INTO printer_profiles
+                     (name, kind, os_printer_name, columns, lines_per_page, condensed, cut_paper,
+                      drawer_kick, is_active, created_at, created_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) RETURNING id",
+                params![
+                    p.name,
+                    p.kind,
+                    p.os_printer_name,
+                    p.columns,
+                    p.lines_per_page,
+                    p.condensed,
+                    p.cut_paper,
+                    p.drawer_kick,
+                    p.is_active,
+                    p.at,
+                    p.by
+                ],
+                |r| r.get(0),
+            )
+            .app()
+    }
+
+    fn update_profile(&self, id: i64, p: &NewPrinterProfile<'_>) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE printer_profiles SET
+                     name = ?2, kind = ?3, os_printer_name = ?4, columns = ?5, lines_per_page = ?6,
+                     condensed = ?7, cut_paper = ?8, drawer_kick = ?9, is_active = ?10,
+                     updated_at = ?11, updated_by = ?12, row_version = row_version + 1
+                 WHERE id = ?1",
+                params![
+                    id,
+                    p.name,
+                    p.kind,
+                    p.os_printer_name,
+                    p.columns,
+                    p.lines_per_page,
+                    p.condensed,
+                    p.cut_paper,
+                    p.drawer_kick,
+                    p.is_active,
+                    p.at,
+                    p.by
+                ],
             )
             .app()?;
-        stmt.query_map([], |r| {
-            let kind: String = r.get(2)?;
-            Ok(PrinterProfile {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                kind: PrinterKind::parse(&kind).unwrap_or(PrinterKind::Pdf),
-                os_printer_name: r.get(3)?,
-                columns: r.get(4)?,
-                lines_per_page: r.get(5)?,
-                condensed: r.get(6)?,
-                cut_paper: r.get(7)?,
-                drawer_kick: r.get(8)?,
-                is_active: r.get(9)?,
-                is_default: r.get(10)?,
-            })
-        })
-        .app()?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .app()
+        one_row(n, "Printer profile")
     }
 
     fn document_map(&self) -> AppResult<Vec<DocumentPrinterMapEntry>> {
@@ -200,16 +266,57 @@ impl PrinterRepo for SqlTx<'_> {
                  FROM document_printer_map ORDER BY doc_type, user_id",
             )
             .app()?;
-        stmt.query_map([], |r| {
-            Ok(DocumentPrinterMapEntry {
-                doc_type: r.get(0)?,
-                user_id: r.get(1)?,
-                printer_profile_id: r.get(2)?,
-                copies: r.get(3)?,
-            })
-        })
-        .app()?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .app()
+        stmt.query_map([], map_row)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()
     }
+
+    fn map_entry(
+        &self,
+        doc_type: &str,
+        user_id: Option<i64>,
+    ) -> AppResult<Option<DocumentPrinterMapEntry>> {
+        opt(self.conn.query_row(
+            "SELECT doc_type, user_id, printer_profile_id, copies
+             FROM document_printer_map
+             WHERE doc_type = ?1 AND user_id IS ?2",
+            params![doc_type, user_id],
+            map_row,
+        ))
+    }
+
+    fn set_map(
+        &self,
+        doc_type: &str,
+        user_id: Option<i64>,
+        printer_profile_id: Option<i64>,
+        copies: i64,
+    ) -> AppResult<()> {
+        self.conn
+            .execute(
+                "DELETE FROM document_printer_map WHERE doc_type = ?1 AND user_id IS ?2",
+                params![doc_type, user_id],
+            )
+            .app()?;
+        if let Some(profile) = printer_profile_id {
+            self.conn
+                .execute(
+                    "INSERT INTO document_printer_map (doc_type, user_id, printer_profile_id, copies)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![doc_type, user_id, profile, copies],
+                )
+                .app()?;
+        }
+        Ok(())
+    }
+}
+
+fn map_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<DocumentPrinterMapEntry> {
+    Ok(DocumentPrinterMapEntry {
+        doc_type: r.get(0)?,
+        user_id: r.get(1)?,
+        printer_profile_id: r.get(2)?,
+        copies: r.get(3)?,
+    })
 }

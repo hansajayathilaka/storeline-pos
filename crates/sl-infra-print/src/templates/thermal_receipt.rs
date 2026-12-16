@@ -38,6 +38,11 @@ pub fn render(header: &CompanyHeader, receipt: &ThermalReceiptView, width: usize
         p.line(&format!("Customer: {}", receipt.customer_name));
     }
     p.line(&rule(width));
+    if receipt.copy_no > 1 {
+        p.align(1);
+        p.line(&format!("COPY {}", receipt.copy_no));
+        p.align(0);
+    }
 
     for line in &receipt.lines {
         let desc = pad_right(&line.description, width.saturating_sub(16));

@@ -18,8 +18,8 @@ use crate::inventory::{self, Issue, NegativeGate, Source};
 use crate::ledger::{self, LineAccount, PostLine, auto_narration};
 use crate::number_series::allocate_number;
 use crate::ports::{
-    ItemRow, NewArAllocation, NewArEntry, NewCheque, NewPrintLog, NewSalesInvoice, NewSalesLine,
-    NewSalesTender, SalesInvoiceRow, SalesLineRow, SalesRepo, SalesSearch, SalesTenderRow, Tx,
+    ItemRow, NewArAllocation, NewArEntry, NewCheque, NewSalesInvoice, NewSalesLine, NewSalesTender,
+    SalesInvoiceRow, SalesLineRow, SalesRepo, SalesSearch, SalesTenderRow, Tx,
 };
 use sl_contract::ErrorCode;
 use sl_contract::common::{FieldError, Warning};
@@ -490,7 +490,11 @@ fn summary_of(tx: &dyn Tx, row: &SalesInvoiceRow) -> AppResult<SalesInvoiceSumma
     })
 }
 
-fn detail_of(tx: &dyn Tx, row: &SalesInvoiceRow, show_cost: bool) -> AppResult<SalesInvoiceDetail> {
+pub(crate) fn detail_of(
+    tx: &dyn Tx,
+    row: &SalesInvoiceRow,
+    show_cost: bool,
+) -> AppResult<SalesInvoiceDetail> {
     let repo: &dyn SalesRepo = tx.sales();
     let customer_code = match row.customer_id {
         Some(id) => tx.customers().get(id)?.map(|c| c.code),
@@ -575,83 +579,6 @@ fn detail_of(tx: &dyn Tx, row: &SalesInvoiceRow, show_cost: bool) -> AppResult<S
 }
 
 /// Plain-text invoice for printing (F19 layout is a later slice).
-fn render_invoice(company: &str, d: &SalesInvoiceDetail, copy_no: i64) -> String {
-    let mut out = String::new();
-    let money = |c: i64| format!("{}.{:02}", c / 100, (c % 100).abs());
-    let qty = |q: i64| format!("{}.{:03}", q / 1000, (q % 1000).abs());
-    out.push_str(&format!("{company}\n"));
-    out.push_str(&format!(
-        "INVOICE {}   {}\n",
-        d.number.clone().unwrap_or_default(),
-        d.business_date
-    ));
-    if d.status == SalesInvoiceStatus::Void {
-        out.push_str("*** VOID ***\n");
-    } else if copy_no > 1 {
-        out.push_str(&format!("*** COPY {copy_no} ***\n"));
-    }
-    let customer = d
-        .customer_name
-        .clone()
-        .or_else(|| d.customer_code.clone())
-        .unwrap_or_else(|| "Walk-in".to_string());
-    out.push_str(&format!("Customer: {customer}\n"));
-    if let Some(p) = &d.customer_phone {
-        out.push_str(&format!("Phone: {p}\n"));
-    }
-    out.push_str(&format!("Salesperson: {}\n", d.salesperson_name));
-    out.push_str("----------------------------------------\n");
-    for l in &d.lines {
-        out.push_str(&format!(
-            "{:<14} {:<20} {:>8} {:>10} {:>12}\n",
-            l.item_code,
-            l.description.chars().take(20).collect::<String>(),
-            qty(l.qty),
-            money(l.net_unit_price),
-            money(l.amount)
-        ));
-        if l.discount_amount > 0 {
-            out.push_str(&format!(
-                "   discount {} per unit\n",
-                money(l.discount_amount)
-            ));
-        }
-    }
-    out.push_str("----------------------------------------\n");
-    out.push_str(&format!("{:>32} {:>10}\n", "Gross", money(d.gross)));
-    if d.line_discount_total > 0 {
-        out.push_str(&format!(
-            "{:>32} {:>10}\n",
-            "Line discounts",
-            money(d.line_discount_total)
-        ));
-    }
-    if d.invoice_discount > 0 {
-        out.push_str(&format!(
-            "{:>32} {:>10}\n",
-            "Invoice discount",
-            money(d.invoice_discount)
-        ));
-    }
-    if d.rounding != 0 {
-        out.push_str(&format!("{:>32} {:>10}\n", "Rounding", money(d.rounding)));
-    }
-    out.push_str(&format!("{:>32} {:>10}\n", "NET TOTAL", money(d.net_total)));
-    for t in &d.tenders {
-        let label = match t.kind {
-            SalesTenderKind::Cash => "Cash",
-            SalesTenderKind::Cheque => "Cheque",
-            SalesTenderKind::Card => "Card / transfer",
-            SalesTenderKind::OnAccount => "On account",
-        };
-        out.push_str(&format!("{:>32} {:>10}\n", label, money(t.amount)));
-    }
-    if d.change_given > 0 {
-        out.push_str(&format!("{:>32} {:>10}\n", "Change", money(d.change_given)));
-    }
-    out
-}
-
 /// Refresh the header totals from the stored lines and the discount and tenders.
 fn header_with_totals(inv: &mut SalesInvoiceRow, check: &Check) {
     let t = &check.totals;
@@ -1222,46 +1149,7 @@ impl App {
         ctx: &Ctx,
         req: SalesInvoiceIdRequest,
     ) -> AppResult<DocumentTextResponse> {
-        let actor = self.authorize_any(ctx, &[SALES_REPRINT, SALES_INVOICE_CREATE])?;
-        let at = self.now_iso();
-        let company = self
-            .read(|tx| tx.company().get())?
-            .map(|c| c.business_name)
-            .unwrap_or_default();
-        self.write(|tx| {
-            let repo: &dyn SalesRepo = tx.sales();
-            let mut inv = repo
-                .invoice(req.invoice_id)?
-                .ok_or_else(|| AppError::not_found("Invoice not found"))?;
-            if inv.status == "DRAFT" {
-                return Err(AppError::conflict("Only a posted invoice can be printed"));
-            }
-            let copy_no = if inv.status == "POSTED" {
-                inv.printed_count += 1;
-                repo.save_invoice(&inv)?;
-                inv.printed_count
-            } else {
-                inv.printed_count
-            };
-            let detail = detail_of(tx, &inv, actor.allows(ITEMS_VIEW_COST))?;
-            tx.print_log().insert(&NewPrintLog {
-                doc_type: "SALES_INVOICE",
-                doc_id: Some(inv.id),
-                template_id: None,
-                template_version: None,
-                printer_profile_id: None,
-                user_id: actor.user_id,
-                copy_no,
-                is_reprint: copy_no > 1,
-                at: &at,
-                status: "OK",
-                error: None,
-            })?;
-            Ok(DocumentTextResponse {
-                content: render_invoice(&company, &detail, copy_no),
-                copy_no,
-            })
-        })
+        self.document_text_print(ctx, sl_contract::dto::DocType::Invoice, req.invoice_id)
     }
 
     /// F06-FR-040: per salesperson, cash, credit, cheques and card for a day. Returns

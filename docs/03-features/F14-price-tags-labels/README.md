@@ -32,7 +32,7 @@ Label job (source, grid of item/qty, template, start position) · Template edito
 
 ## 6. Data
 `label_templates` (id, name, kind DOT_MATRIX/A4_SHEET/THERMAL, layout_json, version, is_builtin, is_default, is_active)
-`label_jobs` (id, created_at, user_id, template_id, source_type, source_id, start_position, total_labels, printed_at, printer_profile_id, status DRAFT/PRINTED/FAILED)
+`label_jobs` (id, created_at, user_id, template_id, source_type, source_id, start_position, total_labels, printed_at, printer_profile_id, status DRAFT/PRINTED/FAILED, requested_start_position)
 `label_job_lines` (job_id, line_no, item_id, qty, printed_values_json)
 `label_sheet_state` (template_id PK, next_position)
 
@@ -53,3 +53,11 @@ Label job (source, grid of item/qty, template, start position) · Template edito
 - F14-AC-005 A dot-matrix job of 10 tags starting at position 50 on a 55-position sheet prints 6 tags on sheet 1 and 4 on sheet 2; the next job starts at position 5.
 - F14-AC-006 An A4 job starting at position 13 leaves the first 12 cells empty; one starting at 23 of 24 continues on a second page.
 - F14-AC-007 If the printer output fails, the job stays unprinted and the next free position does not change.
+
+## 9. Implementation status (slice 15)
+- Built: migration `0025_documents_print_labels.sql` adds `label_jobs.requested_start_position` (the start position given when the job is made; NULL uses the sheet state at print time, F14-FR-004).
+- `labels_job_from_grn` (F14-FR-001): from a posted GRN only. Each GRN line defaults to its label quantity; optional per-line overrides (0 leaves a line out). The GRN is read, never changed. A draft GRN is refused. Quantity caps apply: at most 1,000 per line and 5,000 per job (F14-FR-009).
+- Printing uses the shared F19 pipeline: a job prints once, a failed delivery changes nothing and is logged as `FAILED` (F14-FR-011). Requested start positions are checked against the sheet (F14-FR-004).
+- Tests: `sl-app/tests/documents_print.rs` (`f14_fr_001_*`, `f14_fr_004_*`, `f14_fr_006_*`, `f14_fr_009_*`) and the existing `sl-app/tests/print_labels.rs` and goldens (F14-AC-001..007 remain green).
+- Deferred: label jobs from a stock count (F14-FR-001) and from the price change report (F14-FR-001), which need those sources built first; the template editor screen; F14-FR-008 decode helper screen (backend `labels_decode` only).
+

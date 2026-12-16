@@ -6,8 +6,8 @@
 
 use crate::error::AppResult;
 use sl_contract::dto::{
-    AuditEntry, AuditFilter, CompanyProfile, DocumentPrinterMapEntry, LabelTemplate,
-    PrinterProfile, RefEntry, RefKind, RefUsage,
+    AuditEntry, AuditFilter, CompanyProfile, DocumentPrinterMapEntry, DocumentTemplate,
+    LabelTemplate, PrintLogEntry, PrinterProfile, RefEntry, RefKind, RefUsage,
 };
 use sl_domain::date::{DateYmd, Timestamp};
 
@@ -80,6 +80,7 @@ pub trait Tx {
     fn stock(&self) -> &dyn StockRepo;
     fn labels(&self) -> &dyn LabelRepo;
     fn print_log(&self) -> &dyn PrintLogRepo;
+    fn document_templates(&self) -> &dyn DocumentTemplateRepo;
     fn audit(&self) -> &dyn AuditRepo;
     fn idempotency(&self) -> &dyn IdempotencyRepo;
     fn gl(&self) -> &dyn GlRepo;
@@ -311,7 +312,78 @@ pub trait SeriesRepo {
 
 pub trait PrinterRepo {
     fn profiles(&self) -> AppResult<Vec<PrinterProfile>>;
+    fn profile(&self, id: i64) -> AppResult<Option<PrinterProfile>>;
+    fn insert_profile(&self, p: &NewPrinterProfile<'_>) -> AppResult<i64>;
+    fn update_profile(&self, id: i64, p: &NewPrinterProfile<'_>) -> AppResult<()>;
     fn document_map(&self) -> AppResult<Vec<DocumentPrinterMapEntry>>;
+    /// The mapping for one user (`Some`) or the shop-wide default (`None`).
+    fn map_entry(
+        &self,
+        doc_type: &str,
+        user_id: Option<i64>,
+    ) -> AppResult<Option<DocumentPrinterMapEntry>>;
+    /// Replace the mapping; a missing printer removes it.
+    fn set_map(
+        &self,
+        doc_type: &str,
+        user_id: Option<i64>,
+        printer_profile_id: Option<i64>,
+        copies: i64,
+    ) -> AppResult<()>;
+}
+
+/// A printer profile to write (F02-FR-004).
+#[derive(Debug, Clone)]
+pub struct NewPrinterProfile<'a> {
+    pub name: &'a str,
+    pub kind: &'a str,
+    pub os_printer_name: Option<&'a str>,
+    pub columns: Option<i64>,
+    pub lines_per_page: Option<i64>,
+    pub condensed: bool,
+    pub cut_paper: bool,
+    pub drawer_kick: bool,
+    pub is_active: bool,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// A document template version to write (F19-FR-007).
+#[derive(Debug, Clone)]
+pub struct NewDocumentTemplate<'a> {
+    pub doc_type: &'a str,
+    pub printer_kind: &'a str,
+    pub name: &'a str,
+    pub version: i64,
+    /// The validated source, as stored JSON.
+    pub source_json: &'a str,
+    pub is_builtin: bool,
+    pub is_default: bool,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// Document templates (F19-FR-003/007). Rows are never edited: a change is a new
+/// version row, so the print log can name the version that printed.
+pub trait DocumentTemplateRepo {
+    fn list(&self) -> AppResult<Vec<DocumentTemplate>>;
+    fn get(&self, id: i64) -> AppResult<Option<DocumentTemplate>>;
+    /// The default template for a document type and printer kind.
+    fn default_for(
+        &self,
+        doc_type: &str,
+        printer_kind: &str,
+    ) -> AppResult<Option<DocumentTemplate>>;
+    /// The highest version of a template family, if any.
+    fn latest_of(
+        &self,
+        doc_type: &str,
+        printer_kind: &str,
+        name: &str,
+    ) -> AppResult<Option<DocumentTemplate>>;
+    fn insert(&self, t: &NewDocumentTemplate<'_>) -> AppResult<i64>;
+    /// Clear the default flag on every template of this type and printer kind.
+    fn clear_defaults(&self, doc_type: &str, printer_kind: &str) -> AppResult<()>;
 }
 
 // ── Reference lists ───────────────────────────────────────────────────────────
@@ -1128,6 +1200,8 @@ pub struct LabelJobRow {
     pub printed_at: Option<String>,
     pub printer_profile_id: Option<i64>,
     pub status: String,
+    /// The start position asked for at creation (F14-FR-004); `None` uses the sheet state.
+    pub requested_start_position: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1147,6 +1221,7 @@ pub struct NewLabelJob<'a> {
     pub start_position: i64,
     pub total_labels: i64,
     pub printer_profile_id: Option<i64>,
+    pub requested_start_position: Option<i64>,
     pub at: &'a str,
 }
 
@@ -1206,6 +1281,13 @@ pub struct NewPrintLog<'a> {
 
 pub trait PrintLogRepo {
     fn insert(&self, entry: &NewPrintLog<'_>) -> AppResult<i64>;
+    /// Newest first, optionally for one document.
+    fn list(
+        &self,
+        doc_type: Option<&str>,
+        doc_id: Option<i64>,
+        limit: i64,
+    ) -> AppResult<Vec<PrintLogEntry>>;
 }
 
 // ── Audit and idempotency ─────────────────────────────────────────────────────

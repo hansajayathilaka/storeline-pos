@@ -95,6 +95,8 @@ pub struct ThermalReceiptView {
     /// Cents per tender (`CASH`, `CHEQUE`, …).
     pub payments: Vec<(String, i64)>,
     pub change: i64,
+    /// Copy number; above 1 the receipt is marked `COPY n` (F19-FR-008).
+    pub copy_no: i64,
 }
 
 /// One tag of a dot-matrix tag sheet; coded prices are computed by the renderer
@@ -130,6 +132,70 @@ pub enum RenderJob {
     TagSheet(TagSheetRender),
     A4Sheet(A4SheetRender),
     ThermalLabels(ThermalLabelsRender),
+    /// Any posted document laid out from a [`DocumentView`] (F19-FR-003..006).
+    Document(DocumentRender),
+}
+
+/// The paper a document is laid out for (F19-FR-001).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Medium {
+    /// Fixed-width ESC/P text, 80/100/136 columns.
+    DotMatrix,
+    /// ESC/POS text, 42/48 characters, cut at the end.
+    Thermal,
+    /// One SVG page per physical A4 page.
+    A4,
+    /// One SVG page per physical A5 page.
+    A5,
+}
+
+/// One table column of a [`DocumentView`]. A `flex` column takes the width the
+/// others leave; `width` is used for the others.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DocColumn {
+    pub header: String,
+    pub width: usize,
+    pub right: bool,
+    pub flex: bool,
+}
+
+/// A posted document in print-ready form. Cells and labels are already formatted;
+/// totals stay in cents so the renderer can align them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DocumentView {
+    /// The heading, e.g. `GOODS RECEIVED NOTE GRN-000001`.
+    pub title: String,
+    /// `*** REVERSED ***`, `*** VOID ***`, `DRAFT` or `None`.
+    pub status_marker: Option<String>,
+    /// Copy number; a value above 1 prints a `COPY n` marker (F19-FR-008).
+    pub copy_no: i64,
+    /// Label/value pairs printed above the table, e.g. `Supplier: Acme`.
+    pub meta: Vec<(String, String)>,
+    pub columns: Vec<DocColumn>,
+    pub rows: Vec<Vec<String>>,
+    /// Totals block, label and cents, printed after the last row.
+    pub totals: Vec<(String, i64)>,
+    /// Free text printed after the totals (e.g. the reason for a return).
+    pub notes: Vec<String>,
+    /// Signature captions, e.g. `Checked by`, `Received by`.
+    pub signature_labels: Vec<String>,
+}
+
+/// A generic document request (every document type except the built-in invoice
+/// and thermal receipt layouts, which keep their own renderers).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentRender {
+    pub header: CompanyHeader,
+    pub document: DocumentView,
+    pub medium: Medium,
+    /// Text width for dot-matrix and thermal; the logical column count for A4/A5.
+    pub width: u16,
+    /// Table rows per page (before the totals and signatures on the last page).
+    pub lines_per_page: u16,
+    /// `Page x of y` on every page (A4/A5 templates).
+    pub page_numbers: bool,
+    /// Print the signature captions (template `signature_lines`).
+    pub signature_lines: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -64,7 +64,7 @@ fn field(field: &str, line_no: Option<i64>, code: &str, message: &str) -> FieldE
     }
 }
 
-fn reason_text(r: ReturnReasonCode) -> &'static str {
+pub(crate) fn reason_text(r: ReturnReasonCode) -> &'static str {
     match r {
         ReturnReasonCode::WrongPart => "WRONG_PART",
         ReturnReasonCode::Defective => "DEFECTIVE",
@@ -500,7 +500,7 @@ fn ensure_owner(actor: &Actor, row: &SalesReturnRow) -> AppResult<()> {
     }
 }
 
-fn detail(tx: &dyn Tx, id: i64, show_cost: bool) -> AppResult<SalesReturnDetail> {
+pub(crate) fn detail(tx: &dyn Tx, id: i64, show_cost: bool) -> AppResult<SalesReturnDetail> {
     let row = tx.returns().sales_return(id)?.ok_or_else(not_found)?;
     let lines = tx.returns().return_lines(id)?;
     let mut out = Vec::with_capacity(lines.len());
@@ -922,71 +922,7 @@ impl App {
         ctx: &Ctx,
         req: SalesReturnIdRequest,
     ) -> AppResult<DocumentTextResponse> {
-        let actor =
-            self.authorize_any(ctx, &[SALES_RETURN_CREATE, SALES_REPRINT, REPORTS_SALES])?;
-        let company = self
-            .read(|tx| tx.company().get())?
-            .map(|c| c.business_name)
-            .unwrap_or_default();
-        let show = actor.allows(ITEMS_VIEW_COST);
-        self.write(|tx| {
-            let mut row = tx
-                .returns()
-                .sales_return(req.return_id)?
-                .ok_or_else(not_found)?;
-            let d = detail(tx, row.id, show)?;
-            let copy_no = if row.status == "POSTED" {
-                row.printed_count += 1;
-                tx.returns().save_sales_return(&row)?;
-                row.printed_count
-            } else {
-                1
-            };
-            let mut out = format!("{company}\n");
-            out.push_str("SALES RETURN / CREDIT NOTE\n");
-            out.push_str(&format!(
-                "{}   {}\n",
-                d.number.clone().unwrap_or_else(|| "(draft)".to_string()),
-                d.business_date
-            ));
-            if let Some(inv) = &d.original_invoice_number {
-                out.push_str(&format!("Original invoice: {inv}\n"));
-            }
-            if let Some(name) = &d.customer_name {
-                out.push_str(&format!("Customer: {name}\n"));
-            }
-            if let Some(reason) = d.reason_code {
-                out.push_str(&format!("Reason: {}\n", reason_text(reason)));
-            }
-            if copy_no > 1 {
-                out.push_str(&format!("*** COPY {copy_no} ***\n"));
-            }
-            out.push_str("----------------------------------------\n");
-            for l in &d.lines {
-                out.push_str(&format!(
-                    "{:<14} {:<20} {:>8} {:>12}\n",
-                    l.item_code.clone().unwrap_or_default(),
-                    l.description.chars().take(20).collect::<String>(),
-                    money_qty(l.qty),
-                    money_cents(l.amount),
-                ));
-            }
-            out.push_str("----------------------------------------\n");
-            out.push_str(&format!(
-                "{:>32} {:>10}\n",
-                "Value returned",
-                money_cents(d.net_total)
-            ));
-            out.push_str(&format!(
-                "{:>32} {:>10}\n",
-                "Refund",
-                refund_label(d.refund_method)
-            ));
-            Ok(DocumentTextResponse {
-                content: out,
-                copy_no,
-            })
-        })
+        self.document_text_print(ctx, sl_contract::dto::DocType::SalesReturn, req.return_id)
     }
 
     /// F07-FR-005 EXCHANGE: applies the return's credit to the balance on account of a new
@@ -1119,22 +1055,6 @@ fn stored_inputs(tx: &dyn Tx, row: &SalesReturnRow) -> AppResult<Vec<SalesReturn
             condition: parse_condition(&l.condition).unwrap_or(ReturnCondition::Restock),
         })
         .collect())
-}
-
-fn money_cents(c: i64) -> String {
-    format!("{}.{:02}", c / 100, (c % 100).abs())
-}
-
-fn money_qty(q: i64) -> String {
-    format!("{}.{:03}", q / 1000, (q % 1000).abs())
-}
-
-fn refund_label(m: ReturnRefundMethod) -> &'static str {
-    match m {
-        ReturnRefundMethod::Cash => "Cash",
-        ReturnRefundMethod::Account => "Credit to account",
-        ReturnRefundMethod::Exchange => "Exchange",
-    }
 }
 
 /// The posting itself, inside the write transaction. See [`App::sales_return_post`].

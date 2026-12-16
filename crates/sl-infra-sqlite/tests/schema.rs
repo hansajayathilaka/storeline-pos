@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 24);
+        assert_eq!(migrations::schema_version(), 25);
         Ok(())
     })
     .unwrap();
@@ -122,7 +122,7 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("gl_voucher_lines", &["voucher_id", "line_no", "account_id", "description", "amount"]),
     ("grn_drafts", &["id", "user_id", "kind", "payload_json", "updated_at"]),
     ("label_templates", &["id", "name", "kind", "layout_json", "version", "is_builtin", "is_default", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
-    ("label_jobs", &["id", "created_at", "user_id", "template_id", "source_type", "source_id", "start_position", "total_labels", "printed_at", "printer_profile_id", "status"]),
+    ("label_jobs", &["id", "created_at", "user_id", "template_id", "source_type", "source_id", "start_position", "total_labels", "printed_at", "printer_profile_id", "status", "requested_start_position"]),
     ("label_job_lines", &["id", "job_id", "line_no", "item_id", "qty", "printed_values_json"]),
     ("label_sheet_state", &["template_id", "next_position"]),
     ("unfunded_settlements", &["id", "consumption_id", "inbound_movement_id", "layer_id", "qty", "provisional_unit_cost", "actual_unit_cost", "created_at"]),

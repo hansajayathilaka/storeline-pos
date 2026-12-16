@@ -2,7 +2,7 @@
 //! template and turns the raw control bytes into readable preview text.
 
 use sl_app::error::AppResult;
-use sl_app::render::{RenderFormat, RenderJob, RenderedDoc, Renderer};
+use sl_app::render::{Medium, RenderFormat, RenderJob, RenderedDoc, Renderer};
 
 /// Turn raw ESC/P or ESC/POS bytes into readable text: control sequences become
 /// `<ESC>`, `<GS>`, `<FF>`, `<SI>`, `<DC2>` tokens, `LF` stays a newline, `CR`
@@ -97,6 +97,22 @@ impl Renderer for PrintRenderer {
                 let bytes = crate::labels::thermal::render(&req.labels, &req.layout)?;
                 Ok(text_doc(bytes, 1))
             }
+            RenderJob::Document(req) => match req.medium {
+                Medium::A4 | Medium::A5 => {
+                    let (pages, preview) = crate::templates::document_svg::render(req);
+                    let count = u32::try_from(pages.len()).unwrap_or(u32::MAX).max(1);
+                    Ok(RenderedDoc {
+                        content: preview,
+                        format: RenderFormat::Svg,
+                        payloads: pages.into_iter().map(String::into_bytes).collect(),
+                        pages: count,
+                    })
+                }
+                Medium::DotMatrix | Medium::Thermal => {
+                    let (bytes, pages) = crate::templates::document::render_text(req);
+                    Ok(text_doc(bytes, pages.max(1)))
+                }
+            },
         }
     }
 }

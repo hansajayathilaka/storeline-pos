@@ -353,7 +353,7 @@ fn plan_details(plan: &Plan) -> Vec<ReceiptAllocationDetail> {
 }
 
 /// The receipt as read back: tenders, allocations and the receipt's state.
-fn receipt_detail(tx: &dyn Tx, row: &ReceiptRow) -> AppResult<ReceiptDetail> {
+pub(crate) fn receipt_detail(tx: &dyn Tx, row: &ReceiptRow) -> AppResult<ReceiptDetail> {
     let tenders: Vec<ReceiptTenderDetail> = tx
         .receivables()
         .receipt_tenders(row.id)?
@@ -417,7 +417,7 @@ fn receipt_detail(tx: &dyn Tx, row: &ReceiptRow) -> AppResult<ReceiptDetail> {
     })
 }
 
-fn receipt_row(tx: &dyn Tx, id: i64) -> AppResult<ReceiptRow> {
+pub(crate) fn receipt_row(tx: &dyn Tx, id: i64) -> AppResult<ReceiptRow> {
     tx.receivables()
         .receipt(id)?
         .ok_or_else(|| AppError::not_found("Receipt not found"))
@@ -528,79 +528,7 @@ impl App {
         ctx: &Ctx,
         req: ReceiptIdRequest,
     ) -> AppResult<DocumentTextResponse> {
-        let actor = self.authorize_any(ctx, &[RECEIVABLES_RECEIPT, RECEIVABLES_ADJUST])?;
-        let company = self
-            .read(|tx| tx.company().get())?
-            .map(|c| c.business_name)
-            .unwrap_or_default();
-        let at = self.now_iso();
-        self.write(|tx| {
-            let mut row = receipt_row(tx, req.receipt_id)?;
-            row.printed_count += 1;
-            tx.receivables().save_receipt(&row)?;
-            let d = receipt_detail(tx, &row)?;
-            tx.print_log().insert(&crate::ports::NewPrintLog {
-                doc_type: "RECEIPT",
-                doc_id: Some(row.id),
-                template_id: None,
-                template_version: None,
-                printer_profile_id: None,
-                user_id: actor.user_id,
-                copy_no: row.printed_count,
-                is_reprint: row.printed_count > 1,
-                at: &at,
-                status: "OK",
-                error: None,
-            })?;
-            let mut content = format!("{company}\nRECEIPT {}   {}\n", d.number, d.business_date);
-            if d.status == "REVERSED" {
-                content.push_str("*** REVERSED ***\n");
-            } else if row.printed_count > 1 {
-                content.push_str(&format!("*** COPY {} ***\n", row.printed_count));
-            }
-            content.push_str(&format!("Received from: {}\n", d.customer_name));
-            content.push_str("----------------------------------------\n");
-            for t in &d.tenders {
-                content.push_str(&format!(
-                    "{:<20} {:>12}\n",
-                    tender_label(t.kind),
-                    cents(t.amount)
-                ));
-            }
-            content.push_str(&format!(
-                "{:>32} {:>10}\n",
-                "Total received",
-                cents(d.tender_total)
-            ));
-            content.push_str("Applied to:\n");
-            for a in &d.allocations {
-                content.push_str(&format!(
-                    "  {:<12} {:<12} open {:>10} applied {:>10}\n",
-                    a.doc_no,
-                    a.business_date,
-                    cents(a.open_before),
-                    cents(a.amount + a.discount_amount)
-                ));
-            }
-            if d.settlement_discount > 0 {
-                content.push_str(&format!(
-                    "{:>32} {:>10}\n",
-                    "Settlement discount",
-                    cents(d.settlement_discount)
-                ));
-            }
-            if d.advance_amount > 0 {
-                content.push_str(&format!(
-                    "{:>32} {:>10}\n",
-                    "Advance on account",
-                    cents(d.advance_amount)
-                ));
-            }
-            Ok(DocumentTextResponse {
-                content,
-                copy_no: row.printed_count,
-            })
-        })
+        self.document_text_print(ctx, sl_contract::dto::DocType::Receipt, req.receipt_id)
     }
 
     /// F10-FR-026 `receipt_reverse`: refused once any cheque of the receipt is deposited
@@ -1177,18 +1105,6 @@ fn range(app: &App, from: Option<&str>, to: Option<&str>) -> AppResult<(String, 
         ));
     }
     Ok((from, to))
-}
-
-fn tender_label(k: ReceiptTenderKind) -> &'static str {
-    match k {
-        ReceiptTenderKind::Cash => "Cash",
-        ReceiptTenderKind::Cheque => "Cheque",
-        ReceiptTenderKind::Card => "Card / transfer",
-    }
-}
-
-fn cents(c: i64) -> String {
-    format!("{}.{:02}", c / 100, (c % 100).abs())
 }
 
 /// The posting itself, inside the write transaction. See [`App::receipt_post`].

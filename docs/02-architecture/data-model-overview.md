@@ -83,3 +83,10 @@ Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `
 - Permissions added: `receivables.receipt.reverse`, `receivables.receipt.discount` (Owner, Manager).
 - IC-3 now checks each customer, not only the total. IC-12 is new. Both run in `violations()`, so `assert_integrity` checks them after every posting test.
 - Deferred: `customer_notes` and `customer_note_lines` (F10-FR-030), not in the migration yet.
+
+## 7. Implementation status (F19 printing, F14 labels, slice 15)
+
+- Migration `0025_documents_print_labels.sql`: `document_templates` gets a unique index on (doc_type, printer_kind, name, version) and one default per doc type and printer kind; the shop-wide `document_printer_map` row (user_id NULL) is unique per doc type; `print_log` gets an index on (doc_type, doc_id, id); `label_jobs` gains `requested_start_position`. Built-in templates are seeded (not editable in place; a change is a new version).
+- Permissions: printing uses each document type's own rights (see `sl_app::documents::print_permissions`); template changes and printer set-up need `settings.edit`; the print log is visible to anyone who can print or read settings.
+- Deferred: a `document_templates` delete. No rendered output is stored; A4/A5 pages are delivered to the print sink and not kept.
+

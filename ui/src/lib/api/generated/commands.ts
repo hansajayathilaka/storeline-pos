@@ -71,6 +71,12 @@ import type { CustomerUpdateResponse } from './CustomerUpdateResponse';
 import type { DayBook } from './DayBook';
 import type { DayBookRequest } from './DayBookRequest';
 import type { DocumentPrinterMapResponse } from './DocumentPrinterMapResponse';
+import type { DocumentPrinterMapSetRequest } from './DocumentPrinterMapSetRequest';
+import type { DocumentTemplate } from './DocumentTemplate';
+import type { DocumentTemplateCreateRequest } from './DocumentTemplateCreateRequest';
+import type { DocumentTemplateIdRequest } from './DocumentTemplateIdRequest';
+import type { DocumentTemplateUpdateRequest } from './DocumentTemplateUpdateRequest';
+import type { DocumentTemplatesResponse } from './DocumentTemplatesResponse';
 import type { DocumentTextResponse } from './DocumentTextResponse';
 import type { Empty } from './Empty';
 import type { FiscalYear } from './FiscalYear';
@@ -121,6 +127,7 @@ import type { LabelTemplateUpdateRequest } from './LabelTemplateUpdateRequest';
 import type { LabelTemplatesResponse } from './LabelTemplatesResponse';
 import type { LabelsDecodeRequest } from './LabelsDecodeRequest';
 import type { LabelsDecodeResponse } from './LabelsDecodeResponse';
+import type { LabelsJobFromGrnRequest } from './LabelsJobFromGrnRequest';
 import type { LabelsJobFromItemsRequest } from './LabelsJobFromItemsRequest';
 import type { LabelsPreviewRequest } from './LabelsPreviewRequest';
 import type { LabelsPrintRequest } from './LabelsPrintRequest';
@@ -147,9 +154,18 @@ import type { PermissionsCatalogueResponse } from './PermissionsCatalogueRespons
 import type { PostingMapResponse } from './PostingMapResponse';
 import type { PostingMapUpdateRequest } from './PostingMapUpdateRequest';
 import type { PostingMapValidateResponse } from './PostingMapValidateResponse';
+import type { PrintDocumentRequest } from './PrintDocumentRequest';
+import type { PrintDocumentResponse } from './PrintDocumentResponse';
+import type { PrintLogListRequest } from './PrintLogListRequest';
+import type { PrintLogListResponse } from './PrintLogListResponse';
 import type { PrintPreviewRequest } from './PrintPreviewRequest';
 import type { PrintPreviewResponse } from './PrintPreviewResponse';
+import type { PrinterOsListResponse } from './PrinterOsListResponse';
+import type { PrinterProfile } from './PrinterProfile';
+import type { PrinterProfileSaveRequest } from './PrinterProfileSaveRequest';
 import type { PrinterProfilesListResponse } from './PrinterProfilesListResponse';
+import type { PrinterTestRequest } from './PrinterTestRequest';
+import type { PrinterTestResponse } from './PrinterTestResponse';
 import type { ProfitAndLoss } from './ProfitAndLoss';
 import type { PurchaseReturnDetail } from './PurchaseReturnDetail';
 import type { PurchaseReturnFromGrnRequest } from './PurchaseReturnFromGrnRequest';
@@ -416,7 +432,18 @@ export interface Commands {
   supplier_bill_post: { req: SupplierBillPostRequest; res: SupplierBillPostResponse; access: 'SESSION' };
   supplier_note_post: { req: SupplierNotePostRequest; res: SupplierNotePostResponse; access: 'SESSION' };
   print_preview: { req: PrintPreviewRequest; res: PrintPreviewResponse; access: 'SESSION' };
+  print_document: { req: PrintDocumentRequest; res: PrintDocumentResponse; access: 'SESSION' };
+  print_log_list: { req: PrintLogListRequest; res: PrintLogListResponse; access: 'SESSION' };
+  document_templates_list: { req: Empty; res: DocumentTemplatesResponse; access: 'SESSION' };
+  document_templates_get: { req: DocumentTemplateIdRequest; res: DocumentTemplate; access: 'SESSION' };
+  document_templates_create: { req: DocumentTemplateCreateRequest; res: DocumentTemplate; access: 'SESSION' };
+  document_templates_update: { req: DocumentTemplateUpdateRequest; res: DocumentTemplate; access: 'SESSION' };
+  printers_list_os: { req: Empty; res: PrinterOsListResponse; access: 'SESSION' };
+  printer_test: { req: PrinterTestRequest; res: PrinterTestResponse; access: 'SESSION' };
+  printer_profile_save: { req: PrinterProfileSaveRequest; res: PrinterProfile; access: 'SESSION' };
+  document_printer_map_set: { req: DocumentPrinterMapSetRequest; res: DocumentPrinterMapResponse; access: 'SESSION' };
   labels_job_from_items: { req: LabelsJobFromItemsRequest; res: LabelJob; access: 'SESSION' };
+  labels_job_from_grn: { req: LabelsJobFromGrnRequest; res: LabelJob; access: 'SESSION' };
   labels_preview: { req: LabelsPreviewRequest; res: LabelPreviewResponse; access: 'SESSION' };
   labels_print: { req: LabelsPrintRequest; res: LabelPrintResponse; access: 'SESSION' };
   labels_reprint: { req: LabelsReprintRequest; res: LabelPrintResponse; access: 'SESSION' };
@@ -603,7 +630,18 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   supplier_bill_post: 'SESSION',
   supplier_note_post: 'SESSION',
   print_preview: 'SESSION',
+  print_document: 'SESSION',
+  print_log_list: 'SESSION',
+  document_templates_list: 'SESSION',
+  document_templates_get: 'SESSION',
+  document_templates_create: 'SESSION',
+  document_templates_update: 'SESSION',
+  printers_list_os: 'SESSION',
+  printer_test: 'SESSION',
+  printer_profile_save: 'SESSION',
+  document_printer_map_set: 'SESSION',
   labels_job_from_items: 'SESSION',
+  labels_job_from_grn: 'SESSION',
   labels_preview: 'SESSION',
   labels_print: 'SESSION',
   labels_reprint: 'SESSION',

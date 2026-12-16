@@ -15,10 +15,10 @@ use crate::render::{
 use crate::settings::price_code_key_value;
 use serde::{Deserialize, Serialize};
 use sl_contract::dto::{
-    Empty, LabelJob, LabelJobLine, LabelPreviewResponse, LabelPrintResponse, LabelTemplate,
-    LabelTemplateKind, LabelTemplateUpdateRequest, LabelTemplatesResponse, LabelsDecodeRequest,
-    LabelsDecodeResponse, LabelsJobFromItemsRequest, LabelsPreviewRequest, LabelsPrintRequest,
-    LabelsReprintRequest,
+    Empty, GrnStatus, LabelJob, LabelJobLine, LabelPreviewResponse, LabelPrintResponse,
+    LabelTemplate, LabelTemplateKind, LabelTemplateUpdateRequest, LabelTemplatesResponse,
+    LabelsDecodeRequest, LabelsDecodeResponse, LabelsJobFromGrnRequest, LabelsJobFromItemsRequest,
+    LabelsPreviewRequest, LabelsPrintRequest, LabelsReprintRequest,
 };
 use sl_contract::permissions::{LABELS_PRINT, SETTINGS_EDIT};
 use sl_domain::barcode::internal_ean13;
@@ -652,6 +652,7 @@ impl App {
                         start_position: 1,
                         total_labels: total,
                         printer_profile_id: None,
+                        requested_start_position: None,
                         at: &at,
                     })?;
                     for (i, (item_id, qty, json)) in lines.into_iter().enumerate() {
@@ -668,6 +669,149 @@ impl App {
                         self.audit_record(ctx, actor.user_id, "label.job.created", "label_job");
                     rec.entity_id = Some(job_id);
                     rec.summary = Some(format!("{} labels", total));
+                    tx.audit().insert(&rec)?;
+
+                    let row = tx
+                        .labels()
+                        .job(job_id)?
+                        .ok_or_else(|| AppError::internal("job vanished"))?;
+                    job_to_dto(tx, &row)
+                },
+            )
+        })
+    }
+
+    /// F14-FR-001: build a label job from a posted GRN. Each GRN line defaults to its
+    /// `label_qty`; `lines` overrides quantities by `line_no` (0 leaves a line out).
+    /// Reads the GRN only: nothing on the GRN changes.
+    pub fn labels_job_from_grn(
+        &self,
+        ctx: &Ctx,
+        req: LabelsJobFromGrnRequest,
+    ) -> AppResult<LabelJob> {
+        let actor = self.authorize(ctx, Some(LABELS_PRINT))?;
+        let at = self.now_iso();
+        self.write(|tx| {
+            idempotent(
+                tx,
+                &req.client_request_id,
+                "labels_job_from_grn",
+                actor.user_id,
+                &at,
+                || {
+                    let grn = crate::purchasing::grn_detail(tx, req.grn_id, false)?;
+                    if grn.status != GrnStatus::Posted {
+                        return Err(AppError::conflict(
+                            "Labels can be made only from a posted GRN",
+                        ));
+                    }
+                    let template = tx
+                        .labels()
+                        .template_by_id(req.template_id)?
+                        .ok_or_else(|| AppError::not_found("Label template not found"))?;
+                    // Selected lines: the GRN's label quantities, or the overrides by line.
+                    let mut selected: Vec<(i64, i64)> = Vec::new();
+                    match &req.lines {
+                        None => {
+                            for l in &grn.lines {
+                                if l.label_qty > 0 {
+                                    selected.push((l.item_id, l.label_qty));
+                                }
+                            }
+                        }
+                        Some(overrides) => {
+                            for o in overrides {
+                                let line = grn
+                                    .lines
+                                    .iter()
+                                    .find(|l| l.line_no == o.line_no)
+                                    .ok_or_else(|| {
+                                        AppError::invalid(
+                                            "lines",
+                                            "NOT_FOUND",
+                                            format!("GRN line {} not found", o.line_no),
+                                        )
+                                    })?;
+                                if o.qty == 0 {
+                                    continue;
+                                }
+                                selected.push((line.item_id, o.qty));
+                            }
+                        }
+                    }
+                    if selected.is_empty() {
+                        return Err(AppError::invalid(
+                            "lines",
+                            "REQUIRED",
+                            "Choose at least one label to print",
+                        ));
+                    }
+                    if selected.len() > MAX_JOB_LINES {
+                        return Err(AppError::invalid(
+                            "lines",
+                            "TOO_MANY",
+                            format!("At most {MAX_JOB_LINES} lines in one job"),
+                        ));
+                    }
+                    // Checked before any lookup or write.
+                    for (_, qty) in &selected {
+                        check_line_qty(*qty)?;
+                    }
+                    let total = checked_total(selected.iter().map(|(_, q)| *q))?;
+                    // Checked now so a bad position is refused before the job exists.
+                    resolve_start(req.start_position, 1, positions_per_sheet(&template))?;
+                    let wants_barcode = template_has_barcode(&template);
+
+                    let mut lines = Vec::new();
+                    for (item_id, qty) in &selected {
+                        let item = tx
+                            .items()
+                            .get(*item_id)?
+                            .ok_or_else(|| AppError::not_found("Item not found"))?;
+                        let supplier = match item.preferred_supplier_id {
+                            Some(id) => tx.suppliers().get(id)?,
+                            None => None,
+                        };
+                        let barcode = resolve_barcode(tx, &item, wants_barcode)?;
+                        let values = PrintedValues {
+                            code: item.code.clone(),
+                            description: item.description.clone(),
+                            selling_price: item.selling_price,
+                            cost: item.last_cost,
+                            model: first_model_name(&item),
+                            supplier_short_name: supplier.map(|s| s.short_name).unwrap_or_default(),
+                            bin: item.bin_location.clone().unwrap_or_default(),
+                            barcode,
+                        };
+                        let json = serde_json::to_string(&values)?;
+                        lines.push((*item_id, *qty, json));
+                    }
+
+                    let job_id = tx.labels().insert_job(&NewLabelJob {
+                        template_id: template.id,
+                        user_id: actor.user_id,
+                        source_type: "GRN",
+                        source_id: Some(grn.id),
+                        start_position: 1,
+                        total_labels: total,
+                        printer_profile_id: None,
+                        requested_start_position: req.start_position,
+                        at: &at,
+                    })?;
+                    for (i, (item_id, qty, json)) in lines.into_iter().enumerate() {
+                        tx.labels().insert_job_line(&NewLabelJobLine {
+                            job_id,
+                            line_no: (i as i64) + 1,
+                            item_id,
+                            qty,
+                            printed_values_json: &json,
+                        })?;
+                    }
+
+                    let mut rec =
+                        self.audit_record(ctx, actor.user_id, "label.job.created", "label_job");
+                    rec.entity_id = Some(job_id);
+                    rec.summary = Some(format!("{total} labels from GRN"));
                     tx.audit().insert(&rec)?;
 
                     let row = tx
@@ -776,7 +920,7 @@ impl App {
                     let header = company_header(&tx.company().get()?.unwrap_or_default());
                     let per_sheet = positions_per_sheet(&template);
                     let start = resolve_start(
-                        req.start_position,
+                        req.start_position.or(row.requested_start_position),
                         tx.labels().next_position(row.template_id)?,
                         per_sheet,
                     )?;
@@ -842,7 +986,7 @@ impl App {
             )
         });
         if let Some(f) = failed.into_inner() {
-            self.log_failed_print(actor.user_id, &f);
+            self.log_failed_label_print(actor.user_id, &f);
         }
         result
     }
@@ -928,14 +1072,14 @@ impl App {
             })
         });
         if let Some(f) = failed.into_inner() {
-            self.log_failed_print(actor.user_id, &f);
+            self.log_failed_label_print(actor.user_id, &f);
         }
         result
     }
 
     /// Record a failed delivery in the print log (F19-FR-009). Best effort: the
     /// caller already has the real error.
-    fn log_failed_print(&self, user_id: i64, failed: &FailedPrint) {
+    fn log_failed_label_print(&self, user_id: i64, failed: &FailedPrint) {
         let at = self.now_iso();
         let _ = self.write(|tx| {
             tx.print_log()

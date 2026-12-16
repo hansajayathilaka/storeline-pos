@@ -18,6 +18,7 @@ pub mod cheques;
 pub mod company;
 pub mod ctx;
 pub mod customers;
+mod documents;
 pub mod error;
 pub mod gl_accounts;
 pub mod gl_entries;

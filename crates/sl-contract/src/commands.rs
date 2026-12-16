@@ -207,10 +207,21 @@ macro_rules! for_each_command {
             (supplier_payment_print, SupplierPaymentIdRequest, DocumentTextResponse, Session),
             (supplier_bill_post, SupplierBillPostRequest, SupplierBillPostResponse, Session),
             (supplier_note_post, SupplierNotePostRequest, SupplierNotePostResponse, Session),
-            // F19 — printing
+            // F19 — printing, the print log, templates, printers (F19 §7)
             (print_preview, PrintPreviewRequest, PrintPreviewResponse, Session),
+            (print_document, PrintDocumentRequest, PrintDocumentResponse, Session),
+            (print_log_list, PrintLogListRequest, PrintLogListResponse, Session),
+            (document_templates_list, Empty, DocumentTemplatesResponse, Session),
+            (document_templates_get, DocumentTemplateIdRequest, DocumentTemplate, Session),
+            (document_templates_create, DocumentTemplateCreateRequest, DocumentTemplate, Session),
+            (document_templates_update, DocumentTemplateUpdateRequest, DocumentTemplate, Session),
+            (printers_list_os, Empty, PrinterOsListResponse, Session),
+            (printer_test, PrinterTestRequest, PrinterTestResponse, Session),
+            (printer_profile_save, PrinterProfileSaveRequest, PrinterProfile, Session),
+            (document_printer_map_set, DocumentPrinterMapSetRequest, DocumentPrinterMapResponse, Session),
             // F14 — price tags and labels
             (labels_job_from_items, LabelsJobFromItemsRequest, LabelJob, Session),
+            (labels_job_from_grn, LabelsJobFromGrnRequest, LabelJob, Session),
             (labels_preview, LabelsPreviewRequest, LabelPreviewResponse, Session),
             (labels_print, LabelsPrintRequest, LabelPrintResponse, Session),
             (labels_reprint, LabelsReprintRequest, LabelPrintResponse, Session),

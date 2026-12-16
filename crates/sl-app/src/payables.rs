@@ -16,7 +16,7 @@ use crate::inventory::{self, Source};
 use crate::ledger::{self, LineAccount, PostLine, auto_narration, parse_date};
 use crate::number_series::allocate_number;
 use crate::ports::{
-    BankAccountFields, NewApAllocation, NewApEntry, NewIssuedCheque, NewPrintLog, NewSupplierBill,
+    BankAccountFields, NewApAllocation, NewApEntry, NewIssuedCheque, NewSupplierBill,
     NewSupplierLine, NewSupplierNote, NewSupplierPayment, SupplierBillRow, SupplierNoteRow,
     SupplierPaymentRow, Tx,
 };
@@ -136,7 +136,7 @@ fn audit_row(
     Ok(())
 }
 
-fn payment_row(tx: &dyn Tx, id: i64) -> AppResult<SupplierPaymentRow> {
+pub(crate) fn payment_row(tx: &dyn Tx, id: i64) -> AppResult<SupplierPaymentRow> {
     tx.payables()
         .payment(id)?
         .ok_or_else(|| AppError::not_found("Supplier payment not found"))
@@ -173,7 +173,10 @@ fn payment_allocations(tx: &dyn Tx, payment_id: i64) -> AppResult<Vec<PaymentAll
     Ok(out)
 }
 
-fn payment_detail(tx: &dyn Tx, p: &SupplierPaymentRow) -> AppResult<SupplierPaymentDetail> {
+pub(crate) fn payment_detail(
+    tx: &dyn Tx,
+    p: &SupplierPaymentRow,
+) -> AppResult<SupplierPaymentDetail> {
     let cheque_no = match p.cheque_id {
         Some(c) => tx.cheques().cheque_record(c)?.map(|r| r.cheque_no),
         None => None,
@@ -905,70 +908,11 @@ impl App {
         ctx: &Ctx,
         req: SupplierPaymentIdRequest,
     ) -> AppResult<DocumentTextResponse> {
-        let actor = self.authorize_any(ctx, PAY_VIEW)?;
-        let company = self
-            .read(|tx| tx.company().get())?
-            .map(|c| c.business_name)
-            .unwrap_or_default();
-        let at = self.now_iso();
-        self.write(|tx| {
-            let mut p = payment_row(tx, req.payment_id)?;
-            p.printed_count += 1;
-            tx.payables().save_payment(&p)?;
-            tx.print_log().insert(&NewPrintLog {
-                doc_type: "SUPPLIER_PAYMENT",
-                doc_id: Some(p.id),
-                template_id: None,
-                template_version: None,
-                printer_profile_id: None,
-                user_id: actor.user_id,
-                copy_no: p.printed_count,
-                is_reprint: p.printed_count > 1,
-                at: &at,
-                status: "OK",
-                error: None,
-            })?;
-            let d = payment_detail(tx, &p)?;
-            let mut content = format!(
-                "{company}\nPAYMENT VOUCHER {}   {}\n",
-                d.number, d.business_date
-            );
-            if d.status == "REVERSED" {
-                content.push_str("*** REVERSED ***\n");
-            } else if p.printed_count > 1 {
-                content.push_str(&format!("*** COPY {} ***\n", p.printed_count));
-            }
-            content.push_str(&format!("Paid to: {}\n", d.supplier_name));
-            content.push_str(&format!("Method: {}\n", d.method));
-            if let Some(no) = &d.cheque_no {
-                content.push_str(&format!("Cheque no: {no}\n"));
-            }
-            content.push_str("----------------------------------------\n");
-            for a in &d.allocations {
-                content.push_str(&format!(
-                    "{:<14} {:<12} {:>14}\n",
-                    a.doc_no,
-                    a.business_date,
-                    crate::cheques::money(a.amount)
-                ));
-            }
-            content.push_str(&format!(
-                "{:<28} {:>14}\n",
-                "Advance",
-                crate::cheques::money(d.advance_amount)
-            ));
-            content.push_str(&format!(
-                "{:<28} {:>14}\n",
-                "Total paid",
-                crate::cheques::money(d.amount)
-            ));
-            content.push_str("\n\nPrepared by ______________   Approved by ______________\n");
-            content.push_str("Received by ______________\n");
-            Ok(DocumentTextResponse {
-                content,
-                copy_no: p.printed_count,
-            })
-        })
+        self.document_text_print(
+            ctx,
+            sl_contract::dto::DocType::SupplierPayment,
+            req.payment_id,
+        )
     }
 
     /// F12-FR-012 `supplier_bill_post`: a non-stock supplier bill (transport, services) posted

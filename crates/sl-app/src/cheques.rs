@@ -16,8 +16,7 @@ use crate::ledger::{LineAccount, PostLine, auto_narration, parse_date};
 use crate::number_series::allocate_number;
 use crate::ports::{
     BankDepositPosting, BankDepositRow, ChequeEventRow, ChequeRecord, ChequeSearch,
-    ChequeStateUpdate, NewArAllocation, NewArEntry, NewBankDeposit, NewChequeEvent, NewPrintLog,
-    Tx,
+    ChequeStateUpdate, NewArAllocation, NewArEntry, NewBankDeposit, NewChequeEvent, Tx,
 };
 use sl_contract::ErrorCode;
 use sl_contract::common::Warning;
@@ -178,7 +177,7 @@ fn warning(code: &str, key: &str, message: String, details: serde_json::Value) -
 }
 
 /// The deposit with its cheques. A draft lists the cheques dated after its day as early.
-fn deposit_detail(
+pub(crate) fn deposit_detail(
     tx: &dyn Tx,
     d: &BankDepositRow,
     today: DateYmd,
@@ -222,7 +221,7 @@ fn deposit_detail(
     })
 }
 
-fn deposit_row(tx: &dyn Tx, id: i64) -> AppResult<BankDepositRow> {
+pub(crate) fn deposit_row(tx: &dyn Tx, id: i64) -> AppResult<BankDepositRow> {
     tx.cheques()
         .deposit(id)?
         .ok_or_else(|| AppError::not_found("Deposit not found"))
@@ -405,60 +404,7 @@ impl App {
         ctx: &Ctx,
         req: BankDepositIdRequest,
     ) -> AppResult<DocumentTextResponse> {
-        let actor = self.authorize(ctx, Some(CHEQUES_MANAGE))?;
-        let company = self
-            .read(|tx| tx.company().get())?
-            .map(|c| c.business_name)
-            .unwrap_or_default();
-        let at = self.now_iso();
-        let today = self.clock.now().colombo_date();
-        self.write(|tx| {
-            let d = deposit_row(tx, req.deposit_id)?;
-            let number = d
-                .number
-                .clone()
-                .ok_or_else(|| AppError::conflict("Post the deposit before printing it"))?;
-            let copy_no = d.printed_count + 1;
-            tx.cheques().set_deposit_printed(d.id, copy_no)?;
-            tx.print_log().insert(&NewPrintLog {
-                doc_type: "BANK_DEPOSIT",
-                doc_id: Some(d.id),
-                template_id: None,
-                template_version: None,
-                printer_profile_id: None,
-                user_id: actor.user_id,
-                copy_no,
-                is_reprint: copy_no > 1,
-                at: &at,
-                status: "OK",
-                error: None,
-            })?;
-            let detail = deposit_detail(tx, &deposit_row(tx, d.id)?, today, Vec::new())?;
-            let mut content = format!("{company}\nBANK DEPOSIT {number}   {}\n", d.business_date);
-            content.push_str(&format!("Bank account: {}\n", d.bank_account_name));
-            if copy_no > 1 {
-                content.push_str(&format!("*** COPY {copy_no} ***\n"));
-            }
-            content.push_str("----------------------------------------\n");
-            for c in &detail.cheques {
-                content.push_str(&format!(
-                    "{:<12} {:<10} {:>14}  {}\n",
-                    c.cheque_no,
-                    c.bank_name,
-                    money(c.amount),
-                    c.cheque_date
-                ));
-            }
-            if d.cash_total > 0 {
-                content.push_str(&format!("{:<38} {:>14}\n", "Cash", money(d.cash_total)));
-            }
-            content.push_str(&format!(
-                "{:<38} {:>14}\n",
-                "Total",
-                money(d.cheque_total + d.cash_total)
-            ));
-            Ok(DocumentTextResponse { content, copy_no })
-        })
+        self.document_text_print(ctx, sl_contract::dto::DocType::BankDeposit, req.deposit_id)
     }
 
     /// F11-FR-005 `cheque_clear`: a deposited cheque cleared by the bank, or an issued
@@ -1212,34 +1158,5 @@ fn event(key: &str) -> LineAccount {
     LineAccount::Event {
         key: key.to_string(),
         qualifier: None,
-    }
-}
-
-/// Money as text: `1,234.50` (cents in, no currency).
-pub(crate) fn money(cents: i64) -> String {
-    let sign = if cents < 0 { "-" } else { "" };
-    let abs = cents.unsigned_abs();
-    let whole = abs / 100;
-    let frac = abs % 100;
-    let digits = whole.to_string();
-    let mut grouped = String::new();
-    for (i, ch) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(ch);
-    }
-    format!("{sign}{grouped}.{frac:02}")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn money_text_groups_thousands() {
-        assert_eq!(money(0), "0.00");
-        assert_eq!(money(123_456), "1,234.56");
-        assert_eq!(money(-5), "-0.05");
     }
 }

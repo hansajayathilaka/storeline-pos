@@ -185,3 +185,27 @@ pub struct LabelsDecodeResponse {
     /// A human-readable form, e.g. `Rs 605.00`.
     pub text: String,
 }
+
+/// F14-FR-001: a label job from a posted GRN. Lines default to each GRN line's
+/// `label_qty`; `lines` overrides quantities by `line_no` (0 leaves a line out).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct LabelsJobFromGrnRequest {
+    pub client_request_id: String,
+    pub grn_id: i64,
+    pub template_id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub lines: Option<Vec<LabelsJobFromGrnLine>>,
+    /// Where printing starts on a sheet (F14-FR-004). Default: the sheet's next free position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_position: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct LabelsJobFromGrnLine {
+    pub line_no: i64,
+    pub qty: i64,
+}

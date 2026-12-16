@@ -130,6 +130,7 @@ fn f19_fr_005_thermal_receipt_48_cols() {
         net_total: inv.net_total,
         payments: vec![("CASH".into(), inv.net_total)],
         change: 0,
+        copy_no: 1,
     };
     let job = RenderJob::ThermalReceipt(ThermalReceiptRender {
         header: company(),

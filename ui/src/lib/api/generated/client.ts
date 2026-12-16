@@ -91,8 +91,15 @@ export function createClient(t: CommandTransport) {
     day: {
       book: bind(t, 'day_book'),
     },
+    document: {
+      templatesList: bind(t, 'document_templates_list'),
+      templatesGet: bind(t, 'document_templates_get'),
+      templatesCreate: bind(t, 'document_templates_create'),
+      templatesUpdate: bind(t, 'document_templates_update'),
+    },
     documentPrinterMap: {
       get: bind(t, 'document_printer_map_get'),
+      set: bind(t, 'document_printer_map_set'),
     },
     gl: {
       accountsList: bind(t, 'gl_accounts_list'),
@@ -132,6 +139,7 @@ export function createClient(t: CommandTransport) {
     },
     labels: {
       jobFromItems: bind(t, 'labels_job_from_items'),
+      jobFromGrn: bind(t, 'labels_job_from_grn'),
       preview: bind(t, 'labels_preview'),
       print: bind(t, 'labels_print'),
       reprint: bind(t, 'labels_reprint'),
@@ -168,9 +176,18 @@ export function createClient(t: CommandTransport) {
     },
     print: {
       preview: bind(t, 'print_preview'),
+      document: bind(t, 'print_document'),
+      logList: bind(t, 'print_log_list'),
+    },
+    printer: {
+      test: bind(t, 'printer_test'),
+      profileSave: bind(t, 'printer_profile_save'),
     },
     printerProfiles: {
       list: bind(t, 'printer_profiles_list'),
+    },
+    printers: {
+      listOs: bind(t, 'printers_list_os'),
     },
     profit: {
       andLoss: bind(t, 'profit_and_loss'),

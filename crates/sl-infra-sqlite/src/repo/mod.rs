@@ -6,6 +6,7 @@ mod audit;
 mod auth;
 mod cheques;
 mod company;
+mod documents;
 mod gl;
 mod items;
 mod labels;
@@ -23,10 +24,10 @@ use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{
-    ApprovalRepo, AuditRepo, ChequeRepo, CompanyRepo, CustomerRepo, GlRepo, IdempotencyRepo,
-    ItemRepo, LabelRepo, MechanicRepo, PayablesRepo, PrintLogRepo, PrinterRepo, PurchasingRepo,
-    ReceivablesRepo, RecoveryRepo, RefRepo, ReturnsRepo, RoleRepo, SalesRepo, SeriesRepo,
-    SessionRepo, SettingsRepo, StockDocRepo, StockRepo, SupplierRepo, Tx, UserRepo,
+    ApprovalRepo, AuditRepo, ChequeRepo, CompanyRepo, CustomerRepo, DocumentTemplateRepo, GlRepo,
+    IdempotencyRepo, ItemRepo, LabelRepo, MechanicRepo, PayablesRepo, PrintLogRepo, PrinterRepo,
+    PurchasingRepo, ReceivablesRepo, RecoveryRepo, RefRepo, ReturnsRepo, RoleRepo, SalesRepo,
+    SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo, StockRepo, SupplierRepo, Tx, UserRepo,
 };
 
 /// Repositories bound to one connection or transaction.
@@ -149,6 +150,9 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn print_log(&self) -> &dyn PrintLogRepo {
+        self
+    }
+    fn document_templates(&self) -> &dyn DocumentTemplateRepo {
         self
     }
     fn audit(&self) -> &dyn AuditRepo {
