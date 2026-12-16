@@ -64,6 +64,7 @@ migration_set!(
     "0031_cash_up_backup.sql",
     "0032_backup_maintenance.sql",
     "0033_bank_reconciliation.sql",
+    "0034_year_close.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

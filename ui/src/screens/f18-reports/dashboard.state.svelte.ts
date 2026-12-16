@@ -19,6 +19,7 @@ export const TILE_TARGET: Record<string, string> = {
   parked_drafts: 'sales.drafts',
   grn_drafts: 'grn.list',
   last_backup: 'settings.backup',
+  cash_bank: 'accounts.books',
 };
 
 export class DashboardState {

@@ -4,4 +4,4 @@
  * Tile keys of the owner dashboard (F18-FR-007). Each user sees the tiles their
  * permissions allow.
  */
-export type DashboardTileKey = "sales_today" | "gross_profit" | "receipts_today" | "cheques_due" | "low_stock" | "negative_stock" | "overdue_receivables" | "payables_week" | "receivables_total" | "payables_total" | "parked_drafts" | "grn_drafts" | "last_backup" | "integrity";
+export type DashboardTileKey = "sales_today" | "gross_profit" | "receipts_today" | "cheques_due" | "low_stock" | "negative_stock" | "overdue_receivables" | "payables_week" | "receivables_total" | "payables_total" | "parked_drafts" | "grn_drafts" | "last_backup" | "integrity" | "cash_bank";

@@ -273,6 +273,14 @@ export const MODULES: MenuModule[] = [
         phase: 'P1',
         keywords: ['reconcile', 'statement'],
       },
+      {
+        screen: 'accounts.periods',
+        titleKey: 'menu.accounts.periods',
+        permission: ['gl.view', 'gl.period.close', 'gl.period.reopen', 'gl.year.close'],
+        slice: 17,
+        phase: 'P1',
+        keywords: ['period', 'close', 'year end', 'year-end', 'fiscal', 'lock'],
+      },
     ],
   },
   {

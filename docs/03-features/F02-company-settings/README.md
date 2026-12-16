@@ -42,6 +42,7 @@ Owner (edit); all users read what they need.
 | `labels.price_code_key` | 10 letters | `BTUSHARIDK` (Owner only) | F14 |
 | `tax.enabled` | bool | false | F17 |
 | `gl.fiscal_year_start_month` | 1–12 | 4 (April) | F16 |
+| `gl.year_close.drawings_to_capital` | bool | true | F16 (Owner only) |
 | `backup.*` | various | see F20 | F20 |
 | `session.idle_minutes.<role>` | int | Cashier 15, others 60 | F01 |
 

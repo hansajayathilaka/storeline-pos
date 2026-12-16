@@ -596,6 +596,67 @@ impl PaymentMethod {
     }
 }
 
+/// One account cleared by the year-end close: `net` is debit minus credit (F16-FR-042).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClosingAccount {
+    pub account_id: i64,
+    pub net: i64,
+}
+
+/// The lines of the year-end closing entry. `lines` are `(account_id, debit minus
+/// credit)` and are never zero; `net_profit` is positive for a profit (credit
+/// balance); `drawings_moved` is the drawings balance moved to capital (debit
+/// positive, zero when none).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct YearClosePlan {
+    pub lines: Vec<(i64, i64)>,
+    pub net_profit: i64,
+    pub drawings_moved: i64,
+}
+
+/// F16-FR-042 closing entry. Every income and expense balance is cleared; the net
+/// of the clearing is posted to retained earnings (a profit credits it). When
+/// `drawings` is given (setting `gl.year_close.drawings_to_capital`), the drawings
+/// balance is moved to capital. The lines always balance; no lines means nothing
+/// to close.
+pub fn year_close_plan(
+    profit_and_loss: &[ClosingAccount],
+    retained_earnings: i64,
+    drawings: Option<ClosingAccount>,
+    capital: i64,
+) -> Result<YearClosePlan, GlError> {
+    let mut lines = Vec::new();
+    let mut total_net: i64 = 0;
+    for a in profit_and_loss.iter().filter(|a| a.net != 0) {
+        total_net = total_net.checked_add(a.net).ok_or(GlError::Overflow)?;
+        lines.push((a.account_id, -a.net));
+    }
+    if total_net != 0 {
+        lines.push((retained_earnings, total_net));
+    }
+    let mut drawings_moved = 0;
+    if let Some(d) = drawings.filter(|d| d.net != 0) {
+        drawings_moved = d.net;
+        lines.push((d.account_id, -d.net));
+        lines.push((capital, d.net));
+    }
+    let debit_minus_credit: i64 = lines
+        .iter()
+        .try_fold(0i64, |acc, (_, v)| acc.checked_add(*v))
+        .ok_or(GlError::Overflow)?;
+    if debit_minus_credit != 0 {
+        return Err(GlError::Unbalanced {
+            debit: debit_minus_credit.max(0),
+            credit: (-debit_minus_credit).max(0),
+        });
+    }
+    Ok(YearClosePlan {
+        lines,
+        net_profit: -total_net,
+        drawings_moved,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -691,6 +752,94 @@ mod tests {
             is_active: true,
         };
         assert!(manual_line_allowed(ok).is_ok());
+    }
+
+    #[test]
+    fn f16_fr_042_closing_moves_profit_to_retained_earnings_and_clears_income_and_expense() {
+        // Income 1000 (credit), expense 400 (debit): profit 600 to retained earnings.
+        let plan = year_close_plan(
+            &[
+                ClosingAccount {
+                    account_id: 40,
+                    net: -1000,
+                },
+                ClosingAccount {
+                    account_id: 50,
+                    net: 400,
+                },
+            ],
+            3200,
+            None,
+            3000,
+        )
+        .unwrap();
+        assert_eq!(plan.net_profit, 600);
+        assert_eq!(plan.drawings_moved, 0);
+        assert!(plan.lines.contains(&(40, 1000)));
+        assert!(plan.lines.contains(&(50, -400)));
+        assert!(plan.lines.contains(&(3200, -600)));
+        let sum: i64 = plan.lines.iter().map(|(_, v)| v).sum();
+        assert_eq!(sum, 0);
+    }
+
+    #[test]
+    fn f16_fr_042_a_loss_debits_retained_earnings() {
+        let plan = year_close_plan(
+            &[
+                ClosingAccount {
+                    account_id: 40,
+                    net: -100,
+                },
+                ClosingAccount {
+                    account_id: 50,
+                    net: 250,
+                },
+            ],
+            3200,
+            None,
+            3000,
+        )
+        .unwrap();
+        assert_eq!(plan.net_profit, -150);
+        assert!(plan.lines.contains(&(3200, 150)));
+    }
+
+    #[test]
+    fn f16_fr_042_drawings_move_to_capital_when_configured() {
+        let plan = year_close_plan(
+            &[ClosingAccount {
+                account_id: 40,
+                net: -500,
+            }],
+            3200,
+            Some(ClosingAccount {
+                account_id: 3100,
+                net: 120,
+            }),
+            3000,
+        )
+        .unwrap();
+        assert_eq!(plan.drawings_moved, 120);
+        assert!(plan.lines.contains(&(3100, -120)));
+        assert!(plan.lines.contains(&(3000, 120)));
+        let sum: i64 = plan.lines.iter().map(|(_, v)| v).sum();
+        assert_eq!(sum, 0);
+    }
+
+    #[test]
+    fn f16_fr_042_nothing_to_close_gives_no_lines() {
+        let plan = year_close_plan(
+            &[ClosingAccount {
+                account_id: 40,
+                net: 0,
+            }],
+            3200,
+            None,
+            3000,
+        )
+        .unwrap();
+        assert!(plan.lines.is_empty());
+        assert_eq!(plan.net_profit, 0);
     }
 
     #[test]

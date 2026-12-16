@@ -139,6 +139,18 @@ export function createApi(tr: Transport) {
       cancel: (req: CommandMap['bank_rec_cancel']['req']) => invoke(tr, 'bank_rec_cancel', req),
       report: (req: CommandMap['bank_rec_report']['req']) => invoke(tr, 'bank_rec_report', req),
     },
+    /** F16-FR-040..042 fiscal years, periods and the year-end close. Owner-only steps are checked in Rust. */
+    periods: {
+      list: (req: CommandMap['periods_list']['req']) => invoke(tr, 'periods_list', req),
+      setup: (req: CommandMap['periods_setup']['req']) => invoke(tr, 'periods_setup', req),
+      close: (req: CommandMap['periods_close']['req']) => invoke(tr, 'periods_close', req),
+      reopen: (req: CommandMap['periods_reopen']['req']) => invoke(tr, 'periods_reopen', req),
+    },
+    yearClose: {
+      preview: (req: CommandMap['year_close_preview']['req']) =>
+        invoke(tr, 'year_close_preview', req),
+      close: (req: CommandMap['year_close']['req']) => invoke(tr, 'year_close', req),
+    },
     stockCounts: {
       create: (req: CommandMap['stock_count_create']['req']) =>
         invoke(tr, 'stock_count_create', req),

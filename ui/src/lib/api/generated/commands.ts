@@ -370,6 +370,10 @@ import type { UsersListRequest } from './UsersListRequest';
 import type { UsersListResponse } from './UsersListResponse';
 import type { UsersResetSecretRequest } from './UsersResetSecretRequest';
 import type { UsersUpdateRequest } from './UsersUpdateRequest';
+import type { YearClosePreview } from './YearClosePreview';
+import type { YearClosePreviewRequest } from './YearClosePreviewRequest';
+import type { YearCloseRequest } from './YearCloseRequest';
+import type { YearCloseResponse } from './YearCloseResponse';
 
 export type Access = 'PUBLIC' | 'SESSION';
 
@@ -620,6 +624,8 @@ export interface Commands {
   periods_setup: { req: PeriodsSetupRequest; res: FiscalYear; access: 'SESSION' };
   periods_close: { req: PeriodCloseRequest; res: PeriodCloseResponse; access: 'SESSION' };
   periods_reopen: { req: PeriodReopenRequest; res: GlPeriod; access: 'SESSION' };
+  year_close_preview: { req: YearClosePreviewRequest; res: YearClosePreview; access: 'SESSION' };
+  year_close: { req: YearCloseRequest; res: YearCloseResponse; access: 'SESSION' };
   trial_balance: { req: TrialBalanceRequest; res: TrialBalance; access: 'SESSION' };
   profit_and_loss: { req: StatementRequest; res: ProfitAndLoss; access: 'SESSION' };
   balance_sheet: { req: BalanceSheetRequest; res: BalanceSheet; access: 'SESSION' };
@@ -891,6 +897,8 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   periods_setup: 'SESSION',
   periods_close: 'SESSION',
   periods_reopen: 'SESSION',
+  year_close_preview: 'SESSION',
+  year_close: 'SESSION',
   trial_balance: 'SESSION',
   profit_and_loss: 'SESSION',
   balance_sheet: 'SESSION',

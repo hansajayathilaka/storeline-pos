@@ -417,6 +417,36 @@ fn count_tile(
     }
 }
 
+/// F16-FR-031: the balance of every cash and bank GL account up to `date` (Σ debit − credit),
+/// and how many bank lines are not yet cleared.
+fn cash_and_bank(tx: &dyn Tx, date: &str) -> AppResult<(i64, i64)> {
+    let accounts = tx.gl().accounts(true, None)?;
+    let liquid: std::collections::HashSet<i64> = accounts
+        .iter()
+        .filter(|a| a.is_cash || a.is_bank)
+        .map(|a| a.id)
+        .collect();
+    let mut balance = 0i64;
+    for s in tx.gl().account_sums(None, Some(date))? {
+        if liquid.contains(&s.account_id) {
+            let net = s
+                .debit
+                .checked_sub(s.credit)
+                .ok_or_else(|| AppError::internal("amount overflow in the dashboard"))?;
+            balance = balance
+                .checked_add(net)
+                .ok_or_else(|| AppError::internal("amount overflow in the dashboard"))?;
+        }
+    }
+    let uncleared: i64 = tx
+        .gl()
+        .uncleared_bank_lines_between("0001-01-01", date)?
+        .iter()
+        .map(|(_, _, count)| *count)
+        .sum();
+    Ok((balance, uncleared))
+}
+
 fn money_tile(
     key: DashboardTileKey,
     value: i64,
@@ -1742,6 +1772,19 @@ fn dashboard(tx: &dyn Tx, actor: &Actor, today: DateYmd) -> AppResult<DashboardR
             balance,
             None,
             DashboardTone::Normal,
+        ));
+    }
+    if actor.allows(GL_VIEW) {
+        let (balance, uncleared) = cash_and_bank(tx, &date)?;
+        tiles.push(money_tile(
+            DashboardTileKey::CashBank,
+            balance,
+            Some(uncleared),
+            if balance < 0 {
+                DashboardTone::Danger
+            } else {
+                DashboardTone::Normal
+            },
         ));
     }
     if let Some(scope) = sales_scope {

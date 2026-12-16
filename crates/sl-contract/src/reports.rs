@@ -651,6 +651,8 @@ pub enum DashboardTileKey {
     GrnDrafts,
     LastBackup,
     Integrity,
+    /// F16-FR-031: cash and bank balance; the secondary figure is the number of bank lines not yet cleared.
+    CashBank,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

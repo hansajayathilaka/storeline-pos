@@ -16,7 +16,7 @@ pnpm dev              # http://localhost:5173
 pnpm check            # svelte-check, TypeScript strict
 pnpm lint             # ESLint + Prettier --check   (pnpm format fixes formatting)
 pnpm test             # Vitest + Testing Library
-pnpm build            # production build + bundle budget (< 500 KB gzip, fonts excluded)
+pnpm build            # production build + bundle budget (< 510 KB gzip, fonts excluded)
 pnpm e2e              # Playwright keyboard flows (first: pnpm exec playwright install chromium)
 ```
 

@@ -16,7 +16,8 @@ export type DashboardTileKey =
   | 'receivables_total'
   | 'payables_total'
   | 'last_backup'
-  | 'integrity';
+  | 'integrity'
+  | 'cash_bank';
 
 export interface DashboardTile {
   key: DashboardTileKey;

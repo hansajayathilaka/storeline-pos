@@ -1196,6 +1196,15 @@ export const MAPPED = {
   bank_rec_report: route('bank_rec_report', (ctx, req) =>
     send(ctx.backend, 'bank_rec_report', req),
   ),
+  // F16 fiscal periods and year-end close (F16-FR-040..042)
+  periods_list: route('periods_list', (ctx, req) => send(ctx.backend, 'periods_list', req)),
+  periods_setup: route('periods_setup', (ctx, req) => send(ctx.backend, 'periods_setup', req)),
+  periods_close: route('periods_close', (ctx, req) => send(ctx.backend, 'periods_close', req)),
+  periods_reopen: route('periods_reopen', (ctx, req) => send(ctx.backend, 'periods_reopen', req)),
+  year_close_preview: route('year_close_preview', (ctx, req) =>
+    send(ctx.backend, 'year_close_preview', req),
+  ),
+  year_close: route('year_close', (ctx, req) => send(ctx.backend, 'year_close', req)),
 
   // F05 — stock counts, normal and opening (F05-FR-020..026). The count is one whole document: its
   // lines come with every read. Posting reads the count again so the screen has its lines.

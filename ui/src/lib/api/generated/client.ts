@@ -385,6 +385,10 @@ export function createClient(t: CommandTransport) {
       unlock: bind(t, 'users_unlock'),
       resetSecret: bind(t, 'users_reset_secret'),
     },
+    year: {
+      closePreview: bind(t, 'year_close_preview'),
+      close: bind(t, 'year_close'),
+    },
   } as const;
 }
 

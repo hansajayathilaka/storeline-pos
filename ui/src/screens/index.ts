@@ -54,6 +54,11 @@ registerScreens([
     load: () => import('./f16-ledger/BankRecScreen.svelte'),
   },
   {
+    id: 'accounts.periods',
+    titleKey: 'ledger.periods.title',
+    load: () => import('./f16-ledger/PeriodsScreen.svelte'),
+  },
+  {
     id: 'sales.invoice.new',
     titleKey: 'screen.invoice',
     multiInstance: true,

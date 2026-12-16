@@ -225,6 +225,24 @@ pub(crate) fn require_open(period: &PeriodRow) -> AppResult<()> {
     }
 }
 
+/// The closing-entry window: the last period of a fiscal year that is not locked.
+fn require_closing_window(tx: &dyn Tx, period: &PeriodRow) -> AppResult<()> {
+    let year = tx
+        .gl()
+        .fiscal_years()?
+        .into_iter()
+        .find(|fy| fy.id == period.fiscal_year_id)
+        .ok_or_else(|| AppError::internal("the fiscal year of a period is missing"))?;
+    if period.period_no != 12 || year.status != "OPEN" {
+        return Err(AppError::new(
+            ErrorCode::PeriodClosed,
+            "The year-end closing entry belongs to the last period of an open fiscal year",
+        )
+        .with_details(json!({ "period_id": period.id, "status": period.status })));
+    }
+    Ok(())
+}
+
 /// Resolve an event key through the posting map: the qualified mapping first,
 /// then the unqualified one.
 fn resolve_event(tx: &dyn Tx, key: &str, qualifier: Option<&str>) -> AppResult<i64> {
@@ -244,6 +262,23 @@ fn resolve_event(tx: &dyn Tx, key: &str, qualifier: Option<&str>) -> AppResult<i
 
 /// Write one balanced journal entry. See the module note for the order of work.
 pub fn post_entry(tx: &dyn Tx, input: &PostEntry) -> AppResult<Posted> {
+    post_entry_inner(tx, input, false)
+}
+
+/// The year-end closing entry (F16-FR-042): the one posting allowed into a closed
+/// period, and only into the last period of a fiscal year that is still OPEN (the
+/// periods have closed, the year is not yet locked). The database enforces the same
+/// window (migration 0034).
+pub(crate) fn post_year_close_entry(tx: &dyn Tx, input: &PostEntry) -> AppResult<Posted> {
+    if input.source_type != "YEAR_CLOSE" {
+        return Err(AppError::internal(
+            "post_year_close_entry needs a YEAR_CLOSE entry",
+        ));
+    }
+    post_entry_inner(tx, input, true)
+}
+
+fn post_entry_inner(tx: &dyn Tx, input: &PostEntry, closing: bool) -> AppResult<Posted> {
     // 1. Resolve the accounts (event keys through the posting map).
     let mut resolved: Vec<(i64, &PostLine)> = Vec::with_capacity(input.lines.len());
     for line in &input.lines {
@@ -292,7 +327,11 @@ pub fn post_entry(tx: &dyn Tx, input: &PostEntry) -> AppResult<Posted> {
 
     // 4. Period (F16-BR-005) and refusal of a closed period (F16-FR-011).
     let period = period_for_date(tx, input.business_date, &input.at, input.user_id)?;
-    require_open(&period)?;
+    if closing {
+        require_closing_window(tx, &period)?;
+    } else {
+        require_open(&period)?;
+    }
 
     // 5. Write: number first, then header and lines.
     let number = allocate_number(

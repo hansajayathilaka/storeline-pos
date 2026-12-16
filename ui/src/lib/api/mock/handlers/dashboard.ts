@@ -103,6 +103,7 @@ export const dashboardHandlers: HandlerTable = {
         tone: 'good',
       },
       integrity: { key: 'integrity', kind: 'text', value: 'OK', tone: 'good' },
+      cash_bank: { key: 'cash_bank', kind: 'money', value: 0, secondary: 0 },
     };
 
     const order: Record<string, string[]> = {
@@ -115,6 +116,7 @@ export const dashboardHandlers: HandlerTable = {
         'negative_stock',
         'overdue_receivables',
         'payables_week',
+        'cash_bank',
         'last_backup',
         'integrity',
       ],
@@ -127,11 +129,13 @@ export const dashboardHandlers: HandlerTable = {
         'negative_stock',
         'overdue_receivables',
         'payables_week',
+        'cash_bank',
         'last_backup',
       ],
       CASHIER: ['sales_today', 'receipts_today', 'parked_drafts'],
       STOREKEEPER: ['low_stock', 'negative_stock', 'grn_drafts'],
       ACCOUNTANT: [
+        'cash_bank',
         'receivables_total',
         'overdue_receivables',
         'payables_total',

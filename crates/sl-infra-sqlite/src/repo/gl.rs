@@ -400,6 +400,19 @@ impl GlRepo for SqlTx<'_> {
         one_row(n, "Period")
     }
 
+    fn lock_fiscal_year(&self, id: i64, at: &str, by: i64) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE fiscal_years SET status = 'LOCKED', updated_at = ?2, updated_by = ?3,
+                        row_version = row_version + 1
+                 WHERE id = ?1 AND status = 'OPEN'",
+                params![id, at, by],
+            )
+            .app()?;
+        one_row(n, "Fiscal year")
+    }
+
     fn reopen_period(&self, id: i64, reason: &str, at: &str, by: i64) -> AppResult<()> {
         let n = self
             .conn
@@ -538,6 +551,33 @@ impl GlRepo for SqlTx<'_> {
             .collect::<rusqlite::Result<Vec<_>>>()
             .app()?;
         Ok((rows, total))
+    }
+
+    fn account_sums_without_closing(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<AccountSums>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT l.account_id, SUM(l.debit), SUM(l.credit)
+                 FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
+                 WHERE (?1 IS NULL OR e.business_date >= ?1) AND (?2 IS NULL OR e.business_date <= ?2)
+                   AND e.source_type <> 'YEAR_CLOSE'
+                 GROUP BY l.account_id ORDER BY l.account_id",
+            )
+            .app()?;
+        stmt.query_map(params![from, to], |r| {
+            Ok(AccountSums {
+                account_id: r.get(0)?,
+                debit: r.get(1)?,
+                credit: r.get(2)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
     }
 
     fn account_sums(&self, from: Option<&str>, to: Option<&str>) -> AppResult<Vec<AccountSums>> {

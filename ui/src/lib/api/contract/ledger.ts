@@ -20,6 +20,18 @@ export type { CashAccount } from '../generated/CashAccount';
 export type { CashAccountCreateRequest } from '../generated/CashAccountCreateRequest';
 export type { CashAccountUpdateRequest } from '../generated/CashAccountUpdateRequest';
 export type { CashAccountsListRequest } from '../generated/CashAccountsListRequest';
+export type { FiscalYear } from '../generated/FiscalYear';
+export type { GlPeriod } from '../generated/GlPeriod';
+export type { PeriodCloseRequest } from '../generated/PeriodCloseRequest';
+export type { PeriodCloseResponse } from '../generated/PeriodCloseResponse';
+export type { PeriodReopenRequest } from '../generated/PeriodReopenRequest';
+export type { PeriodsListResponse } from '../generated/PeriodsListResponse';
+export type { PeriodsSetupRequest } from '../generated/PeriodsSetupRequest';
+export type { YearCloseCheck } from '../generated/YearCloseCheck';
+export type { YearClosePreview } from '../generated/YearClosePreview';
+export type { YearClosePreviewRequest } from '../generated/YearClosePreviewRequest';
+export type { YearCloseRequest } from '../generated/YearCloseRequest';
+export type { YearCloseResponse } from '../generated/YearCloseResponse';
 
 /** A bank of the reference list (kind `BANK`) with its id, for choosing the bank of an account. */
 export interface BankRef {

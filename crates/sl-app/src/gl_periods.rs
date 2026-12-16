@@ -36,7 +36,7 @@ fn period_dto(p: &PeriodRow) -> GlPeriod {
     }
 }
 
-fn fiscal_year_dto(tx: &dyn Tx, fy: &FiscalYearRow) -> AppResult<FiscalYear> {
+pub(crate) fn fiscal_year_dto(tx: &dyn Tx, fy: &FiscalYearRow) -> AppResult<FiscalYear> {
     let periods = tx.gl().periods_of(fy.id)?.iter().map(period_dto).collect();
     Ok(FiscalYear {
         id: fy.id,
@@ -50,9 +50,13 @@ fn fiscal_year_dto(tx: &dyn Tx, fy: &FiscalYearRow) -> AppResult<FiscalYear> {
 
 /// Warnings for a close: one per bank account with uncleared lines in the period.
 fn close_warnings(tx: &dyn Tx, period: &PeriodRow) -> AppResult<Vec<Warning>> {
-    let rows = tx
-        .gl()
-        .uncleared_bank_lines_between(&period.start_date, &period.end_date)?;
+    bank_warnings_between(tx, &period.start_date, &period.end_date)
+}
+
+/// One `BANK_NOT_RECONCILED` warning per bank account with uncleared lines dated in
+/// `[from, to]` (F16-FR-041, also used by the year-end close).
+pub(crate) fn bank_warnings_between(tx: &dyn Tx, from: &str, to: &str) -> AppResult<Vec<Warning>> {
+    let rows = tx.gl().uncleared_bank_lines_between(from, to)?;
     Ok(rows
         .into_iter()
         .map(|(account_id, code, count)| Warning {
@@ -68,7 +72,7 @@ fn close_warnings(tx: &dyn Tx, period: &PeriodRow) -> AppResult<Vec<Warning>> {
 }
 
 /// Refuse the close while any warning is not acknowledged by its key.
-fn require_acknowledged(warnings: &[Warning], acknowledged: &[String]) -> AppResult<()> {
+pub(crate) fn require_acknowledged(warnings: &[Warning], acknowledged: &[String]) -> AppResult<()> {
     let unack: Vec<&Warning> = warnings
         .iter()
         .filter(|w| !acknowledged.iter().any(|a| a == &w.key))
@@ -230,6 +234,19 @@ impl App {
                     "Period {} is not closed",
                     period.period_no
                 )));
+            }
+            // A locked year is final (F16-FR-042, migration 0034).
+            let locked = tx
+                .gl()
+                .fiscal_years()?
+                .iter()
+                .any(|fy| fy.id == period.fiscal_year_id && fy.status == "LOCKED");
+            if locked {
+                return Err(AppError::conflict(format!(
+                    "Period {} belongs to a locked fiscal year and cannot be re-opened",
+                    period.period_no
+                ))
+                .with_details(json!({ "reason": "YEAR_LOCKED" })));
             }
             tx.gl()
                 .reopen_period(period.id, &reason, &at, actor.user_id)?;

@@ -518,6 +518,62 @@ pub struct PeriodReopenRequest {
     pub reason: String,
 }
 
+// ── Year-end close (F16-FR-042) ─────────────────────────────────────────────
+
+/// One line of the year-end checklist. `key` is the refusal reason when it fails.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct YearCloseCheck {
+    pub key: String,
+    pub passed: bool,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct YearClosePreviewRequest {
+    pub fiscal_year_id: i64,
+}
+
+/// What the year-end close would do, read without writing (F16-FR-042).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct YearClosePreview {
+    pub fiscal_year: FiscalYear,
+    pub checks: Vec<YearCloseCheck>,
+    pub warnings: Vec<Warning>,
+    /// Profit for the year (positive) or loss (negative), in cents.
+    pub net_profit: i64,
+    /// Drawings moved to capital, in cents (0 when the setting is off).
+    pub drawings_to_capital: i64,
+    /// Income and expense accounts with a balance to clear, plus retained earnings.
+    pub closing_line_count: i64,
+    /// True when every check passes. Warnings are acknowledged in the close request.
+    pub can_close: bool,
+}
+
+/// Close the fiscal year: post the closing entry and lock the year (F16-FR-042,
+/// F16-AC-004). Owner only. `client_request_id` makes a retry safe.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct YearCloseRequest {
+    pub client_request_id: String,
+    pub fiscal_year_id: i64,
+    #[serde(default)]
+    pub acknowledged_warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct YearCloseResponse {
+    pub fiscal_year: FiscalYear,
+    /// Number of the closing entry (`JE-`), absent when there was nothing to close.
+    pub closing_entry_number: Option<String>,
+    pub net_profit: i64,
+    pub drawings_to_capital: i64,
+    pub warnings: Vec<Warning>,
+}
+
 // ── Statements (F16-FR-050..054) ────────────────────────────────────────────
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

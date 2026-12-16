@@ -1761,6 +1761,9 @@ pub trait GlRepo {
     fn insert_period(&self, p: &NewPeriod<'_>, at: &str, by: i64) -> AppResult<i64>;
     fn close_period(&self, id: i64, at: &str, by: i64) -> AppResult<()>;
     fn reopen_period(&self, id: i64, reason: &str, at: &str, by: i64) -> AppResult<()>;
+    /// Lock a fiscal year after its year-end close (F16-FR-042). The database refuses it
+    /// unless every period is closed.
+    fn lock_fiscal_year(&self, id: i64, at: &str, by: i64) -> AppResult<()>;
 
     // Journal (F16 §8)
     fn insert_entry(&self, e: &NewEntry<'_>) -> AppResult<i64>;
@@ -1780,6 +1783,13 @@ pub trait GlRepo {
     ) -> AppResult<(Vec<EntryRow>, i64)>;
     /// Σ debit and Σ credit per account for entries dated in `[from, to]`.
     fn account_sums(&self, from: Option<&str>, to: Option<&str>) -> AppResult<Vec<AccountSums>>;
+    /// As `account_sums`, but leaves out the year-end closing entries (source `YEAR_CLOSE`),
+    /// so a closed year's profit and loss is not zeroed by its own closing (F16-FR-051).
+    fn account_sums_without_closing(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<AccountSums>>;
     /// Lines of one account dated in `[from, to]`, oldest first.
     fn ledger_lines(
         &self,

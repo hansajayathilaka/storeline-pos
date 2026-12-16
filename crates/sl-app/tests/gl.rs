@@ -994,3 +994,45 @@ fn f16_rpt_003_balance_sheet_balances_across_two_fiscal_years() {
     assert!(bs.balanced, "assets equal liabilities, equity and profit");
     assert_eq!(bs.total_assets, bs.total_liabilities_and_equity);
 }
+
+// ---------------------------------------------------------------- dashboard (F16-FR-031)
+
+#[test]
+fn f16_fr_031_dashboard_tile_shows_cash_and_bank_with_the_uncleared_count() {
+    let (t, owner) = setup();
+    let bank = create_bank(&t, &owner);
+    post_journal(
+        &t,
+        &owner,
+        "tile-cash",
+        "2026-12-01",
+        vec![
+            jl(counter_cash_id_gl(&t), 100_000, 0),
+            jl(account_id(&t, "4000"), 0, 100_000),
+        ],
+    )
+    .unwrap();
+    post_journal(
+        &t,
+        &owner,
+        "tile-bank",
+        "2026-12-02",
+        vec![
+            jl(bank.gl_account_id, 50_000, 0),
+            jl(account_id(&t, "4000"), 0, 50_000),
+        ],
+    )
+    .unwrap();
+    let dash = t
+        .app
+        .dashboard_get(&owner, sl_contract::common::Empty {})
+        .unwrap();
+    let tile = dash
+        .tiles
+        .iter()
+        .find(|tile| tile.key == sl_contract::reports::DashboardTileKey::CashBank)
+        .expect("the cash and bank tile");
+    // Cash 1,000.00 and bank 500.00; only the bank line is not cleared yet.
+    assert_eq!(tile.value, 150_000);
+    assert_eq!(tile.secondary, Some(1));
+}

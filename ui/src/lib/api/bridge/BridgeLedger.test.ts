@@ -127,4 +127,56 @@ describe('BridgeTransport F16 ledger', () => {
     expect(res.reconciliations).toEqual([]);
     expect(backend.calls.at(-1)?.cmd).toBe('bank_rec_list');
   });
+  it('f16_fr_040_periods_list_is_passed_through', async () => {
+    const backend = new FakeBackend().on(
+      'periods_list',
+      () =>
+        ({
+          fiscal_years: [
+            {
+              id: 1,
+              name: '2026/27',
+              start_date: '2026-04-01',
+              end_date: '2027-03-31',
+              status: 'OPEN',
+              periods: [],
+            },
+          ],
+        }) as BackendResponse<'periods_list'>,
+    );
+    const res = await bridge(backend).call<unknown, { fiscal_years: { name: string }[] }>(
+      'periods_list',
+      {},
+    );
+    expect(res.fiscal_years.map((y) => y.name)).toEqual(['2026/27']);
+    expect(backend.calls.at(-1)?.cmd).toBe('periods_list');
+  });
+
+  it('f16_fr_042_year_close_request_keeps_the_request_id_and_acknowledgements', async () => {
+    const backend = new FakeBackend().on(
+      'year_close',
+      () =>
+        ({
+          fiscal_year: { id: 1, name: '2026/27', status: 'LOCKED', periods: [] },
+          closing_entry_number: 'JE-000010',
+          net_profit: 60000,
+          drawings_to_capital: 0,
+          warnings: [],
+        }) as unknown as BackendResponse<'year_close'>,
+    );
+    const res = await bridge(backend).call<unknown, { closing_entry_number: string | null }>(
+      'year_close',
+      {
+        client_request_id: 'yc-1',
+        fiscal_year_id: 1,
+        acknowledged_warnings: ['BANK_NOT_RECONCILED:1100'],
+      },
+    );
+    expect(res.closing_entry_number).toBe('JE-000010');
+    expect(backend.calls.at(-1)?.req).toEqual({
+      client_request_id: 'yc-1',
+      fiscal_year_id: 1,
+      acknowledged_warnings: ['BANK_NOT_RECONCILED:1100'],
+    });
+  });
 });

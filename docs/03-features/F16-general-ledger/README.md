@@ -119,29 +119,33 @@ Accountant (vouchers, reconciliation, period close), Owner (year close, statemen
 - F16-BR-006 A manual journal line may name a party only if it exists as a customer, supplier or mechanic.
 - F16-BR-007 A reconciliation can finish only when its difference is zero, or when it carries a documented reason of 3 to 200 characters. The difference is the statement balance less the expected balance (book balance, less deposits not yet on the statement, plus payments not yet on it).
 - F16-BR-008 A bank account has at most one draft reconciliation. A new statement date must be after the last finished statement date of the account, and it cannot be in the future. A finished or cancelled reconciliation is never changed.
+- F16-BR-009 A fiscal year locks only when every one of its periods is closed. A locked year and its periods never change: no period is re-opened and nothing is posted into it.
+- F16-BR-010 The year-end closing entry is dated on the last day of its fiscal year and is the only posting allowed into a closed period. It is refused unless the year is still open and every earlier fiscal year is locked.
 
 ## 7. Screens
 Chart of accounts · Posting map · Bank & cash accounts · Payment / receipt voucher · Transfer · General journal · Cash/bank book · Bank reconciliation · Periods · Year-end close · Financial reports.
 
 ## 8. Data
 `gl_accounts` (id, code UNIQUE, name, type, sub_type, parent_id, is_control, control_kind AR/AP/INVENTORY/COMMISSION/TAX/NULL, is_cash, is_bank, allow_manual, is_active)
-`fiscal_years` (id, name, start_date, end_date, status) · `gl_periods` (id, fiscal_year_id, period_no, start_date, end_date, status, closed_by, closed_at)
+`fiscal_years` (id, name, start_date, end_date, status OPEN/LOCKED) · `gl_periods` (id, fiscal_year_id, period_no, start_date, end_date, status, closed_by, closed_at)
 `journal_entries` (id, number — `JE-` automatic / `JV-` manual, business_date, period_id, source_type, source_id, narration, status POSTED/REVERSED, reversal_of_id, created_by, created_at)
 `journal_lines` (id, entry_id, line_no, account_id, debit, credit, description, party_type CUSTOMER/SUPPLIER/MECHANIC/NULL, party_id, bank_reconciliation_id NULL, cleared_date NULL)
 `posting_map` (event_key, qualifier NULL, account_id)
 `bank_accounts` (id, bank_id, branch, account_no, gl_account_id, next_cheque_no, is_active) · `cash_accounts` (id, name, gl_account_id)
 `gl_vouchers` (id, number, kind PAYMENT/RECEIPT/TRANSFER/JOURNAL, business_date, cash_account_id NULL, bank_account_id NULL, payee, total, journal_entry_id) · `gl_voucher_lines` (voucher_id, account_id, description, amount)
 `bank_reconciliations` (id, bank_account_id, statement_date, statement_balance, book_balance, expected_balance, difference, difference_reason, status DRAFT/FINISHED/CANCELLED, cleared_count, finished_at, finished_by, cancelled_at, cancelled_by, created_at) · `bank_reconciliation_items` (reconciliation_id, journal_line_id, cleared)
+Migration `0034_year_close.sql` replaces the two insert guards on `journal_entries` and `journal_lines`: a `YEAR_CLOSE` entry is accepted into period 12 while its year is OPEN, and nothing is accepted into a LOCKED year. It adds triggers so a locked year's periods cannot change, and so a year locks only when no period is open (F16-BR-009, F16-BR-010). Closing entries carry `source_type = 'YEAR_CLOSE'`, and the profit and loss statement leaves them out.
+
 Migration `0033_bank_reconciliation.sql` rebuilds `bank_reconciliations` with the lifecycle columns and CHECKs (a finished row needs its finish fields, a non-zero difference needs a reason), a partial unique index for one draft per bank account, and triggers: a reconciliation cannot be deleted, its identity fields cannot change, items change only while the reconciliation is a draft, and a journal line is cleared only by a draft of its own bank GL account (`journal_lines_recon_once`, `journal_lines_recon_pair`, `journal_lines_recon_link`). It also grants `gl.bank.reconcile` to Owner, Manager and Accountant.
 
 ## 9. Backend commands
-`gl_accounts_*`, `posting_map_get/update/validate`, `bank_accounts_*`, `cash_accounts_*`, `gl_voucher_post/reverse/print`, `gl_journal_post/reverse`, `cash_book(account, from, to)`, `bank_book(account, from, to)`, `bank_rec_list/start/get/toggle/add_adjustment/finish/cancel/report`, `periods_list/close/reopen`, `year_close`, `trial_balance`, `profit_and_loss`, `balance_sheet`, `gl_account_history`, `day_book`.
+`gl_accounts_*`, `posting_map_get/update/validate`, `bank_accounts_*`, `cash_accounts_*`, `gl_voucher_post/reverse/print`, `gl_journal_post/reverse`, `cash_book(account, from, to)`, `bank_book(account, from, to)`, `bank_rec_list/start/get/toggle/add_adjustment/finish/cancel/report`, `periods_list/setup/close/reopen`, `year_close_preview(fiscal_year_id)` (checklist, warnings and the closing amounts; writes nothing), `year_close(client_request_id, fiscal_year_id, acknowledged_warnings)`, `trial_balance`, `profit_and_loss`, `balance_sheet`, `gl_account_history`, `day_book`.
 
 ## 10. Acceptance criteria
 - F16-AC-001 After any mix of 1,000 generated documents, trial balance debits = credits and all control-account checks hold.
 - F16-AC-002 Posting an invoice dated in a closed period fails with `PERIOD_CLOSED` and nothing is written.
 - F16-AC-003 Rent payment voucher of 25,000 by cheque → Dr Rent, Cr Bank; the cheque appears uncleared in reconciliation.
-- F16-AC-004 Year close moves net profit to Retained earnings; income and expense balances start the new year at zero.
+- F16-AC-004 Year close moves net profit to Retained earnings; income and expense balances start the new year at zero. Example: sales 3,000.00 and rent 1,200.00 in the year give a closing entry that credits Retained earnings 1,800.00; the next year's profit and loss starts at 0.00.
 - F16-AC-005 A manual journal line on Accounts receivable is refused.
 
 ## 11. Implementation status (slice 9)
@@ -170,10 +174,10 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 
 ### Deferred
 
-- Year-end close and the retained-earnings transfer (F16-FR-042, F16-AC-004); `FY LOCKED` status is not enforced in posting. Owner decision still open.
+- Year-end close: done in slice 17, see §12.
 - Bank statement import and auto-match (F16-FR-033, Could): the reconciliation is manual.
 - Cheques issued by a voucher have no F11 cheque row (pre-existing gap); their clearing is only through the reconciliation tick. Supplier and commission payment cheques are cleared through the F11 link, which has no test yet.
-- Dashboard tile for balances and uncleared cheques (F16-FR-031, Should).
+- Dashboard tile: the cash and bank total is done in slice 17 (§12). Uncleared cheques are shown as the count of uncleared bank lines, not as a separate tile.
 - Voucher and journal printing (`gl_voucher_print`) and CSV or Excel export.
 - Monthly comparison in reports (F16-FR-055), recurring journal templates (C).
 - Failure-injection rollback tests (`FailAfter` in the testkit is not built yet). Rollback is covered by refusals that happen before any write.
@@ -193,3 +197,15 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 - **Party check (F16-BR-006):** a journal line with a party type must name an existing customer, supplier or mechanic.
 - **Dates:** documents posted through `document_date` (GRN, purchase return, stock adjustment and count, voucher, journal) refuse future dates and need `documents.backdate` for a date before today.
 - Tests: `crates/sl-app/tests/gl.rs` (`f16_ac_001_generated_documents_keep_the_trial_balance_balanced`, `f16_ac_005_a_manual_journal_line_on_receivables_is_refused`, `f16_br_004_a_journal_party_must_exist`, `f16_rpt_003_balance_sheet_balances_across_two_fiscal_years`), `crates/sl-app/tests/stock.rs` (period close with open stock documents).
+
+## 12. Year-end close (slice 17)
+
+- **Closing (F16-FR-042, F16-AC-004):** `year_close` runs in one transaction and is idempotent per `client_request_id`. It refuses, with the first failing check as the reason, when the year is locked (`YEAR_LOCKED`), a period is open (`PERIODS_OPEN`), an earlier fiscal year is not locked (`PRIOR_YEAR_OPEN`), a journal entry does not balance (`UNBALANCED_ENTRIES`), a draft document is dated in the year (`DRAFT_DOCUMENTS`), or the retained earnings (3200), capital (3000) or drawings (3100) account is missing from the chart (`ACCOUNT_MISSING`). Uncleared bank lines in the year are a warning (`BANK_NOT_RECONCILED:<code>`) that must be acknowledged.
+- **Closing entry:** each income and expense balance of the year is cleared to zero, and the net is posted to Retained earnings 3200 (a profit credits it). The entry is numbered `JE-`, dated the last day of the year and posted into its last period. When setting `gl.year_close.drawings_to_capital` is on (default on, Owner only), the drawings balance (3100) moves to Capital (3000). No entry is written when the year has nothing to close.
+- **After the close:** the year is LOCKED, and the next fiscal year is created with its periods when it does not exist. Balance sheet balances carry forward through the closing entry; the profit and loss statement of the closed year excludes its own closing entry. The balance sheet's unclosed profit still counts the closings, so it is the profit since the last close.
+- **Permission:** `gl.year.close` (Owner only) for the preview and the close. Re-opening a period of a locked year is refused with `YEAR_LOCKED`, and so is posting into it (`PERIOD_CLOSED`).
+- **Screen:** Accounts → Periods and year-end. Lists the fiscal years and their periods; F7 closes the selected period (with acknowledgement of warnings), F8 re-opens it with a reason (Owner), F6 creates a fiscal year, F10 opens the year-end wizard. The wizard shows the checklist, the net result, the drawings moved and the warnings; the close is enabled only when every check passes, every warning is acknowledged and the year name is typed.
+- **Dashboard (F16-FR-031, partial):** the cash and bank tile shows the total balance of all cash and bank GL accounts, with the number of bank lines not yet cleared as the second figure. Balances per account are in the cash and bank books.
+- **Decisions taken in slice 17:** the closing entry is dated on the last day (not the first day of the next year), so the year-end balances of income and expense are zero; the year closes only after every earlier year is locked; the next year is created automatically. Owner to confirm.
+- **Deferred:** bank statement CSV import and auto-match (F16-FR-033, Could); recurring journal templates (F16-FR-024, Could); voucher and journal printing; CSV and Excel export (F16-FR-056); monthly comparison (F16-FR-055).
+- **Tests:** `crates/sl-app/tests/year_close.rs` (`f16_ac_004_*`, `f16_fr_041_*`, `f16_fr_042_*`), `crates/sl-domain/src/gl.rs` (`f16_fr_042_*`), `crates/sl-app/tests/gl.rs` (`f16_fr_031_*`); UI `ui/src/screens/f16-ledger/periods.logic.test.ts` and `ui/src/lib/api/bridge/BridgeLedger.test.ts`.

@@ -29,6 +29,7 @@ mod gl_books;
 pub mod gl_entries;
 pub mod gl_periods;
 pub mod gl_reports;
+pub mod gl_year;
 pub mod insurance;
 pub mod inventory;
 pub mod items;

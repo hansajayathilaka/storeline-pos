@@ -56,14 +56,23 @@ fn pl_amount(account: &AccountRow, debit: i64, credit: i64) -> AppResult<i64> {
     }
 }
 
-/// Income and expense amounts of every account over `[from, to]`.
+/// Income and expense amounts of every account over `[from, to]`. A profit and loss
+/// statement leaves out the year-end closing entries (F16-FR-042), which would zero
+/// the year they close. The balance sheet's unclosed profit includes them: the
+/// closings reset income and expense, so the running total is the profit since the
+/// last year-end close.
 fn pl_by_account(
     tx: &dyn Tx,
     accounts: &HashMap<i64, AccountRow>,
     from: Option<&str>,
     to: Option<&str>,
+    include_closing: bool,
 ) -> AppResult<HashMap<i64, i64>> {
-    let sums = tx.gl().account_sums(from, to)?;
+    let sums = if include_closing {
+        tx.gl().account_sums(from, to)?
+    } else {
+        tx.gl().account_sums_without_closing(from, to)?
+    };
     let mut out = HashMap::new();
     for s in &sums {
         if let Some(a) = accounts.get(&s.account_id) {
@@ -340,13 +349,14 @@ pub(crate) fn profit_and_loss_in(
     compare: Option<(DateYmd, DateYmd)>,
 ) -> AppResult<ProfitAndLoss> {
     let (accounts, by_id) = accounts_by_id(tx)?;
-    let current = pl_by_account(tx, &by_id, Some(&from.format()), Some(&to.format()))?;
+    let current = pl_by_account(tx, &by_id, Some(&from.format()), Some(&to.format()), false)?;
     let compared = match compare {
         Some((cf, ct)) => Some(pl_by_account(
             tx,
             &by_id,
             Some(&cf.format()),
             Some(&ct.format()),
+            false,
         )?),
         None => None,
     };
@@ -415,11 +425,10 @@ pub(crate) fn balance_sheet_in(tx: &dyn Tx, as_of: DateYmd) -> AppResult<Balance
             amounts.insert(*id, amount);
         }
     }
-    // Profit not yet closed to equity is all income and expense posted up to the
-    // date. Year-end closing does not post closing entries yet, so no earlier
-    // year's profit sits in retained earnings; limiting this to the current
-    // fiscal year left earlier years' profit out and the sheet unbalanced.
-    let profit_by_account = pl_by_account(tx, &by_id, None, Some(&as_of.format()))?;
+    // Profit not yet closed to equity: income and expense up to the date, including
+    // the year-end closings (F16-FR-042), which reset them. Earlier years' profit is
+    // already in retained earnings, so only the profit since the last close remains.
+    let profit_by_account = pl_by_account(tx, &by_id, None, Some(&as_of.format()), true)?;
     let mut current_year_profit = 0i64;
     for (id, amount) in &profit_by_account {
         let Some(a) = by_id.get(id) else { continue };

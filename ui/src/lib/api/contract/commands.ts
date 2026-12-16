@@ -200,6 +200,17 @@ import type {
   CashAccountCreateRequest,
   CashAccountUpdateRequest,
   CashAccountsListRequest,
+  FiscalYear,
+  GlPeriod,
+  PeriodCloseRequest,
+  PeriodCloseResponse,
+  PeriodReopenRequest,
+  PeriodsListResponse,
+  PeriodsSetupRequest,
+  YearClosePreview,
+  YearClosePreviewRequest,
+  YearCloseRequest,
+  YearCloseResponse,
 } from './ledger';
 
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
@@ -323,6 +334,13 @@ export const COMMAND_NAMES = [
   'bank_rec_finish',
   'bank_rec_cancel',
   'bank_rec_report',
+  // F16 — fiscal periods and year-end close (F16-FR-040..042)
+  'periods_list',
+  'periods_setup',
+  'periods_close',
+  'periods_reopen',
+  'year_close_preview',
+  'year_close',
   // F09 insurance claim bills
   'insurance_bill_create',
   'insurance_bill_update',
@@ -460,6 +478,12 @@ export interface CommandMap {
   bank_rec_finish: { req: BankRecFinishRequest; res: BankReconciliationDetail };
   bank_rec_cancel: { req: BankRecIdRequest; res: BankReconciliationDetail };
   bank_rec_report: { req: BankRecIdRequest; res: BankReconciliationDetail };
+  periods_list: { req: Record<string, never>; res: PeriodsListResponse };
+  periods_setup: { req: PeriodsSetupRequest; res: FiscalYear };
+  periods_close: { req: PeriodCloseRequest; res: PeriodCloseResponse };
+  periods_reopen: { req: PeriodReopenRequest; res: GlPeriod };
+  year_close_preview: { req: YearClosePreviewRequest; res: YearClosePreview };
+  year_close: { req: YearCloseRequest; res: YearCloseResponse };
   insurance_bill_create: { req: InsuranceBillCreateRequest; res: InsuranceBill };
   insurance_bill_update: { req: InsuranceBillUpdateRequest; res: InsuranceBill };
   insurance_bill_issue: { req: InsuranceBillIdRequest; res: InsuranceBill };

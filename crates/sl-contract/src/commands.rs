@@ -313,6 +313,8 @@ macro_rules! for_each_command {
             (periods_setup, PeriodsSetupRequest, FiscalYear, Session),
             (periods_close, PeriodCloseRequest, PeriodCloseResponse, Session),
             (periods_reopen, PeriodReopenRequest, GlPeriod, Session),
+            (year_close_preview, YearClosePreviewRequest, YearClosePreview, Session),
+            (year_close, YearCloseRequest, YearCloseResponse, Session),
             // F16 — statements and registers
             (trial_balance, TrialBalanceRequest, TrialBalance, Session),
             (profit_and_loss, StatementRequest, ProfitAndLoss, Session),
