@@ -45,3 +45,13 @@ Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 - F17-AC-001 With tax off, the invoice screen and print have no tax elements and the ledger has no tax lines.
 - F17-AC-002 Inclusive 18 % (example) on a 1,180 line → taxable 1,000.00, tax 180.00.
 - F17-AC-003 Rate change effective on the 1st of a month: invoices dated earlier use the old rate.
+
+## 10. Implementation status (slice 17)
+- Built, off by default: migration `0027_tax.sql` (`tax_codes` with kind, accounts, recoverable flag; append-only `tax_rates`; append-only `document_tax_lines` with direction, price basis, taxable and tax amounts; `tax_status`/`tax_no` on customers and suppliers; `tax_code_id`/`tax_amount` on GRN and return lines; settings; the `TAX-` series from `0002`). Seeds: `VAT` (Standard, 2100 output / 1400 input, recoverable; its rate is entered on enablement), `ZERO` (rate 0 from 2000-01-01), `EXEMPT`. Domain rules in `sl_domain::tax`; services in `sl_app::tax`; DTOs in `sl_contract::tax`.
+- Settings: `tax.enabled` (off), `tax.price_basis` (INCLUSIVE), `tax.invoice_mode` (ON_REQUEST), `tax.effective_from` (set by enablement).
+- Per-line tax on sales invoices (F17-FR-003/005), sales returns, GRN (recoverable input tax to 1400, non-recoverable added to cost) and purchase returns. Each posting writes `document_tax_lines`; returns and voids write negated copies, so a sale and its void net to zero.
+- Customers and suppliers carry a tax status. A registered customer on a TAX invoice needs a tax number; its invoice takes a `TAX-` number when `tax.invoice_mode` is ALL or the posting asks for a tax invoice.
+- `tax_enable` validates the company tax number, the VAT code and its accounts, a rate in force and an open period. `tax_disable` leaves posted documents unchanged.
+- Reports: `tax_report_output`, `tax_report_input`, `tax_report_summary` (GL_VIEW), grouped by code and rate.
+- Tests: `crates/sl-app/tests/tax.rs` (F17-AC-001..003, F17-BR-001..003, F17-FR-006 for GRN input tax and purchase-return reversal).
+- Deferred: the TAX invoice print layout (title and tax numbers on the document template); the item and party screens for tax codes and status; the tax settings and reports screens; XLSX/CSV export; the tax settlement voucher; the turnover levy kind. Rollback and idempotency tests for tax posting are not yet written.

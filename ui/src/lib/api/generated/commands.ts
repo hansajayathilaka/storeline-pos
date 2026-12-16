@@ -160,6 +160,7 @@ import type { MechanicUpdateRequest } from './MechanicUpdateRequest';
 import type { NumberSeries } from './NumberSeries';
 import type { NumberSeriesListResponse } from './NumberSeriesListResponse';
 import type { NumberSeriesUpdateRequest } from './NumberSeriesUpdateRequest';
+import type { PartyTaxStatusRequest } from './PartyTaxStatusRequest';
 import type { PdcRegisterRequest } from './PdcRegisterRequest';
 import type { PdcRegisterResponse } from './PdcRegisterResponse';
 import type { PeriodCloseRequest } from './PeriodCloseRequest';
@@ -285,6 +286,20 @@ import type { SupplierSearchRequest } from './SupplierSearchRequest';
 import type { SupplierSearchResponse } from './SupplierSearchResponse';
 import type { SupplierUpdateRequest } from './SupplierUpdateRequest';
 import type { SupplierUpdateResponse } from './SupplierUpdateResponse';
+import type { TaxCode } from './TaxCode';
+import type { TaxCodeCreateRequest } from './TaxCodeCreateRequest';
+import type { TaxCodeIdRequest } from './TaxCodeIdRequest';
+import type { TaxCodeUpdateRequest } from './TaxCodeUpdateRequest';
+import type { TaxCodesListRequest } from './TaxCodesListRequest';
+import type { TaxCodesResponse } from './TaxCodesResponse';
+import type { TaxEnableRequest } from './TaxEnableRequest';
+import type { TaxEnableResponse } from './TaxEnableResponse';
+import type { TaxRateAddRequest } from './TaxRateAddRequest';
+import type { TaxReport } from './TaxReport';
+import type { TaxReportRequest } from './TaxReportRequest';
+import type { TaxSettingsUpdateRequest } from './TaxSettingsUpdateRequest';
+import type { TaxSettingsView } from './TaxSettingsView';
+import type { TaxSummary } from './TaxSummary';
 import type { TrialBalance } from './TrialBalance';
 import type { TrialBalanceRequest } from './TrialBalanceRequest';
 import type { User } from './User';
@@ -373,6 +388,20 @@ export interface Commands {
   commission_payment_print: { req: CommissionPaymentIdRequest; res: DocumentTextResponse; access: 'SESSION' };
   commission_statement: { req: CommissionStatementRequest; res: CommissionStatement; access: 'SESSION' };
   commission_summary: { req: CommissionSummaryRequest; res: CommissionSummary; access: 'SESSION' };
+  tax_settings_get: { req: Empty; res: TaxSettingsView; access: 'SESSION' };
+  tax_settings_update: { req: TaxSettingsUpdateRequest; res: TaxSettingsView; access: 'SESSION' };
+  tax_enable: { req: TaxEnableRequest; res: TaxEnableResponse; access: 'SESSION' };
+  tax_disable: { req: Empty; res: TaxSettingsView; access: 'SESSION' };
+  tax_codes_list: { req: TaxCodesListRequest; res: TaxCodesResponse; access: 'SESSION' };
+  tax_codes_create: { req: TaxCodeCreateRequest; res: TaxCode; access: 'SESSION' };
+  tax_codes_update: { req: TaxCodeUpdateRequest; res: TaxCode; access: 'SESSION' };
+  tax_codes_deactivate: { req: TaxCodeIdRequest; res: TaxCode; access: 'SESSION' };
+  tax_rates_add: { req: TaxRateAddRequest; res: TaxCode; access: 'SESSION' };
+  tax_report_output: { req: TaxReportRequest; res: TaxReport; access: 'SESSION' };
+  tax_report_input: { req: TaxReportRequest; res: TaxReport; access: 'SESSION' };
+  tax_report_summary: { req: TaxReportRequest; res: TaxSummary; access: 'SESSION' };
+  customers_tax_status_set: { req: PartyTaxStatusRequest; res: Customer; access: 'SESSION' };
+  suppliers_tax_status_set: { req: PartyTaxStatusRequest; res: Supplier; access: 'SESSION' };
   stock_on_hand: { req: StockOnHandRequest; res: StockOnHandResponse; access: 'SESSION' };
   stock_history: { req: StockHistoryRequest; res: StockHistory; access: 'SESSION' };
   stock_valuation: { req: StockValuationRequest; res: StockValuation; access: 'SESSION' };
@@ -581,6 +610,20 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   commission_payment_print: 'SESSION',
   commission_statement: 'SESSION',
   commission_summary: 'SESSION',
+  tax_settings_get: 'SESSION',
+  tax_settings_update: 'SESSION',
+  tax_enable: 'SESSION',
+  tax_disable: 'SESSION',
+  tax_codes_list: 'SESSION',
+  tax_codes_create: 'SESSION',
+  tax_codes_update: 'SESSION',
+  tax_codes_deactivate: 'SESSION',
+  tax_rates_add: 'SESSION',
+  tax_report_output: 'SESSION',
+  tax_report_input: 'SESSION',
+  tax_report_summary: 'SESSION',
+  customers_tax_status_set: 'SESSION',
+  suppliers_tax_status_set: 'SESSION',
   stock_on_hand: 'SESSION',
   stock_history: 'SESSION',
   stock_valuation: 'SESSION',

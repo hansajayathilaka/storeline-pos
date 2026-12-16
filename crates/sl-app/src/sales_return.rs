@@ -20,9 +20,10 @@ use crate::inventory::{self, Issue, NegativeGate, Source};
 use crate::ledger::{LineAccount, PostLine, auto_narration};
 use crate::number_series::allocate_number;
 use crate::ports::{
-    ArEntryRow, NewArAllocation, NewArEntry, NewSalesReturn, NewSalesReturnLine, SalesInvoiceRow,
-    SalesLineRow, SalesReturnRow, Tx,
+    ArEntryRow, DocumentTaxLineRow, NewArAllocation, NewArEntry, NewSalesReturn,
+    NewSalesReturnLine, SalesInvoiceRow, SalesLineRow, SalesReturnRow, Tx,
 };
+use crate::tax;
 use sl_contract::ErrorCode;
 use sl_contract::common::{FieldError, Warning};
 use sl_contract::dto::{
@@ -44,6 +45,7 @@ use sl_domain::qty::Qty;
 use sl_domain::returns::{self, cumulative_part};
 use sl_domain::sales::{self, LineAmounts};
 use sl_domain::stock::MovementKind;
+use sl_domain::tax::PriceBasis;
 use std::collections::BTreeMap;
 
 /// Approval-bound and audit entity type of a return.
@@ -1138,6 +1140,79 @@ fn post_return(
         .map(|l| (l.line_no, l.id))
         .collect();
 
+    // F17-BR-003: each returned line takes its share of the sold line's tax (proportional to
+    // the quantity, cumulative so that partial returns never over- or under-reverse). The
+    // return is priced on its sale's basis.
+    let (sold_qty, original_tax): (BTreeMap<i64, i64>, BTreeMap<i64, DocumentTaxLineRow>) =
+        match row.original_invoice_id {
+            Some(inv_id) => (
+                tx.sales()
+                    .lines(inv_id)?
+                    .into_iter()
+                    .map(|l| (l.id, l.qty))
+                    .collect(),
+                tx.tax()
+                    .document_lines("SALE", inv_id)?
+                    .into_iter()
+                    .filter_map(|d| d.doc_line_id.map(|l| (l, d)))
+                    .collect(),
+            ),
+            None => (BTreeMap::new(), BTreeMap::new()),
+        };
+    let mut taxed: Vec<(i64, DocumentTaxLineRow, Money, Money)> = Vec::new();
+    let mut basis: Option<PriceBasis> = None;
+    for (i, line) in check.lines.iter().enumerate() {
+        let (Some(orig_id), Some(orig)) = (
+            line.original_line_id,
+            line.original_line_id.and_then(|l| original_tax.get(&l)),
+        ) else {
+            continue;
+        };
+        let line_id = *ids
+            .get(&(i as i64 + 1))
+            .ok_or_else(|| AppError::internal("return line missing after store"))?;
+        let orig_qty = sold_qty.get(&orig_id).copied().unwrap_or(0);
+        let prev = tx.returns().returned_qty(orig_id, row.id)?;
+        let tax_part = sl_domain::tax::return_tax(Money(orig.tax), orig_qty, prev, line.qty)
+            .map_err(|e| AppError::internal(format!("return tax: {e}")))?;
+        let taxable_part =
+            sl_domain::tax::return_tax(Money(orig.taxable), orig_qty, prev, line.qty)
+                .map_err(|e| AppError::internal(format!("return tax: {e}")))?;
+        basis = basis.or_else(|| PriceBasis::parse(&orig.price_basis));
+        taxed.push((line_id, orig.clone(), taxable_part, tax_part));
+    }
+    let mut tax_by_code: BTreeMap<i64, (Option<i64>, i64)> = BTreeMap::new();
+    let mut tax_total = Money::ZERO;
+    for (line_id, orig, taxable_part, tax_part) in &taxed {
+        tx.returns()
+            .set_return_line_tax(*line_id, Some(orig.tax_code_id), tax_part.cents())?;
+        tax::record_return_line(
+            tx,
+            tax::DocRef {
+                doc_type: "SALE_RETURN",
+                doc_id: row.id,
+            },
+            *line_id,
+            orig,
+            tax::Stamp {
+                business_date: &date.format(),
+                at,
+            },
+            *taxable_part,
+            *tax_part,
+        )?;
+        let account = tx
+            .tax()
+            .code(orig.tax_code_id)?
+            .and_then(|c| c.output_account_id);
+        let e = tax_by_code.entry(orig.tax_code_id).or_insert((account, 0));
+        e.1 += tax_part.cents();
+        tax_total = tax_total
+            .checked_add(*tax_part)
+            .ok_or_else(|| AppError::internal("tax overflow"))?;
+    }
+    let basis = basis.unwrap_or(PriceBasis::Inclusive);
+
     let number = allocate_number(tx, "SR", date.to_time().year())?;
     let mut restock_total = 0i64;
     let mut write_off_total = 0i64;
@@ -1200,23 +1275,38 @@ fn post_return(
         )?;
     }
 
+    // F17 §8: `value` is the returned net. Inclusive prices carry the tax inside it; exclusive
+    // prices add the tax on top, so the customer is refunded that too.
     let value = check.net_total;
+    let (revenue, refund) = match basis {
+        PriceBasis::Inclusive => (value - tax_total.cents(), value),
+        PriceBasis::Exclusive => (value, value + tax_total.cents()),
+    };
     let narration = auto_narration(
         "Sales return",
         &number,
         row.customer_name.as_deref().or(Some("Walk-in")),
     );
-    let mut lines_gl = vec![PostLine::debit(event("SALE.RETURN"), Money(value))];
+    let mut lines_gl = vec![PostLine::debit(event("SALE.RETURN"), Money(revenue))];
+    for (account, amount) in tax_by_code.into_values() {
+        if amount != 0 {
+            let account = match account {
+                Some(id) => LineAccount::Id(id),
+                None => event("TAX.OUTPUT"),
+            };
+            lines_gl.push(PostLine::debit(account, Money(amount)));
+        }
+    }
     let refund_on_account = row.refund_method != "CASH";
     if refund_on_account {
         let cid = row
             .customer_id
             .ok_or_else(|| AppError::internal("account refund without a customer"))?;
-        let mut line = PostLine::credit(event("SALE_RETURN.AR"), Money(value));
+        let mut line = PostLine::credit(event("SALE_RETURN.AR"), Money(refund));
         line.party = Some(("CUSTOMER".to_string(), cid));
         lines_gl.push(line);
     } else {
-        lines_gl.push(PostLine::credit(event("SALE.TENDER.CASH"), Money(value)));
+        lines_gl.push(PostLine::credit(event("SALE.TENDER.CASH"), Money(refund)));
     }
     lines_gl.extend(inventory::movement_lines(
         MovementKind::SaleReturn,
@@ -1250,7 +1340,7 @@ fn post_return(
             doc_type: "SALE_RETURN",
             doc_id: row.id,
             doc_no: &number,
-            amount: -value,
+            amount: -refund,
             at,
             by: actor.user_id,
         })?;
@@ -1259,8 +1349,8 @@ fn post_return(
     row.status = "POSTED".to_string();
     row.number = Some(number.clone());
     row.business_date = date.format();
-    row.refund_amount = value;
-    row.net_total = value;
+    row.refund_amount = refund;
+    row.net_total = refund;
     row.cost_total = check.cost_total;
     row.journal_entry_id = Some(journal.entry_id);
     row.approval_id = approval_id;
@@ -1273,14 +1363,14 @@ fn post_return(
     // F07-FR-007 / F15-AC-002: the commission of the original invoice is reversed in proportion.
     if let Some(invoice_id) = row.original_invoice_id {
         crate::commission::reverse_on_return(
-            app, tx, ctx, actor, at, row.id, &number, date, invoice_id, value,
+            app, tx, ctx, actor, at, row.id, &number, date, invoice_id, revenue,
         )?;
     }
 
     let mut rec = app.audit_record(ctx, actor.user_id, "sales_return.posted", "sales_return");
     rec.entity_id = Some(row.id);
     rec.entity_code = Some(number.clone());
-    rec.summary = Some(format!("Posted {number}: value {value} cents"));
+    rec.summary = Some(format!("Posted {number}: refund {refund} cents"));
     tx.audit().insert(&rec)?;
 
     Ok(SalesReturnPostResponse {

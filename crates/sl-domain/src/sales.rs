@@ -218,6 +218,18 @@ pub fn invoice_totals(
     invoice_discount: Money,
     rounding: InvoiceRounding,
 ) -> Result<InvoiceTotals, SalesError> {
+    invoice_totals_with_tax(lines, invoice_discount, rounding, Money::ZERO)
+}
+
+/// [`invoice_totals`] with `tax_added` (F17-FR-003, exclusive prices): tax that is
+/// added on top of the lines before the invoice rounding applies. Inclusive tax is
+/// already inside the line amounts, so it passes `Money::ZERO`.
+pub fn invoice_totals_with_tax(
+    lines: &[LineAmounts],
+    invoice_discount: Money,
+    rounding: InvoiceRounding,
+    tax_added: Money,
+) -> Result<InvoiceTotals, SalesError> {
     let amounts: Vec<Money> = lines.iter().map(|l| l.amount).collect();
     let gross = Money::sum(lines.iter().map(|l| l.gross)).ok_or(SalesError::Overflow)?;
     let sub = Money::sum(amounts.iter().copied()).ok_or(SalesError::Overflow)?;
@@ -230,6 +242,7 @@ pub fn invoice_totals(
         .collect::<Result<Vec<_>, _>>()?;
     let net_before_rounding = sub
         .checked_sub(invoice_discount)
+        .and_then(|n| n.checked_add(tax_added))
         .ok_or(SalesError::Overflow)?;
     let (net_total, rounding_adj) = line_math::invoice_rounding(net_before_rounding, rounding);
     Ok(InvoiceTotals {

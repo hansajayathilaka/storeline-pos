@@ -86,6 +86,7 @@ fn new_item(f: &Fx, tag: &str) -> i64 {
         .items_create(
             &f.owner,
             ItemCreateRequest {
+                tax_code_id: None,
                 client_request_id: format!("item-{tag}"),
                 code: None,
                 description: format!("Test part {tag}"),

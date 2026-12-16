@@ -214,6 +214,21 @@ impl ReturnsRepo for SqlTx<'_> {
         Ok(())
     }
 
+    fn set_return_line_tax(
+        &self,
+        line_id: i64,
+        tax_code_id: Option<i64>,
+        tax_amount: i64,
+    ) -> AppResult<()> {
+        self.conn
+            .execute(
+                "UPDATE sales_return_lines SET tax_code_id = ?2, tax_amount = ?3 WHERE id = ?1",
+                params![line_id, tax_code_id, tax_amount],
+            )
+            .app()?;
+        Ok(())
+    }
+
     fn returned_qty(&self, original_line_id: i64, exclude_return_id: i64) -> AppResult<i64> {
         self.conn
             .query_row(

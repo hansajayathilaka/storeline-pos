@@ -13,6 +13,7 @@ use crate::ports::{
     GrnExtraCostRow, GrnLineRow, GrnRow, GrnSearch, NewApEntry, NewGrn, NewGrnExtraCost,
     NewGrnLine, PriceHistoryRecord, PurchaseTerms, SupplierRow, Tx,
 };
+use crate::tax;
 use sl_contract::common::{FieldError, Warning};
 use sl_contract::dto::{
     ApOpenItem, DocumentTextResponse, ExtraCostPayee, GrnCalculateLineRequest,
@@ -286,6 +287,8 @@ fn to_new_line(r: &Resolved, line_no: i64, share: i64) -> NewGrnLine {
         value: r.value.cents(),
         label_qty: r.label_qty,
         extra_cost_share: share,
+        tax_code_id: None,
+        tax_amount: 0,
     }
 }
 
@@ -531,6 +534,14 @@ pub(crate) struct Check {
     pub errors: Vec<FieldError>,
     pub resolved: Vec<GrnLineRow>,
     pub extras: Vec<GrnExtraCostRow>,
+    /// Tax of each line, `None` where it carries none (F17).
+    pub plans: Vec<Option<tax::LinePlan>>,
+    /// Each line's net value, before tax (F17-FR-006).
+    pub nets: Vec<Money>,
+    /// The GRN totals with tax (F13-FR-007).
+    pub grn_totals: pur::Totals,
+    /// The price basis the GRN is priced on (F17-BR-003).
+    pub basis: sl_domain::tax::PriceBasis,
 }
 
 fn field_error(field: &str, code: &str, message: &str) -> FieldError {
@@ -578,10 +589,36 @@ pub(crate) fn check_grn(tx: &dyn Tx, row: &GrnRow, show: bool) -> AppResult<Chec
             }
         }
     }
+    // F17-FR-006: tax per line on the billed value (inside it when prices are inclusive, on top
+    // when exclusive). Recoverable and non-recoverable tax are both kept on the line.
+    let basis = tax::settings(tx)?;
+    let grn_date = stored_date(&row.business_date)?.format();
+    let mut plans: Vec<Option<tax::LinePlan>> = Vec::with_capacity(lines.len());
+    for l in &lines {
+        let code = tx.items().get(l.item_id)?.and_then(|i| i.tax_code_id);
+        match tax::plan_line(tx, &basis, &grn_date, code, Money(l.value))? {
+            Ok(plan) => plans.push(plan),
+            Err(problem) => {
+                errors.push(FieldError {
+                    field: "tax_code".into(),
+                    line_no: Some(i32::try_from(l.line_no).unwrap_or(0)),
+                    code: problem.into(),
+                    message: tax::problem_text(problem).into(),
+                });
+                plans.push(None);
+            }
+        }
+    }
     let values: Vec<Money> = lines.iter().map(|l| Money(l.value)).collect();
+    let nets: Vec<Money> = lines
+        .iter()
+        .zip(&plans)
+        .map(|(l, p)| p.as_ref().map_or(Money(l.value), |p| p.taxable))
+        .collect();
+    let tax_total = Money::sum(plans.iter().flatten().map(|p| p.tax)).unwrap_or(Money::ZERO);
     let extra_total: i64 = extras.iter().map(|e| e.amount).sum();
     if extra_total > 0
-        && let Err(e) = pur::extra_cost_shares(Money(extra_total), &values)
+        && let Err(e) = pur::extra_cost_shares(Money(extra_total), &nets)
     {
         errors.push(field_error(
             "extra_costs",
@@ -593,7 +630,7 @@ pub(crate) fn check_grn(tx: &dyn Tx, row: &GrnRow, show: bool) -> AppResult<Chec
         .iter()
         .map(|l| Money(l.supplier_price).mul_qty(Qty(l.qty)))
         .collect();
-    let t = pur::totals(&grosses, &values, Money(extra_total), Money::ZERO)
+    let t = pur::totals_taxed(&grosses, &values, &nets, Money(extra_total), tax_total)
         .ok_or_else(|| AppError::invalid("lines", "OVERFLOW", "The totals are too large"))?;
     if !lines.is_empty() && t.grand.cents() == 0 {
         errors.push(field_error(
@@ -652,6 +689,10 @@ pub(crate) fn check_grn(tx: &dyn Tx, row: &GrnRow, show: bool) -> AppResult<Chec
         errors,
         resolved: lines,
         extras,
+        plans,
+        nets,
+        grn_totals: t,
+        basis: basis.basis,
     })
 }
 
@@ -986,8 +1027,7 @@ impl App {
                     let number = allocate_number(tx, "GRN", date.to_time().year())?;
 
                     // Landed cost: spread the extra costs over the lines by value (exact).
-                    let values: Vec<Money> =
-                        check.resolved.iter().map(|l| Money(l.value)).collect();
+                    let values: Vec<Money> = check.nets.clone();
                     let extra_total: i64 = check.extras.iter().map(|e| e.amount).sum();
                     let shares: Vec<i64> = if extra_total > 0 {
                         pur::extra_cost_shares(Money(extra_total), &values)
@@ -998,28 +1038,45 @@ impl App {
                     } else {
                         vec![0; check.resolved.len()]
                     };
+                    // F17: each line keeps its net; non-recoverable tax joins the cost (F17-BR-004).
                     let rewritten: Vec<NewGrnLine> = check
                         .resolved
                         .iter()
+                        .enumerate()
                         .zip(&shares)
-                        .map(|(l, share)| NewGrnLine {
-                            line_no: l.line_no,
-                            item_id: l.item_id,
-                            qty: l.qty,
-                            supplier_price: l.supplier_price,
-                            discount_bp: l.discount_bp,
-                            unit_cost: l.unit_cost,
-                            landed_unit_cost: landed_unit(l.value + share, l.qty),
-                            margin_bp: l.margin_bp,
-                            selling_price: l.selling_price,
-                            update_price: l.update_price,
-                            previous_selling_price: l.previous_selling_price,
-                            value: l.value,
-                            label_qty: l.label_qty,
-                            extra_cost_share: *share,
+                        .map(|((i, l), share)| {
+                            let plan = check.plans.get(i).and_then(Option::as_ref);
+                            let tax_amount = plan.map_or(0, |p| p.tax.cents());
+                            let recoverable = plan.is_none_or(|p| p.code.recoverable);
+                            let net = check.nets.get(i).map_or(l.value, |m| m.cents());
+                            let cost_value = if recoverable { net } else { net + tax_amount };
+                            NewGrnLine {
+                                line_no: l.line_no,
+                                item_id: l.item_id,
+                                qty: l.qty,
+                                supplier_price: l.supplier_price,
+                                discount_bp: l.discount_bp,
+                                unit_cost: l.unit_cost,
+                                landed_unit_cost: landed_unit(cost_value + share, l.qty),
+                                margin_bp: l.margin_bp,
+                                selling_price: l.selling_price,
+                                update_price: l.update_price,
+                                previous_selling_price: l.previous_selling_price,
+                                value: cost_value,
+                                label_qty: l.label_qty,
+                                extra_cost_share: *share,
+                                tax_code_id: plan.map(|p| p.code.id),
+                                tax_amount,
+                            }
                         })
                         .collect();
                     tx.purchasing().replace_grn_lines(row.id, &rewritten)?;
+                    let t = check.grn_totals;
+                    row.gross = t.gross.cents();
+                    row.discount_total = t.discount.cents();
+                    row.net_total = t.net.cents();
+                    row.tax_total = t.tax.cents();
+                    row.grand_total = t.grand.cents();
                     let stored = tx.purchasing().grn_lines(row.id)?;
 
                     // Stock in, one movement per line, at its landed value.
@@ -1085,6 +1142,27 @@ impl App {
                         }
                     }
 
+                    // F17 §6: document tax lines (INPUT) for the tax reports.
+                    let entries: Vec<(i64, &tax::LinePlan)> = stored
+                        .iter()
+                        .zip(&check.plans)
+                        .filter_map(|(l, p)| p.as_ref().map(|p| (l.id, p)))
+                        .collect();
+                    tax::record_lines(
+                        tx,
+                        tax::DocRef {
+                            doc_type: "GRN",
+                            doc_id: row.id,
+                        },
+                        "INPUT",
+                        check.basis,
+                        tax::Stamp {
+                            business_date: &date.format(),
+                            at: &at,
+                        },
+                        &entries,
+                    )?;
+
                     // Payables and the GL journal (F13 §8).
                     let goods = if row.payment_type == "CREDIT" {
                         row.net_total + row.tax_total
@@ -1104,14 +1182,27 @@ impl App {
                         },
                         Money(inventory_total),
                     )];
-                    if row.tax_total > 0 {
-                        lines.push(PostLine::debit(
-                            LineAccount::Event {
+                    // F17 §8: recoverable input tax goes to the code's input account (else TAX.INPUT).
+                    // Non-recoverable tax is already in the inventory cost.
+                    let mut input_tax: BTreeMap<i64, (Option<i64>, i64)> = BTreeMap::new();
+                    for p in check.plans.iter().flatten() {
+                        if p.code.recoverable && p.tax.cents() != 0 {
+                            let e = input_tax
+                                .entry(p.code.id)
+                                .or_insert((p.code.input_account_id, 0));
+                            e.1 += p.tax.cents();
+                        }
+                    }
+                    let recoverable_total: i64 = input_tax.values().map(|(_, a)| a).sum();
+                    for (account, amount) in input_tax.into_values() {
+                        let account = match account {
+                            Some(id) => LineAccount::Id(id),
+                            None => LineAccount::Event {
                                 key: "TAX.INPUT".into(),
                                 qualifier: None,
                             },
-                            Money(row.tax_total),
-                        ));
+                        };
+                        lines.push(PostLine::debit(account, Money(amount)));
                     }
                     // Payables credit per supplier: the goods to the GRN's supplier, each
                     // supplier extra to its payee (F13 §8, F12 §6).
@@ -1160,7 +1251,7 @@ impl App {
                         ));
                     }
                     // Cent differences from rounding the inventory value go to the variance account.
-                    let debits: i64 = inventory_total + row.tax_total;
+                    let debits: i64 = inventory_total + recoverable_total;
                     let credits: i64 = goods
                         + cash_goods
                         + supplier_extras
@@ -1397,6 +1488,8 @@ impl App {
                 row.reversed_by = Some(actor.user_id);
                 row.reversal_reason = Some(reason.clone());
                 row.reversal_journal_entry_id = Some(reversal.entry_id);
+                // F17-BR-003: the GRN's input tax is reversed with it (negative lines).
+                tax::reverse_lines(tx, "GRN", "GRN_REVERSAL", row.id, &date.format(), &at)?;
                 tx.purchasing().save_grn(&row)?;
                 let mut rec = self.audit_record(ctx, actor.user_id, "grn.reversed", "grn");
                 rec.entity_id = Some(row.id);

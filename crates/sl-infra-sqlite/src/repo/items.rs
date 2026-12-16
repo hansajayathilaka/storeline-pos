@@ -16,7 +16,8 @@ use sl_domain::barcode::normalise_barcode;
 const ITEM_COLS: &str = "i.id, i.code, i.part_no, i.description, i.make_id, m.name, i.category_id,
      c.name, i.country_id, i.unit, i.is_stock, i.bin_location, i.selling_price, i.min_price,
      i.last_cost, i.last_supplier_discount_bp, i.margin_bp, i.preferred_supplier_id,
-     i.reorder_level, i.reorder_qty, i.notes, i.is_sundry, i.is_active, i.row_version";
+     i.reorder_level, i.reorder_qty, i.notes, i.is_sundry, i.is_active, i.row_version,
+     i.tax_code_id";
 
 const ITEM_FROM: &str = "FROM items i
      LEFT JOIN makes m ON m.id = i.make_id
@@ -48,6 +49,7 @@ fn row_item(r: &Row<'_>) -> rusqlite::Result<ItemRow> {
         is_sundry: r.get(21)?,
         is_active: r.get(22)?,
         row_version: r.get(23)?,
+        tax_code_id: r.get(24)?,
         barcodes: Vec::new(),
         fitments: Vec::new(),
     })
@@ -275,9 +277,9 @@ impl ItemRepo for SqlTx<'_> {
                 "INSERT INTO items (code, part_no, description, make_id, category_id, country_id,
                                     unit, is_stock, bin_location, selling_price, min_price,
                                     last_cost, margin_bp, preferred_supplier_id, reorder_level,
-                                    reorder_qty, notes, created_at, created_by)
+                                    reorder_qty, notes, created_at, created_by, tax_code_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                         ?17, ?18, ?19)",
+                         ?17, ?18, ?19, ?20)",
                 params![
                     item.code,
                     item.part_no,
@@ -297,7 +299,8 @@ impl ItemRepo for SqlTx<'_> {
                     item.reorder_qty,
                     item.notes,
                     at,
-                    by
+                    by,
+                    item.tax_code_id
                 ],
             )
             .app()?;
@@ -324,6 +327,7 @@ impl ItemRepo for SqlTx<'_> {
         field!("make_id", patch.make_id);
         field!("category_id", patch.category_id);
         field!("country_id", patch.country_id);
+        field!("tax_code_id", patch.tax_code_id);
         field!("unit", patch.unit.clone());
         if let Some(v) = patch.is_stock {
             sets.push(format!("is_stock = {}", bind(v.into())));

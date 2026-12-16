@@ -58,6 +58,8 @@ fn to_dto(c: &CustomerRow) -> Customer {
         notes: c.notes.clone(),
         is_active: c.is_active,
         row_version: c.row_version,
+        tax_status: c.tax_status.clone(),
+        tax_no: c.tax_no.clone(),
     }
 }
 
@@ -216,6 +218,8 @@ impl App {
                         notes: req.notes.clone(),
                         is_active: true,
                         row_version: 1,
+                        tax_status: "UNREGISTERED".to_string(),
+                        tax_no: None,
                     };
                     let id = tx.customers().insert(&row, &at, actor.user_id)?;
                     let mut diff = Diff::default();
@@ -359,6 +363,37 @@ impl App {
             credit_available,
             open_items: Vec::new(),
             ledger: Vec::new(),
+        })
+    }
+}
+
+impl App {
+    /// `customers_tax_status_set` (F17-FR-004): tax status and tax number. Needs `customers.edit`.
+    pub fn customers_tax_status_set(
+        &self,
+        ctx: &Ctx,
+        req: sl_contract::dto::PartyTaxStatusRequest,
+    ) -> AppResult<Customer> {
+        let actor = self.authorize(ctx, Some(CUSTOMERS_EDIT))?;
+        let at = self.now_iso();
+        let (status, tax_no) = crate::tax::party_tax(&req.tax_status, req.tax_no.as_deref())?;
+        self.write(|tx| {
+            let row = tx
+                .customers()
+                .get(req.id)?
+                .ok_or_else(|| AppError::not_found("Customer not found"))?;
+            tx.customers()
+                .set_tax_status(row.id, status, tax_no.as_deref(), &at, actor.user_id)?;
+            let mut rec = self.audit_record(ctx, actor.user_id, "customer.tax_status", "customer");
+            rec.entity_id = Some(row.id);
+            rec.entity_code = Some(row.code.clone());
+            rec.summary = Some(format!("tax status {status}"));
+            tx.audit().insert(&rec)?;
+            let updated = tx
+                .customers()
+                .get(row.id)?
+                .ok_or_else(|| AppError::internal("customer missing after update"))?;
+            Ok(to_dto(&updated))
         })
     }
 }

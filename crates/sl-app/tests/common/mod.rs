@@ -86,6 +86,7 @@ pub fn new_item(f: &Fx, tag: &str, is_stock: bool) -> i64 {
         .items_create(
             &f.owner,
             ItemCreateRequest {
+                tax_code_id: None,
                 client_request_id: format!("item-{tag}"),
                 code: None,
                 description: format!("Returns test part {tag}"),
@@ -178,7 +179,7 @@ pub fn receive(f: &Fx, item: i64, qty: i64, cost: i64, date: &str) {
         .unwrap();
 }
 
-fn supplier(f: &Fx) -> i64 {
+pub fn supplier(f: &Fx) -> i64 {
     let existing: Option<i64> = f.t.sql(|c| {
         Ok(
             c.query_row("SELECT id FROM suppliers WHERE code = 'SUPF'", [], |r| {
@@ -334,6 +335,7 @@ pub fn post_invoice(f: &Fx, ctx: &Ctx, id: i64, key: &str) -> SalesPostResponse 
         .sales_invoice_post(
             ctx,
             SalesPostRequest {
+                tax_invoice: false,
                 client_request_id: format!("post-{key}"),
                 invoice_id: id,
                 acknowledged_warnings: vec![],

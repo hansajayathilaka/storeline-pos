@@ -95,6 +95,9 @@ pub enum SettingKey {
     CommissionEnabled,
     LabelsPriceCodeKey,
     TaxEnabled,
+    TaxPriceBasis,
+    TaxInvoiceMode,
+    TaxEffectiveFrom,
     GlFiscalYearStartMonth,
     BackupAutoTime,
     BackupKeepDaily,
@@ -127,6 +130,9 @@ impl SettingKey {
             SettingKey::CommissionEnabled => "commission.enabled",
             SettingKey::LabelsPriceCodeKey => "labels.price_code_key",
             SettingKey::TaxEnabled => "tax.enabled",
+            SettingKey::TaxPriceBasis => "tax.price_basis",
+            SettingKey::TaxInvoiceMode => "tax.invoice_mode",
+            SettingKey::TaxEffectiveFrom => "tax.effective_from",
             SettingKey::GlFiscalYearStartMonth => "gl.fiscal_year_start_month",
             SettingKey::BackupAutoTime => "backup.auto_time",
             SettingKey::BackupKeepDaily => "backup.keep_daily",
@@ -159,6 +165,9 @@ impl SettingKey {
         SettingKey::CommissionEnabled,
         SettingKey::LabelsPriceCodeKey,
         SettingKey::TaxEnabled,
+        SettingKey::TaxPriceBasis,
+        SettingKey::TaxInvoiceMode,
+        SettingKey::TaxEffectiveFrom,
         SettingKey::GlFiscalYearStartMonth,
         SettingKey::BackupAutoTime,
         SettingKey::BackupKeepDaily,
@@ -192,6 +201,9 @@ impl SettingKey {
             SettingKey::CommissionEnabled => &COMMISSION_ENABLED,
             SettingKey::LabelsPriceCodeKey => &LABELS_PRICE_CODE_KEY,
             SettingKey::TaxEnabled => &TAX_ENABLED,
+            SettingKey::TaxPriceBasis => &TAX_PRICE_BASIS,
+            SettingKey::TaxInvoiceMode => &TAX_INVOICE_MODE,
+            SettingKey::TaxEffectiveFrom => &TAX_EFFECTIVE_FROM,
             SettingKey::GlFiscalYearStartMonth => &GL_FISCAL_YEAR_START_MONTH,
             SettingKey::BackupAutoTime => &BACKUP_AUTO_TIME,
             SettingKey::BackupKeepDaily => &BACKUP_KEEP_DAILY,
@@ -212,6 +224,8 @@ impl SettingKey {
     }
 }
 
+const ENUM_TAX_BASIS: &[&str] = &["INCLUSIVE", "EXCLUSIVE"];
+const ENUM_TAX_INVOICE_MODE: &[&str] = &["ALL", "ON_REQUEST"];
 const ENUM_ALLOW_WARN_BLOCK: &[&str] = &["ALLOW", "WARN", "BLOCK"];
 const ENUM_NONE_WARN_BLOCK: &[&str] = &["NONE", "WARN", "BLOCK"];
 const ENUM_PRICE_FLOOR: &[&str] = &["NONE", "LAST_COST", "FIFO_COST"];
@@ -378,6 +392,32 @@ const TAX_ENABLED: SettingSpec = SettingSpec {
     options: &[],
     owner_only: false,
 };
+const TAX_PRICE_BASIS: SettingSpec = SettingSpec {
+    key: "tax.price_basis",
+    module: "tax",
+    ty: SettingType::Enum,
+    default: SettingValue::Str("INCLUSIVE"),
+    options: ENUM_TAX_BASIS,
+    owner_only: false,
+};
+const TAX_INVOICE_MODE: SettingSpec = SettingSpec {
+    key: "tax.invoice_mode",
+    module: "tax",
+    ty: SettingType::Enum,
+    default: SettingValue::Str("ON_REQUEST"),
+    options: ENUM_TAX_INVOICE_MODE,
+    owner_only: false,
+};
+/// The date the tax engine starts (`yyyy-mm-dd`); documents dated before it carry no tax.
+/// Set by `tax_enable` (F17-FR-009); until then the default is harmless because tax is off.
+const TAX_EFFECTIVE_FROM: SettingSpec = SettingSpec {
+    key: "tax.effective_from",
+    module: "tax",
+    ty: SettingType::Text,
+    default: SettingValue::Str("2000-01-01"),
+    options: &[],
+    owner_only: false,
+};
 const GL_FISCAL_YEAR_START_MONTH: SettingSpec = SettingSpec {
     key: "gl.fiscal_year_start_month",
     module: "gl",
@@ -458,6 +498,9 @@ pub const SETTINGS: &[SettingSpec] = &[
     COMMISSION_ENABLED,
     LABELS_PRICE_CODE_KEY,
     TAX_ENABLED,
+    TAX_PRICE_BASIS,
+    TAX_INVOICE_MODE,
+    TAX_EFFECTIVE_FROM,
     GL_FISCAL_YEAR_START_MONTH,
     BACKUP_AUTO_TIME,
     BACKUP_KEEP_DAILY,

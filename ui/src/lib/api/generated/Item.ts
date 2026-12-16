@@ -4,7 +4,11 @@ import type { ItemFitment } from "./ItemFitment";
 /**
  * The item master record (F04 §6).
  */
-export type Item = { id: number, code: string, part_no: string | null, description: string, make_id: number | null, make_name: string | null, category_id: number | null, category_name: string | null, country_id: number | null, unit: string, is_stock: boolean, bin_location: string | null, selling_price: number, min_price: number | null, 
+export type Item = { id: number, code: string, part_no: string | null, description: string, make_id: number | null, make_name: string | null, category_id: number | null, category_name: string | null, country_id: number | null, 
+/**
+ * Default tax code (F17-FR-004); used when the item is sold or received with tax.
+ */
+tax_code_id?: number, unit: string, is_stock: boolean, bin_location: string | null, selling_price: number, min_price: number | null, 
 /**
  * Cost data; `None` without `items.view_cost`.
  */

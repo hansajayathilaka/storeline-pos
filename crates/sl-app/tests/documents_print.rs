@@ -63,6 +63,7 @@ fn new_item(t: &TestApp, owner: &Ctx, cat: i64, tag: &str) -> i64 {
         .items_create(
             owner,
             ItemCreateRequest {
+                tax_code_id: None,
                 client_request_id: format!("item-{tag}"),
                 code: None,
                 description: format!("Print test part {tag}"),
@@ -257,6 +258,7 @@ fn posted_cash_invoice(f: &Fx, key: &str, item: i64) -> i64 {
         .sales_invoice_post(
             &f.cashier,
             SalesPostRequest {
+                tax_invoice: false,
                 client_request_id: format!("post-{key}"),
                 invoice_id: d.id,
                 acknowledged_warnings: vec![],
@@ -332,6 +334,7 @@ fn posted_credit_invoice(f: &Fx, key: &str, item: i64) -> i64 {
         .sales_invoice_post(
             &f.cashier,
             SalesPostRequest {
+                tax_invoice: false,
                 client_request_id: format!("post-{key}"),
                 invoice_id: d.id,
                 acknowledged_warnings: vec![],

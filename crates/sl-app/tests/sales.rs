@@ -90,6 +90,7 @@ fn new_item(f: &Fx, tag: &str, is_stock: bool) -> i64 {
         .items_create(
             &f.owner,
             ItemCreateRequest {
+                tax_code_id: None,
                 client_request_id: format!("item-{tag}"),
                 code: None,
                 description: format!("Sales test part {tag}"),
@@ -329,6 +330,7 @@ fn post(
     f.t.app.sales_invoice_post(
         ctx,
         SalesPostRequest {
+            tax_invoice: false,
             client_request_id: format!("post-{key}"),
             invoice_id: id,
             acknowledged_warnings: ack,
@@ -514,6 +516,7 @@ fn f06_ac_004_price_below_last_cost_needs_approval_and_is_audited() {
             .sales_invoice_post(
                 &f.cashier,
                 SalesPostRequest {
+                    tax_invoice: false,
                     client_request_id: "post-ac4-b".into(),
                     invoice_id: id,
                     acknowledged_warnings: vec![],
@@ -785,6 +788,7 @@ fn f06_br_004_price_below_cost_approval_is_audited() {
             .sales_invoice_post(
                 &f.cashier,
                 SalesPostRequest {
+                    tax_invoice: false,
                     client_request_id: "post-br4".into(),
                     invoice_id: id,
                     acknowledged_warnings: vec![],

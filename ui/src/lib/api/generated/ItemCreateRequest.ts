@@ -6,4 +6,8 @@ import type { ItemFitmentInput } from "./ItemFitmentInput";
  * the server applies `items_suggest_code`. `selling_price` must be absent or 0
  * for a caller without `items.edit_price` (F04-BR-003 / F13-FR-005).
  */
-export type ItemCreateRequest = { client_request_id: string, code?: string, description: string, category_id: number, make_id?: number, country_id?: number, unit: string, part_no?: string, barcode?: string, is_stock: boolean, bin_location?: string, fitments: Array<ItemFitmentInput>, selling_price?: number, min_price?: number, margin_bp?: number, reorder_level?: number, reorder_qty?: number, preferred_supplier_id?: number, notes?: string, acknowledged_warnings: Array<string>, };
+export type ItemCreateRequest = { client_request_id: string, code?: string, description: string, category_id: number, make_id?: number, country_id?: number, 
+/**
+ * Default tax code (F17-FR-004); used when the item is sold or received with tax.
+ */
+tax_code_id?: number, unit: string, part_no?: string, barcode?: string, is_stock: boolean, bin_location?: string, fitments: Array<ItemFitmentInput>, selling_price?: number, min_price?: number, margin_bp?: number, reorder_level?: number, reorder_qty?: number, preferred_supplier_id?: number, notes?: string, acknowledged_warnings: Array<string>, };

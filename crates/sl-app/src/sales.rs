@@ -22,6 +22,7 @@ use crate::ports::{
     ItemRow, NewArAllocation, NewArEntry, NewCheque, NewSalesInvoice, NewSalesLine, NewSalesTender,
     SalesInvoiceRow, SalesLineRow, SalesRepo, SalesSearch, SalesTenderRow, Tx,
 };
+use crate::tax;
 use sl_contract::ErrorCode;
 use sl_contract::common::{FieldError, Warning};
 use sl_contract::dto::*;
@@ -171,6 +172,10 @@ struct Check {
     cost_estimate: i64,
     qty_count: i64,
     line_count: i64,
+    /// Tax per line, `None` where the line carries no tax (F17).
+    tax_lines: Vec<Option<tax::LinePlan>>,
+    /// Sum of the line taxes (F17-BR-001).
+    tax_total: Money,
 }
 
 /// Check a draft against every F06 rule (F06-BR-001..007, plan §6.3).
@@ -249,7 +254,7 @@ fn check_invoice(
 
     let sub = Money::sum(amounts.iter().map(|a| a.amount)).unwrap_or(Money::ZERO);
     let discount = Money(inv.invoice_discount);
-    let totals = match sales::invoice_totals(&amounts, discount, cfg.rounding) {
+    let mut totals = match sales::invoice_totals(&amounts, discount, cfg.rounding) {
         Ok(t) => t,
         Err(e) => {
             errors.push(field_error(
@@ -261,6 +266,38 @@ fn check_invoice(
             sales::invoice_totals(&amounts, Money::ZERO, cfg.rounding).map_err(sales_error)?
         }
     };
+    // F17: tax per line on the amount after discounts (F17-BR-001..002). Exclusive
+    // prices add the tax on top before the invoice rounding.
+    let tax_settings = tax::settings(tx)?;
+    let invoice_date = stored_date("business_date", &inv.business_date)?.format();
+    let mut tax_lines: Vec<Option<tax::LinePlan>> = Vec::with_capacity(lines.len());
+    let mut tax_total = Money::ZERO;
+    for (i, l) in lines.iter().enumerate() {
+        let base = totals.line_net.get(i).copied().unwrap_or(Money::ZERO);
+        match tax::plan_line(tx, &tax_settings, &invoice_date, l.item_tax_code_id, base)? {
+            Ok(plan) => {
+                if let Some(p) = &plan {
+                    tax_total = tax_total
+                        .checked_add(p.tax)
+                        .ok_or_else(|| AppError::internal("tax overflow"))?;
+                }
+                tax_lines.push(plan);
+            }
+            Err(problem) => {
+                errors.push(field_error(
+                    "tax_code",
+                    Some(l.line_no),
+                    problem,
+                    tax::problem_text(problem),
+                ));
+                tax_lines.push(None);
+            }
+        }
+    }
+    if tax_settings.basis == sl_domain::tax::PriceBasis::Exclusive && tax_total.cents() != 0 {
+        totals = sales::invoice_totals_with_tax(&amounts, discount, cfg.rounding, tax_total)
+            .map_err(sales_error)?;
+    }
     if discount.cents() > 0
         && sales::discount_above_max(discount, sub, cfg.max_discount_bp as i32)
         && !actor.allows(SALES_INVOICE_DISCOUNT_ABOVE_MAX)
@@ -420,6 +457,8 @@ fn check_invoice(
         cost_estimate,
         qty_count,
         line_count: lines.len() as i64,
+        tax_lines,
+        tax_total,
     })
 }
 
@@ -457,6 +496,7 @@ fn to_totals(c: &Check, show_cost: bool) -> SalesTotals {
         line_discount_total: t.line_discount_total.cents(),
         invoice_discount: t.invoice_discount.cents(),
         rounding: t.rounding.cents(),
+        tax_total: c.tax_total.cents(),
         net_total: t.net_total.cents(),
         on_account,
         change_given: change,
@@ -586,7 +626,7 @@ fn header_with_totals(inv: &mut SalesInvoiceRow, check: &Check) {
     inv.gross = t.gross.cents();
     inv.line_discount_total = t.line_discount_total.cents();
     inv.invoice_discount = t.invoice_discount.cents();
-    inv.tax_total = 0;
+    inv.tax_total = check.tax_total.cents();
     inv.rounding = t.rounding.cents();
     inv.net_total = t.net_total.cents();
     if let Some(s) = check.settlement {
@@ -1087,6 +1127,8 @@ impl App {
                 let posted = ledger::reverse_entry(tx, &entry, today, &reason, actor.user_id, &at)?;
                 inv.void_journal_entry_id = Some(posted.entry_id);
             }
+            // F17-BR-003: the sale's tax is reversed with the sale (new negative lines).
+            tax::reverse_lines(tx, "SALE", "SALE_VOID", inv.id, &today.format(), &at)?;
             if inv.on_account > 0 {
                 // The undo closes the sale's open item: the void is allocated to it.
                 let sale = tx
@@ -1354,8 +1396,35 @@ fn post_invoice(
     }
     let acknowledged: Vec<Warning> = check.warnings.clone();
 
-    // Number (F02 series INV-).
-    let number = allocate_number(tx, "INV", date.to_time().year())?;
+    // F17-FR-005: a tax-registered customer's invoice is a TAX INVOICE with a TAX- number
+    // when `tax.invoice_mode` is ALL or the cashier asked for one. Otherwise INV- (F02).
+    let tax_cfg = tax::settings(tx)?;
+    let customer = match inv.customer_id {
+        Some(cid) => tx.customers().get(cid)?,
+        None => None,
+    };
+    let tax_invoice = tax::applies_on(&tax_cfg, &date.format())
+        && customer
+            .as_ref()
+            .is_some_and(|c| c.tax_status == "REGISTERED")
+        && (tax_cfg.invoice_mode == tax::InvoiceMode::All || req.tax_invoice);
+    if tax_invoice
+        && customer
+            .as_ref()
+            .and_then(|c| c.tax_no.as_deref())
+            .is_none_or(str::is_empty)
+    {
+        return Err(AppError::invalid(
+            "customer_id",
+            "CUSTOMER_TAX_NO_MISSING",
+            "The customer has no tax number for a TAX INVOICE",
+        ));
+    }
+    let number = allocate_number(
+        tx,
+        if tax_invoice { "TAX" } else { "INV" },
+        date.to_time().year(),
+    )?;
     let customer_name = inv.customer_name.clone();
 
     // Stock: one issue per stock line at FIFO cost (F06 §7 step 3).
@@ -1399,6 +1468,29 @@ fn post_invoice(
         };
         repo.set_line_posting(line.id, Some(posted.movement_id), Some(cost), approval)?;
     }
+
+    // F17 §6: the tax code and tax of each taxed line, and the document tax lines.
+    let mut taxed: Vec<(i64, &tax::LinePlan)> = Vec::new();
+    for (line, plan) in lines.iter().zip(&check.tax_lines) {
+        if let Some(p) = plan {
+            repo.set_line_tax(line.id, Some(p.code.id), p.tax.cents())?;
+            taxed.push((line.id, p));
+        }
+    }
+    tax::record_lines(
+        tx,
+        tax::DocRef {
+            doc_type: "SALE",
+            doc_id: inv.id,
+        },
+        "OUTPUT",
+        tax_cfg.basis,
+        tax::Stamp {
+            business_date: &date.format(),
+            at,
+        },
+        &taxed,
+    )?;
 
     // Cheques (F11 minimal): one record per cheque tender, PDC when dated after today.
     let mut tender_rows: Vec<OwnedTender> = Vec::new();
@@ -1502,7 +1594,13 @@ fn post_invoice(
     let mut lines_gl: Vec<PostLine> = Vec::new();
     let mut revenue: BTreeMap<(String, Option<String>), i64> = BTreeMap::new();
     for (i, l) in lines.iter().enumerate() {
-        let share_net = check.totals.line_net.get(i).map_or(0, |m| m.cents());
+        let net_i = check.totals.line_net.get(i).map_or(0, |m| m.cents());
+        // F17: the revenue is the taxable amount; the tax goes to the tax payable below.
+        let share_net = check
+            .tax_lines
+            .get(i)
+            .and_then(Option::as_ref)
+            .map_or(net_i, |p| p.taxable.cents());
         let key = if !l.is_stock {
             ("SALE.SERVICE".to_string(), None)
         } else {
@@ -1519,6 +1617,23 @@ fn post_invoice(
                 LineAccount::Event { key, qualifier },
                 Money(amount),
             ));
+        }
+    }
+    // F17 §8: output tax per code, credited to the code's output account (else TAX.OUTPUT).
+    let mut output_tax: BTreeMap<i64, (Option<i64>, i64)> = BTreeMap::new();
+    for p in check.tax_lines.iter().flatten() {
+        let e = output_tax
+            .entry(p.code.id)
+            .or_insert((p.code.output_account_id, 0));
+        e.1 += p.tax.cents();
+    }
+    for (account, amount) in output_tax.into_values() {
+        if amount != 0 {
+            let account = match account {
+                Some(id) => LineAccount::Id(id),
+                None => event("TAX.OUTPUT"),
+            };
+            lines_gl.push(PostLine::credit(account, Money(amount)));
         }
     }
     let rounding = check.totals.rounding.cents();
@@ -1622,7 +1737,7 @@ fn post_invoice(
         at,
         &inv,
         &costed_lines,
-        net,
+        net - check.tax_total.cents(),
         settlement.on_account.cents() == 0,
     )?;
 

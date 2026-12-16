@@ -54,6 +54,7 @@ fn brand_id(t: &TestApp, name: &str) -> i64 {
 
 fn create_req(id: &str, description: &str, category_id: i64) -> ItemCreateRequest {
     ItemCreateRequest {
+        tax_code_id: None,
         client_request_id: id.into(),
         code: None,
         description: description.into(),
@@ -146,6 +147,7 @@ fn f04_ac_003_all_models_fitment_matches_any_brand_model() {
         .items_create(
             &owner,
             ItemCreateRequest {
+                tax_code_id: None,
                 client_request_id: "allmodels".into(),
                 code: Some("MALLM TEST 01".into()),
                 description: "All-models test part".into(),

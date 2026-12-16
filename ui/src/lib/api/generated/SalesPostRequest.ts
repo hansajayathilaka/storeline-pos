@@ -7,6 +7,11 @@
  */
 export type SalesPostRequest = { client_request_id: string, invoice_id: number, acknowledged_warnings: Array<string>, 
 /**
+ * Issue as a TAX INVOICE (`TAX-` number) when the customer is tax-registered and
+ * `tax.invoice_mode` is `ON_REQUEST` (F17-FR-005).
+ */
+tax_invoice: boolean, 
+/**
  * `sales.invoice.price_below_cost` approval (F06-AC-004).
  */
 price_approval_token?: string, 

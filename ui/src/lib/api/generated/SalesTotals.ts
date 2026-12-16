@@ -7,7 +7,11 @@ export type SalesTotals = { gross: number, line_discount_total: number, invoice_
 /**
  * Rounding line (`sales.invoice_rounding`); 0 with no rounding.
  */
-rounding: number, net_total: number, 
+rounding: number, 
+/**
+ * Tax on the lines (F17). 0 while tax is off.
+ */
+tax_total: number, net_total: number, 
 /**
  * Amount on account, computed by the server (backend plan §6.3).
  */

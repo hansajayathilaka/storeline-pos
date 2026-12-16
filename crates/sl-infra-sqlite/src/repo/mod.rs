@@ -19,6 +19,7 @@ mod refdata;
 mod returns;
 mod sales;
 mod stock;
+mod tax;
 mod users;
 
 use rusqlite::{Connection, OptionalExtension};
@@ -28,7 +29,8 @@ use sl_app::ports::{
     ApprovalRepo, AuditRepo, ChequeRepo, CompanyRepo, CustomerRepo, DocumentTemplateRepo, GlRepo,
     IdempotencyRepo, ItemRepo, LabelRepo, MechanicRepo, PayablesRepo, PrintLogRepo, PrinterRepo,
     PurchasingRepo, ReceivablesRepo, RecoveryRepo, RefRepo, ReturnsRepo, RoleRepo, SalesRepo,
-    SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo, StockRepo, SupplierRepo, Tx, UserRepo,
+    SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo, StockRepo, SupplierRepo, TaxRepo, Tx,
+    UserRepo,
 };
 
 /// Repositories bound to one connection or transaction.
@@ -187,6 +189,9 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn payables(&self) -> &dyn PayablesRepo {
+        self
+    }
+    fn tax(&self) -> &dyn TaxRepo {
         self
     }
 }

@@ -95,6 +95,7 @@ fn new_item(f: &Fx, tag: &str, price: i64) -> i64 {
         .items_create(
             &f.owner,
             ItemCreateRequest {
+                tax_code_id: None,
                 client_request_id: format!("item-{tag}"),
                 code: None,
                 description: format!("Test part {tag}"),
@@ -482,6 +483,7 @@ fn f13_ac_007_quick_created_item_is_usable_on_a_grn_and_found_by_search() {
             .items_create(
                 &f.owner,
                 ItemCreateRequest {
+                    tax_code_id: None,
                     client_request_id: "quick-7".into(),
                     code: None,
                     description: "Quick brake pad 7".into(),

@@ -88,6 +88,7 @@ pub trait Tx {
     fn purchasing(&self) -> &dyn PurchasingRepo;
     fn cheques(&self) -> &dyn ChequeRepo;
     fn payables(&self) -> &dyn PayablesRepo;
+    fn tax(&self) -> &dyn TaxRepo;
     fn sales(&self) -> &dyn SalesRepo;
     fn returns(&self) -> &dyn ReturnsRepo;
     fn receivables(&self) -> &dyn ReceivablesRepo;
@@ -475,6 +476,8 @@ pub struct ItemRow {
     pub is_sundry: bool,
     pub is_active: bool,
     pub row_version: i64,
+    /// The default tax code (F17-FR-004).
+    pub tax_code_id: Option<i64>,
     pub barcodes: Vec<String>,
     pub fitments: Vec<FitmentRow>,
 }
@@ -559,6 +562,7 @@ pub struct NewItem {
     pub make_id: Option<i64>,
     pub category_id: Option<i64>,
     pub country_id: Option<i64>,
+    pub tax_code_id: Option<i64>,
     pub unit: String,
     pub is_stock: bool,
     pub bin_location: Option<String>,
@@ -581,6 +585,7 @@ pub struct ItemPatch {
     pub make_id: Option<i64>,
     pub category_id: Option<i64>,
     pub country_id: Option<i64>,
+    pub tax_code_id: Option<i64>,
     pub unit: Option<String>,
     pub is_stock: Option<bool>,
     pub bin_location: Option<String>,
@@ -653,6 +658,9 @@ pub struct CustomerRow {
     pub notes: Option<String>,
     pub is_active: bool,
     pub row_version: i64,
+    /// `REGISTERED`, `UNREGISTERED` or `EXEMPT` (F17-FR-004).
+    pub tax_status: String,
+    pub tax_no: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -677,6 +685,15 @@ pub struct CustomerPatch {
 
 pub trait CustomerRepo {
     fn get(&self, id: i64) -> AppResult<Option<CustomerRow>>;
+    /// Sets the tax status and tax number (F17-FR-004).
+    fn set_tax_status(
+        &self,
+        id: i64,
+        tax_status: &str,
+        tax_no: Option<&str>,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()>;
     fn find_by_code(&self, code: &str) -> AppResult<Option<CustomerRow>>;
     fn search(
         &self,
@@ -714,6 +731,9 @@ pub struct SupplierRow {
     pub notes: Option<String>,
     pub is_active: bool,
     pub row_version: i64,
+    /// `REGISTERED`, `UNREGISTERED` or `EXEMPT` (F17-FR-004).
+    pub tax_status: String,
+    pub tax_no: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -737,6 +757,15 @@ pub struct SupplierPatch {
 
 pub trait SupplierRepo {
     fn get(&self, id: i64) -> AppResult<Option<SupplierRow>>;
+    /// Sets the tax status and tax number (F17-FR-004).
+    fn set_tax_status(
+        &self,
+        id: i64,
+        tax_status: &str,
+        tax_no: Option<&str>,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()>;
     fn find_by_code(&self, code: &str) -> AppResult<Option<SupplierRow>>;
     fn search(
         &self,
@@ -1841,6 +1870,10 @@ pub struct NewGrnLine {
     pub value: i64,
     pub label_qty: i64,
     pub extra_cost_share: i64,
+    /// The tax code of the line (F17), `None` when it carries no tax.
+    pub tax_code_id: Option<i64>,
+    /// The tax of the line (F17). Recoverable tax is claimed; the rest is in `value`.
+    pub tax_amount: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2050,6 +2083,13 @@ pub trait PurchasingRepo {
     ) -> AppResult<()>;
     fn return_lines(&self, return_id: i64) -> AppResult<Vec<PurchaseReturnLineRow>>;
     fn set_return_line_movement(&self, line_id: i64, movement_id: i64) -> AppResult<()>;
+    /// Records the tax code and tax of a purchase-return line (F17-BR-003).
+    fn set_return_line_tax(
+        &self,
+        line_id: i64,
+        tax_code_id: Option<i64>,
+        tax_amount: i64,
+    ) -> AppResult<()>;
     /// Last supplier price of the item and its category's default margin (F13-FR-003).
     fn purchase_defaults(&self, item_id: i64) -> AppResult<PurchaseDefaults>;
     /// Payables open items written by a GRN (its goods credit and its supplier extra costs).
@@ -2138,6 +2178,12 @@ pub struct SalesLineRow {
     pub category_id: Option<i64>,
     /// Last cost of the item (for the price floor and the cost estimate).
     pub last_cost: i64,
+    /// The item's default tax code (F17-FR-004), used when the line is taxed.
+    pub item_tax_code_id: Option<i64>,
+    /// The tax code the line was posted with (F17); `None` when it carries no tax.
+    pub tax_code_id: Option<i64>,
+    /// The tax of the line as posted (F17).
+    pub tax_amount: i64,
 }
 
 /// A line to write. Pricing is already computed by the service.
@@ -2272,6 +2318,13 @@ pub trait SalesRepo {
         cost_amount: Option<i64>,
         approval_id: Option<i64>,
     ) -> AppResult<()>;
+    /// Records the tax code and tax amount of a line as posted (F17-BR-001).
+    fn set_line_tax(
+        &self,
+        line_id: i64,
+        tax_code_id: Option<i64>,
+        tax_amount: i64,
+    ) -> AppResult<()>;
 
     /// Replaces the tenders of a DRAFT invoice.
     fn replace_tenders(&self, invoice_id: i64, tenders: &[NewSalesTender<'_>]) -> AppResult<()>;
@@ -2401,6 +2454,13 @@ pub trait ReturnsRepo {
         line_id: i64,
         stock_movement_id: Option<i64>,
         write_off_movement_id: Option<i64>,
+    ) -> AppResult<()>;
+    /// Records the tax code and tax of a return line (F17-BR-003).
+    fn set_return_line_tax(
+        &self,
+        line_id: i64,
+        tax_code_id: Option<i64>,
+        tax_amount: i64,
     ) -> AppResult<()>;
     /// Quantity (thousandths) already returned on an invoice line by POSTED returns
     /// other than `exclude_return_id`.
@@ -3152,4 +3212,95 @@ pub trait CommissionRepo {
     fn payment_entries(&self, payment_id: i64) -> AppResult<Vec<CommissionEntryRow>>;
     fn set_payment_journal(&self, id: i64, journal_entry_id: i64) -> AppResult<()>;
     fn set_payment_printed(&self, id: i64, printed_count: i64) -> AppResult<()>;
+}
+
+// ---- F17 tax engine ----
+
+/// A tax code (F17-FR-002).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaxCodeRow {
+    pub id: i64,
+    pub code: String,
+    pub name: String,
+    /// `STANDARD`, `ZERO_RATED`, `EXEMPT` or `OUT_OF_SCOPE`.
+    pub kind: String,
+    pub output_account_id: Option<i64>,
+    pub input_account_id: Option<i64>,
+    pub recoverable: bool,
+    pub is_active: bool,
+}
+
+/// A tax code to insert, or the fields of one to update (`code` and `kind` stay fixed).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaxCodeWrite<'a> {
+    pub code: &'a str,
+    pub name: &'a str,
+    pub kind: &'a str,
+    pub output_account_id: Option<i64>,
+    pub input_account_id: Option<i64>,
+    pub recoverable: bool,
+    pub is_active: bool,
+}
+
+/// One tax line of a document, written when the document posts (F17 §6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewDocumentTaxLine<'a> {
+    pub doc_type: &'a str,
+    pub doc_id: i64,
+    pub doc_line_id: Option<i64>,
+    pub direction: &'a str,
+    pub tax_code_id: i64,
+    pub business_date: &'a str,
+    pub rate_bp: i64,
+    pub recoverable: bool,
+    /// `INCLUSIVE` or `EXCLUSIVE`: the basis the document was priced on.
+    pub price_basis: &'a str,
+    /// Negative on a reversal.
+    pub taxable: i64,
+    pub tax: i64,
+    pub at: &'a str,
+}
+
+/// A stored document tax line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentTaxLineRow {
+    pub id: i64,
+    pub doc_type: String,
+    pub doc_id: i64,
+    pub doc_line_id: Option<i64>,
+    pub direction: String,
+    pub tax_code_id: i64,
+    pub business_date: String,
+    pub rate_bp: i64,
+    pub recoverable: bool,
+    pub price_basis: String,
+    pub taxable: i64,
+    pub tax: i64,
+}
+
+pub trait TaxRepo {
+    fn codes(&self, include_inactive: bool) -> AppResult<Vec<TaxCodeRow>>;
+    fn code(&self, id: i64) -> AppResult<Option<TaxCodeRow>>;
+    fn code_by_code(&self, code: &str) -> AppResult<Option<TaxCodeRow>>;
+    fn insert_code(&self, c: &TaxCodeWrite<'_>, at: &str, by: i64) -> AppResult<i64>;
+    fn update_code(&self, id: i64, c: &TaxCodeWrite<'_>, at: &str, by: i64) -> AppResult<()>;
+    /// `(effective_from, rate_bp)` of a code, in no particular order.
+    fn rates(&self, code_id: i64) -> AppResult<Vec<(String, i64)>>;
+    fn insert_rate(
+        &self,
+        code_id: i64,
+        effective_from: &str,
+        rate_bp: i64,
+        at: &str,
+        by: i64,
+    ) -> AppResult<i64>;
+    fn insert_document_line(&self, l: &NewDocumentTaxLine<'_>) -> AppResult<i64>;
+    fn document_lines(&self, doc_type: &str, doc_id: i64) -> AppResult<Vec<DocumentTaxLineRow>>;
+    /// Lines of one direction with a business date in `[from, to]` (both optional).
+    fn lines_between(
+        &self,
+        direction: &str,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<DocumentTaxLineRow>>;
 }

@@ -4,4 +4,8 @@
  * `items_update` — master fields and prices. `approval_token` allows a manual
  * `last_cost` change (F04-BR-003).
  */
-export type ItemUpdateRequest = { id: number, code?: string, description?: string, category_id?: number, make_id?: number, country_id?: number, unit?: string, part_no?: string, is_stock?: boolean, bin_location?: string, selling_price?: number, min_price?: number, margin_bp?: number, last_cost?: number, reorder_level?: number, reorder_qty?: number, preferred_supplier_id?: number, notes?: string, row_version?: number, approval_token?: string, acknowledged_warnings: Array<string>, };
+export type ItemUpdateRequest = { id: number, code?: string, description?: string, category_id?: number, make_id?: number, country_id?: number, 
+/**
+ * Default tax code (F17-FR-004); used when the item is sold or received with tax.
+ */
+tax_code_id?: number, unit?: string, part_no?: string, is_stock?: boolean, bin_location?: string, selling_price?: number, min_price?: number, margin_bp?: number, last_cost?: number, reorder_level?: number, reorder_qty?: number, preferred_supplier_id?: number, notes?: string, row_version?: number, approval_token?: string, acknowledged_warnings: Array<string>, };

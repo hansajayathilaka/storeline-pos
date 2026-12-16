@@ -39,6 +39,8 @@ fn to_dto(s: &SupplierRow) -> Supplier {
         notes: s.notes.clone(),
         is_active: s.is_active,
         row_version: s.row_version,
+        tax_status: s.tax_status.clone(),
+        tax_no: s.tax_no.clone(),
     }
 }
 
@@ -164,6 +166,8 @@ impl App {
                         notes: req.notes.clone(),
                         is_active: true,
                         row_version: 1,
+                        tax_status: "UNREGISTERED".to_string(),
+                        tax_no: None,
                     };
                     let id = tx.suppliers().insert(&row, &at, actor.user_id)?;
                     let mut diff = Diff::default();
@@ -297,6 +301,37 @@ impl App {
             balance: 0,
             open_items: Vec::new(),
             ledger: Vec::new(),
+        })
+    }
+}
+
+impl App {
+    /// `suppliers_tax_status_set` (F17-FR-004): tax status and tax number. Needs `suppliers.edit`.
+    pub fn suppliers_tax_status_set(
+        &self,
+        ctx: &Ctx,
+        req: sl_contract::dto::PartyTaxStatusRequest,
+    ) -> AppResult<Supplier> {
+        let actor = self.authorize(ctx, Some(SUPPLIERS_EDIT))?;
+        let at = self.now_iso();
+        let (status, tax_no) = crate::tax::party_tax(&req.tax_status, req.tax_no.as_deref())?;
+        self.write(|tx| {
+            let row = tx
+                .suppliers()
+                .get(req.id)?
+                .ok_or_else(|| AppError::not_found("Supplier not found"))?;
+            tx.suppliers()
+                .set_tax_status(row.id, status, tax_no.as_deref(), &at, actor.user_id)?;
+            let mut rec = self.audit_record(ctx, actor.user_id, "supplier.tax_status", "supplier");
+            rec.entity_id = Some(row.id);
+            rec.entity_code = Some(row.code.clone());
+            rec.summary = Some(format!("tax status {status}"));
+            tx.audit().insert(&rec)?;
+            let updated = tx
+                .suppliers()
+                .get(row.id)?
+                .ok_or_else(|| AppError::internal("supplier missing after update"))?;
+            Ok(to_dto(&updated))
         })
     }
 }

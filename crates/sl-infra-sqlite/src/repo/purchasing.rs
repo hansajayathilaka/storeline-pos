@@ -216,8 +216,10 @@ impl PurchasingRepo for SqlTx<'_> {
                     "INSERT INTO grn_lines
                         (grn_id, line_no, item_id, qty, supplier_price, discount_bp, unit_cost,
                          landed_unit_cost, margin_bp, selling_price, update_price,
-                         previous_selling_price, value, label_qty, extra_cost_share)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                         previous_selling_price, value, label_qty, extra_cost_share,
+                         tax_code_id, tax_amount)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                             ?16, ?17)",
                     params![
                         grn_id,
                         l.line_no,
@@ -233,7 +235,9 @@ impl PurchasingRepo for SqlTx<'_> {
                         l.previous_selling_price,
                         l.value,
                         l.label_qty,
-                        l.extra_cost_share
+                        l.extra_cost_share,
+                        l.tax_code_id,
+                        l.tax_amount
                     ],
                 )
                 .app()?;
@@ -628,6 +632,22 @@ impl PurchasingRepo for SqlTx<'_> {
             .execute(
                 "UPDATE purchase_return_lines SET stock_movement_id = ?2 WHERE id = ?1",
                 params![line_id, movement_id],
+            )
+            .app()?;
+        one_row(n, "purchase return line")
+    }
+
+    fn set_return_line_tax(
+        &self,
+        line_id: i64,
+        tax_code_id: Option<i64>,
+        tax_amount: i64,
+    ) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE purchase_return_lines SET tax_code_id = ?2, tax_amount = ?3 WHERE id = ?1",
+                params![line_id, tax_code_id, tax_amount],
             )
             .app()?;
         one_row(n, "purchase return line")

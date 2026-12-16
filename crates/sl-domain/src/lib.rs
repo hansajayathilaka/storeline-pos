@@ -33,3 +33,4 @@ pub mod returns;
 pub mod sales;
 pub mod settings;
 pub mod stock;
+pub mod tax;

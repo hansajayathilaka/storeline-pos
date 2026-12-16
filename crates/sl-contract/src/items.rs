@@ -56,6 +56,10 @@ pub struct Item {
     pub category_id: Option<i64>,
     pub category_name: Option<String>,
     pub country_id: Option<i64>,
+    /// Default tax code (F17-FR-004); used when the item is sold or received with tax.
+    #[serde(default)]
+    #[ts(optional)]
+    pub tax_code_id: Option<i64>,
     pub unit: String,
     pub is_stock: bool,
     pub bin_location: Option<String>,
@@ -177,6 +181,10 @@ pub struct ItemCreateRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub country_id: Option<i64>,
+    /// Default tax code (F17-FR-004); used when the item is sold or received with tax.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_code_id: Option<i64>,
     pub unit: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -244,6 +252,10 @@ pub struct ItemUpdateRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub country_id: Option<i64>,
+    /// Default tax code (F17-FR-004); used when the item is sold or received with tax.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_code_id: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub unit: Option<String>,

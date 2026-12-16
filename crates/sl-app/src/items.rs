@@ -80,6 +80,7 @@ fn to_item(row: &ItemRow, show_cost: bool) -> Item {
         category_id: row.category_id,
         category_name: row.category_name.clone(),
         country_id: row.country_id,
+        tax_code_id: row.tax_code_id,
         unit: row.unit.clone(),
         is_stock: row.is_stock,
         bin_location: row.bin_location.clone(),
@@ -252,6 +253,8 @@ impl App {
     /// `items.edit_price`.
     pub fn items_create(&self, ctx: &Ctx, req: ItemCreateRequest) -> AppResult<ItemCreateResponse> {
         let actor = self.authorize(ctx, Some(ITEMS_EDIT))?;
+        let tax_code = req.tax_code_id;
+        self.read(|tx| crate::tax::check_item_code(tx, tax_code))?;
         let can_price = actor.allows(ITEMS_EDIT_PRICE);
         let description = parse_description(&req.description)?;
         let category_id = Some(req.category_id);
@@ -334,6 +337,7 @@ impl App {
                             make_id: req.make_id,
                             category_id,
                             country_id: req.country_id,
+                            tax_code_id: req.tax_code_id,
                             unit: unit.clone(),
                             is_stock: req.is_stock,
                             bin_location: req.bin_location.clone(),
@@ -390,6 +394,8 @@ impl App {
     /// needs an Owner approval (F04-BR-003).
     pub fn items_update(&self, ctx: &Ctx, req: ItemUpdateRequest) -> AppResult<ItemUpdateResponse> {
         let actor = self.authorize(ctx, Some(ITEMS_EDIT))?;
+        let tax_code = req.tax_code_id;
+        self.read(|tx| crate::tax::check_item_code(tx, tax_code))?;
         let can_price = actor.allows(ITEMS_EDIT_PRICE);
         // Only a holder of the Owner-only approval permission may change the
         // last cost without a token (F04-BR-003).
@@ -401,6 +407,7 @@ impl App {
             make_id: req.make_id,
             category_id: req.category_id,
             country_id: req.country_id,
+            tax_code_id: req.tax_code_id,
             unit: req.unit.clone(),
             is_stock: req.is_stock,
             bin_location: req.bin_location.clone(),

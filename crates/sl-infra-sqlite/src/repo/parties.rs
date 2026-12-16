@@ -13,7 +13,7 @@ use sl_domain::party_rules::customer_code;
 
 const CUSTOMER_COLS: &str = "c.id, c.code, c.name, c.address1, c.address2, c.address3, c.city,
      c.contact_person, c.mobile, c.phone, c.email, c.nic_br_no, g.code, c.credit_limit,
-     c.credit_days, c.on_hold, c.notes, c.is_active, c.row_version";
+     c.credit_days, c.on_hold, c.notes, c.is_active, c.row_version, c.tax_status, c.tax_no";
 
 fn customer_row(r: &Row<'_>) -> rusqlite::Result<CustomerRow> {
     Ok(CustomerRow {
@@ -36,6 +36,8 @@ fn customer_row(r: &Row<'_>) -> rusqlite::Result<CustomerRow> {
         notes: r.get(16)?,
         is_active: r.get(17)?,
         row_version: r.get(18)?,
+        tax_status: r.get(19)?,
+        tax_no: r.get(20)?,
     })
 }
 
@@ -55,6 +57,26 @@ fn group_id(conn: &rusqlite::Connection, code: &str) -> AppResult<i64> {
 }
 
 impl CustomerRepo for SqlTx<'_> {
+    fn set_tax_status(
+        &self,
+        id: i64,
+        tax_status: &str,
+        tax_no: Option<&str>,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE customers SET tax_status = ?2, tax_no = ?3, updated_at = ?4, updated_by = ?5,
+                        row_version = row_version + 1
+                 WHERE id = ?1",
+                params![id, tax_status, tax_no, at, by],
+            )
+            .app()?;
+        one_row(n, "Customer")
+    }
+
     fn get(&self, id: i64) -> AppResult<Option<CustomerRow>> {
         opt(self.conn.query_row(
             &format!(
@@ -249,7 +271,7 @@ impl CustomerRepo for SqlTx<'_> {
 
 const SUPPLIER_COLS: &str = "id, code, name, short_name, address1, address2, address3, city,
      contact_person, mobile, phone, email, terms_days, bank_name, bank_account_no, notes,
-     is_active, row_version";
+     is_active, row_version, tax_status, tax_no";
 
 fn supplier_row(r: &Row<'_>) -> rusqlite::Result<SupplierRow> {
     Ok(SupplierRow {
@@ -271,10 +293,32 @@ fn supplier_row(r: &Row<'_>) -> rusqlite::Result<SupplierRow> {
         notes: r.get(15)?,
         is_active: r.get(16)?,
         row_version: r.get(17)?,
+        tax_status: r.get(18)?,
+        tax_no: r.get(19)?,
     })
 }
 
 impl SupplierRepo for SqlTx<'_> {
+    fn set_tax_status(
+        &self,
+        id: i64,
+        tax_status: &str,
+        tax_no: Option<&str>,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE suppliers SET tax_status = ?2, tax_no = ?3, updated_at = ?4, updated_by = ?5,
+                        row_version = row_version + 1
+                 WHERE id = ?1",
+                params![id, tax_status, tax_no, at, by],
+            )
+            .app()?;
+        one_row(n, "Supplier")
+    }
+
     fn get(&self, id: i64) -> AppResult<Option<SupplierRow>> {
         opt(self.conn.query_row(
             &format!("SELECT {SUPPLIER_COLS} FROM suppliers WHERE id = ?1"),

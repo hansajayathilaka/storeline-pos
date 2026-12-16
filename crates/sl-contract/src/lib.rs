@@ -35,6 +35,7 @@ pub mod refdata;
 pub mod returns;
 pub mod sales;
 pub mod stock;
+pub mod tax;
 
 pub use commands::{Access, COMMANDS, CommandInfo};
 pub use error::{ApiError, ErrorCode};
@@ -62,4 +63,5 @@ pub mod dto {
     pub use crate::returns::*;
     pub use crate::sales::*;
     pub use crate::stock::*;
+    pub use crate::tax::*;
 }

@@ -11,7 +11,10 @@ use crate::gl_entries::document_date;
 use crate::inventory::{self, Issue, NegativeGate, Source};
 use crate::ledger::{self, LineAccount, PostEntry, PostLine};
 use crate::number_series::allocate_number;
-use crate::ports::{NewApEntry, NewPurchaseReturn, NewPurchaseReturnLine, PurchaseReturnRow, Tx};
+use crate::ports::{
+    DocumentTaxLineRow, NewApEntry, NewPurchaseReturn, NewPurchaseReturnLine, PurchaseReturnRow, Tx,
+};
+use crate::tax;
 use sl_contract::ErrorCode;
 use sl_contract::common::Warning;
 use sl_contract::dto::{
@@ -28,7 +31,8 @@ use sl_domain::money::Money;
 use sl_domain::purchasing as pur;
 use sl_domain::qty::Qty;
 use sl_domain::stock::{MovementKind, NegativePolicy};
-use std::collections::BTreeSet;
+use sl_domain::tax::PriceBasis;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn not_found() -> AppError {
     AppError::not_found("Purchase return not found")
@@ -583,12 +587,70 @@ impl App {
                         movements += 1;
                     }
 
-                    // Journal: the payable (or cash) falls by the value returned; the inventory
-                    // leaves at its layers' cost; the difference is purchase price variance.
+                    // F17-BR-003: each returned line takes its share of its GRN line's tax, by quantity
+                    // (cumulative). Recoverable tax is claimed back; non-recoverable tax left with the
+                    // stock at cost. The return is priced on the GRN's basis.
+                    let grn_tax: BTreeMap<i64, DocumentTaxLineRow> = match row.original_grn_id {
+                        Some(g) => tx
+                            .tax()
+                            .document_lines("GRN", g)?
+                            .into_iter()
+                            .filter_map(|d| d.doc_line_id.map(|l| (l, d)))
+                            .collect(),
+                        None => BTreeMap::new(),
+                    };
+                    let mut tax_ret_total = Money::ZERO;
+                    let mut recoverable_total = 0i64;
+                    let mut input_by_code: BTreeMap<i64, (Option<i64>, i64)> = BTreeMap::new();
+                    let mut basis: Option<PriceBasis> = None;
+                    for line in &stored {
+                        let Some(grn_line_id) = line.grn_line_id else { continue };
+                        let Some(orig) = grn_tax.get(&grn_line_id) else { continue };
+                        let grn_qty = tx.purchasing().grn_line(grn_line_id)?.map_or(0, |g| g.qty);
+                        let prev = tx.purchasing().returned_qty(grn_line_id)?;
+                        let tax_part = sl_domain::tax::return_tax(Money(orig.tax), grn_qty, prev, line.qty)
+                            .map_err(|e| AppError::internal(format!("return tax: {e}")))?;
+                        let taxable_part =
+                            sl_domain::tax::return_tax(Money(orig.taxable), grn_qty, prev, line.qty)
+                                .map_err(|e| AppError::internal(format!("return tax: {e}")))?;
+                        basis = basis.or_else(|| PriceBasis::parse(&orig.price_basis));
+                        tx.purchasing()
+                            .set_return_line_tax(line.id, Some(orig.tax_code_id), tax_part.cents())?;
+                        tax::record_return_line(
+                            tx,
+                            tax::DocRef { doc_type: "PURCHASE_RETURN", doc_id: row.id },
+                            line.id,
+                            orig,
+                            tax::Stamp { business_date: &date.format(), at: &at },
+                            taxable_part,
+                            tax_part,
+                        )?;
+                        tax_ret_total = tax_ret_total
+                            .checked_add(tax_part)
+                            .ok_or_else(|| AppError::internal("tax overflow"))?;
+                        if orig.recoverable && tax_part.cents() != 0 {
+                            recoverable_total += tax_part.cents();
+                            let account = tx.tax().code(orig.tax_code_id)?.and_then(|c| c.input_account_id);
+                            let e = input_by_code.entry(orig.tax_code_id).or_insert((account, 0));
+                            e.1 += tax_part.cents();
+                        }
+                    }
+                    let basis = basis.unwrap_or(PriceBasis::Inclusive);
+
+                    // Journal: the payable (or cash) falls by what was billed for the goods returned
+                    // (plus their tax, under exclusive prices); the inventory leaves at its layers'
+                    // cost; recoverable input tax is credited back; the difference is purchase price variance.
                     let value = row.total;
-                    let variance = pur::return_variance(Money(value), Money(inventory_out))
-                        .ok_or_else(|| AppError::internal("return variance overflow"))?
-                        .cents();
+                    let settle_value = match basis {
+                        PriceBasis::Inclusive => value,
+                        PriceBasis::Exclusive => value + tax_ret_total.cents(),
+                    };
+                    let variance = pur::return_variance(
+                        Money(settle_value - recoverable_total),
+                        Money(inventory_out),
+                    )
+                    .ok_or_else(|| AppError::internal("return variance overflow"))?
+                    .cents();
                     if value <= 0 {
                         return Err(AppError::invalid(
                             "lines",
@@ -607,7 +669,7 @@ impl App {
                             key: settle_key.into(),
                             qualifier: None,
                         },
-                        Money(value),
+                        Money(settle_value),
                     );
                     let settle = if settle_key == "GRN.PAYABLE" {
                         crate::purchasing::with_party(settle, row.supplier_id)
@@ -624,6 +686,18 @@ impl App {
                             Money(inventory_out),
                         ),
                     ];
+                    for (account, amount) in input_by_code.into_values() {
+                        if amount != 0 {
+                            let account = match account {
+                                Some(id) => LineAccount::Id(id),
+                                None => LineAccount::Event {
+                                    key: "TAX.INPUT".into(),
+                                    qualifier: None,
+                                },
+                            };
+                            lines.push(PostLine::credit(account, Money(amount)));
+                        }
+                    }
                     if variance > 0 {
                         lines.push(PostLine::credit(
                             LineAccount::Event {
@@ -664,7 +738,7 @@ impl App {
                             doc_id: row.id,
                             doc_no: &number,
                             supplier_invoice_no: None,
-                            amount: -value,
+                            amount: -settle_value,
                             at: &at,
                             by: actor.user_id,
                         })?;

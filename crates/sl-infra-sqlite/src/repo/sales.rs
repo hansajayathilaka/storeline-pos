@@ -60,7 +60,7 @@ fn invoice_of(r: &Row<'_>) -> rusqlite::Result<SalesInvoiceRow> {
 const LINE_SELECT: &str = "SELECT l.id, l.invoice_id, l.line_no, l.item_id, l.item_code,
     l.description, i.is_stock, l.qty, l.unit, l.unit_price, l.discount_bp, l.discount_amount,
     l.net_unit_price, l.amount, l.cost_amount, l.stock_movement_id, l.approval_id,
-    l.price_reason, i.category_id, i.last_cost
+    l.price_reason, i.category_id, i.last_cost, i.tax_code_id, l.tax_code_id, l.tax_amount
     FROM sales_invoice_lines l JOIN items i ON i.id = l.item_id";
 
 fn line_of(r: &Row<'_>) -> rusqlite::Result<SalesLineRow> {
@@ -85,6 +85,9 @@ fn line_of(r: &Row<'_>) -> rusqlite::Result<SalesLineRow> {
         price_reason: r.get(17)?,
         category_id: r.get(18)?,
         last_cost: r.get(19)?,
+        item_tax_code_id: r.get(20)?,
+        tax_code_id: r.get(21)?,
+        tax_amount: r.get(22)?,
     })
 }
 
@@ -392,6 +395,22 @@ impl SalesRepo for SqlTx<'_> {
                     approval_id = COALESCE(?4, approval_id)
                  WHERE id = ?1",
                 params![line_id, movement_id, cost_amount, approval_id],
+            )
+            .app()?;
+        one_row(n, "Invoice line")
+    }
+
+    fn set_line_tax(
+        &self,
+        line_id: i64,
+        tax_code_id: Option<i64>,
+        tax_amount: i64,
+    ) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE sales_invoice_lines SET tax_code_id = ?2, tax_amount = ?3 WHERE id = ?1",
+                params![line_id, tax_code_id, tax_amount],
             )
             .app()?;
         one_row(n, "Invoice line")

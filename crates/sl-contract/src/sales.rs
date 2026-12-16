@@ -195,6 +195,9 @@ pub struct SalesTotals {
     pub invoice_discount: i64,
     /// Rounding line (`sales.invoice_rounding`); 0 with no rounding.
     pub rounding: i64,
+    /// Tax on the lines (F17). 0 while tax is off.
+    #[serde(default)]
+    pub tax_total: i64,
     pub net_total: i64,
     /// Amount on account, computed by the server (backend plan §6.3).
     pub on_account: i64,
@@ -229,6 +232,10 @@ pub struct SalesPostRequest {
     pub invoice_id: i64,
     #[serde(default)]
     pub acknowledged_warnings: Vec<String>,
+    /// Issue as a TAX INVOICE (`TAX-` number) when the customer is tax-registered and
+    /// `tax.invoice_mode` is `ON_REQUEST` (F17-FR-005).
+    #[serde(default)]
+    pub tax_invoice: bool,
     /// `sales.invoice.price_below_cost` approval (F06-AC-004).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

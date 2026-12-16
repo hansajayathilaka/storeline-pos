@@ -165,6 +165,32 @@ pub struct Totals {
     pub grand: Money,
 }
 
+/// Totals with tax (F17-FR-006): `grosses` are price × qty, `billed` the line values as
+/// the supplier bills them (tax inside them when prices are inclusive), `nets` the line
+/// values before tax. `discount = gross − billed`; `grand = net + extra + tax`. `None` on overflow.
+#[must_use]
+pub fn totals_taxed(
+    grosses: &[Money],
+    billed: &[Money],
+    nets: &[Money],
+    extra: Money,
+    tax: Money,
+) -> Option<Totals> {
+    let gross = Money::sum(grosses.iter().copied())?;
+    let billed_total = Money::sum(billed.iter().copied())?;
+    let net = Money::sum(nets.iter().copied())?;
+    let discount = gross.checked_sub(billed_total)?;
+    let grand = net.checked_add(extra)?.checked_add(tax)?;
+    Some(Totals {
+        gross,
+        discount,
+        net,
+        extra,
+        tax,
+        grand,
+    })
+}
+
 /// Totals from the line grosses (price × qty), the line values (cost × qty), the
 /// extra costs and the tax. `discount = gross − net`; `grand = net + extra + tax`.
 /// `None` on overflow.

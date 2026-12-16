@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 26);
+        assert_eq!(migrations::schema_version(), 27);
         Ok(())
     })
     .unwrap();
@@ -68,8 +68,11 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("units", &["code", "name", "allows_decimal", "is_active"]),
     ("banks", &["id", "code", "name", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
     ("customer_groups", &["id", "code", "name", "default_discount_bp"]),
-    ("customers", &["id", "code", "name", "address1", "address2", "address3", "city", "contact_person", "mobile", "phone", "email", "nic_br_no", "group_id", "credit_limit", "credit_days", "on_hold", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
-    ("suppliers", &["id", "code", "name", "short_name", "address1", "address2", "address3", "city", "contact_person", "mobile", "phone", "email", "terms_days", "bank_name", "bank_account_no", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
+    ("tax_codes", &["id", "code", "name", "kind", "output_account_id", "input_account_id", "recoverable", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("tax_rates", &["id", "tax_code_id", "effective_from", "rate_bp", "created_at", "created_by"]),
+    ("document_tax_lines", &["id", "doc_type", "doc_id", "doc_line_id", "direction", "tax_code_id", "business_date", "rate_bp", "recoverable", "price_basis", "taxable_amount", "tax_amount", "created_at"]),
+    ("customers", &["id", "code", "name", "address1", "address2", "address3", "city", "contact_person", "mobile", "phone", "email", "nic_br_no", "group_id", "credit_limit", "credit_days", "on_hold", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active", "tax_status", "tax_no"]),
+    ("suppliers", &["id", "code", "name", "short_name", "address1", "address2", "address3", "city", "contact_person", "mobile", "phone", "email", "terms_days", "bank_name", "bank_account_no", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active", "tax_status", "tax_no"]),
     ("commission_schemes", &["id", "name", "type", "base", "include_non_stock", "payable_on", "default_rate_bp", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("commission_rules", &["id", "scheme_id", "category_id", "make_id", "item_id", "rate_bp", "fixed_amount"]),
     ("commission_tiers", &["id", "scheme_id", "from_amount", "to_amount", "rate_bp", "fixed_amount"]),
@@ -99,10 +102,10 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("receipts", &["id", "number", "status", "business_date", "customer_id", "customer_name", "tender_total", "allocated_total", "advance_amount", "settlement_discount", "notes", "journal_entry_id", "reversal_journal_entry_id", "reversal_reason", "reversed_at", "reversed_by", "client_request_id", "printed_count", "posted_at", "posted_by", "created_at", "created_by"]),
     ("receipt_tenders", &["id", "receipt_id", "kind", "amount", "cheque_id", "reference"]),
     ("sales_returns", &["id", "number", "status", "business_date", "original_invoice_id", "customer_id", "customer_name", "reason_code", "reason_note", "refund_method", "refund_amount", "net_total", "cost_total", "exchange_invoice_id", "approval_id", "journal_entry_id", "client_request_id", "printed_count", "posted_at", "posted_by", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
-    ("sales_return_lines", &["id", "return_id", "line_no", "original_line_id", "item_id", "description", "is_stock", "qty", "unit_price", "net_unit_price", "amount", "condition", "unit_cost", "cost_amount", "stock_movement_id", "write_off_movement_id"]),
+    ("sales_return_lines", &["id", "return_id", "line_no", "original_line_id", "item_id", "description", "is_stock", "qty", "unit_price", "net_unit_price", "amount", "condition", "unit_cost", "cost_amount", "stock_movement_id", "write_off_movement_id", "tax_code_id", "tax_amount"]),
     ("grns", &["id", "number", "business_date", "supplier_id", "supplier_name", "supplier_invoice_no", "supplier_invoice_date", "supplier_invoice_total", "payment_type", "gross", "discount_total", "net_total", "extra_cost_total", "tax_total", "grand_total", "status", "notes", "posted_at", "posted_by", "printed_count", "client_request_id", "created_at", "created_by", "journal_entry_id", "reversal_journal_entry_id", "reversed_at", "reversed_by", "reversal_reason"]),
     ("purchase_returns", &["id", "number", "status", "business_date", "supplier_id", "supplier_name", "original_grn_id", "reason", "refund_type", "total", "journal_entry_id", "notes", "printed_count", "client_request_id", "created_at", "created_by", "updated_at", "updated_by", "posted_at", "posted_by", "row_version"]),
-    ("purchase_return_lines", &["id", "return_id", "line_no", "grn_line_id", "item_id", "qty", "unit_cost", "value", "stock_movement_id"]),
+    ("purchase_return_lines", &["id", "return_id", "line_no", "grn_line_id", "item_id", "qty", "unit_cost", "value", "stock_movement_id", "tax_code_id", "tax_amount"]),
     ("ap_entries", &["id", "supplier_id", "business_date", "due_date", "doc_type", "doc_id", "doc_no", "supplier_invoice_no", "amount", "created_at", "created_by"]),
     ("supplier_payments", &["id", "number", "status", "business_date", "supplier_id", "supplier_name", "method", "cash_account_id", "bank_account_id", "cheque_id", "amount", "allocated_total", "advance_amount", "ledger_entry_id", "reversal_entry_id", "notes", "journal_entry_id", "reversal_journal_entry_id", "reversal_reason", "reversed_at", "reversed_by", "client_request_id", "printed_count", "posted_at", "posted_by", "created_at", "created_by"]),
     ("supplier_bills", &["id", "number", "business_date", "due_date", "supplier_id", "supplier_name", "supplier_invoice_no", "total", "ap_entry_id", "journal_entry_id", "notes", "client_request_id", "printed_count", "created_at", "created_by"]),
@@ -110,7 +113,7 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("supplier_notes", &["id", "number", "kind", "business_date", "supplier_id", "supplier_name", "reason", "total", "ap_entry_id", "journal_entry_id", "client_request_id", "printed_count", "created_at", "created_by"]),
     ("supplier_note_lines", &["id", "note_id", "line_no", "owed_entry_id", "description", "gl_account_id", "amount"]),
     ("ap_allocations", &["id", "owed_entry_id", "settle_entry_id", "amount", "source_type", "source_id", "business_date", "allocated_at", "allocated_by"]),
-    ("grn_lines", &["id", "grn_id", "line_no", "item_id", "qty", "supplier_price", "discount_bp", "unit_cost", "landed_unit_cost", "margin_bp", "selling_price", "update_price", "previous_selling_price", "value", "label_qty", "tax_code_id", "stock_movement_id", "extra_cost_share"]),
+    ("grn_lines", &["id", "grn_id", "line_no", "item_id", "qty", "supplier_price", "discount_bp", "unit_cost", "landed_unit_cost", "margin_bp", "selling_price", "update_price", "previous_selling_price", "value", "label_qty", "tax_code_id", "stock_movement_id", "extra_cost_share", "tax_amount"]),
     ("grn_extra_costs", &["id", "grn_id", "description", "amount", "payable_to", "payee_supplier_id", "gl_account_id"]),
     ("gl_accounts", &["id", "code", "name", "type", "sub_type", "parent_id", "is_control", "control_kind", "is_cash", "is_bank", "allow_manual", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("cash_accounts", &["id", "name", "gl_account_id", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),

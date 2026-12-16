@@ -38,6 +38,12 @@ pub struct Customer {
     pub notes: Option<String>,
     pub is_active: bool,
     pub row_version: i64,
+    /// `REGISTERED`, `UNREGISTERED` or `EXEMPT` (F17-FR-004).
+    #[serde(default)]
+    pub tax_status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_no: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -259,6 +265,12 @@ pub struct Supplier {
     pub notes: Option<String>,
     pub is_active: bool,
     pub row_version: i64,
+    /// `REGISTERED`, `UNREGISTERED` or `EXEMPT` (F17-FR-004).
+    #[serde(default)]
+    pub tax_status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_no: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

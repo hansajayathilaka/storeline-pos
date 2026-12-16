@@ -57,6 +57,7 @@ migration_set!(
     "0024_cheques_payables.sql",
     "0025_documents_print_labels.sql",
     "0026_commission.sql",
+    "0027_tax.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.
