@@ -804,7 +804,16 @@ describe('BridgeTransport: customers, suppliers, mechanics (F10, F12, F15)', () 
     const backend = new FakeBackend()
       .on('suppliers_search', () => ({ suppliers: [backendSupplier()] }))
       .on('suppliers_get', () => backendSupplier())
-      .on('suppliers_card', () => backendSupplierCard());
+      .on('suppliers_card', () => backendSupplierCard())
+      .on('ap_open_items', () => ({ items: [], total: 0 }))
+      .on('ap_ledger', () => ({
+        supplier_id: 9,
+        supplier_name: 'Lanka Spares',
+        lines: [],
+        balance: 0,
+      }))
+      .on('ap_ageing', () => ({ as_of: '2026-12-16', rows: [], totals: [0, 0, 0, 0, 0], total: 0 }))
+      .on('grn_search', () => ({ rows: [] }));
     const bridge = bridgeOver(backend);
     const rows = await bridge.call<unknown, Record<string, unknown>[]>('suppliers_search', {
       query: 'lanka',
@@ -1421,7 +1430,7 @@ describe('BridgeTransport: purchasing, GRN (F13)', () => {
             margin_bp: 2500,
             selling_price: 22000,
             update_price: false,
-            label_qty: 2000,
+            label_qty: 2,
           },
         ],
         extra_costs: [{ description: 'Freight', amount: 500, payable_to: 'SUPPLIER' }],
@@ -1734,17 +1743,5 @@ describe('BridgeTransport: purchasing, GRN (F13)', () => {
       lines: ['GOODS RECEIVED', 'Line 1'],
       prototype: false,
     });
-  });
-
-  it('the labels that need a label job stay NOT_IMPLEMENTED with the reason, and send nothing', async () => {
-    const backend = new FakeBackend();
-    for (const cmd of ['labels_preview_from_grn', 'labels_print', 'label_templates_list']) {
-      const err = await bridgeOver(backend)
-        .call(cmd, {})
-        .catch((e: unknown) => e);
-      expect(err).toMatchObject({ code: 'NOT_IMPLEMENTED', details: { command: cmd } });
-      expect((err as ApiFault).message).toMatch(/F14 labels/);
-    }
-    expect(backend.calls).toHaveLength(0);
   });
 });

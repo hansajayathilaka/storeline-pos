@@ -538,16 +538,3 @@ describe('cheques', () => {
     expect(backend.calls).toHaveLength(0);
   });
 });
-
-describe('receivables and cheques still not wired', () => {
-  it('the payables ledger stays NOT_IMPLEMENTED and sends nothing', async () => {
-    const backend = new FakeBackend();
-
-    const err = await bridge(backend)
-      .call('ap_ledger', { supplier_id: 4 })
-      .catch((e: unknown) => e);
-
-    expect(err).toMatchObject({ code: 'NOT_IMPLEMENTED', details: { command: 'ap_ledger' } });
-    expect(backend.calls).toHaveLength(0);
-  });
-});

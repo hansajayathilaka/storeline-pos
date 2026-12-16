@@ -64,12 +64,14 @@ export class PrintersState {
           doc_type: 'SALES_INVOICE',
           doc_id: this.setup.sample_invoice_id,
           kind,
+          template_id: tpl.id,
         });
       } else if (tpl.doc_type === 'GRN' && this.setup.sample_grn_id !== null) {
         this.preview = await api.sales.preview({
           doc_type: 'GRN',
           doc_id: this.setup.sample_grn_id,
           kind,
+          template_id: tpl.id,
         });
       } else {
         this.error = t('printers.noSample');

@@ -15,8 +15,11 @@ import * as stock from './translate-stock';
 import * as purchasing from './translate-purchasing';
 import * as sales from './translate-sales';
 import * as recv from './translate-receivables';
+import * as payables from './translate-payables';
+import * as labels from './translate-labels';
+import * as printing from './translate-printing';
 import type { GrnDraft } from '../contract/purchasing';
-import type { InvoiceDraft, Tender } from '../contract/documents';
+import type { InvoiceDraft, PrintDocType, Tender } from '../contract/documents';
 import type { ReceiptTenderInput } from '../contract/receivables';
 import type { SalesReturnDraft } from '../contract/p1';
 
@@ -175,6 +178,56 @@ async function receiptTenders(ctx: BridgeContext, tenders: ReceiptTenderInput[])
   return tenders.map((t) =>
     recv.receiptTenderToBackend(t, t.cheque ? bankIdFor(banks, t.cheque.bank) : undefined),
   );
+}
+
+/** Most GRNs one supplier read lists: enough to link the open rows and the ledger lines to their GRNs. */
+const GRN_LINK_LIMIT = 500;
+
+/** The backend label template and job of a GRN sheet, and the sheet built from them. */
+type LabelJob = BackendResponse<'labels_job_from_grn'>;
+type LabelTemplate = BackendResponse<'label_templates_list'>['templates'][number];
+
+async function labelSheet(
+  ctx: BridgeContext,
+  grnId: number,
+  job: LabelJob,
+  template: LabelTemplate,
+  startPosition: number,
+) {
+  const start = startPosition > 0 ? startPosition : undefined;
+  const [render, grn, labelLines] = await Promise.all([
+    send(ctx.backend, 'labels_preview', {
+      job_id: job.id,
+      ...(start !== undefined ? { start_position: start } : {}),
+    }),
+    send(ctx.backend, 'grn_get', { grn_id: grnId }),
+    Promise.all(
+      job.lines.map(async (line) =>
+        labels.labelItemFromBackend(
+          line,
+          await send(ctx.backend, 'items_get', { id: line.item_id }),
+        ),
+      ),
+    ),
+  ]);
+  return labels.labelSheetFromBackend({
+    template: labels.labelTemplateFromBackend(template),
+    grnId,
+    grnNumber: grn.number ?? '',
+    supplierName: grn.supplier_name,
+    startPosition: render.start_position,
+    labels: labelLines,
+    render,
+  });
+}
+
+/** The number a print preview shows with its document: a GRN or a sales invoice (a draft has none yet). */
+async function documentNumber(ctx: BridgeContext, doc: PrintDocType, id: number): Promise<string> {
+  if (doc === 'GRN') return (await send(ctx.backend, 'grn_get', { grn_id: id })).number ?? '';
+  if (doc === 'SALES_INVOICE') {
+    return (await send(ctx.backend, 'sales_invoice_get', { invoice_id: id })).number ?? '';
+  }
+  return '';
 }
 
 /**
@@ -438,9 +491,47 @@ export const MAPPED = {
   suppliers_get: route('suppliers_get', async (ctx, req) =>
     master.supplierFromBackend(await send(ctx.backend, 'suppliers_get', { id: req.id })),
   ),
-  suppliers_card: route('suppliers_card', async (ctx, req) =>
-    master.supplierCardFromBackend(await send(ctx.backend, 'suppliers_card', { id: req.id })),
-  ),
+  suppliers_card: route('suppliers_card', async (ctx, req) => {
+    // The card's payables come from the backend payables reads (F12): open items, ledger, ageing
+    // (overdue), and the supplier's posted GRNs (the rows that open a GRN link to them).
+    const [card, open, ledger, ageing, grns] = await Promise.all([
+      send(ctx.backend, 'suppliers_card', { id: req.id }),
+      send(ctx.backend, 'ap_open_items', { supplier_id: req.id }),
+      send(ctx.backend, 'ap_ledger', { supplier_id: req.id }),
+      send(ctx.backend, 'ap_ageing', {}),
+      send(ctx.backend, 'grn_search', {
+        supplier_id: req.id,
+        status: 'POSTED',
+        limit: GRN_LINK_LIMIT,
+      }),
+    ]);
+    return {
+      ...master.supplierCardFromBackend(card),
+      ...payables.supplierCardPayables({
+        asOf: ageing.as_of,
+        openItems: open.items,
+        ledger,
+        ageingRow: ageing.rows.find((r) => r.supplier_id === req.id),
+        grns: grns.rows,
+      }),
+    };
+  }),
+  // The supplier ledger: the backend lines with the running balance; the dates filter them.
+  ap_ledger: route('ap_ledger', async (ctx, req) => {
+    const [ledger, grns] = await Promise.all([
+      send(ctx.backend, 'ap_ledger', { supplier_id: req.supplier_id }),
+      send(ctx.backend, 'grn_search', {
+        supplier_id: req.supplier_id,
+        status: 'POSTED',
+        limit: GRN_LINK_LIMIT,
+      }),
+    ]);
+    return payables.apLedgerFromBackend(ledger, {
+      docIds: payables.grnIdsByNumber(grns.rows),
+      ...(req.from !== undefined ? { from: req.from } : {}),
+      ...(req.to !== undefined ? { to: req.to } : {}),
+    });
+  }),
 
   // F15 — mechanics. The overview's commission figures come from each mechanic's card.
   mechanics_list: route('mechanics_list', async (ctx) => {
@@ -895,6 +986,95 @@ export const MAPPED = {
       'F11 cheque return: the backend needs the reason, the charges and whether to recover them from the customer; the screen does not send those yet.',
     );
   }),
+
+  // F14 — labels. The backend makes a label job per GRN first; a preview reads a job kept per user,
+  // GRN and template (the request id replays it), and a print makes a job of its own.
+  label_templates_list: route('label_templates_list', async (ctx) => {
+    const res = await send(ctx.backend, 'label_templates_list', NONE);
+    return res.templates.map(labels.labelTemplateFromBackend);
+  }),
+  labels_preview_from_grn: route('labels_preview_from_grn', async (ctx, req) => {
+    const [me, list] = await Promise.all([
+      session(ctx),
+      send(ctx.backend, 'label_templates_list', NONE),
+    ]);
+    const template = labels.pickTemplate(list.templates, req.template_id);
+    if (!template) throw bridgeFault('NOT_FOUND', 'No label template is set up.');
+    const job = await send(ctx.backend, 'labels_job_from_grn', {
+      client_request_id: labels.previewRequestId(me.user.id, req.grn_id, template.id),
+      grn_id: req.grn_id,
+      template_id: template.id,
+    });
+    return labelSheet(ctx, req.grn_id, job, template, req.start_position ?? 0);
+  }),
+  labels_print: route('labels_print', async (ctx, req) => {
+    // Each print is a new job (its own request id), so a reprint is a new record, not a replay.
+    const job = await send(ctx.backend, 'labels_job_from_grn', {
+      client_request_id: ctx.newId(),
+      grn_id: req.grn_id,
+      template_id: req.template_id,
+    });
+    const res = await send(ctx.backend, 'labels_print', {
+      client_request_id: ctx.newId(),
+      job_id: job.id,
+      ...(req.start_position > 0 ? { start_position: req.start_position } : {}),
+    });
+    return labels.labelsPrintFromBackend(res, new Date().toISOString());
+  }),
+
+  // F19 — printers and templates. The set-up is read from the backend's profiles, the document map,
+  // the templates, and the newest posted invoice and GRN (the samples the screen previews).
+  printers_setup: route('printers_setup', async (ctx) => {
+    const [profiles, mappings, templates, invoices, grns] = await Promise.all([
+      send(ctx.backend, 'printer_profiles_list', NONE),
+      send(ctx.backend, 'document_printer_map_get', NONE),
+      send(ctx.backend, 'document_templates_list', NONE),
+      send(ctx.backend, 'sales_invoice_search', { status: 'POSTED', limit: 1 }),
+      send(ctx.backend, 'grn_search', { status: 'POSTED', limit: 1 }),
+    ]);
+    return printing.printerSetupFromBackend({
+      profiles: profiles.profiles,
+      mappings: mappings.entries,
+      templates: templates.templates,
+      sampleInvoiceId: invoices.rows[0]?.id ?? null,
+      sampleGrnId: grns.rows[0]?.id ?? null,
+    });
+  }),
+  templates_list: route('templates_list', async (ctx) => {
+    const res = await send(ctx.backend, 'document_templates_list', NONE);
+    return res.templates.map(printing.templateFromBackend);
+  }),
+  print_preview: route('print_preview', async (ctx, req) => {
+    const doc = printing.docTypeToBackend(req.doc_type);
+    if (doc === null) {
+      throw notImplemented(
+        'print_preview',
+        'F18 report print preview: no backend report command in this build.',
+      );
+    }
+    // A named template decides the printer kind (the backend refuses a template on another kind).
+    let kind = printing.printerKindFor(req.kind);
+    if (req.template_id !== undefined) {
+      const list = await send(ctx.backend, 'document_templates_list', NONE);
+      const tpl = list.templates.find((t) => t.id === req.template_id);
+      if (!tpl) throw bridgeFault('NOT_FOUND', `Template ${req.template_id} is not set up.`);
+      kind = tpl.printer_kind;
+    }
+    const [res, docNo] = await Promise.all([
+      send(
+        ctx.backend,
+        'print_preview',
+        printing.printPreviewToBackend(doc, req.doc_id, kind, req.template_id),
+      ),
+      documentNumber(ctx, req.doc_type, req.doc_id),
+    ]);
+    return printing.printPreviewFromBackend(res, {
+      docType: req.doc_type,
+      docId: req.doc_id,
+      docNo,
+      kind,
+    });
+  }),
 } satisfies Partial<RouteTable>;
 
 type RouteTable = { [C in ImplementedCommand]: Route<C> };
@@ -917,21 +1097,7 @@ export const UNMAPPED = {
   quotation_list: 'F08 quotations: no backend quotation command in this build.',
   quotation_get: 'F08 quotations: no backend quotation command in this build.',
   quotation_convert_to_invoice: 'F08 quotations: no backend quotation command in this build.',
-  // F12 payables: the ledger is not wired yet (the receivables side is wired, see MAPPED)
-  ap_ledger: 'F12 payables ledger: not translated yet (backend ap_ledger exists).',
-  // F14 labels: a label job is built from a GRN first (labels_job_from_grn), and each preview or print
-  // writes a job. The UI preview has no job step yet, so these stay unwired in this slice.
-  label_templates_list:
-    'F14 labels: the template layout is a backend JSON document, not the UI rows and columns; not translated yet.',
-  labels_preview_from_grn:
-    'F14 labels: needs a label job per GRN (backend labels_job_from_grn, then labels_preview); not translated yet.',
-  labels_print:
-    'F14 labels: needs a label job per GRN (backend labels_job_from_grn, then labels_print); not translated yet.',
-  // F19 printers and templates, F18 reports
-  printers_setup:
-    'F19 printer set-up: not translated yet (backend printers_list_os and printer_profile_save).',
-  templates_list: 'F19 document templates: not translated yet (backend document_templates_list).',
-  print_preview: 'F19 print preview: not translated yet (backend print_preview).',
+  // F18 reports
   dashboard_get: 'F18 dashboard: no backend dashboard command in this build.',
   report_run: 'F18 reports: no backend report command in this build.',
   report_export: 'F18 reports: no backend report command in this build.',

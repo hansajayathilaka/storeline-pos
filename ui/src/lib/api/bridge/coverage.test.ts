@@ -62,7 +62,7 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
     expect(unmappedReason('sales_day_summary')).toMatch(/F06/);
   });
 
-  it('the stock and GRN commands are mapped (slice 2), and the label commands that need a job are not', () => {
+  it('the stock and GRN commands are mapped (slice 2)', () => {
     for (const cmd of [
       'stock_on_hand',
       'stock_history',
@@ -79,8 +79,35 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
       expect(isMapped(cmd), cmd).toBe(true);
       expect(unmappedReason(cmd), cmd).toBeUndefined();
     }
-    expect(unmappedReason('labels_print')).toMatch(/label job/);
-    expect(unmappedReason('labels_preview_from_grn')).toMatch(/label job/);
+  });
+
+  it('the payables, label and printing commands are mapped (slice 4), and the rest stay listed', () => {
+    for (const cmd of [
+      'ap_ledger',
+      'suppliers_card',
+      'label_templates_list',
+      'labels_preview_from_grn',
+      'labels_print',
+      'printers_setup',
+      'templates_list',
+      'print_preview',
+      'printer_profiles_list',
+    ]) {
+      expect(isMapped(cmd), cmd).toBe(true);
+      expect(unmappedReason(cmd), cmd).toBeUndefined();
+    }
+    // Still not wired, each with its reason: no backend command for these in this build.
+    for (const [cmd, pattern] of [
+      ['quotation_list', /F08/],
+      ['cash_up_create', /no backend cash-up/],
+      ['sales_day_summary', /day summary/],
+      ['dashboard_get', /F18 dashboard/],
+      ['report_run', /F18 reports/],
+      ['backup_run', /F20 backup/],
+    ] as const) {
+      expect(isMapped(cmd), cmd).toBe(false);
+      expect(unmappedReason(cmd), cmd).toMatch(pattern);
+    }
   });
 
   it('the counter sales, returns, receipts, receivables and cheque commands are mapped (slice 3), and the rest stay listed', () => {

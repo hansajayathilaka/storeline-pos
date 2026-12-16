@@ -78,6 +78,19 @@ export function newDraftToBackend(
   };
 }
 
+/**
+ * The label quantity is thousandths on the screens (as qty is), but the backend counts whole labels
+ * (F13-FR-002, its default is the quantity rounded up). A line of no labels stays none.
+ */
+export function labelCountToBackend(labelQty: number): number {
+  return labelQty <= 0 ? 0 : Math.ceil(labelQty / 1000);
+}
+
+/** The screens' label quantity (thousandths) for a backend count of labels. */
+export function labelQtyFromBackend(count: number): number {
+  return count * 1000;
+}
+
 function lineToBackend(l: GrnLine): BackendRequest<'grn_save_draft'>['lines'][number] {
   return {
     item_id: l.item_id,
@@ -88,7 +101,7 @@ function lineToBackend(l: GrnLine): BackendRequest<'grn_save_draft'>['lines'][nu
     margin_bp: l.margin_bp,
     selling_price: l.selling_price,
     update_price: l.update_price,
-    label_qty: l.label_qty,
+    label_qty: labelCountToBackend(l.label_qty),
   };
 }
 
@@ -139,7 +152,7 @@ export function grnLineFromBackend(l: BGrnLine): GrnLine {
     previous_selling_price: l.previous_selling_price ?? 0,
     update_price: l.update_price,
     value: l.value ?? 0,
-    label_qty: l.label_qty,
+    label_qty: labelQtyFromBackend(l.label_qty),
   };
 }
 

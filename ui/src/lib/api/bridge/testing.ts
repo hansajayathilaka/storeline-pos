@@ -452,7 +452,7 @@ export function backendGrnLine(over: Partial<GrnLineDetail> = {}): GrnLineDetail
     selling_price: 22000,
     price_change_bp: 1000,
     update_price: false,
-    label_qty: 2000,
+    label_qty: 2,
     unit_cost: 13500,
     landed_unit_cost: 13500,
     value: 27000,

@@ -314,16 +314,27 @@ export interface LabelTemplate {
   is_default: boolean;
 }
 
+/**
+ * One label line of a sheet. The price and barcode codes are not sent by the backend (its renderer
+ * builds them), so the bridge leaves them out; a sheet that has `render` is shown from that instead.
+ */
 export interface LabelItem {
   item_id: number;
   code: string;
   description: string;
   price: Cents;
   cost: Cents | null;
-  barcode: string;
-  price_code: string;
-  cost_code: string | null;
+  barcode?: string;
+  price_code?: string;
+  cost_code?: string | null;
   qty: number;
+}
+
+/** A label sheet as the printer gets it: fixed-width text (dot-matrix, thermal) or an SVG page (A4). */
+export interface LabelRender {
+  format: 'TEXT' | 'SVG';
+  content: string;
+  pages: number;
 }
 
 export interface LabelSheetPreview {
@@ -334,6 +345,8 @@ export interface LabelSheetPreview {
   start_position: number;
   columns: number;
   labels: LabelItem[];
+  /** The rendered sheet from the backend (the bridge sends it). Absent in the prototype mock. */
+  render?: LabelRender | null;
 }
 
 export interface LabelsPreviewRequest {
@@ -365,7 +378,7 @@ export interface DocumentPrinterMap {
 export interface DocumentTemplate {
   id: number;
   doc_type: string;
-  printer_kind: 'DOT_MATRIX' | 'THERMAL' | 'A4';
+  printer_kind: 'DOT_MATRIX' | 'THERMAL' | 'A4' | 'A5' | 'PDF';
   name: string;
   version: number;
   is_default: boolean;

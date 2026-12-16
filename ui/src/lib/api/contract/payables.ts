@@ -2,7 +2,8 @@
 import type { Cents, Ymd } from './common';
 import type { Supplier } from './master';
 
-export type ApDocType = 'OPENING' | 'GRN' | 'PAYMENT' | 'ADVANCE' | 'ADJUSTMENT';
+/** The backend document type name, e.g. `GRN`, `SUPPLIER_PAYMENT`, `SUPPLIER_BILL`. */
+export type ApDocType = string;
 export type ApOpenStatus = 'OPEN' | 'PARTLY_PAID' | 'SETTLED';
 
 export interface ApOpenItem {

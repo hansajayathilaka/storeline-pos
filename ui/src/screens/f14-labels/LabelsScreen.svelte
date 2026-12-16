@@ -40,6 +40,14 @@
   const template = $derived(
     vm.templates.find((tpl) => tpl.id === vm.templateId) ?? vm.preview?.template ?? null,
   );
+
+  /** The label count is the sum of the line quantities (one line can hold many labels). */
+  const labelCount = $derived(vm.preview?.labels.reduce((n, label) => n + label.qty, 0) ?? 0);
+
+  /** An SVG sheet is shown as an image: a data URL runs no script. */
+  function svgSrc(content: string): string {
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}`;
+  }
 </script>
 
 <section class="page">
@@ -110,41 +118,54 @@
       <span class="th">{t('labels.sheet')}</span>
       <span class="muted">
         {vm.preview.grn_no} · {vm.preview.supplier_name} · {template.name} ·
-        {t('labels.count', { count: vm.preview.labels.length })}
+        {t('labels.count', { count: labelCount })}
         {#if vm.startPosition > 0}
           · {t('labels.offset', { position: vm.startPosition })}
         {/if}
       </span>
     </div>
 
-    <div
-      class="sheet"
-      class:thermal={template.kind === 'THERMAL'}
-      class:dot={template.kind === 'DOT_MATRIX'}
-    >
-      {#each Array.from({ length: vm.preview.start_position }) as _, i (i)}
-        <div class="label blank" aria-hidden="true"></div>
-      {/each}
-      {#each vm.preview.labels as label (label.item_id + '-' + label.qty)}
-        <div class="label">
-          {#if template.kind === 'DOT_MATRIX'}
-            <div class="mono code">{label.code}</div>
-            <div class="mono price">
-              {label.price_code}{#if label.cost_code}<span class="slash">
-                  /
-                </span>{label.cost_code}{/if}
-            </div>
-            <div class="desc">{label.description}</div>
-            <div class="shop">{t('labels.shop')}</div>
-          {:else}
-            <div class="mono code">{label.code}</div>
-            <div class="desc">{label.description}</div>
-            <div class="mono price">{formatMoney(label.price)}</div>
-            <Barcode value={label.barcode} label={label.code} />
-          {/if}
-        </div>
-      {/each}
-    </div>
+    {#if vm.preview.render}
+      <!-- The sheet as the printer gets it (the backend render): the text, or the SVG page. -->
+      <div class="sheet render" data-format={vm.preview.render.format}>
+        {#if vm.preview.render.format === 'SVG'}
+          <img class="svg" alt={t('labels.render')} src={svgSrc(vm.preview.render.content)} />
+        {:else}
+          <pre class="mono text">{vm.preview.render.content}</pre>
+        {/if}
+      </div>
+    {:else}
+      <div
+        class="sheet"
+        class:thermal={template.kind === 'THERMAL'}
+        class:dot={template.kind === 'DOT_MATRIX'}
+      >
+        {#each Array.from({ length: vm.preview.start_position }) as _, i (i)}
+          <div class="label blank" aria-hidden="true"></div>
+        {/each}
+        {#each vm.preview.labels as label (label.item_id + '-' + label.qty)}
+          <div class="label">
+            {#if template.kind === 'DOT_MATRIX'}
+              <div class="mono code">{label.code}</div>
+              <div class="mono price">
+                {label.price_code ?? ''}{#if label.cost_code}<span class="slash">
+                    /
+                  </span>{label.cost_code}{/if}
+              </div>
+              <div class="desc">{label.description}</div>
+              <div class="shop">{t('labels.shop')}</div>
+            {:else}
+              <div class="mono code">{label.code}</div>
+              <div class="desc">{label.description}</div>
+              <div class="mono price">{formatMoney(label.price)}</div>
+              {#if label.barcode}
+                <Barcode value={label.barcode} label={label.code} />
+              {/if}
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
   {:else}
     <p class="muted empty">{vm.loading ? t('common.loading') : t('labels.empty')}</p>
   {/if}
@@ -222,6 +243,21 @@
   .sheet.thermal {
     grid-template-columns: minmax(0, 320px);
     justify-content: center;
+  }
+  .sheet.render {
+    display: block;
+  }
+  .sheet.render .text {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: pre;
+    overflow: auto;
+  }
+  .sheet.render .svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
   }
   .label {
     display: flex;

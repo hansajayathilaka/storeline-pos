@@ -141,6 +141,8 @@ export interface PrintPreviewRequest {
   doc_type: PrintDocType;
   doc_id: number;
   kind?: PrintKind;
+  /** The template to preview (the templates screen); without it the default for the kind is used. */
+  template_id?: number;
 }
 
 export interface SalesInvoicePrintRequest {
