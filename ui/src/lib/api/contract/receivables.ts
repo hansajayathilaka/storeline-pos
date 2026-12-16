@@ -1,5 +1,5 @@
 // Receivables and cash-up DTOs for slice 3 (F10, F06 §3.4). Shaped like the ts-rs output (PA-15).
-import type { Cents, Iso, Ymd } from './common';
+import type { Cents, FieldError, Iso, Warning, Ymd } from './common';
 import type { Customer } from './master';
 
 export type ArOpenStatus = 'OPEN' | 'PARTLY_PAID' | 'SETTLED';
@@ -84,10 +84,19 @@ export interface CustomerCard {
 
 export type ReceiptKind = 'CASH' | 'CHEQUE' | 'CARD';
 
+/** A cheque tender's details (F11-FR-001); the bank is named as the bank list has it. */
+export interface ReceiptChequeInput {
+  bank: string;
+  branch: string;
+  cheque_no: string;
+  cheque_date: Ymd;
+}
+
 export interface ReceiptTenderInput {
   kind: ReceiptKind;
   amount: Cents;
   reference?: string;
+  cheque?: ReceiptChequeInput;
 }
 
 export interface ReceiptValidateRequest {
@@ -111,6 +120,8 @@ export interface ReceiptValidateResult {
   open_total: Cents;
   allocations: ReceiptAllocationPreview[];
   advance_amount: Cents;
+  warnings: Warning[];
+  errors: FieldError[];
 }
 
 export interface ReceiptPostRequest {
@@ -119,6 +130,8 @@ export interface ReceiptPostRequest {
   tenders: ReceiptTenderInput[];
   note?: string;
   client_request_id: string;
+  /** Warnings the user confirmed. The bridge never acknowledges on the user's behalf. */
+  acknowledged_warnings?: string[];
 }
 
 export interface Receipt {
@@ -127,7 +140,8 @@ export interface Receipt {
   business_date: Ymd;
   customer_id: number;
   customer_name: string;
-  user_id: number;
+  /** Not in the backend receipt detail; left out. */
+  user_id?: number;
   tenders: ReceiptTenderInput[];
   total: Cents;
   applied_amount: Cents;

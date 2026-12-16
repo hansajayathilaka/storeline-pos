@@ -130,6 +130,7 @@ function buildReturns(input: P1SeedInput): SalesReturn[] {
     const line: SalesReturnLine = {
       line_no: 1,
       original_line_no: source.line_no,
+      original_line_id: null,
       item_id: source.item_id,
       item_code: source.item_code,
       description: source.description,

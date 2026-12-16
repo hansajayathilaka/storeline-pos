@@ -29,6 +29,22 @@ import type { StockHistoryLine } from '../generated/StockHistoryLine';
 import type { StockValuation } from '../generated/StockValuation';
 import type { ValuationItem } from '../generated/ValuationItem';
 import type { Warning } from '../generated/Warning';
+import type { SalesInvoiceDetail } from '../generated/SalesInvoiceDetail';
+import type { SalesLineDetail } from '../generated/SalesLineDetail';
+import type { SalesTenderDetail } from '../generated/SalesTenderDetail';
+import type { SalesTotals } from '../generated/SalesTotals';
+import type { SalesInvoiceSummary } from '../generated/SalesInvoiceSummary';
+import type { SalesReturnDetail } from '../generated/SalesReturnDetail';
+import type { SalesReturnLineDetail } from '../generated/SalesReturnLineDetail';
+import type { SalesReturnSummary } from '../generated/SalesReturnSummary';
+import type { ReceiptDetail } from '../generated/ReceiptDetail';
+import type { ReceiptTenderDetail } from '../generated/ReceiptTenderDetail';
+import type { ReceiptAllocationDetail } from '../generated/ReceiptAllocationDetail';
+import type { ArItem } from '../generated/ArItem';
+import type { ArLedgerLine } from '../generated/ArLedgerLine';
+import type { AgeingRow } from '../generated/AgeingRow';
+import type { ChequeRow } from '../generated/ChequeRow';
+import type { ChequeDetail } from '../generated/ChequeDetail';
 import type { Transport } from '../transport';
 import { ApiFault } from '../transport';
 import type { BackendCommand, BackendRequest, BackendResponse } from './backend';
@@ -563,4 +579,310 @@ export function backendValuation(over: Partial<StockValuation> = {}): StockValua
     total_value: 27000,
     ...over,
   };
+}
+
+// ── F06 / F07 / F10 / F11 (slice 3) ────────────────────────────────────────────
+
+export function backendSalesLine(over: Partial<SalesLineDetail> = {}): SalesLineDetail {
+  return {
+    line_no: 1,
+    item_id: 5,
+    item_code: 'BRK-001',
+    description: 'Brake pad',
+    is_stock: true,
+    unit: 'PCS',
+    qty: 2000,
+    unit_price: 50000,
+    discount_bp: 0,
+    discount_amount: 0,
+    net_unit_price: 50000,
+    amount: 100000,
+    price_reason: null,
+    cost_amount: null,
+    approval_id: null,
+    stock_movement_id: null,
+    ...over,
+  };
+}
+
+export function backendSalesTender(over: Partial<SalesTenderDetail> = {}): SalesTenderDetail {
+  return {
+    kind: 'CASH',
+    amount: 100000,
+    reference: null,
+    cheque_id: null,
+    cheque_no: null,
+    cheque_date: null,
+    ...over,
+  };
+}
+
+export function backendSalesInvoice(over: Partial<SalesInvoiceDetail> = {}): SalesInvoiceDetail {
+  return {
+    id: 42,
+    number: null,
+    status: 'DRAFT',
+    business_date: '2026-12-16',
+    customer_id: null,
+    customer_code: null,
+    customer_name: null,
+    customer_address: null,
+    customer_phone: null,
+    salesperson_user_id: 1,
+    salesperson_name: 'Owner',
+    mechanic_id: null,
+    mechanic_name: null,
+    vehicle_no: null,
+    notes: null,
+    gross: 100000,
+    line_discount_total: 0,
+    invoice_discount: 0,
+    tax_total: 0,
+    rounding: 0,
+    net_total: 100000,
+    paid_total: 0,
+    on_account: 0,
+    change_given: 0,
+    cost_total: null,
+    printed_count: 0,
+    posted_at: null,
+    void_reason: null,
+    voided_at: null,
+    lines: [backendSalesLine()],
+    tenders: [],
+    ...over,
+  };
+}
+
+export function backendSalesTotals(over: Partial<SalesTotals> = {}): SalesTotals {
+  return {
+    gross: 100000,
+    line_discount_total: 0,
+    invoice_discount: 0,
+    rounding: 0,
+    tax_total: 0,
+    net_total: 100000,
+    on_account: 0,
+    change_given: 0,
+    paid_total: 0,
+    item_count: 1,
+    qty_count: 2000,
+    cost_estimate: null,
+    profit_estimate: null,
+    margin_bp: null,
+    ...over,
+  };
+}
+
+export function backendSalesSummary(over: Partial<SalesInvoiceSummary> = {}): SalesInvoiceSummary {
+  return {
+    id: 42,
+    number: 'INV-0042',
+    status: 'POSTED',
+    business_date: '2026-12-16',
+    customer_name: null,
+    salesperson_user_id: 1,
+    salesperson_name: 'Owner',
+    line_count: 1,
+    net_total: 100000,
+    on_account: 0,
+    printed_count: 0,
+    posted_at: '2026-12-16T09:00:00Z',
+    ...over,
+  };
+}
+
+export function backendSalesReturnLine(
+  over: Partial<SalesReturnLineDetail> = {},
+): SalesReturnLineDetail {
+  return {
+    line_no: 1,
+    original_line_id: 301,
+    item_id: 5,
+    item_code: 'BRK-001',
+    description: 'Brake pad',
+    is_stock: true,
+    sold_qty: 2000,
+    returned_before: 0,
+    returnable_qty: 2000,
+    qty: 1000,
+    unit_price: 50000,
+    net_unit_price: 50000,
+    amount: 50000,
+    condition: 'RESTOCK',
+    unit_cost: null,
+    cost_amount: null,
+    stock_movement_id: null,
+    write_off_movement_id: null,
+    ...over,
+  };
+}
+
+export function backendSalesReturn(over: Partial<SalesReturnDetail> = {}): SalesReturnDetail {
+  return {
+    id: 9,
+    number: null,
+    status: 'DRAFT',
+    business_date: '2026-12-16',
+    original_invoice_id: 42,
+    original_invoice_number: 'INV-0042',
+    customer_id: null,
+    customer_name: null,
+    reason_code: 'DEFECTIVE',
+    reason_note: null,
+    refund_method: 'CASH',
+    net_total: 50000,
+    cost_total: null,
+    exchange_invoice_id: null,
+    exchange_invoice_number: null,
+    lines: [backendSalesReturnLine()],
+    posted_at: null,
+    printed_count: 0,
+    ...over,
+  };
+}
+
+export function backendSalesReturnSummary(
+  over: Partial<SalesReturnSummary> = {},
+): SalesReturnSummary {
+  return {
+    id: 9,
+    number: 'RET-0009',
+    status: 'POSTED',
+    business_date: '2026-12-16',
+    original_invoice_id: 42,
+    original_invoice_number: 'INV-0042',
+    customer_name: null,
+    refund_method: 'CASH',
+    net_total: 50000,
+    ...over,
+  };
+}
+
+export function backendReceiptTender(over: Partial<ReceiptTenderDetail> = {}): ReceiptTenderDetail {
+  return {
+    kind: 'CASH',
+    amount: 50000,
+    reference: null,
+    cheque_id: null,
+    cheque_no: null,
+    cheque_date: null,
+    cheque_status: null,
+    ...over,
+  };
+}
+
+export function backendReceiptAllocation(
+  over: Partial<ReceiptAllocationDetail> = {},
+): ReceiptAllocationDetail {
+  return {
+    debit_entry_id: 71,
+    doc_type: 'INVOICE',
+    doc_no: 'INV-0042',
+    business_date: '2026-12-01',
+    due_date: '2026-12-31',
+    original_amount: 100000,
+    open_before: 100000,
+    amount: 50000,
+    discount_amount: 0,
+    ...over,
+  };
+}
+
+export function backendReceipt(over: Partial<ReceiptDetail> = {}): ReceiptDetail {
+  return {
+    id: 3,
+    number: 'RCP-0003',
+    status: 'POSTED',
+    business_date: '2026-12-16',
+    customer_id: 11,
+    customer_name: 'Nimal Fernando',
+    tender_total: 50000,
+    allocated_total: 50000,
+    advance_amount: 0,
+    settlement_discount: 0,
+    notes: null,
+    tenders: [backendReceiptTender()],
+    allocations: [backendReceiptAllocation()],
+    posted_at: '2026-12-16T10:00:00Z',
+    reversed_at: null,
+    reversal_reason: null,
+    printed_count: 0,
+    ...over,
+  };
+}
+
+export function backendArItem(over: Partial<ArItem> = {}): ArItem {
+  return {
+    entry_id: 71,
+    doc_type: 'INVOICE',
+    doc_id: 42,
+    doc_no: 'INV-0042',
+    business_date: '2026-12-01',
+    due_date: '2026-12-31',
+    original_amount: 100000,
+    open_amount: 50000,
+    status: 'PARTLY_PAID',
+    overdue_days: 0,
+    ...over,
+  };
+}
+
+export function backendLedgerLine(over: Partial<ArLedgerLine> = {}): ArLedgerLine {
+  return {
+    entry_id: 71,
+    business_date: '2026-12-01',
+    doc_type: 'INVOICE',
+    doc_no: 'INV-0042',
+    debit: 100000,
+    credit: 0,
+    running_balance: 100000,
+    ...over,
+  };
+}
+
+export function backendAgeingRow(over: Partial<AgeingRow> = {}): AgeingRow {
+  return {
+    customer_id: 11,
+    customer_code: 'A0011',
+    customer_name: 'Nimal Fernando',
+    columns: [0, 50000, 0, 0],
+    credits: 0,
+    total: 50000,
+    ...over,
+  };
+}
+
+export function backendChequeRow(over: Partial<ChequeRow> = {}): ChequeRow {
+  return {
+    id: 21,
+    direction: 'IN',
+    status: 'PDC',
+    customer_id: 11,
+    customer_name: 'Nimal Fernando',
+    supplier_id: undefined,
+    supplier_name: undefined,
+    payee: undefined,
+    bank_id: 2,
+    bank_name: 'Bank of Ceylon',
+    branch: 'Kandy',
+    cheque_no: '004512',
+    cheque_date: '2026-12-16',
+    amount: 75000,
+    source_type: 'SALES_INVOICE',
+    source_id: 42,
+    bank_account_id: undefined,
+    deposit_id: undefined,
+    cleared_date: undefined,
+    return_reason: undefined,
+    charges: 0,
+    notes: undefined,
+    days_until_due: 0,
+    row_version: 1,
+    ...over,
+  };
+}
+
+export function backendChequeDetail(over: Partial<ChequeRow> = {}): ChequeDetail {
+  return { cheque: backendChequeRow(over), events: [] };
 }

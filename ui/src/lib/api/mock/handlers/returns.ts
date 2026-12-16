@@ -102,6 +102,7 @@ export const returnHandlers: HandlerTable = {
       return {
         line_no: i + 1,
         original_line_no: line.line_no,
+        original_line_id: null,
         item_id: line.item_id,
         item_code: line.item_code,
         description: line.description,
@@ -117,6 +118,7 @@ export const returnHandlers: HandlerTable = {
       };
     });
     const draft: SalesReturnDraft = {
+      return_id: null,
       business_date: ctx.db.anchor_date,
       original_invoice_id: invoice.id,
       original_invoice_no: invoice.number,

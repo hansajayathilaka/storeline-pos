@@ -7,13 +7,18 @@ import type { ApiFault, Transport } from '../transport';
 import type { RefEntry } from '../generated/RefEntry';
 import type { RefKind } from '../generated/RefKind';
 import { anyByName, activeByName, type RefCache } from './refs';
-import { bridgeFault, fieldFault, send, type BackendResponse } from './backend';
+import { bridgeFault, fieldFault, notImplemented, send, type BackendResponse } from './backend';
 import type { Empty } from '../generated/Empty';
 import * as admin from './translate-admin';
 import * as master from './translate-master';
 import * as stock from './translate-stock';
 import * as purchasing from './translate-purchasing';
+import * as sales from './translate-sales';
+import * as recv from './translate-receivables';
 import type { GrnDraft } from '../contract/purchasing';
+import type { InvoiceDraft, Tender } from '../contract/documents';
+import type { ReceiptTenderInput } from '../contract/receivables';
+import type { SalesReturnDraft } from '../contract/p1';
 
 export interface BridgeContext {
   backend: Transport;
@@ -107,6 +112,68 @@ function saveDraft(
     ctx.backend,
     'grn_save_draft',
     purchasing.saveRequestFromDraft(draft, grnId, supplierId),
+  );
+}
+
+/** The active bank with this name. A name that is blank is no bank (undefined); one not in the list is refused. */
+function bankIdFor(banks: RefEntry[], name: string): number | undefined {
+  const trimmed = name.trim();
+  if (trimmed === '') return undefined;
+  const found = activeByName(banks, trimmed);
+  if (!found) throw fieldFault('tenders', `The bank "${trimmed}" is not in the active list.`);
+  return found.id ?? undefined;
+}
+
+/** The backend tenders of a sales draft. Cheque banks are looked up once, and only when there is a cheque. */
+async function salesTenders(ctx: BridgeContext, tenders: Tender[]) {
+  const banks = tenders.some((t) => t.cheque) ? await refEntries(ctx, 'BANK') : [];
+  return tenders.map((t) =>
+    sales.tenderToBackend(t, t.cheque ? bankIdFor(banks, t.cheque.bank) : undefined),
+  );
+}
+
+/** Saves a UI invoice draft to its backend draft (the backend keeps one draft per invoice). */
+async function saveInvoiceDraft(ctx: BridgeContext, draft: InvoiceDraft) {
+  return send(ctx.backend, 'sales_invoice_save_draft', {
+    invoice_id: sales.invoiceIdOf(draft.draft_id),
+    header: sales.headerToBackend(draft),
+    lines: draft.lines.map(sales.lineToBackend),
+    tenders: await salesTenders(ctx, draft.tenders),
+  });
+}
+
+/** A stored invoice that is posted or voided. A draft is not an invoice yet: the lookup refuses it. */
+async function postedInvoice(ctx: BridgeContext, id: number) {
+  const inv = await send(ctx.backend, 'sales_invoice_get', { invoice_id: id });
+  if (inv.status === 'DRAFT') {
+    throw bridgeFault('NOT_FOUND', `Invoice ${id} is still a draft; it has no number yet.`);
+  }
+  return inv;
+}
+
+/** Unit of each item (a sales return line has none of its own). Each item is read once. */
+async function unitsFor(ctx: BridgeContext, itemIds: number[]): Promise<Map<number, string>> {
+  const ids = [...new Set(itemIds)];
+  const items = await Promise.all(ids.map((id) => send(ctx.backend, 'items_get', { id })));
+  return new Map(items.map((i) => [i.id, i.unit]));
+}
+
+/** The backend return id of a UI return draft. Only a return started from an invoice has one. */
+function returnIdOf(draft: SalesReturnDraft): number {
+  if (draft.return_id === null) {
+    throw fieldFault(
+      'return_id',
+      'The return is not known to the server. Start it from an invoice.',
+    );
+  }
+  return draft.return_id;
+}
+
+/** The backend cheque tenders of a receipt. Cheque banks are looked up once, and only when there is a cheque. */
+async function receiptTenders(ctx: BridgeContext, tenders: ReceiptTenderInput[]) {
+  const banks = tenders.some((t) => t.cheque) ? await refEntries(ctx, 'BANK') : [];
+  return tenders.map((t) =>
+    recv.receiptTenderToBackend(t, t.cheque ? bankIdFor(banks, t.cheque.bank) : undefined),
   );
 }
 
@@ -565,6 +632,269 @@ export const MAPPED = {
       req.kind ?? 'DOT_MATRIX',
     );
   }),
+
+  // F06 — counter sales. A draft is a backend invoice (`inv-<id>`); the UI sends the whole draft on
+  // every call, so save, validate and post write it first. Warnings are never acknowledged here: the
+  // screen sends the keys the user confirmed, and the backend refuses the post without them.
+  sales_invoice_new_draft: route('sales_invoice_new_draft', async (ctx, req) => {
+    const res = await send(ctx.backend, 'sales_invoice_new_draft', {
+      client_request_id: req.client_request_id?.trim() || ctx.newId(),
+    });
+    return sales.draftFromBackend(res);
+  }),
+  sales_invoice_save_draft: route('sales_invoice_save_draft', async (ctx, req) => {
+    const saved = await saveInvoiceDraft(ctx, req.draft);
+    return sales.savedDraftFromBackend(saved, new Date().toISOString());
+  }),
+  sales_invoice_list_drafts: route('sales_invoice_list_drafts', async (ctx) => {
+    const { drafts } = await send(ctx.backend, 'sales_invoice_list_drafts', NONE);
+    const now = new Date().toISOString();
+    return Promise.all(
+      drafts.map(async (row) =>
+        sales.savedDraftFromBackend(
+          await send(ctx.backend, 'sales_invoice_get', { invoice_id: row.id }),
+          now,
+        ),
+      ),
+    );
+  }),
+  sales_invoice_validate: route('sales_invoice_validate', async (ctx, req) => {
+    const saved = await saveInvoiceDraft(ctx, req.draft);
+    const res = await send(ctx.backend, 'sales_invoice_validate', { invoice_id: saved.id });
+    return sales.validateResult(saved, res);
+  }),
+  sales_invoice_post: route('sales_invoice_post', async (ctx, req) => {
+    const { draft } = req;
+    const id = sales.invoiceIdOf(draft.draft_id);
+    const current = await send(ctx.backend, 'sales_invoice_get', { invoice_id: id });
+    // A draft is saved and validated first, so the approval token can be given to the one rule the
+    // backend reports. A posted invoice (a retry after a lost reply) is not saved again: the same
+    // request id gets the stored result from the backend.
+    let approvals: Partial<
+      Record<'price_approval_token' | 'discount_approval_token' | 'stock_approval_token', string>
+    > = {};
+    if (current.status === 'DRAFT') {
+      await saveInvoiceDraft(ctx, draft);
+      if (req.approval_token) {
+        const checked = await send(ctx.backend, 'sales_invoice_validate', { invoice_id: id });
+        const kind = sales.approvalKindFor(checked.errors);
+        if (kind === 'MANY') {
+          throw fieldFault(
+            'approval_token',
+            'More than one approval is needed for this invoice. Ask for each approval separately.',
+          );
+        }
+        if (kind) approvals = sales.approvalTokenField(kind, req.approval_token);
+      }
+    }
+    const res = await send(ctx.backend, 'sales_invoice_post', {
+      client_request_id: req.client_request_id,
+      invoice_id: id,
+      acknowledged_warnings: req.acknowledged_warnings,
+      tax_invoice: false,
+      ...approvals,
+    });
+    return sales.invoiceFromBackend(res.invoice);
+  }),
+  sales_invoice_get: route('sales_invoice_get', async (ctx, req) => {
+    if (req.id !== undefined) {
+      return sales.invoiceFromBackend(await postedInvoice(ctx, req.id));
+    }
+    const number = req.number?.trim() ?? '';
+    if (number === '') throw fieldFault('id', 'Give the invoice id or its number.');
+    // The backend has no lookup by number: search by it and take the exact match.
+    const found = await send(ctx.backend, 'sales_invoice_search', { number, limit: 50 });
+    const hit = found.rows.find((r) => r.number === number);
+    if (!hit) throw bridgeFault('NOT_FOUND', `No invoice is numbered ${number}.`);
+    return sales.invoiceFromBackend(await postedInvoice(ctx, hit.id));
+  }),
+  sales_invoice_search: route('sales_invoice_search', async (ctx, req) => {
+    const res = await send(ctx.backend, 'sales_invoice_search', sales.invoiceSearchToBackend(req));
+    // Each row is read in full (the screens show lines and totals); drafts are not invoices yet.
+    const posted = res.rows.filter((r) => r.status !== 'DRAFT');
+    return Promise.all(
+      posted.map(async (r) => sales.invoiceFromBackend(await postedInvoice(ctx, r.id))),
+    );
+  }),
+  sales_invoice_void: route('sales_invoice_void', async (ctx, req) =>
+    // The backend void has no request id; a retry after a lost reply gets the refusal (already void).
+    sales.invoiceFromBackend(
+      await send(ctx.backend, 'sales_invoice_void', {
+        invoice_id: req.invoice_id,
+        reason: req.reason,
+      }),
+    ),
+  ),
+  sales_invoice_print: route('sales_invoice_print', async (ctx, req) => {
+    const [doc, inv] = await Promise.all([
+      send(ctx.backend, 'sales_invoice_print', { invoice_id: req.invoice_id }),
+      send(ctx.backend, 'sales_invoice_get', { invoice_id: req.invoice_id }),
+    ]);
+    return sales.printPreviewFromText(
+      doc,
+      req.invoice_id,
+      inv.number ?? '',
+      req.kind ?? 'DOT_MATRIX',
+    );
+  }),
+
+  // F07 — sales returns. A return from an invoice is a backend draft (`return_id`); the screen sends it
+  // back as `draft.return_id`. Each line names its invoice line, so the backend takes item and price.
+  sales_return_from_invoice: route('sales_return_from_invoice', async (ctx, req) => {
+    // The screen sends no request id for this call: a fresh one per call (no replay protection).
+    const res = await send(ctx.backend, 'sales_return_from_invoice', {
+      client_request_id: ctx.newId(),
+      invoice_id: req.invoice_id,
+    });
+    return sales.returnDraftFromBackend(
+      res,
+      await unitsFor(
+        ctx,
+        res.lines.map((l) => l.item_id),
+      ),
+    );
+  }),
+  sales_return_validate: route('sales_return_validate', async (ctx, req) => {
+    const id = returnIdOf(req.draft);
+    const saved = await send(
+      ctx.backend,
+      'sales_return_save_draft',
+      sales.returnSaveRequest(req.draft, id),
+    );
+    const res = await send(ctx.backend, 'sales_return_validate', { return_id: id });
+    return sales.returnValidateResult(
+      saved,
+      res,
+      await unitsFor(
+        ctx,
+        saved.lines.map((l) => l.item_id),
+      ),
+    );
+  }),
+  sales_return_post: route('sales_return_post', async (ctx, req) => {
+    const id = returnIdOf(req.draft);
+    const current = await send(ctx.backend, 'sales_return_get', { return_id: id });
+    if (current.status === 'DRAFT') {
+      await send(ctx.backend, 'sales_return_save_draft', sales.returnSaveRequest(req.draft, id));
+    }
+    const res = await send(ctx.backend, 'sales_return_post', {
+      return_id: id,
+      client_request_id: req.client_request_id,
+      acknowledged_warnings: req.acknowledged_warnings ?? [],
+      ...(req.approval_token ? { approval_token: req.approval_token } : {}),
+    });
+    return sales.returnFromBackend(
+      res.sales_return,
+      await unitsFor(
+        ctx,
+        res.sales_return.lines.map((l) => l.item_id),
+      ),
+    );
+  }),
+  sales_return_list: route('sales_return_list', async (ctx, req) => {
+    const res = await send(ctx.backend, 'sales_return_search', sales.returnSearchToBackend(req));
+    // The list shows posted returns (a draft has no number yet); each is read in full.
+    const details = await Promise.all(
+      res.rows
+        .filter((r) => r.status === 'POSTED')
+        .map((r) => send(ctx.backend, 'sales_return_get', { return_id: r.id })),
+    );
+    const units = await unitsFor(
+      ctx,
+      details.flatMap((d) => d.lines.map((l) => l.item_id)),
+    );
+    return details.map((d) => sales.returnFromBackend(d, units));
+  }),
+
+  // F10 — receipts. A receipt is auto-allocated to the oldest open items; the screen has no
+  // allocation step yet. Warnings come back refused (with their keys) until the screen acknowledges.
+  receipt_validate: route('receipt_validate', async (ctx, req) => {
+    const [customer, openItems, res] = await Promise.all([
+      send(ctx.backend, 'customers_get', { id: req.customer_id }),
+      send(ctx.backend, 'ar_open_items', { customer_id: req.customer_id }),
+      send(
+        ctx.backend,
+        'receipt_validate',
+        recv.receiptRequestToBackend({
+          customerId: req.customer_id,
+          tenders: [{ kind: 'CASH', amount: req.amount }],
+          clientRequestId: ctx.newId(),
+          acknowledged: [],
+        }),
+      ),
+    ]);
+    return recv.receiptValidateFromBackend({
+      customerId: req.customer_id,
+      customerName: customer.name,
+      openTotal: openItems.balance,
+      res,
+    });
+  }),
+  receipt_post: route('receipt_post', async (ctx, req) => {
+    const tenders = await receiptTenders(ctx, req.tenders);
+    const res = await send(
+      ctx.backend,
+      'receipt_post',
+      recv.receiptRequestToBackend({
+        customerId: req.customer_id,
+        ...(req.business_date !== undefined ? { businessDate: req.business_date } : {}),
+        tenders,
+        ...(req.note !== undefined ? { note: req.note } : {}),
+        clientRequestId: req.client_request_id,
+        acknowledged: req.acknowledged_warnings ?? [],
+      }),
+    );
+    const customer = await send(ctx.backend, 'customers_get', { id: req.customer_id });
+    return {
+      receipt: recv.receiptFromBackend(res.receipt),
+      customer: master.customerFromBackend(customer),
+    };
+  }),
+
+  // F10 — receivables. Open items and the ledger are read by customer; ageing is as at a date.
+  ar_open_items: route('ar_open_items', async (ctx, req) => {
+    const res = await send(ctx.backend, 'ar_open_items', { customer_id: req.customer_id });
+    return res.items
+      .filter((i) => req.include_settled === true || i.status !== 'SETTLED')
+      .map((i) => recv.openItemFromBackend(i, req.customer_id));
+  }),
+  ar_ledger: route('ar_ledger', async (ctx, req) => {
+    const res = await send(ctx.backend, 'ar_ledger', {
+      customer_id: req.customer_id,
+      ...(req.from !== undefined ? { from: req.from } : {}),
+      ...(req.to !== undefined ? { to: req.to } : {}),
+    });
+    return recv.ledgerFromBackend(req.customer_id, res.opening_balance, res.lines);
+  }),
+  ar_ageing: route('ar_ageing', async (ctx, req) =>
+    recv.ageingFromBackend(
+      await send(ctx.backend, 'ar_ageing', req.as_of !== undefined ? { as_of: req.as_of } : {}),
+    ),
+  ),
+
+  // F11 — cheques. The register lists by the backend filters; the due filter is applied on the rows.
+  // Only clearing is an action the screen has a backend command for; deposit and return are refused.
+  cheques_search: route('cheques_search', async (ctx, req) => {
+    const res = await send(ctx.backend, 'cheques_search', recv.chequesSearchToBackend(req));
+    const due = req.due ?? 'ALL';
+    return res.cheques.filter((c) => recv.dueMatches(due, c)).map(recv.chequeFromBackend);
+  }),
+  cheque_action: route('cheque_action', async (ctx, req) => {
+    if (req.action === 'CLEAR') {
+      const res = await send(ctx.backend, 'cheque_clear', { cheque_id: req.cheque_id });
+      return recv.chequeFromBackend(res.cheque);
+    }
+    if (req.action === 'DEPOSIT') {
+      throw notImplemented(
+        'cheque_action',
+        'F11 cheque deposit: the backend deposits through a bank deposit (bank_deposit_create, then bank_deposit_post), which needs the bank account; the screen does not send one yet.',
+      );
+    }
+    throw notImplemented(
+      'cheque_action',
+      'F11 cheque return: the backend needs the reason, the charges and whether to recover them from the customer; the screen does not send those yet.',
+    );
+  }),
 } satisfies Partial<RouteTable>;
 
 type RouteTable = { [C in ImplementedCommand]: Route<C> };
@@ -574,30 +904,12 @@ type RouteTable = { [C in ImplementedCommand]: Route<C> };
  * named where one exists; the UI payload for it is not translated in this slice.
  */
 export const UNMAPPED = {
-  // F06 sales (backend: sales_invoice_*; the UI invoice model differs)
-  sales_invoice_new_draft:
-    'F06 sales invoicing: the UI invoice model is not translated yet (backend sales_invoice_new_draft).',
-  sales_invoice_save_draft:
-    'F06 sales invoicing: not translated yet (backend sales_invoice_save_draft).',
-  sales_invoice_list_drafts:
-    'F06 sales invoicing: not translated yet (backend sales_invoice_list_drafts).',
-  sales_invoice_validate:
-    'F06 sales invoicing: not translated yet (backend sales_invoice_validate).',
-  sales_invoice_post: 'F06 sales invoicing: not translated yet (backend sales_invoice_post).',
-  sales_invoice_get: 'F06 sales invoicing: not translated yet (backend sales_invoice_get).',
-  sales_invoice_search: 'F06 sales invoicing: not translated yet (backend sales_invoice_search).',
-  sales_invoice_void: 'F06 sales invoicing: not translated yet (backend sales_invoice_void).',
-  sales_invoice_print:
-    'F06 sales invoicing: printing not translated yet (backend sales_invoice_print).',
-  sales_day_summary: 'F06 day summary: not translated yet (backend sales_day_summary).',
+  // F06 day summary: the backend summary is per user and has no gross or net sales, and no cash
+  // receipts; the screen's figures would be invented, so it stays unwired until the backend has them.
+  sales_day_summary:
+    'F06 day summary: the backend summary (sales_day_summary) has no gross or net sales or cash receipts per day; not translated yet.',
   cash_up_create: 'F06 cash-up: no backend cash-up command in this build.',
   cash_up_post: 'F06 cash-up: no backend cash-up command in this build.',
-  // F07 sales returns (backend: sales_return_*)
-  sales_return_from_invoice:
-    'F07 sales returns: not translated yet (backend sales_return_from_invoice).',
-  sales_return_validate: 'F07 sales returns: not translated yet (backend sales_return_validate).',
-  sales_return_post: 'F07 sales returns: not translated yet (backend sales_return_post).',
-  sales_return_list: 'F07 sales returns: not translated yet (backend sales_return_search).',
   // F08 quotations: no backend quotation commands
   quotation_new_draft: 'F08 quotations: no backend quotation command in this build.',
   quotation_validate: 'F08 quotations: no backend quotation command in this build.',
@@ -605,21 +917,8 @@ export const UNMAPPED = {
   quotation_list: 'F08 quotations: no backend quotation command in this build.',
   quotation_get: 'F08 quotations: no backend quotation command in this build.',
   quotation_convert_to_invoice: 'F08 quotations: no backend quotation command in this build.',
-  // F10 / F12 / F11 receivables and payables (ledgers arrive with M5)
-  ar_ledger:
-    'F10 receivables ledger: lands with M5 (backend ar_ledger exists; not translated yet).',
-  ar_open_items:
-    'F10 receivables: lands with M5 (backend ar_open_items exists; not translated yet).',
-  ar_ageing:
-    'F10 receivables ageing: lands with M5 (backend ar_ageing exists; not translated yet).',
-  ap_ledger: 'F12 payables ledger: lands with M5 (backend ap_ledger exists; not translated yet).',
-  receipt_validate: 'F10 receipts: not translated yet (backend receipt_validate).',
-  receipt_post: 'F10 receipts: not translated yet (backend receipt_post).',
-  // F11 cheques
-  cheques_search:
-    'F11 cheques: not translated yet (backend has no cheques_search; PDC register is pdc_register).',
-  cheque_action:
-    'F11 cheques: no backend single-action command; use cheque_clear, cheque_return, cheque_redeposit or cheque_close.',
+  // F12 payables: the ledger is not wired yet (the receivables side is wired, see MAPPED)
+  ap_ledger: 'F12 payables ledger: not translated yet (backend ap_ledger exists).',
   // F14 labels: a label job is built from a GRN first (labels_job_from_grn), and each preview or print
   // writes a job. The UI preview has no job step yet, so these stay unwired in this slice.
   label_templates_list:

@@ -104,6 +104,8 @@ export type ReturnReason = 'WRONG_PART' | 'DEFECTIVE' | 'NOT_NEEDED' | 'WARRANTY
 export interface SalesReturnLine {
   line_no: number;
   original_line_no: number | null;
+  /** The backend id of the invoice line this return line comes from (null without an invoice). */
+  original_line_id: number | null;
   item_id: number;
   item_code: string;
   description: string;
@@ -119,9 +121,11 @@ export interface SalesReturnLine {
 }
 
 export interface SalesReturnDraft {
+  /** The backend return id; the bridge needs it to save, validate and post the draft. */
+  return_id: number | null;
   business_date: Ymd;
-  original_invoice_id: number;
-  original_invoice_no: string;
+  original_invoice_id: number | null;
+  original_invoice_no: string | null;
   customer_id: number | null;
   customer_name: string;
   reason: ReturnReason;
@@ -171,6 +175,8 @@ export interface SalesReturnValidateResult {
 export interface SalesReturnPostRequest {
   draft: SalesReturnDraft;
   client_request_id: string;
+  /** Warnings the user confirmed. The bridge never acknowledges on the user's behalf. */
+  acknowledged_warnings?: string[];
   approval_token?: string;
 }
 

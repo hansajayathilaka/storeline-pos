@@ -944,14 +944,14 @@ describe('BridgeTransport: errors and unwired commands', () => {
   it('an unwired UI command fails with NOT_IMPLEMENTED and the reason, and sends nothing to the backend', async () => {
     const backend = new FakeBackend();
     const err = await bridgeOver(backend)
-      .call('sales_invoice_post', {})
+      .call('sales_day_summary', {})
       .catch((e: unknown) => e);
 
     expect(err).toMatchObject({
       code: 'NOT_IMPLEMENTED',
-      details: { command: 'sales_invoice_post' },
+      details: { command: 'sales_day_summary' },
     });
-    expect((err as ApiFault).message).toMatch(/sales invoicing/i);
+    expect((err as ApiFault).message).toMatch(/day summary/i);
     expect(backend.calls).toHaveLength(0);
   });
 

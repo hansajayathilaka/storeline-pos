@@ -58,7 +58,8 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
 
   it('a mapped command is never reported as not wired', () => {
     expect(unmappedReason('items_search')).toBeUndefined();
-    expect(unmappedReason('sales_invoice_post')).toMatch(/F06/);
+    expect(unmappedReason('sales_invoice_post')).toBeUndefined();
+    expect(unmappedReason('sales_day_summary')).toMatch(/F06/);
   });
 
   it('the stock and GRN commands are mapped (slice 2), and the label commands that need a job are not', () => {
@@ -80,6 +81,38 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
     }
     expect(unmappedReason('labels_print')).toMatch(/label job/);
     expect(unmappedReason('labels_preview_from_grn')).toMatch(/label job/);
+  });
+
+  it('the counter sales, returns, receipts, receivables and cheque commands are mapped (slice 3), and the rest stay listed', () => {
+    for (const cmd of [
+      'sales_invoice_new_draft',
+      'sales_invoice_save_draft',
+      'sales_invoice_list_drafts',
+      'sales_invoice_validate',
+      'sales_invoice_post',
+      'sales_invoice_get',
+      'sales_invoice_search',
+      'sales_invoice_void',
+      'sales_invoice_print',
+      'sales_return_from_invoice',
+      'sales_return_validate',
+      'sales_return_post',
+      'sales_return_list',
+      'receipt_validate',
+      'receipt_post',
+      'ar_open_items',
+      'ar_ledger',
+      'ar_ageing',
+      'cheques_search',
+      'cheque_action',
+    ]) {
+      expect(isMapped(cmd), cmd).toBe(true);
+      expect(unmappedReason(cmd), cmd).toBeUndefined();
+    }
+    // Still not wired, each with its reason: no backend cash-up, and a day summary without gross or net.
+    expect(unmappedReason('cash_up_create')).toMatch(/no backend cash-up/);
+    expect(unmappedReason('sales_day_summary')).toMatch(/day summary/);
+    expect(unmappedReason('quotation_list')).toMatch(/F08/);
   });
 
   it('the generated contract has a command for every backend name the UI maps to', () => {

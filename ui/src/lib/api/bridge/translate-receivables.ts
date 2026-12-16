@@ -1,0 +1,282 @@
+// Pure translations for F10 receipts and receivables (open items, ledger, ageing) and F11 cheques
+// (register and the cheque actions the screen has). Each function reads or builds one shape; the
+// routes (routes.ts) make the calls and resolve the names (bank) to ids.
+import type { BackendRequest, BackendResponse } from './backend';
+import type { Cents, Ymd } from '../contract/common';
+import type {
+  AgeingBucketDef,
+  ArAgeingResult,
+  ArDocType,
+  ArEntry,
+  ArOpenItem,
+  Receipt,
+  ReceiptTenderInput,
+  ReceiptValidateResult,
+} from '../contract/receivables';
+import type { Cheque, ChequeDirection, ChequeDueFilter, ChequeStatus } from '../contract/p1';
+import { fieldFault } from './backend';
+
+type BReceipt = BackendResponse<'receipt_get'>;
+type BValidate = BackendResponse<'receipt_validate'>;
+type BOpenItem = BackendResponse<'ar_open_items'>['items'][number];
+type BLedgerLine = BackendResponse<'ar_ledger'>['lines'][number];
+type BAgeing = BackendResponse<'ar_ageing'>;
+type BChequeRow = BackendResponse<'cheques_search'>['cheques'][number];
+type BTenderIn = BackendRequest<'receipt_post'>['tenders'][number];
+
+// ── F10 receipts ───────────────────────────────────────────────────────────────
+
+/**
+ * A receipt's tenders as the backend takes them. `bankId` resolves a cheque's bank name; the route
+ * looks it up and refuses a name that is not in the active list.
+ */
+export function receiptTenderToBackend(
+  t: ReceiptTenderInput,
+  bankId: number | undefined,
+): BTenderIn {
+  if (t.kind === 'CHEQUE') {
+    if (!t.cheque || bankId === undefined) {
+      throw fieldFault('tenders', 'A cheque receipt needs its bank, branch, number and date.');
+    }
+    return {
+      kind: t.kind,
+      amount: t.amount,
+      ...(t.reference ? { reference: t.reference } : {}),
+      cheque: {
+        bank_id: bankId,
+        branch: t.cheque.branch,
+        cheque_no: t.cheque.cheque_no,
+        cheque_date: t.cheque.cheque_date,
+      },
+    };
+  }
+  return {
+    kind: t.kind,
+    amount: t.amount,
+    ...(t.reference ? { reference: t.reference } : {}),
+  };
+}
+
+/** The receipt request. Auto-allocation is the only mode the screen has: the tender goes to the oldest items. */
+export function receiptRequestToBackend(input: {
+  customerId: number;
+  businessDate?: Ymd;
+  tenders: BTenderIn[];
+  note?: string;
+  clientRequestId: string;
+  acknowledged: string[];
+}): BackendRequest<'receipt_post'> {
+  return {
+    client_request_id: input.clientRequestId,
+    customer_id: input.customerId,
+    ...(input.businessDate ? { business_date: input.businessDate } : {}),
+    tenders: input.tenders,
+    allocations: [],
+    auto_allocate: true,
+    acknowledged_warnings: input.acknowledged,
+    ...(input.note ? { notes: input.note } : {}),
+  };
+}
+
+export function receiptFromBackend(d: BReceipt): Receipt {
+  return {
+    id: d.id,
+    number: d.number,
+    business_date: d.business_date,
+    customer_id: d.customer_id,
+    customer_name: d.customer_name,
+    tenders: d.tenders.map((t) => ({
+      kind: t.kind,
+      amount: t.amount,
+      ...(t.reference !== null ? { reference: t.reference } : {}),
+    })),
+    total: d.tender_total,
+    applied_amount: d.allocated_total,
+    advance_amount: d.advance_amount,
+    note: d.notes ?? '',
+    posted_at: d.posted_at,
+    // The backend receipt detail has no request id; the UI does not show it.
+    client_request_id: '',
+  };
+}
+
+/** The validation result for the screen: the allocation preview, the advance, and any warnings or errors. */
+export function receiptValidateFromBackend(input: {
+  customerId: number;
+  customerName: string;
+  openTotal: Cents;
+  res: BValidate;
+}): ReceiptValidateResult {
+  return {
+    customer_id: input.customerId,
+    customer_name: input.customerName,
+    open_total: input.openTotal,
+    allocations: input.res.allocations.map((a) => ({
+      open_item_id: a.debit_entry_id,
+      doc_no: a.doc_no,
+      doc_date: a.business_date,
+      due_date: a.due_date ?? '',
+      original_amount: a.original_amount,
+      open_amount: a.open_before,
+      proposed: a.amount,
+    })),
+    advance_amount: input.res.advance_amount,
+    warnings: input.res.warnings,
+    errors: input.res.errors,
+  };
+}
+
+// ── F10 receivables ────────────────────────────────────────────────────────────
+
+/** An open item as the screen reads it. The backend item has no customer id: the caller passes it. */
+export function openItemFromBackend(item: BOpenItem, customerId: number): ArOpenItem {
+  return {
+    id: item.entry_id,
+    customer_id: customerId,
+    doc_type: item.doc_type as ArDocType,
+    doc_id: item.doc_id,
+    doc_no: item.doc_no,
+    doc_date: item.business_date,
+    due_date: item.due_date ?? '',
+    original_amount: item.original_amount,
+    open_amount: item.open_amount,
+    status: item.status,
+    overdue_days: item.overdue_days ?? 0,
+  };
+}
+
+/**
+ * The ledger as the screen reads it: one row per backend line. The backend keeps the opening balance
+ * apart, so a non-zero opening balance is shown as the first row (`doc_type` BALANCE, id 0) so the
+ * running balance starts from it.
+ */
+export function ledgerFromBackend(
+  customerId: number,
+  opening: Cents,
+  lines: BLedgerLine[],
+): ArEntry[] {
+  const rows: ArEntry[] = lines.map((l) => ({
+    id: l.entry_id,
+    customer_id: customerId,
+    business_date: l.business_date,
+    doc_type: l.doc_type,
+    doc_id: null,
+    doc_no: l.doc_no,
+    // The backend ledger line has no description: the document number is the reference shown.
+    description: '',
+    debit: l.debit,
+    credit: l.credit,
+    running_balance: l.running_balance,
+  }));
+  if (opening === 0) return rows;
+  return [
+    {
+      id: 0,
+      customer_id: customerId,
+      business_date: '',
+      doc_type: 'BALANCE',
+      doc_id: null,
+      doc_no: '',
+      description: 'Balance brought forward',
+      debit: 0,
+      credit: 0,
+      running_balance: opening,
+    },
+    ...rows,
+  ];
+}
+
+/** Ageing columns: not yet due, one per limit, and the last column beyond the final limit. */
+export function ageingBuckets(limits: number[]): AgeingBucketDef[] {
+  return [
+    { key: 'not_due', max_days: 0 },
+    ...limits.map((l) => ({ key: `d${l}`, max_days: l })),
+    { key: 'beyond', max_days: null },
+  ];
+}
+
+export function ageingFromBackend(a: BAgeing): ArAgeingResult {
+  const buckets = ageingBuckets(a.bucket_limits);
+  const columnMap = (columns: number[]): Record<string, Cents> =>
+    Object.fromEntries(buckets.map((b, i) => [b.key, columns[i] ?? 0]));
+  return {
+    as_of: a.as_of,
+    buckets,
+    rows: a.rows.map((r) => ({
+      customer_id: r.customer_id,
+      code: r.customer_code,
+      name: r.customer_name,
+      total: r.total,
+      buckets: columnMap(r.columns),
+    })),
+    totals: columnMap(a.totals.columns),
+    grand_total: a.totals.total,
+  };
+}
+
+// ── F11 cheques ────────────────────────────────────────────────────────────────
+
+/** A cheque as the register and the screen read it. Fields the backend row does not carry are blank. */
+export function chequeFromBackend(row: BChequeRow): Cheque {
+  return {
+    id: row.id,
+    direction: row.direction as ChequeDirection,
+    status: row.status as ChequeStatus,
+    customer_id: row.customer_id ?? null,
+    customer_name: row.customer_name ?? null,
+    supplier_id: row.supplier_id ?? null,
+    supplier_name: row.supplier_name ?? null,
+    payee: row.payee ?? '',
+    bank: row.bank_name,
+    branch: row.branch,
+    cheque_no: row.cheque_no,
+    cheque_date: row.cheque_date,
+    // The backend row has no received date or source number; both read as blank.
+    received_date: '',
+    amount: row.amount,
+    source_type: row.source_type,
+    source_no: '',
+    deposit_id: row.deposit_id ?? null,
+    return_reason: row.return_reason ?? null,
+    charges: row.charges,
+    notes: row.notes ?? '',
+  };
+}
+
+/** The "due" filter, in the same terms as the backend PDC register (F11-FR-003). */
+export function dueMatches(due: ChequeDueFilter, row: BChequeRow): boolean {
+  if (due === 'ALL') return true;
+  // Only a held cheque (received or post-dated) has a due date to filter by.
+  if (row.status !== 'RECEIVED' && row.status !== 'PDC') return false;
+  const days = row.days_until_due;
+  if (due === 'TODAY') return days === 0;
+  if (due === 'OVERDUE') return days < 0;
+  return days >= 1 && days <= 7;
+}
+
+export function chequesSearchToBackend(req: {
+  query?: string;
+  status?: ChequeStatus;
+  direction?: ChequeDirection;
+  party_id?: number;
+  limit?: number;
+}): BackendRequest<'cheques_search'> {
+  const query = req.query?.trim() ?? '';
+  // The backend filters a party by its side: a customer for receivable cheques (IN), a supplier for payable ones (OUT).
+  let party: { customer_id: number } | { supplier_id: number } | Record<string, never> = {};
+  if (req.party_id !== undefined) {
+    if (req.direction === 'IN') party = { customer_id: req.party_id };
+    else if (req.direction === 'OUT') party = { supplier_id: req.party_id };
+    else {
+      throw fieldFault('direction', 'Choose receivable or payable cheques to filter by a party.');
+    }
+  }
+  return {
+    ...(req.direction !== undefined ? { direction: req.direction } : {}),
+    ...(req.status !== undefined ? { status: req.status } : {}),
+    ...party,
+    // The backend searches the cheque number; a typed query is matched against it.
+    ...(query !== '' ? { cheque_no: query } : {}),
+    ...(req.limit !== undefined ? { limit: req.limit } : {}),
+  };
+}

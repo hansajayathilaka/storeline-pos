@@ -114,6 +114,8 @@ export const receivablesHandlers: HandlerTable = {
       customer_id: customer.id,
       customer_name: customer.name,
       open_total,
+      warnings: [],
+      errors: [],
       allocations,
       advance_amount,
     };
