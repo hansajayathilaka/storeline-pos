@@ -37,13 +37,8 @@ export interface ApiError {
 }
 
 export interface Warning {
-  code:
-    | 'STOCK_NEGATIVE_WARNING'
-    | 'CREDIT_LIMIT_WARNING'
-    | 'CREDIT_OVERDUE_WARNING'
-    | 'CUSTOMER_ON_HOLD_WARNING'
-    | 'GRN_DUPLICATE_SUPPLIER_INVOICE'
-    | 'GRN_TOTAL_MISMATCH';
+  /** The backend's rule code (for example NEGATIVE_STOCK). The mock uses its own names. */
+  code: string;
   key: string;
   message: string;
   details: Record<string, string | number>;

@@ -25,7 +25,18 @@ import {
   backendSupplierCard,
   backendUser,
   backendError,
+  backendGrn,
+  backendGrnExtra,
+  backendGrnLine,
+  backendGrnSummary,
+  backendGrnTotals,
+  backendStockHistory,
+  backendStockHistoryLine,
+  backendValuation,
+  backendValuationItem,
+  backendWarning,
 } from './testing';
+import type { GrnDraft, GrnLine } from '../contract/purchasing';
 
 const NO_IDS = () => 'req-1';
 
@@ -1033,5 +1044,707 @@ describe('BridgeTransport: the session token', () => {
     const api = createApi(new BridgeTransport(new FakeBackend()));
 
     expect(api.holdsSessionToken()).toBe(false);
+  });
+});
+
+/** A UI GRN line as the grid holds it (costs unknown until the first validate). */
+function uiLine(over: Partial<GrnLine> = {}): GrnLine {
+  return {
+    line_no: 1,
+    item_id: 5,
+    item_code: 'BRK-0005',
+    description: 'Brake pad, front',
+    unit: 'Nos',
+    qty: 2000,
+    supplier_price: 15000,
+    discount_bp: 1000,
+    unit_cost: 0,
+    landed_unit_cost: 0,
+    margin_bp: 2500,
+    selling_price: 22000,
+    previous_selling_price: 20000,
+    update_price: false,
+    value: 0,
+    label_qty: 2000,
+    ...over,
+  };
+}
+
+/** A UI GRN draft for supplier 3, with one line and the given draft id. */
+function uiDraft(over: Partial<GrnDraft> = {}): GrnDraft {
+  return {
+    draft_id: 'new-req-9',
+    business_date: '2026-12-16',
+    supplier_id: 3,
+    supplier_name: 'Lanka Parts',
+    supplier_invoice_no: 'INV-88',
+    supplier_invoice_date: '2026-12-15',
+    supplier_invoice_total: 27000,
+    payment_type: 'CREDIT',
+    extra_costs: [],
+    lines: [uiLine()],
+    notes: '',
+    ...over,
+  };
+}
+
+describe('BridgeTransport: stock (F05)', () => {
+  it('stock_on_hand resolves the category and make names, reads balances and items, and maps the rows', async () => {
+    const backend = withRefs(new FakeBackend())
+      .on('items_search', () => ({
+        hits: [backendSearchHit({ id: 5 }), backendSearchHit({ id: 6, code: 'BRK-0006' })],
+      }))
+      .on('stock_on_hand', () => ({
+        on_hand: [
+          { item_id: 5, qty: 2000, value: 27000 },
+          { item_id: 6, qty: -500 },
+        ],
+      }))
+      .on('items_get', (req) =>
+        req.id === 5
+          ? backendItem({ id: 5, reorder_level: 3000, reorder_qty: 5000 })
+          : backendItem({ id: 6, code: 'BRK-0006', reorder_level: 0, reorder_qty: 0 }),
+      );
+
+    const rows = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>(
+      'stock_on_hand',
+      {
+        category: 'Brakes',
+        make: 'Bajaj',
+      },
+    );
+
+    expect(backend.requestsFor('items_search')).toEqual([
+      { category_id: 4, make_id: 1, limit: 200 },
+    ]);
+    expect(backend.requestsFor('stock_on_hand')).toEqual([{ item_ids: [5, 6] }]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      item_id: 5,
+      code: 'BRK-0005',
+      category: 'Brakes',
+      make: 'Bajaj',
+      unit: 'Nos',
+      on_hand: 2000,
+      reorder_level: 3000,
+      below_reorder: true,
+      negative: false,
+      fifo_value: 27000,
+    });
+    // No reorder level means never below it; a negative balance is flagged on its own.
+    expect(rows[1]).toMatchObject({
+      code: 'BRK-0006',
+      on_hand: -500,
+      below_reorder: false,
+      negative: true,
+    });
+  });
+
+  it('stock_on_hand with cost hidden leaves out the FIFO value; low_only keeps the rows below reorder or negative', async () => {
+    const backend = withRefs(new FakeBackend())
+      .on('items_search', () => ({
+        hits: [
+          backendSearchHit({ id: 5 }),
+          backendSearchHit({ id: 6 }),
+          backendSearchHit({ id: 7 }),
+        ],
+      }))
+      .on('stock_on_hand', () => ({
+        on_hand: [
+          { item_id: 5, qty: 2000 },
+          { item_id: 6, qty: 4000 },
+          { item_id: 7, qty: -1 },
+        ],
+      }))
+      .on('items_get', (req) =>
+        req.id === 5
+          ? backendItem({ id: 5, reorder_level: 3000 })
+          : backendItem({ id: req.id ?? 0, reorder_level: 0 }),
+      );
+
+    const rows = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>(
+      'stock_on_hand',
+      {
+        low_only: true,
+      },
+    );
+
+    expect(rows.map((r) => r['item_id'])).toEqual([5, 7]);
+    expect(rows[0]).not.toHaveProperty('fifo_value');
+  });
+
+  it('stock_on_hand with a filter name that matches nothing, or no items, makes no balance call', async () => {
+    const unknown = withRefs(new FakeBackend());
+    await expect(bridgeOver(unknown).call('stock_on_hand', { category: 'Nope' })).resolves.toEqual(
+      [],
+    );
+    expect(unknown.count('items_search')).toBe(0);
+
+    const none = withRefs(new FakeBackend()).on('items_search', () => ({ hits: [] }));
+    await expect(bridgeOver(none).call('stock_on_hand', {})).resolves.toEqual([]);
+    expect(none.count('stock_on_hand')).toBe(0);
+  });
+
+  it('stock_history sends the item and dates, maps each movement, and shows the GRN number on a GRN movement', async () => {
+    const backend = new FakeBackend()
+      .on('stock_history', () =>
+        backendStockHistory({
+          lines: [
+            backendStockHistoryLine({ movement_id: 900, source_id: 7 }),
+            backendStockHistoryLine({
+              movement_id: 901,
+              kind: 'SALE',
+              qty: -1000,
+              unit_cost: null,
+              total_cost: null,
+              running_qty: 1000,
+              running_value: null,
+              source_type: 'SALE',
+              source_id: 12,
+              party_name: null,
+            }),
+          ],
+        }),
+      )
+      .on('grn_get', () => backendGrn({ id: 7, number: 'GRN-2026-0007' }));
+
+    const res = await bridgeOver(backend).call<unknown, Record<string, unknown>>('stock_history', {
+      item_id: 5,
+      from: '2026-01-01',
+      to: '2026-12-16',
+    });
+
+    expect(backend.requestsFor('stock_history')).toEqual([
+      { item_id: 5, from: '2026-01-01', to: '2026-12-16' },
+    ]);
+    // One GRN lookup for the one GRN movement; the sale has no lookup in the bridge yet.
+    expect(backend.count('grn_get')).toBe(1);
+    expect(res).toMatchObject({
+      item_id: 5,
+      code: 'BRK-001',
+      description: 'Brake pad',
+      unit: 'Nos',
+      opening_qty: 0,
+      closing_qty: 2000,
+      can_see_cost: true,
+    });
+    const rows = res['rows'] as Record<string, unknown>[];
+    expect(rows[0]).toMatchObject({
+      id: 900,
+      item_id: 5,
+      business_date: '2026-12-16',
+      type: 'GRN',
+      qty: 2000,
+      unit_cost: 13500,
+      source_type: 'GRN',
+      source_no: 'GRN-2026-0007',
+      party_name: 'Lanka Parts',
+      user_code: '',
+      running_balance: 2000,
+      value: 27000,
+    });
+    expect(rows[1]).toMatchObject({
+      id: 901,
+      type: 'SALE',
+      qty: -1000,
+      unit_cost: 0,
+      source_no: '',
+      party_name: '',
+      running_balance: 1000,
+    });
+    expect(rows[1]).not.toHaveProperty('value');
+  });
+
+  it('stock_history without items.view_cost reads unit cost as 0, omits values and reports cost as hidden', async () => {
+    const backend = new FakeBackend()
+      .on('stock_history', () =>
+        backendStockHistory({
+          opening_value: null,
+          closing_value: null,
+          lines: [
+            backendStockHistoryLine({
+              source_type: 'GRN',
+              unit_cost: null,
+              total_cost: null,
+              running_value: null,
+            }),
+          ],
+        }),
+      )
+      .on('grn_get', () => backendGrn({ id: 7 }));
+
+    const res = await bridgeOver(backend).call<unknown, Record<string, unknown>>('stock_history', {
+      item_id: 5,
+    });
+
+    expect(res['can_see_cost']).toBe(false);
+    const row = (res['rows'] as Record<string, unknown>[])[0];
+    expect(row).toMatchObject({ unit_cost: 0 });
+    expect(row).not.toHaveProperty('value');
+    // No dates given: the backend is asked for the whole history.
+    expect(backend.requestsFor('stock_history')).toEqual([{ item_id: 5 }]);
+  });
+
+  it('stock_valuation resolves the names, reads each item for its category and make, and totals the quantity', async () => {
+    const backend = withRefs(new FakeBackend())
+      .on('stock_valuation', () =>
+        backendValuation({
+          as_of: '2026-12-16',
+          items: [
+            backendValuationItem({ item_id: 5, qty: 2000, value: 27000 }),
+            backendValuationItem({ item_id: 6, item_code: 'BRK-006', qty: 1000, value: 9000 }),
+          ],
+          total_value: 36000,
+        }),
+      )
+      .on('items_get', (req) =>
+        backendItem({ id: req.id ?? 0, category_name: 'Brakes', make_name: 'Bajaj' }),
+      );
+
+    const res = await bridgeOver(backend).call<unknown, Record<string, unknown>>(
+      'stock_valuation',
+      {
+        as_of: '2026-12-16',
+        category: 'Brakes',
+        make: 'Bajaj',
+      },
+    );
+
+    expect(backend.requestsFor('stock_valuation')).toEqual([
+      { as_of: '2026-12-16', category_id: 4, make_id: 1, include_zero: false },
+    ]);
+    expect(res).toMatchObject({ as_of: '2026-12-16', total_qty: 3000, total_value: 36000 });
+    expect(res['rows']).toEqual([
+      {
+        item_id: 5,
+        code: 'BRK-001',
+        description: 'Brake pad',
+        category: 'Brakes',
+        make: 'Bajaj',
+        on_hand: 2000,
+        fifo_value: 27000,
+      },
+      {
+        item_id: 6,
+        code: 'BRK-006',
+        description: 'Brake pad',
+        category: 'Brakes',
+        make: 'Bajaj',
+        on_hand: 1000,
+        fifo_value: 9000,
+      },
+    ]);
+  });
+
+  it('stock_valuation with a filter name that matches nothing returns an empty valuation dated as the session', async () => {
+    const backend = withRefs(new FakeBackend()).on('auth_session', () =>
+      backendSession({ business_date: '2026-12-16' }),
+    );
+
+    const res = await bridgeOver(backend).call('stock_valuation', { category: 'Nope' });
+
+    expect(res).toEqual({ as_of: '2026-12-16', rows: [], total_qty: 0 });
+    expect(backend.count('stock_valuation')).toBe(0);
+  });
+});
+
+describe('BridgeTransport: purchasing, GRN (F13)', () => {
+  it('grn_new_draft makes no backend call: it returns a blank draft dated as the session, named by the request id', async () => {
+    const backend = new FakeBackend().on('auth_session', () =>
+      backendSession({ business_date: '2026-12-16' }),
+    );
+
+    const draft = await bridgeOver(backend).call<unknown, GrnDraft>('grn_new_draft', {
+      client_request_id: 'req-9',
+    });
+
+    expect(draft).toMatchObject({
+      draft_id: 'new-req-9',
+      business_date: '2026-12-16',
+      supplier_id: null,
+      payment_type: 'CREDIT',
+      lines: [],
+    });
+    expect(backend.sent()).toEqual(['auth_session']);
+  });
+
+  it('grn_save_draft without a supplier is a VALIDATION fault on supplier_id, and nothing is sent', async () => {
+    const backend = new FakeBackend();
+
+    const err = await bridgeOver(backend)
+      .call('grn_save_draft', { draft: uiDraft({ draft_id: 'new-req-9', supplier_id: null }) })
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ code: 'VALIDATION', details: { field: 'supplier_id' } });
+    expect(backend.calls).toHaveLength(0);
+  });
+
+  it('grn_save_draft with a supplier creates the backend draft under a prefixed request id, then saves the nested lines and extra costs', async () => {
+    const saved = backendGrn({
+      id: 7,
+      status: 'DRAFT',
+      number: null,
+      posted_at: null,
+      notes: null,
+      supplier_invoice_date: '2026-12-15',
+    });
+    const backend = new FakeBackend()
+      .on('auth_session', () => backendSession())
+      .on('grn_new_draft', () => saved)
+      .on('grn_save_draft', () => saved);
+
+    const res = await bridgeOver(backend).call<unknown, Record<string, unknown>>('grn_save_draft', {
+      draft: uiDraft({
+        lines: [uiLine({ supplier_price: null, discount_bp: null })],
+        extra_costs: [{ description: 'Freight', amount: 500, payable_to: 'SUPPLIER' }],
+      }),
+    });
+
+    expect(backend.requestsFor('grn_new_draft')).toEqual([
+      { client_request_id: 'draft-req-9', supplier_id: 3, business_date: '2026-12-16' },
+    ]);
+    // Null cost fields (no items.view_cost) are left out, so the backend keeps the stored values.
+    expect(backend.requestsFor('grn_save_draft')).toEqual([
+      {
+        grn_id: 7,
+        supplier_id: 3,
+        business_date: '2026-12-16',
+        supplier_invoice_no: 'INV-88',
+        supplier_invoice_date: '2026-12-15',
+        supplier_invoice_total: 27000,
+        payment_type: 'CREDIT',
+        notes: '',
+        lines: [
+          {
+            item_id: 5,
+            qty: 2000,
+            margin_bp: 2500,
+            selling_price: 22000,
+            update_price: false,
+            label_qty: 2000,
+          },
+        ],
+        extra_costs: [{ description: 'Freight', amount: 500, payable_to: 'SUPPLIER' }],
+      },
+    ]);
+    expect(res).toMatchObject({
+      draft_id: 'new-req-9',
+      owner_user_id: 1,
+      owner_name: 'Shop Owner',
+      draft: { draft_id: 'new-req-9', supplier_id: 3 },
+    });
+    expect(typeof res['updated_at']).toBe('string');
+  });
+
+  it('grn_validate on a backend draft saves it, validates it, and maps the lines, totals, warnings and errors', async () => {
+    const backend = new FakeBackend()
+      .on('grn_save_draft', () =>
+        backendGrn({ id: 7, status: 'DRAFT', number: null, posted_at: null }),
+      )
+      .on('grn_validate', () => ({
+        totals: backendGrnTotals({ grand_total: 27000 }),
+        warnings: [backendWarning()],
+        errors: [
+          { field: 'qty', line_no: 1, code: 'INVALID', message: 'Quantity must be above 0' },
+        ],
+      }));
+
+    const res = await bridgeOver(backend).call<unknown, Record<string, unknown>>('grn_validate', {
+      draft: uiDraft({ draft_id: 'grn-7' }),
+    });
+
+    expect(backend.sent()).toEqual(['grn_save_draft', 'grn_validate']);
+    expect(backend.requestsFor('grn_validate')).toEqual([{ grn_id: 7 }]);
+    expect(res).toMatchObject({
+      lines: [
+        {
+          line_no: 1,
+          unit_cost: 13500,
+          landed_unit_cost: 13500,
+          value: 27000,
+          previous_selling_price: 20000,
+        },
+      ],
+      totals: { grand_total: 27000, qty_total: 2000, item_count: 1 },
+      warnings: [{ code: 'INVOICE_TOTAL_DIFFERENCE', key: 'INVOICE_TOTAL_DIFFERENCE' }],
+      errors: [{ field: 'qty', line_no: 1 }],
+    });
+  });
+
+  it('grn_validate with no supplier returns the supplier error and zero totals, with no backend call', async () => {
+    const backend = new FakeBackend();
+
+    const res = await bridgeOver(backend).call<unknown, Record<string, unknown>>('grn_validate', {
+      draft: uiDraft({ draft_id: 'new-req-9', supplier_id: null }),
+    });
+
+    expect(backend.calls).toHaveLength(0);
+    expect(res).toMatchObject({
+      totals: { grand_total: 0, qty_total: 2000, item_count: 1 },
+      warnings: [],
+      errors: [{ field: 'supplier_id', code: 'REQUIRED' }],
+    });
+  });
+
+  it('grn_post saves the draft, then posts it with the acknowledged warning keys and the screen request id', async () => {
+    const backend = new FakeBackend()
+      .on('grn_get', () => backendGrn({ id: 7, status: 'DRAFT', number: null, posted_at: null }))
+      .on('grn_save_draft', () =>
+        backendGrn({ id: 7, status: 'DRAFT', number: null, posted_at: null }),
+      )
+      .on('grn_post', () => ({
+        grn: backendGrn({ id: 7, number: 'GRN-2026-0007' }),
+        journal_number: 'JV-2026-0001',
+        movements: 1,
+        label_lines: [],
+        warnings: [],
+      }));
+
+    const grn = await bridgeOver(backend).call<unknown, Record<string, unknown>>('grn_post', {
+      draft: uiDraft({ draft_id: 'grn-7' }),
+      acknowledged_warnings: ['INVOICE_TOTAL_DIFFERENCE'],
+      client_request_id: 'req-9',
+    });
+
+    expect(backend.sent()).toEqual(['grn_get', 'grn_save_draft', 'grn_post']);
+    // The post keeps the screen's request id; only the draft create is prefixed.
+    expect(backend.requestsFor('grn_post')).toEqual([
+      {
+        client_request_id: 'req-9',
+        grn_id: 7,
+        acknowledged_warnings: ['INVOICE_TOTAL_DIFFERENCE'],
+      },
+    ]);
+    expect(grn).toMatchObject({
+      id: 7,
+      number: 'GRN-2026-0007',
+      status: 'POSTED',
+      supplier_invoice_date: '2026-12-15',
+      totals: { grand_total: 27000, qty_total: 2000, item_count: 1 },
+    });
+  });
+
+  it('a retry of a GRN that already posted does not save it again; the same request id replays the stored result', async () => {
+    const backend = new FakeBackend()
+      .on('grn_get', () => backendGrn({ id: 7, status: 'POSTED' }))
+      .on('grn_post', () => ({
+        grn: backendGrn({ id: 7 }),
+        journal_number: 'JV-2026-0001',
+        movements: 1,
+        label_lines: [],
+        warnings: [],
+      }));
+
+    await bridgeOver(backend).call('grn_post', {
+      draft: uiDraft({ draft_id: 'grn-7' }),
+      acknowledged_warnings: [],
+      client_request_id: 'req-9',
+    });
+
+    expect(backend.sent()).toEqual(['grn_get', 'grn_post']);
+  });
+
+  it('grn_post never acknowledges a warning itself: an unacknowledged warning comes back with its details for the screen to confirm', async () => {
+    const backend = new FakeBackend()
+      .on('grn_get', () => backendGrn({ id: 7, status: 'DRAFT' }))
+      .on('grn_save_draft', () => backendGrn({ id: 7, status: 'DRAFT' }))
+      .on('grn_post', () => {
+        throw backendError('VALIDATION', 'Please acknowledge the warnings', {
+          warnings: [backendWarning()],
+        });
+      });
+
+    const err = await bridgeOver(backend)
+      .call('grn_post', {
+        draft: uiDraft({ draft_id: 'grn-7' }),
+        acknowledged_warnings: [],
+        client_request_id: 'req-9',
+      })
+      .catch((e: unknown) => e);
+
+    expect(backend.requestsFor('grn_post')).toEqual([
+      { client_request_id: 'req-9', grn_id: 7, acknowledged_warnings: [] },
+    ]);
+    expect(err).toMatchObject({
+      code: 'VALIDATION',
+      details: {
+        warnings: [{ key: 'INVOICE_TOTAL_DIFFERENCE', code: 'INVOICE_TOTAL_DIFFERENCE' }],
+      },
+    });
+  });
+
+  it('grn_post with no supplier is a VALIDATION fault on supplier_id, and nothing is sent', async () => {
+    const backend = new FakeBackend();
+
+    const err = await bridgeOver(backend)
+      .call('grn_post', {
+        draft: uiDraft({ draft_id: 'new-req-9', supplier_id: null }),
+        acknowledged_warnings: [],
+        client_request_id: 'req-9',
+      })
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ code: 'VALIDATION', details: { field: 'supplier_id' } });
+    expect(backend.calls).toHaveLength(0);
+  });
+
+  it('an unknown draft id is a VALIDATION fault on draft_id, and nothing is sent', async () => {
+    const backend = new FakeBackend();
+
+    const err = await bridgeOver(backend)
+      .call('grn_save_draft', { draft: uiDraft({ draft_id: 'bogus' }) })
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ code: 'VALIDATION', details: { field: 'draft_id' } });
+    expect(backend.calls).toHaveLength(0);
+  });
+
+  it('grn_get by id maps the GRN, with cost fields read as 0 where the backend hides them', async () => {
+    const backend = new FakeBackend().on('grn_get', () =>
+      backendGrn({
+        id: 7,
+        lines: [
+          backendGrnLine({ supplier_price: null, discount_bp: null, unit_cost: null, value: null }),
+        ],
+        extra_costs: [backendGrnExtra()],
+        totals: backendGrnTotals({ gross: null, grand_total: null }),
+      }),
+    );
+
+    const grn = await bridgeOver(backend).call<unknown, Record<string, unknown>>('grn_get', {
+      id: 7,
+    });
+
+    expect(backend.requestsFor('grn_get')).toEqual([{ grn_id: 7 }]);
+    expect(grn).toMatchObject({
+      id: 7,
+      number: 'GRN-2026-0007',
+      status: 'POSTED',
+      posted_at: '2026-12-16T09:00:00Z',
+      extra_costs: [{ description: 'Freight', amount: 500, payable_to: 'SUPPLIER' }],
+      totals: { gross: 0, grand_total: 0, qty_total: 2000, item_count: 1 },
+    });
+    expect((grn['lines'] as Record<string, unknown>[])[0]).toMatchObject({
+      supplier_price: null,
+      discount_bp: null,
+      unit_cost: 0,
+      value: 0,
+    });
+  });
+
+  it('grn_get by number searches for it and reads the exact match; a number with no match is NOT_FOUND', async () => {
+    const backend = new FakeBackend()
+      .on('grn_search', () => ({
+        rows: [backendGrnSummary({ id: 6, number: 'GRN-2026-0006' }), backendGrnSummary({ id: 7 })],
+      }))
+      .on('grn_get', () => backendGrn({ id: 7 }));
+
+    const grn = await bridgeOver(backend).call<unknown, Record<string, unknown>>('grn_get', {
+      number: 'GRN-2026-0007',
+    });
+    expect(backend.requestsFor('grn_search')).toEqual([{ query: 'GRN-2026-0007', limit: 50 }]);
+    expect(backend.requestsFor('grn_get')).toEqual([{ grn_id: 7 }]);
+    expect(grn).toMatchObject({ id: 7, number: 'GRN-2026-0007' });
+
+    const err = await bridgeOver(new FakeBackend().on('grn_search', () => ({ rows: [] })))
+      .call('grn_get', { number: 'GRN-9999-0001' })
+      .catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('grn_search passes the filters through and maps a draft row with its full draft, and a posted row without one', async () => {
+    const backend = new FakeBackend()
+      .on('grn_search', () => ({
+        rows: [
+          backendGrnSummary({
+            id: 8,
+            number: null,
+            status: 'DRAFT',
+            grand_total: 0,
+            line_count: 0,
+          }),
+          backendGrnSummary({ id: 7 }),
+        ],
+      }))
+      .on('grn_get', () => backendGrn({ id: 8, status: 'DRAFT', number: null, lines: [] }));
+
+    const rows = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>('grn_search', {
+      query: 'lanka',
+      status: 'DRAFT',
+      limit: 20,
+    });
+
+    expect(backend.requestsFor('grn_search')).toEqual([
+      { query: 'lanka', status: 'DRAFT', limit: 20 },
+    ]);
+    expect(rows[0]).toMatchObject({
+      id: 8,
+      draft_id: 'grn-8',
+      number: '',
+      status: 'DRAFT',
+      item_count: 0,
+    });
+    expect(rows[0]).toHaveProperty('draft');
+    expect(rows[1]).toMatchObject({ id: 7, draft_id: null, status: 'POSTED', item_count: 1 });
+    expect(rows[1]).not.toHaveProperty('draft');
+  });
+
+  it('grn_calculate_line reads the item selling price and maps the prices', async () => {
+    const backend = new FakeBackend()
+      .on('items_get', () => backendItem({ id: 5, selling_price: 22000 }))
+      .on('grn_calculate_line', () => ({
+        unit_cost: 13500,
+        discount_bp: 1000,
+        margin_bp: 2500,
+        selling_price: 22000,
+        price_change_bp: 1000,
+      }));
+
+    const res = await bridgeOver(backend).call('grn_calculate_line', {
+      item_id: 5,
+      supplier_price: 15000,
+      discount_bp: 1000,
+      margin_bp: 2500,
+    });
+
+    expect(backend.requestsFor('grn_calculate_line')).toEqual([
+      { supplier_price: 15000, discount_bp: 1000, margin_bp: 2500, current_selling_price: 22000 },
+    ]);
+    expect(res).toEqual({ unit_cost: 13500, selling_price: 22000, margin_bp: 2500 });
+  });
+
+  it('grn_print returns the GRN text as lines with its number, a copy label for a reprint, and the widest line as columns', async () => {
+    const backend = new FakeBackend()
+      .on('grn_print', () => ({ content: 'GOODS RECEIVED\nLine 1\n', copy_no: 2 }))
+      .on('grn_get', () => backendGrn({ id: 7, number: 'GRN-2026-0007' }));
+
+    const res = await bridgeOver(backend).call<unknown, Record<string, unknown>>('grn_print', {
+      grn_id: 7,
+    });
+
+    expect(backend.requestsFor('grn_print')).toEqual([{ grn_id: 7 }]);
+    expect(res).toEqual({
+      doc_type: 'GRN',
+      doc_id: 7,
+      doc_no: 'GRN-2026-0007',
+      kind: 'DOT_MATRIX',
+      columns: 14,
+      title: 'Goods received note',
+      copy_label: 'Copy 2',
+      lines: ['GOODS RECEIVED', 'Line 1'],
+      prototype: false,
+    });
+  });
+
+  it('the labels that need a label job stay NOT_IMPLEMENTED with the reason, and send nothing', async () => {
+    const backend = new FakeBackend();
+    for (const cmd of ['labels_preview_from_grn', 'labels_print', 'label_templates_list']) {
+      const err = await bridgeOver(backend)
+        .call(cmd, {})
+        .catch((e: unknown) => e);
+      expect(err).toMatchObject({ code: 'NOT_IMPLEMENTED', details: { command: cmd } });
+      expect((err as ApiFault).message).toMatch(/F14 labels/);
+    }
+    expect(backend.calls).toHaveLength(0);
   });
 });

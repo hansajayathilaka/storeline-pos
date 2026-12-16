@@ -19,6 +19,16 @@ import type { AuditEntry } from '../generated/AuditEntry';
 import type { CompanyProfile } from '../generated/CompanyProfile';
 import type { ItemSearchHit } from '../generated/ItemSearchHit';
 import type { ItemEquivalent } from '../generated/ItemEquivalent';
+import type { GrnDetail } from '../generated/GrnDetail';
+import type { GrnLineDetail } from '../generated/GrnLineDetail';
+import type { GrnTotals } from '../generated/GrnTotals';
+import type { GrnSummary } from '../generated/GrnSummary';
+import type { GrnExtraCostDetail } from '../generated/GrnExtraCostDetail';
+import type { StockHistory } from '../generated/StockHistory';
+import type { StockHistoryLine } from '../generated/StockHistoryLine';
+import type { StockValuation } from '../generated/StockValuation';
+import type { ValuationItem } from '../generated/ValuationItem';
+import type { Warning } from '../generated/Warning';
 import type { Transport } from '../transport';
 import { ApiFault } from '../transport';
 import type { BackendCommand, BackendRequest, BackendResponse } from './backend';
@@ -393,6 +403,164 @@ export function backendMechanicCard(over: Partial<MechanicCard> = {}): MechanicC
     commission_earned: 0,
     commission_paid: 0,
     balance_due: 0,
+    ...over,
+  };
+}
+
+export function backendGrnTotals(over: Partial<GrnTotals> = {}): GrnTotals {
+  return {
+    gross: 30000,
+    discount_total: 3000,
+    net_total: 27000,
+    extra_cost_total: 0,
+    tax_total: 0,
+    grand_total: 27000,
+    invoice_difference: null,
+    ...over,
+  };
+}
+
+export function backendGrnLine(over: Partial<GrnLineDetail> = {}): GrnLineDetail {
+  return {
+    id: 101,
+    line_no: 1,
+    item_id: 5,
+    item_code: 'BRK-001',
+    item_description: 'Brake pad',
+    unit: 'Nos',
+    qty: 2000,
+    supplier_price: 15000,
+    discount_bp: 1000,
+    margin_bp: 2500,
+    previous_selling_price: 20000,
+    selling_price: 22000,
+    price_change_bp: 1000,
+    update_price: false,
+    label_qty: 2000,
+    unit_cost: 13500,
+    landed_unit_cost: 13500,
+    value: 27000,
+    extra_cost_share: null,
+    last_cost: 14000,
+    stock_movement_id: null,
+    ...over,
+  };
+}
+
+export function backendGrn(over: Partial<GrnDetail> = {}): GrnDetail {
+  return {
+    id: 7,
+    number: 'GRN-2026-0007',
+    status: 'POSTED',
+    business_date: '2026-12-16',
+    supplier_id: 3,
+    supplier_name: 'Lanka Parts',
+    supplier_invoice_no: 'INV-88',
+    supplier_invoice_date: '2026-12-15',
+    supplier_invoice_total: 27000,
+    payment_type: 'CREDIT',
+    notes: null,
+    totals: backendGrnTotals(),
+    lines: [backendGrnLine()],
+    extra_costs: [],
+    posted_at: '2026-12-16T09:00:00Z',
+    reversed_at: null,
+    printed_count: 0,
+    ...over,
+  };
+}
+
+export function backendGrnSummary(over: Partial<GrnSummary> = {}): GrnSummary {
+  return {
+    id: 7,
+    number: 'GRN-2026-0007',
+    status: 'POSTED',
+    business_date: '2026-12-16',
+    supplier_id: 3,
+    supplier_name: 'Lanka Parts',
+    supplier_invoice_no: 'INV-88',
+    grand_total: 27000,
+    line_count: 1,
+    ...over,
+  };
+}
+
+export function backendGrnExtra(over: Partial<GrnExtraCostDetail> = {}): GrnExtraCostDetail {
+  return {
+    id: 1,
+    description: 'Freight',
+    amount: 500,
+    payable_to: 'SUPPLIER',
+    payee_supplier_id: null,
+    gl_account_id: null,
+    ...over,
+  };
+}
+
+export function backendWarning(over: Partial<Warning> = {}): Warning {
+  return {
+    code: 'INVOICE_TOTAL_DIFFERENCE',
+    key: 'INVOICE_TOTAL_DIFFERENCE',
+    message: 'The GRN total differs from the supplier invoice total by 50.00',
+    details: { difference: 5000 },
+    ...over,
+  };
+}
+
+export function backendStockHistoryLine(over: Partial<StockHistoryLine> = {}): StockHistoryLine {
+  return {
+    movement_id: 900,
+    business_date: '2026-12-16',
+    kind: 'GRN',
+    qty: 2000,
+    unit_cost: 13500,
+    total_cost: 27000,
+    settlement_cost: null,
+    running_qty: 2000,
+    running_value: 27000,
+    source_type: 'GRN',
+    source_id: 7,
+    source_line_id: 101,
+    party_name: 'Lanka Parts',
+    reversal_of_id: null,
+    created_at: '2026-12-16T09:00:00Z',
+    ...over,
+  };
+}
+
+export function backendStockHistory(over: Partial<StockHistory> = {}): StockHistory {
+  return {
+    item_id: 5,
+    item_code: 'BRK-001',
+    item_description: 'Brake pad',
+    unit: 'Nos',
+    opening_qty: 0,
+    opening_value: 0,
+    closing_qty: 2000,
+    closing_value: 27000,
+    lines: [backendStockHistoryLine()],
+    ...over,
+  };
+}
+
+export function backendValuationItem(over: Partial<ValuationItem> = {}): ValuationItem {
+  return {
+    item_id: 5,
+    item_code: 'BRK-001',
+    item_description: 'Brake pad',
+    unit: 'Nos',
+    qty: 2000,
+    unit_cost: 13500,
+    value: 27000,
+    ...over,
+  };
+}
+
+export function backendValuation(over: Partial<StockValuation> = {}): StockValuation {
+  return {
+    as_of: '2026-12-16',
+    items: [backendValuationItem()],
+    total_value: 27000,
     ...over,
   };
 }

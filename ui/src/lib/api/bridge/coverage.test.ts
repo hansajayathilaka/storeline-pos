@@ -61,6 +61,27 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
     expect(unmappedReason('sales_invoice_post')).toMatch(/F06/);
   });
 
+  it('the stock and GRN commands are mapped (slice 2), and the label commands that need a job are not', () => {
+    for (const cmd of [
+      'stock_on_hand',
+      'stock_history',
+      'stock_valuation',
+      'grn_new_draft',
+      'grn_save_draft',
+      'grn_calculate_line',
+      'grn_validate',
+      'grn_post',
+      'grn_get',
+      'grn_search',
+      'grn_print',
+    ]) {
+      expect(isMapped(cmd), cmd).toBe(true);
+      expect(unmappedReason(cmd), cmd).toBeUndefined();
+    }
+    expect(unmappedReason('labels_print')).toMatch(/label job/);
+    expect(unmappedReason('labels_preview_from_grn')).toMatch(/label job/);
+  });
+
   it('the generated contract has a command for every backend name the UI maps to', () => {
     expect(Object.keys(COMMAND_ACCESS)).toContain('refdata_list');
     expect(Object.keys(MAPPED).length).toBeGreaterThan(30);

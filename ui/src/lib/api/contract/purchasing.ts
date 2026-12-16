@@ -2,7 +2,7 @@
 import type { Bp, Cents, FieldError, Iso, Milli, Warning, Ymd } from './common';
 import type { PrintKind } from './documents';
 
-export type GrnStatus = 'DRAFT' | 'POSTED';
+export type GrnStatus = 'DRAFT' | 'POSTED' | 'REVERSED';
 export type GrnPaymentType = 'CREDIT' | 'CASH';
 export type GrnExtraCostPayableTo = 'SUPPLIER' | 'OTHER' | 'CASH';
 
@@ -88,8 +88,10 @@ export interface GrnListRow {
   supplier_id: number | null;
   supplier_name: string;
   supplier_invoice_no: string;
-  supplier_invoice_date: Ymd;
-  payment_type: GrnPaymentType;
+  /** Not in the backend's register summary; present on a draft row, absent on a posted one. */
+  supplier_invoice_date?: Ymd;
+  /** Not in the backend's register summary; present on a draft row, absent on a posted one. */
+  payment_type?: GrnPaymentType;
   grand_total: Cents;
   item_count: number;
   posted_at: Iso | null;
