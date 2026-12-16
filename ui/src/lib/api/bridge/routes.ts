@@ -19,6 +19,7 @@ import * as payables from './translate-payables';
 import * as labels from './translate-labels';
 import * as printing from './translate-printing';
 import * as reports from './translate-reports';
+import * as quotations from './translate-quotations';
 import type { GrnDraft } from '../contract/purchasing';
 import type { InvoiceDraft, PrintDocType, Tender } from '../contract/documents';
 import type { ReceiptTenderInput } from '../contract/receivables';
@@ -1119,6 +1120,51 @@ export const MAPPED = {
       }),
     ),
   ),
+  // F08 — quotations and proforma invoices. The screen keeps the whole draft; the draft carries the
+  // backend quotation id once quotation_new_draft has created it, so a save updates that quotation.
+  // A save with no id and no draft id creates the quotation first. Nothing here moves stock or money.
+  quotation_new_draft: route('quotation_new_draft', async (ctx) => {
+    const res = await send(ctx.backend, 'quotation_new_draft', { client_request_id: ctx.newId() });
+    return quotations.newDraftFromBackend(res);
+  }),
+  quotation_validate: route('quotation_validate', async (ctx, req) => {
+    const res = await send(
+      ctx.backend,
+      'quotation_validate',
+      quotations.validateRequest(req.draft),
+    );
+    return quotations.validateResult(res);
+  }),
+  quotation_save: route('quotation_save', async (ctx, req) => {
+    let id = quotations.quotationIdOf(req.draft, req.quotation_id);
+    if (id === undefined) {
+      const created = await send(ctx.backend, 'quotation_new_draft', {
+        client_request_id: ctx.newId(),
+      });
+      id = created.id;
+    }
+    const saved = await send(ctx.backend, 'quotation_save', quotations.saveRequest(id, req.draft));
+    return quotations.quotationFromBackend(saved);
+  }),
+  quotation_list: route('quotation_list', async (ctx, req) => {
+    const { rows } = await send(ctx.backend, 'quotation_list', quotations.listToBackend(req));
+    return rows.map(quotations.summaryFromBackend);
+  }),
+  quotation_get: route('quotation_get', async (ctx, req) => {
+    const res = await send(
+      ctx.backend,
+      'quotation_get',
+      req.number !== undefined ? { number: req.number } : { quotation_id: req.id ?? 0 },
+    );
+    return quotations.quotationFromBackend(res);
+  }),
+  quotation_convert_to_invoice: route('quotation_convert_to_invoice', async (ctx, req) => {
+    const res = await send(ctx.backend, 'quotation_convert_to_invoice', {
+      client_request_id: ctx.newId(),
+      ...quotations.convertRequest(req),
+    });
+    return quotations.convertResult(res);
+  }),
   dashboard_get: route('dashboard_get', async (ctx) => {
     const me = await session(ctx);
     const perms = me.permissions;
@@ -1150,13 +1196,6 @@ export const UNMAPPED = {
     'F06 day summary: the backend summary (sales_day_summary) has no gross or net sales or cash receipts per day; not translated yet.',
   cash_up_create: 'F06 cash-up: no backend cash-up command in this build.',
   cash_up_post: 'F06 cash-up: no backend cash-up command in this build.',
-  // F08 quotations: no backend quotation commands
-  quotation_new_draft: 'F08 quotations: no backend quotation command in this build.',
-  quotation_validate: 'F08 quotations: no backend quotation command in this build.',
-  quotation_save: 'F08 quotations: no backend quotation command in this build.',
-  quotation_list: 'F08 quotations: no backend quotation command in this build.',
-  quotation_get: 'F08 quotations: no backend quotation command in this build.',
-  quotation_convert_to_invoice: 'F08 quotations: no backend quotation command in this build.',
   // F18 reports
   // F20 backup (the backend has no backup command yet)
   backup_list: 'F20 backup: no backend backup command in this build.',

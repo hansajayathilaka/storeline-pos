@@ -23,6 +23,7 @@ pub mod error;
 #[cfg(feature = "export")]
 pub mod export;
 pub mod gl;
+pub mod insurance;
 pub mod items;
 pub mod labels;
 pub mod parties;
@@ -30,6 +31,7 @@ pub mod payables;
 pub mod permissions;
 pub mod print;
 pub mod purchasing;
+pub mod quotations;
 pub mod receivables;
 pub mod refdata;
 pub mod reports;
@@ -52,6 +54,7 @@ pub mod dto {
     pub use crate::common::*;
     pub use crate::error::*;
     pub use crate::gl::*;
+    pub use crate::insurance::*;
     pub use crate::items::*;
     pub use crate::labels::*;
     pub use crate::parties::*;
@@ -59,6 +62,7 @@ pub mod dto {
     pub use crate::permissions::PermissionDef;
     pub use crate::print::*;
     pub use crate::purchasing::*;
+    pub use crate::quotations::*;
     pub use crate::receivables::*;
     pub use crate::refdata::*;
     pub use crate::reports::*;

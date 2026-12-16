@@ -14,6 +14,7 @@ mod labels;
 mod parties;
 mod payables;
 mod purchasing;
+mod quotations;
 mod receivables;
 mod refdata;
 mod reports;
@@ -28,10 +29,10 @@ use sha2::{Digest, Sha256};
 use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{
     ApprovalRepo, AuditRepo, ChequeRepo, CompanyRepo, CustomerRepo, DocumentTemplateRepo, GlRepo,
-    IdempotencyRepo, ItemRepo, LabelRepo, MechanicRepo, PayablesRepo, PrintLogRepo, PrinterRepo,
-    PurchasingRepo, ReceivablesRepo, RecoveryRepo, RefRepo, ReportRepo, ReturnsRepo, RoleRepo,
-    SalesRepo, SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo, StockRepo, SupplierRepo,
-    TaxRepo, Tx, UserRepo,
+    IdempotencyRepo, InsuranceRepo, ItemRepo, LabelRepo, MechanicRepo, PayablesRepo, PrintLogRepo,
+    PrinterRepo, PurchasingRepo, QuotationRepo, ReceivablesRepo, RecoveryRepo, RefRepo, ReportRepo,
+    ReturnsRepo, RoleRepo, SalesRepo, SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo,
+    StockRepo, SupplierRepo, TaxRepo, Tx, UserRepo,
 };
 
 /// Repositories bound to one connection or transaction.
@@ -196,6 +197,12 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn reports(&self) -> &dyn ReportRepo {
+        self
+    }
+    fn quotations(&self) -> &dyn QuotationRepo {
+        self
+    }
+    fn insurance(&self) -> &dyn InsuranceRepo {
         self
     }
 }

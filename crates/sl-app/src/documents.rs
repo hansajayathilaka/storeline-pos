@@ -8,7 +8,9 @@
 use crate::error::{AppError, AppResult};
 use crate::ports::Tx;
 use crate::render::{DocColumn, DocumentView, InvoiceLineView, InvoiceView, ThermalReceiptView};
-use sl_contract::dto::{DocType, SalesInvoiceStatus, SalesTenderKind};
+use sl_contract::dto::{
+    DocType, InsuranceBillStatus, QuotationStatus, SalesInvoiceStatus, SalesTenderKind,
+};
 use sl_domain::date::DateYmd;
 
 /// Whether a document is counted: a counted print increments `printed_count` and
@@ -48,6 +50,8 @@ pub(crate) fn not_found(doc: DocType) -> AppError {
         DocType::SupplierPayment => "Supplier payment",
         DocType::CommissionPayment => "Commission payment",
         DocType::BankDeposit => "Bank deposit",
+        DocType::Quotation => "Quotation",
+        DocType::InsuranceBill => "Insurance claim bill",
     };
     AppError::not_found(format!("{what} not found"))
 }
@@ -66,8 +70,8 @@ pub(crate) const fn previews_drafts(doc: DocType) -> bool {
 pub(crate) fn print_permissions(doc: DocType) -> &'static [&'static str] {
     use sl_contract::permissions::{
         CHEQUES_MANAGE, COMMISSION_PAY, PAYABLES_ADJUST, PAYABLES_PAYMENT, RECEIVABLES_ADJUST,
-        RECEIVABLES_RECEIPT, REPORTS_SALES, SALES_INVOICE_CREATE, SALES_REPRINT,
-        SALES_RETURN_CREATE, STOCK_RECEIVE, STOCK_VIEW,
+        RECEIVABLES_RECEIPT, REPORTS_SALES, SALES_INSURANCE_BILL_ALL, SALES_INVOICE_CREATE,
+        SALES_QUOTATION_ALL, SALES_REPRINT, SALES_RETURN_CREATE, STOCK_RECEIVE, STOCK_VIEW,
     };
     match doc {
         DocType::Invoice => &[SALES_REPRINT, SALES_INVOICE_CREATE],
@@ -77,6 +81,8 @@ pub(crate) fn print_permissions(doc: DocType) -> &'static [&'static str] {
         DocType::SupplierPayment => &[PAYABLES_PAYMENT, PAYABLES_ADJUST],
         DocType::CommissionPayment => &[COMMISSION_PAY],
         DocType::BankDeposit => &[CHEQUES_MANAGE],
+        DocType::Quotation => &[SALES_QUOTATION_ALL],
+        DocType::InsuranceBill => &[SALES_INSURANCE_BILL_ALL],
     }
 }
 
@@ -706,6 +712,39 @@ pub(crate) fn load(
                 payment_document(&d),
             ))
         }
+        DocType::Quotation => {
+            let row = tx
+                .quotations()
+                .quotation(doc_id)?
+                .ok_or_else(|| not_found(doc))?;
+            let d = crate::quotations::quotation_detail(tx, &row, today)?;
+            let state = match d.status {
+                QuotationStatus::Draft => DocState::Draft,
+                QuotationStatus::Cancelled => DocState::Uncounted,
+                _ => DocState::Counted,
+            };
+            Ok(plain_loaded(
+                doc,
+                state,
+                d.printed_count,
+                quotation_document(&d),
+            ))
+        }
+        DocType::InsuranceBill => {
+            let row = tx.insurance().bill(doc_id)?.ok_or_else(|| not_found(doc))?;
+            let d = crate::insurance::bill_detail(tx, &row)?;
+            let state = match d.status {
+                InsuranceBillStatus::Draft => DocState::Draft,
+                InsuranceBillStatus::Cancelled => DocState::Uncounted,
+                InsuranceBillStatus::Issued => DocState::Counted,
+            };
+            Ok(plain_loaded(
+                doc,
+                state,
+                d.printed_count,
+                insurance_document(&d),
+            ))
+        }
         DocType::BankDeposit => {
             let row = crate::cheques::deposit_row(tx, doc_id)?;
             let detail = crate::cheques::deposit_detail(tx, &row, today, Vec::new())?;
@@ -792,6 +831,19 @@ pub(crate) fn set_printed_count(
         }
         DocType::CommissionPayment => tx.commission().set_payment_printed(doc_id, count),
         DocType::BankDeposit => tx.cheques().set_deposit_printed(doc_id, count),
+        DocType::Quotation => {
+            let mut row = tx
+                .quotations()
+                .quotation(doc_id)?
+                .ok_or_else(|| not_found(doc))?;
+            row.printed_count = count;
+            tx.quotations().save_quotation(&row)
+        }
+        DocType::InsuranceBill => {
+            let mut row = tx.insurance().bill(doc_id)?.ok_or_else(|| not_found(doc))?;
+            row.printed_count = count;
+            tx.insurance().save_bill(&row)
+        }
     }
 }
 
@@ -874,6 +926,11 @@ pub(crate) fn sample_loaded_for(doc: DocType) -> Loaded {
             vec!["Checked by".into(), "Deposited by".into()],
         ),
         DocType::Invoice => ("INVOICE", Vec::new()),
+        DocType::Quotation => ("QUOTATION", Vec::new()),
+        DocType::InsuranceBill => (
+            "INSURANCE CLAIM BILL",
+            vec!["Prepared by".into(), "Claimant".into()],
+        ),
     };
     let view = DocumentView {
         title: format!("{noun} SAMPLE-0001"),
@@ -901,4 +958,126 @@ pub(crate) fn sample_loaded_for(doc: DocType) -> Loaded {
         ..DocumentView::default()
     };
     plain_loaded(doc, DocState::Counted, 0, view)
+}
+
+/// A quotation or proforma invoice as a document (F08-FR-005).
+fn quotation_document(d: &sl_contract::dto::QuotationDetail) -> DocumentView {
+    let kind = crate::quotations::kind_text(d.kind);
+    let title_word = if kind == "PROFORMA" {
+        "PROFORMA INVOICE"
+    } else {
+        "QUOTATION"
+    };
+    let mut view = DocumentView {
+        title: titled(title_word, d.number.as_deref(), "(draft)"),
+        status_marker: match d.status {
+            sl_contract::dto::QuotationStatus::Draft => Some("DRAFT".to_string()),
+            sl_contract::dto::QuotationStatus::Cancelled => Some("CANCELLED".to_string()),
+            _ => None,
+        },
+        copy_no: 1,
+        ..DocumentView::default()
+    };
+    view.meta.push(meta("Date", dmy(&d.business_date)));
+    view.meta.push(meta("Valid until", dmy(&d.valid_until)));
+    if !d.customer_name.is_empty() {
+        view.meta.push(meta("Customer", d.customer_name.clone()));
+    }
+    if !d.customer_address.is_empty() {
+        view.meta.push(meta("Address", d.customer_address.clone()));
+    }
+    if !d.customer_phone.is_empty() {
+        view.meta.push(meta("Phone", d.customer_phone.clone()));
+    }
+    view.meta
+        .push(meta("Salesperson", d.salesperson_name.clone()));
+    view.columns = vec![
+        col("CODE", 14, false),
+        flex("DESCRIPTION"),
+        col("QTY", 9, true),
+        col("PRICE", 11, true),
+        col("AMOUNT", 12, true),
+    ];
+    view.rows = d
+        .lines
+        .iter()
+        .map(|l| {
+            vec![
+                l.item_code.clone().unwrap_or_default(),
+                l.description.clone(),
+                crate::purchasing::qty_text(l.qty),
+                crate::purchasing::money_text(l.net_unit_price),
+                crate::purchasing::money_text(l.amount),
+            ]
+        })
+        .collect();
+    view.totals.push(("Gross".to_string(), d.gross));
+    if d.discount > 0 {
+        view.totals.push(("Discount".to_string(), d.discount));
+    }
+    view.totals.push(("Net total".to_string(), d.net_total));
+    if !d.notes.is_empty() {
+        view.notes.push(d.notes.clone());
+    }
+    view
+}
+
+/// An insurance claim bill, titled INSURANCE CLAIM BILL (F09-FR-005).
+fn insurance_document(d: &sl_contract::dto::InsuranceBillDetail) -> DocumentView {
+    let mut view = DocumentView {
+        title: titled("INSURANCE CLAIM BILL", d.number.as_deref(), "(draft)"),
+        status_marker: match d.status {
+            sl_contract::dto::InsuranceBillStatus::Draft => Some("DRAFT".to_string()),
+            sl_contract::dto::InsuranceBillStatus::Cancelled => Some("CANCELLED".to_string()),
+            sl_contract::dto::InsuranceBillStatus::Issued => None,
+        },
+        copy_no: 1,
+        ..DocumentView::default()
+    };
+    view.meta.push(meta("Date", dmy(&d.business_date)));
+    view.meta.push(meta("Claimant", d.claimant_name.clone()));
+    if !d.claimant_address.is_empty() {
+        view.meta.push(meta("Address", d.claimant_address.clone()));
+    }
+    if !d.claimant_phone.is_empty() {
+        view.meta.push(meta("Phone", d.claimant_phone.clone()));
+    }
+    view.meta.push(meta("Insurer", d.insurer_name.clone()));
+    view.meta.push(meta("Policy no.", d.policy_no.clone()));
+    view.meta.push(meta("Claim no.", d.claim_no.clone()));
+    view.meta.push(meta("Vehicle no.", d.vehicle_no.clone()));
+    if !d.vehicle_model.is_empty() {
+        view.meta
+            .push(meta("Vehicle model", d.vehicle_model.clone()));
+    }
+    view.columns = vec![
+        col("CODE", 14, false),
+        flex("DESCRIPTION"),
+        col("QTY", 9, true),
+        col("PRICE", 11, true),
+        col("AMOUNT", 12, true),
+    ];
+    view.rows = d
+        .lines
+        .iter()
+        .map(|l| {
+            vec![
+                l.item_code.clone().unwrap_or_default(),
+                l.description.clone(),
+                crate::purchasing::qty_text(l.qty),
+                crate::purchasing::money_text(l.net_unit_price),
+                crate::purchasing::money_text(l.amount),
+            ]
+        })
+        .collect();
+    view.totals.push(("Gross".to_string(), d.gross));
+    if d.discount > 0 {
+        view.totals.push(("Discount".to_string(), d.discount));
+    }
+    view.totals.push(("Net total".to_string(), d.net_total));
+    if !d.notes.is_empty() {
+        view.notes.push(d.notes.clone());
+    }
+    view.signature_labels = vec!["Prepared by".to_string(), "Claimant".to_string()];
+    view
 }

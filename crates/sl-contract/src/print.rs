@@ -22,11 +22,15 @@ pub enum DocType {
     /// Commission payment voucher (F15-FR-030).
     CommissionPayment,
     BankDeposit,
+    /// Quotation or proforma invoice (F08-FR-005). Prints once issued.
+    Quotation,
+    /// Insurance claim bill, titled INSURANCE CLAIM BILL (F09-FR-005).
+    InsuranceBill,
 }
 
 impl DocType {
     /// Every document type, in catalogue order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Invoice,
         Self::Receipt,
         Self::SalesReturn,
@@ -35,6 +39,8 @@ impl DocType {
         Self::SupplierPayment,
         Self::CommissionPayment,
         Self::BankDeposit,
+        Self::Quotation,
+        Self::InsuranceBill,
     ];
 
     #[must_use]
@@ -48,6 +54,8 @@ impl DocType {
             Self::SupplierPayment => "SUPPLIER_PAYMENT",
             Self::CommissionPayment => "COMMISSION_PAYMENT",
             Self::BankDeposit => "BANK_DEPOSIT",
+            Self::Quotation => "QUOTATION",
+            Self::InsuranceBill => "INSURANCE_BILL",
         }
     }
 

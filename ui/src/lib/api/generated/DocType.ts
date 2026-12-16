@@ -3,4 +3,4 @@
 /**
  * A document that can be printed or previewed (F19-FR-003).
  */
-export type DocType = "INVOICE" | "RECEIPT" | "SALES_RETURN" | "GRN" | "PURCHASE_RETURN" | "SUPPLIER_PAYMENT" | "COMMISSION_PAYMENT" | "BANK_DEPOSIT";
+export type DocType = "INVOICE" | "RECEIPT" | "SALES_RETURN" | "GRN" | "PURCHASE_RETURN" | "SUPPLIER_PAYMENT" | "COMMISSION_PAYMENT" | "BANK_DEPOSIT" | "QUOTATION" | "INSURANCE_BILL";

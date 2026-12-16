@@ -943,6 +943,9 @@ impl App {
         self.write(|tx| {
             let inv = load_draft(tx, req.invoice_id)?;
             ensure_owner(&actor, &inv)?;
+            // F08-FR-004: a quotation's converted quantities go back when its draft goes.
+            let released = tx.quotations().release_invoice_links(inv.id)?;
+            crate::quotations::reopen_after_release(tx, &released)?;
             tx.sales().delete_draft(inv.id)?;
             Ok(SalesDiscardResponse { discarded: true })
         })
@@ -1815,6 +1818,27 @@ fn trimmed(s: Option<&str>) -> Option<String> {
 /// `Qty × net` as a line amount (F06-BR-001).
 fn line_math_amount(qty: Qty, net: Money) -> Money {
     line_math::line_amount(qty, net)
+}
+
+/// Recomputes and stores the header totals of a DRAFT invoice from its stored lines
+/// and tenders. Used when another document (a quotation, F08-FR-004) fills a draft.
+pub(crate) fn refresh_draft_totals(
+    tx: &dyn Tx,
+    actor: &Actor,
+    invoice_id: i64,
+    today: DateYmd,
+) -> AppResult<SalesInvoiceRow> {
+    let cfg = sales_settings(tx)?;
+    let mut inv = tx
+        .sales()
+        .invoice(invoice_id)?
+        .ok_or_else(|| AppError::not_found("Invoice not found"))?;
+    let lines = tx.sales().lines(inv.id)?;
+    let tenders = tx.sales().tenders(inv.id)?;
+    let check = check_invoice(tx, actor, &inv, &lines, &tenders, &cfg, today)?;
+    header_with_totals(&mut inv, &check);
+    tx.sales().save_invoice(&inv)?;
+    Ok(inv)
 }
 
 /// A draft (status DRAFT), or an error: a posted invoice is never edited.

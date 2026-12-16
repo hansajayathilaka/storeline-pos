@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 29);
+        assert_eq!(migrations::schema_version(), 30);
         Ok(())
     })
     .unwrap();
@@ -138,6 +138,12 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("stock_count_lines", &["id", "count_id", "line_no", "item_id", "system_qty", "counted_qty", "unit_cost", "counted_by", "counted_at", "note", "approval_id"]),
     ("stock_adjustments", &["id", "number", "reason", "status", "business_date", "note", "created_at", "created_by", "updated_at", "updated_by", "posted_at", "posted_by", "row_version"]),
     ("stock_adjustment_lines", &["id", "adjustment_id", "line_no", "item_id", "qty", "unit_cost", "note", "stock_movement_id"]),
+    ("quotations", &["id", "number", "kind", "revision", "status", "business_date", "valid_until", "customer_id", "customer_name", "customer_address", "customer_phone", "salesperson_user_id", "mechanic_id", "gross", "discount", "net_total", "notes", "superseded_by", "cancel_reason", "cancelled_at", "cancelled_by", "issued_at", "issued_by", "printed_count", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("quotation_lines", &["id", "quotation_id", "line_no", "item_id", "item_code", "description", "unit", "qty", "unit_price", "discount_bp", "discount_amount", "net_unit_price", "amount", "price_reason", "converted_qty"]),
+    ("quotation_invoice_links", &["id", "quotation_id", "quotation_line_id", "invoice_id", "qty", "created_at", "created_by"]),
+    ("insurance_bills", &["id", "number", "revision", "status", "business_date", "customer_id", "claimant_name", "claimant_address", "claimant_phone", "insurer_name", "policy_no", "claim_no", "vehicle_no", "vehicle_model", "salesperson_user_id", "gross", "discount", "net_total", "notes", "superseded_by", "cancel_reason", "cancelled_at", "cancelled_by", "issued_at", "issued_by", "printed_count", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("insurance_bill_lines", &["id", "bill_id", "line_no", "item_id", "item_code", "description", "unit", "qty", "unit_price", "discount_bp", "discount_amount", "net_unit_price", "amount", "price_reason"]),
+    ("insurance_bill_invoice_links", &["id", "bill_id", "invoice_id", "created_at", "created_by"]),
 ];
 
 #[test]

@@ -38,6 +38,8 @@ export interface Quotation {
 }
 
 export interface QuotationDraft {
+  /** The backend quotation this draft is (set once the draft is created; absent before that). */
+  quotation_id?: number;
   kind: QuotationKind;
   business_date: Ymd;
   valid_until: Ymd;
@@ -88,6 +90,8 @@ export interface QuotationGetRequest {
 
 export interface QuotationConvertRequest {
   id: number;
+  /** Re-price stock lines at today's selling prices (needed for an expired quotation). */
+  reprice?: boolean;
 }
 
 export interface QuotationConvertResult {

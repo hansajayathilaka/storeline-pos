@@ -112,7 +112,6 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
     }
     // Still not wired, each with its reason: no backend command for these in this build.
     for (const [cmd, pattern] of [
-      ['quotation_list', /F08/],
       ['cash_up_create', /no backend cash-up/],
       ['sales_day_summary', /day summary/],
       ['backup_run', /F20 backup/],
@@ -151,7 +150,21 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
     // Still not wired, each with its reason: no backend cash-up, and a day summary without gross or net.
     expect(unmappedReason('cash_up_create')).toMatch(/no backend cash-up/);
     expect(unmappedReason('sales_day_summary')).toMatch(/day summary/);
-    expect(unmappedReason('quotation_list')).toMatch(/F08/);
+    expect(isMapped('quotation_list')).toBe(true);
+  });
+
+  it('the quotation commands are mapped (slice 6, F08) and no quotation command is left unwired', () => {
+    for (const cmd of [
+      'quotation_new_draft',
+      'quotation_validate',
+      'quotation_save',
+      'quotation_list',
+      'quotation_get',
+      'quotation_convert_to_invoice',
+    ]) {
+      expect(isMapped(cmd), cmd).toBe(true);
+      expect(unmappedReason(cmd), cmd).toBeUndefined();
+    }
   });
 
   it('the generated contract has a command for every backend name the UI maps to', () => {

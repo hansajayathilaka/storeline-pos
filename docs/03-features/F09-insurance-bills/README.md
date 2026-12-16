@@ -22,8 +22,21 @@ Cashier, Manager, Owner.
 `insurance_bill_invoice_links` (bill_id, invoice_id)
 
 ## 5. Backend commands
-`insurance_bill_create/update/issue/cancel/get/search/print`, `insurance_bill_from_invoice`.
+Built in slice 6 (sl-contract `insurance.rs`, sl-app `insurance.rs`, migration 0030):
+`insurance_bill_create`, `insurance_bill_update`, `insurance_bill_issue`, `insurance_bill_revise`, `insurance_bill_cancel`, `insurance_bill_get`, `insurance_bill_search`, `insurance_bill_print`, `insurance_bill_from_invoice`.
+
+- Numbers come from the INS- series when a bill is first issued. A draft has no number.
+- Revisions follow F08: the issued bill stays, the revision is a DRAFT with the same number, and the old revision is marked `superseded_by` when the revision is issued. Search lists the latest revision of each number.
+- A chosen customer supplies the claimant's name, address and phone unless the claimant is typed. Lines are priced by the same rules as quotations, with no price floor and no stock check (F09-FR-002, F09-AC-001).
+- `insurance_bill_from_invoice` takes the lines of a POSTED invoice into a new DRAFT and records the link. The invoice is not changed. Links are never removed.
+- Print (`insurance_bill_print`) is titled INSURANCE CLAIM BILL (A4, A5 and dot-matrix templates seeded by 0030). A draft does not print.
+- Search filters: number, claim number or claimant (query), insurer, customer, salesperson, status and date range (F09-AC-002).
+- Cancel needs a reason; a DRAFT or the latest issued revision can be cancelled.
+- No UI screen in slice 6: the backend and contract are built and the bridge does not wire them yet.
 
 ## 6. Acceptance criteria
 - F09-AC-001 Issuing a bill with a price below cost succeeds, and stock is unchanged.
 - F09-AC-002 The report filters by insurer and date.
+
+## 7. Status
+Backend, contract and print built in slice 6 (§5). Not built: the UI screen, and the F18 bill report (the search in §5 is the report filter for now).

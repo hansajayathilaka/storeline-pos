@@ -94,6 +94,8 @@ pub trait Tx {
     fn receivables(&self) -> &dyn ReceivablesRepo;
     fn commission(&self) -> &dyn CommissionRepo;
     fn reports(&self) -> &dyn ReportRepo;
+    fn quotations(&self) -> &dyn QuotationRepo;
+    fn insurance(&self) -> &dyn InsuranceRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -3434,4 +3436,194 @@ pub trait ReportRepo {
     fn insert_preset(&self, p: &NewReportPreset<'_>) -> AppResult<i64>;
     /// Every preset of one user, oldest first.
     fn presets_of(&self, user_id: i64) -> AppResult<Vec<ReportPresetRow>>;
+}
+
+// ── F08 quotations and F09 insurance claim bills ─────────────────────────────
+
+/// One priced line of a quotation or insurance bill, before it is stored.
+/// Money is cents, quantities are thousandths.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PricedLine {
+    pub line_no: i64,
+    /// `None` for a typed sundry line (F06 convention).
+    pub item_id: Option<i64>,
+    pub item_code: Option<String>,
+    pub description: String,
+    pub unit: Option<String>,
+    pub qty: i64,
+    pub unit_price: i64,
+    pub discount_bp: i64,
+    pub discount_amount: i64,
+    pub net_unit_price: i64,
+    pub amount: i64,
+    pub price_reason: Option<String>,
+}
+
+/// A stored line (`quotation_lines` or `insurance_bill_lines`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredLine {
+    pub id: i64,
+    /// The quotation or bill the line belongs to.
+    pub parent_id: i64,
+    /// Quantity already put on invoices (quotations only; 0 for bills).
+    pub converted_qty: i64,
+    pub line: PricedLine,
+}
+
+/// A quotation header (`quotations`). The row is written whole by
+/// [`QuotationRepo::save_quotation`]; the migration guards refuse changes to an issued
+/// row except its status, cancel, supersede and print fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuotationRow {
+    pub id: i64,
+    pub number: Option<String>,
+    /// `QUOTE` or `PROFORMA`.
+    pub kind: String,
+    pub revision: i64,
+    /// `DRAFT`, `ISSUED`, `CONVERTED` or `CANCELLED` (EXPIRED is derived).
+    pub status: String,
+    pub business_date: String,
+    pub valid_until: String,
+    pub customer_id: Option<i64>,
+    pub customer_name: Option<String>,
+    pub customer_address: Option<String>,
+    pub customer_phone: Option<String>,
+    pub salesperson_user_id: i64,
+    pub mechanic_id: Option<i64>,
+    pub gross: i64,
+    pub discount: i64,
+    pub net_total: i64,
+    pub notes: Option<String>,
+    pub superseded_by: Option<i64>,
+    pub cancel_reason: Option<String>,
+    pub cancelled_at: Option<String>,
+    pub cancelled_by: Option<i64>,
+    pub issued_at: Option<String>,
+    pub issued_by: Option<i64>,
+    pub printed_count: i64,
+    pub created_at: String,
+    pub created_by: i64,
+    pub updated_at: Option<String>,
+    pub updated_by: Option<i64>,
+    pub row_version: i64,
+}
+
+/// Filters of `quotation_list`. `today` decides EXPIRED.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuotationSearch {
+    pub query: Option<String>,
+    /// Effective status: `DRAFT`, `ISSUED`, `EXPIRED`, `CONVERTED` or `CANCELLED`.
+    pub status: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub customer_id: Option<i64>,
+    pub min_amount: Option<i64>,
+    pub max_amount: Option<i64>,
+    pub today: String,
+    pub limit: i64,
+}
+
+/// Quotations and their conversion links (F08 §6).
+pub trait QuotationRepo {
+    /// Inserts a header; the returned id is the new row's.
+    fn insert_quotation(&self, q: &QuotationRow) -> AppResult<i64>;
+    fn quotation(&self, id: i64) -> AppResult<Option<QuotationRow>>;
+    /// The latest revision of a number.
+    fn quotation_by_number(&self, number: &str) -> AppResult<Option<QuotationRow>>;
+    /// Writes every header column. Issued rows are protected by triggers.
+    fn save_quotation(&self, q: &QuotationRow) -> AppResult<()>;
+    /// Deletes a DRAFT quotation with its lines.
+    fn delete_draft(&self, id: i64) -> AppResult<()>;
+    /// A given revision of a number (issuing a revision marks the one before it).
+    fn quotation_at_revision(&self, number: &str, revision: i64)
+    -> AppResult<Option<QuotationRow>>;
+    /// The highest revision stored for a number.
+    fn max_revision(&self, number: &str) -> AppResult<i64>;
+    /// Latest revision of each number only.
+    fn search(&self, q: &QuotationSearch) -> AppResult<Vec<QuotationRow>>;
+    /// Replaces the lines of a DRAFT quotation.
+    fn replace_lines(&self, quotation_id: i64, lines: &[PricedLine]) -> AppResult<()>;
+    fn lines(&self, quotation_id: i64) -> AppResult<Vec<StoredLine>>;
+    fn set_converted_qty(&self, line_id: i64, converted_qty: i64) -> AppResult<()>;
+    /// Invoice ids this quotation was converted to, oldest first.
+    fn invoice_ids(&self, quotation_id: i64) -> AppResult<Vec<i64>>;
+    /// Records that `qty` of a line is on an invoice DRAFT (F08-FR-004).
+    fn insert_link(
+        &self,
+        quotation_id: i64,
+        line_id: i64,
+        invoice_id: i64,
+        qty: i64,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()>;
+    /// Undoes the links of an invoice draft that is being discarded: the converted
+    /// quantities go back and the links are removed. A posted invoice is never passed.
+    fn release_invoice_links(&self, invoice_id: i64) -> AppResult<Vec<i64>>;
+}
+
+/// An insurance claim bill header (`insurance_bills`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InsuranceBillRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub revision: i64,
+    /// `DRAFT`, `ISSUED` or `CANCELLED`.
+    pub status: String,
+    pub business_date: String,
+    pub customer_id: Option<i64>,
+    pub claimant_name: Option<String>,
+    pub claimant_address: Option<String>,
+    pub claimant_phone: Option<String>,
+    pub insurer_name: Option<String>,
+    pub policy_no: Option<String>,
+    pub claim_no: Option<String>,
+    pub vehicle_no: Option<String>,
+    pub vehicle_model: Option<String>,
+    pub salesperson_user_id: i64,
+    pub gross: i64,
+    pub discount: i64,
+    pub net_total: i64,
+    pub notes: Option<String>,
+    pub superseded_by: Option<i64>,
+    pub cancel_reason: Option<String>,
+    pub cancelled_at: Option<String>,
+    pub cancelled_by: Option<i64>,
+    pub issued_at: Option<String>,
+    pub issued_by: Option<i64>,
+    pub printed_count: i64,
+    pub created_at: String,
+    pub created_by: i64,
+    pub updated_at: Option<String>,
+    pub updated_by: Option<i64>,
+    pub row_version: i64,
+}
+
+/// Filters of `insurance_bill_search`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InsuranceSearch {
+    pub query: Option<String>,
+    pub insurer_name: Option<String>,
+    pub customer_id: Option<i64>,
+    pub salesperson_user_id: Option<i64>,
+    pub status: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub limit: i64,
+}
+
+/// Insurance claim bills and their invoice links (F09 §4).
+pub trait InsuranceRepo {
+    fn insert_bill(&self, b: &InsuranceBillRow) -> AppResult<i64>;
+    fn bill(&self, id: i64) -> AppResult<Option<InsuranceBillRow>>;
+    /// Writes every header column. Issued rows are protected by triggers.
+    fn save_bill(&self, b: &InsuranceBillRow) -> AppResult<()>;
+    fn bill_at_revision(&self, number: &str, revision: i64) -> AppResult<Option<InsuranceBillRow>>;
+    fn max_revision(&self, number: &str) -> AppResult<i64>;
+    /// Latest revision of each number only.
+    fn search(&self, q: &InsuranceSearch) -> AppResult<Vec<InsuranceBillRow>>;
+    fn replace_lines(&self, bill_id: i64, lines: &[PricedLine]) -> AppResult<()>;
+    fn lines(&self, bill_id: i64) -> AppResult<Vec<StoredLine>>;
+    fn invoice_ids(&self, bill_id: i64) -> AppResult<Vec<i64>>;
+    fn insert_link(&self, bill_id: i64, invoice_id: i64, at: &str, by: i64) -> AppResult<()>;
 }

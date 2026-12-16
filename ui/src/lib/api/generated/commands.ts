@@ -121,6 +121,14 @@ import type { GrnSaveDraftRequest } from './GrnSaveDraftRequest';
 import type { GrnSearchRequest } from './GrnSearchRequest';
 import type { GrnSearchResponse } from './GrnSearchResponse';
 import type { GrnValidateResponse } from './GrnValidateResponse';
+import type { InsuranceBillCancelRequest } from './InsuranceBillCancelRequest';
+import type { InsuranceBillCreateRequest } from './InsuranceBillCreateRequest';
+import type { InsuranceBillDetail } from './InsuranceBillDetail';
+import type { InsuranceBillFromInvoiceRequest } from './InsuranceBillFromInvoiceRequest';
+import type { InsuranceBillIdRequest } from './InsuranceBillIdRequest';
+import type { InsuranceBillSearchRequest } from './InsuranceBillSearchRequest';
+import type { InsuranceBillSearchResponse } from './InsuranceBillSearchResponse';
+import type { InsuranceBillUpdateRequest } from './InsuranceBillUpdateRequest';
 import type { Item } from './Item';
 import type { ItemCard } from './ItemCard';
 import type { ItemCreateRequest } from './ItemCreateRequest';
@@ -193,6 +201,20 @@ import type { PurchaseReturnNewDraftRequest } from './PurchaseReturnNewDraftRequ
 import type { PurchaseReturnPostRequest } from './PurchaseReturnPostRequest';
 import type { PurchaseReturnPostResponse } from './PurchaseReturnPostResponse';
 import type { PurchaseReturnSaveDraftRequest } from './PurchaseReturnSaveDraftRequest';
+import type { QuotationCancelRequest } from './QuotationCancelRequest';
+import type { QuotationConvertRequest } from './QuotationConvertRequest';
+import type { QuotationConvertResponse } from './QuotationConvertResponse';
+import type { QuotationDetail } from './QuotationDetail';
+import type { QuotationDiscardResponse } from './QuotationDiscardResponse';
+import type { QuotationDuplicateRequest } from './QuotationDuplicateRequest';
+import type { QuotationGetRequest } from './QuotationGetRequest';
+import type { QuotationIdRequest } from './QuotationIdRequest';
+import type { QuotationListRequest } from './QuotationListRequest';
+import type { QuotationListResponse } from './QuotationListResponse';
+import type { QuotationNewDraftRequest } from './QuotationNewDraftRequest';
+import type { QuotationSaveRequest } from './QuotationSaveRequest';
+import type { QuotationValidateRequest } from './QuotationValidateRequest';
+import type { QuotationValidateResponse } from './QuotationValidateResponse';
 import type { ReceiptDetail } from './ReceiptDetail';
 import type { ReceiptIdRequest } from './ReceiptIdRequest';
 import type { ReceiptPostResponse } from './ReceiptPostResponse';
@@ -448,6 +470,27 @@ export interface Commands {
   sales_invoice_void: { req: SalesVoidRequest; res: SalesInvoiceDetail; access: 'SESSION' };
   sales_invoice_print: { req: SalesInvoiceIdRequest; res: DocumentTextResponse; access: 'SESSION' };
   sales_day_summary: { req: SalesDaySummaryRequest; res: SalesDaySummaryResponse; access: 'SESSION' };
+  quotation_new_draft: { req: QuotationNewDraftRequest; res: QuotationDetail; access: 'SESSION' };
+  quotation_validate: { req: QuotationValidateRequest; res: QuotationValidateResponse; access: 'SESSION' };
+  quotation_save: { req: QuotationSaveRequest; res: QuotationDetail; access: 'SESSION' };
+  quotation_list: { req: QuotationListRequest; res: QuotationListResponse; access: 'SESSION' };
+  quotation_get: { req: QuotationGetRequest; res: QuotationDetail; access: 'SESSION' };
+  quotation_issue: { req: QuotationIdRequest; res: QuotationDetail; access: 'SESSION' };
+  quotation_revise: { req: QuotationIdRequest; res: QuotationDetail; access: 'SESSION' };
+  quotation_cancel: { req: QuotationCancelRequest; res: QuotationDetail; access: 'SESSION' };
+  quotation_duplicate: { req: QuotationDuplicateRequest; res: QuotationDetail; access: 'SESSION' };
+  quotation_discard_draft: { req: QuotationIdRequest; res: QuotationDiscardResponse; access: 'SESSION' };
+  quotation_convert_to_invoice: { req: QuotationConvertRequest; res: QuotationConvertResponse; access: 'SESSION' };
+  quotation_print: { req: QuotationIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  insurance_bill_create: { req: InsuranceBillCreateRequest; res: InsuranceBillDetail; access: 'SESSION' };
+  insurance_bill_update: { req: InsuranceBillUpdateRequest; res: InsuranceBillDetail; access: 'SESSION' };
+  insurance_bill_issue: { req: InsuranceBillIdRequest; res: InsuranceBillDetail; access: 'SESSION' };
+  insurance_bill_revise: { req: InsuranceBillIdRequest; res: InsuranceBillDetail; access: 'SESSION' };
+  insurance_bill_cancel: { req: InsuranceBillCancelRequest; res: InsuranceBillDetail; access: 'SESSION' };
+  insurance_bill_get: { req: InsuranceBillIdRequest; res: InsuranceBillDetail; access: 'SESSION' };
+  insurance_bill_search: { req: InsuranceBillSearchRequest; res: InsuranceBillSearchResponse; access: 'SESSION' };
+  insurance_bill_print: { req: InsuranceBillIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  insurance_bill_from_invoice: { req: InsuranceBillFromInvoiceRequest; res: InsuranceBillDetail; access: 'SESSION' };
   supplier_payables_get: { req: SupplierIdRequest; res: SupplierPayablesResponse; access: 'SESSION' };
   purchase_return_from_grn: { req: PurchaseReturnFromGrnRequest; res: PurchaseReturnDetail; access: 'SESSION' };
   purchase_return_new_draft: { req: PurchaseReturnNewDraftRequest; res: PurchaseReturnDetail; access: 'SESSION' };
@@ -676,6 +719,27 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   sales_invoice_void: 'SESSION',
   sales_invoice_print: 'SESSION',
   sales_day_summary: 'SESSION',
+  quotation_new_draft: 'SESSION',
+  quotation_validate: 'SESSION',
+  quotation_save: 'SESSION',
+  quotation_list: 'SESSION',
+  quotation_get: 'SESSION',
+  quotation_issue: 'SESSION',
+  quotation_revise: 'SESSION',
+  quotation_cancel: 'SESSION',
+  quotation_duplicate: 'SESSION',
+  quotation_discard_draft: 'SESSION',
+  quotation_convert_to_invoice: 'SESSION',
+  quotation_print: 'SESSION',
+  insurance_bill_create: 'SESSION',
+  insurance_bill_update: 'SESSION',
+  insurance_bill_issue: 'SESSION',
+  insurance_bill_revise: 'SESSION',
+  insurance_bill_cancel: 'SESSION',
+  insurance_bill_get: 'SESSION',
+  insurance_bill_search: 'SESSION',
+  insurance_bill_print: 'SESSION',
+  insurance_bill_from_invoice: 'SESSION',
   supplier_payables_get: 'SESSION',
   purchase_return_from_grn: 'SESSION',
   purchase_return_new_draft: 'SESSION',

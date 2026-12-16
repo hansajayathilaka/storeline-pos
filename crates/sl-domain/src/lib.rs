@@ -28,6 +28,7 @@ pub mod price_code;
 pub mod pricing;
 pub mod purchasing;
 pub mod qty;
+pub mod quotations;
 pub mod receivables;
 pub mod reports;
 pub mod returns;

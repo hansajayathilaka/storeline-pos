@@ -88,3 +88,7 @@ Report queries live in `sl-infra-sqlite` behind the `ReportRepo` port (`Tx::repo
 - F18-AC-002 Reorder: an item with on hand 3 and reorder level 5 is listed; with on hand 6 it is not.
 - F18-AC-003 Every report exports to XLSX with the same totals as on screen.
 - F18-AC-004 A cashier without `items.view_cost` sees no cost or profit columns.
+
+## 9. Status (slice 6)
+No new F18 report in slice 6. The F08 quotation list (`quotation_list`) and the F09 bill search (`insurance_bill_search`) are the filtered lists those documents need (F08-FR-006, F09-FR-006); a quotation report and a claim bill report in this catalogue are not built yet.
+
