@@ -571,6 +571,20 @@ impl StockDocRepo for SqlTx<'_> {
         ))
     }
 
+    fn counts(&self, status: Option<&str>, limit: i64) -> AppResult<Vec<CountRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "SELECT {COUNT_COLS} FROM stock_counts
+                 WHERE (?1 IS NULL OR status = ?1) ORDER BY id DESC LIMIT ?2"
+            ))
+            .app()?;
+        stmt.query_map(params![status, limit], count_of)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()
+    }
+
     fn save_count(&self, c: &CountRow) -> AppResult<()> {
         let n = self
             .conn

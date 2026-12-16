@@ -410,7 +410,18 @@ export interface LabelTemplate {
   columns: number;
   barcode: boolean;
   is_default: boolean;
+  /** The stored layout (F14 §6), as the template editor shows it. */
+  layout: Record<string, unknown>;
+  /** Bumped when the name or the layout changes (F19-FR-007). */
+  version: number;
 }
+
+/** Where a label sheet's lines come from (F14-FR-001). */
+export type LabelSource =
+  | { kind: 'GRN'; id: number }
+  | { kind: 'STOCK_COUNT'; id: number }
+  | { kind: 'PRICE_CHANGE'; from: string; to: string }
+  | { kind: 'ITEM'; id: number; qty: number };
 
 /**
  * One label line of a sheet. The price and barcode codes are not sent by the backend (its renderer
@@ -437,9 +448,9 @@ export interface LabelRender {
 
 export interface LabelSheetPreview {
   template: LabelTemplate;
-  grn_id: number;
-  grn_no: string;
-  supplier_name: string;
+  source: LabelSource;
+  /** The source as people name it: a GRN number and supplier, a count number, a period, an item code. */
+  source_label: string;
   start_position: number;
   columns: number;
   labels: LabelItem[];
@@ -447,14 +458,14 @@ export interface LabelSheetPreview {
   render?: LabelRender | null;
 }
 
-export interface LabelsPreviewRequest {
-  grn_id: number;
+export interface LabelsSheetRequest {
+  source: LabelSource;
   template_id?: number;
   start_position?: number;
 }
 
-export interface LabelsPrintRequest {
-  grn_id: number;
+export interface LabelsSheetPrintRequest {
+  source: LabelSource;
   template_id: number;
   start_position: number;
 }
@@ -463,6 +474,28 @@ export interface LabelsPrintResult {
   job_id: number;
   printed_labels: number;
   printed_at: Iso;
+}
+
+/** Create (`id` null) or update a template (F19-FR-007). The layout is checked by the backend. */
+export interface LabelTemplateSaveRequest {
+  id: number | null;
+  name: string;
+  kind: LabelTemplateKind;
+  layout: Record<string, unknown>;
+  is_default: boolean;
+}
+
+/** A coded amount read back in rupees (F14-FR-008). */
+export interface LabelDecodeResult {
+  amount: number;
+  text: string;
+}
+
+/** A posted stock count that can make a label job (F14-FR-001). */
+export interface LabelCountOption {
+  id: number;
+  number: string;
+  business_date: string;
 }
 
 // ── F19 printers and templates ────────────────────────────────────────────────

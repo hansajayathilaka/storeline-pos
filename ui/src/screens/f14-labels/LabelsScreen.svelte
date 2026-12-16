@@ -1,17 +1,30 @@
 ﻿<script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { api } from '../../lib/api/client';
   import { formatMoney } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
+  import { session } from '../../lib/session/session.svelte';
   import Barcode from '../../lib/components/Barcode.svelte';
+  import DateInput from '../../lib/components/DateInput.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
+  import LookupField, { type LookupOption } from '../../lib/components/LookupField.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { toasts } from '../../lib/shell/toasts.svelte';
+  import LabelDecodeDialog from './LabelDecodeDialog.svelte';
+  import LabelTemplateDialog from './LabelTemplateDialog.svelte';
   import { labelKeys } from './labels.keys';
-  import { LabelsState } from './labels.state.svelte';
+  import { LabelsState, type LabelSourceKind } from './labels.state.svelte';
 
   let { tab }: ScreenProps = $props();
   const vm = new LabelsState(untrack(() => tab.state));
+
+  /** Decoding is for the Owner and a Manager (F14-FR-008); the server checks it again. */
+  const canDecode = $derived(session.roleCode === 'OWNER' || session.roleCode === 'MANAGER');
+  const canEditTemplates = $derived(session.can('settings.edit'));
+
+  let decodeOpen = $state(false);
+  let templatesOpen = $state(false);
 
   onMount(() => {
     void vm.init();
@@ -23,6 +36,12 @@
       labelKeys({
         refresh: () => void vm.refresh(),
         print: () => void print(),
+        decode: () => {
+          if (canDecode) decodeOpen = true;
+        },
+        templates: () => {
+          if (canEditTemplates) templatesOpen = true;
+        },
       }),
     ),
   );
@@ -36,6 +55,28 @@
       );
     }
   }
+
+  /** The item lookup: the same search as the GRN and invoice screens. */
+  async function searchItems(query: string): Promise<LookupOption[]> {
+    const hits = await api.items.search({ query, limit: 20 });
+    return hits.map((h) => ({
+      id: h.id,
+      code: h.code,
+      description: h.description,
+      meta: h.make,
+      price: h.selling_price,
+    }));
+  }
+
+  const kinds: LabelSourceKind[] = ['GRN', 'STOCK_COUNT', 'PRICE_CHANGE', 'ITEM'];
+  const kindLabel = (k: LabelSourceKind): string =>
+    k === 'GRN'
+      ? t('labels.src.grn')
+      : k === 'STOCK_COUNT'
+        ? t('labels.src.count')
+        : k === 'PRICE_CHANGE'
+          ? t('labels.src.prices')
+          : t('labels.src.item');
 
   const template = $derived(
     vm.templates.find((tpl) => tpl.id === vm.templateId) ?? vm.preview?.template ?? null,
@@ -57,6 +98,16 @@
       <p class="muted">{t('labels.subtitle')}</p>
     </div>
     <div class="tools">
+      {#if canEditTemplates}
+        <button class="btn" onclick={() => (templatesOpen = true)}>
+          {t('labels.templates')} <kbd>F7</kbd>
+        </button>
+      {/if}
+      {#if canDecode}
+        <button class="btn" onclick={() => (decodeOpen = true)}>
+          {t('labels.decode')} <kbd>F6</kbd>
+        </button>
+      {/if}
       <button class="btn" onclick={() => void vm.refresh()}>
         {t('common.refresh')} <kbd>F5</kbd>
       </button>
@@ -71,19 +122,87 @@
   </header>
 
   <div class="filters">
-    <label class="grow">
-      <span class="th">{t('labels.grn')}</span>
+    <label>
+      <span class="th">{t('labels.source')}</span>
       <select
         class="input"
-        aria-label={t('labels.grn')}
-        value={vm.grnId ?? ''}
-        onchange={(e) => void vm.selectGrn(Number((e.currentTarget as HTMLSelectElement).value))}
+        aria-label={t('labels.source')}
+        value={vm.sourceKind}
+        onchange={(e) =>
+          void vm.setSourceKind((e.currentTarget as HTMLSelectElement).value as LabelSourceKind)}
       >
-        {#each vm.grns as grn (grn.id)}
-          <option value={grn.id}>{grn.number} · {grn.supplier_name}</option>
+        {#each kinds as k (k)}
+          <option value={k}>{kindLabel(k)}</option>
         {/each}
       </select>
     </label>
+
+    {#if vm.sourceKind === 'GRN'}
+      <label class="grow">
+        <span class="th">{t('labels.grn')}</span>
+        <select
+          class="input"
+          aria-label={t('labels.grn')}
+          value={vm.grnId ?? ''}
+          onchange={(e) => void vm.selectGrn(Number((e.currentTarget as HTMLSelectElement).value))}
+        >
+          {#each vm.grns as grn (grn.id)}
+            <option value={grn.id}>{grn.number} · {grn.supplier_name}</option>
+          {/each}
+        </select>
+      </label>
+    {:else if vm.sourceKind === 'STOCK_COUNT'}
+      <label class="grow">
+        <span class="th">{t('labels.countSource')}</span>
+        <select
+          class="input"
+          aria-label={t('labels.countSource')}
+          value={vm.countId ?? ''}
+          onchange={(e) =>
+            void vm.selectCount(Number((e.currentTarget as HTMLSelectElement).value))}
+        >
+          {#each vm.counts as count (count.id)}
+            <option value={count.id}>{count.number} · {count.business_date}</option>
+          {/each}
+        </select>
+      </label>
+    {:else if vm.sourceKind === 'PRICE_CHANGE'}
+      <div class="period">
+        <DateInput
+          label={t('labels.from')}
+          value={vm.periodFrom}
+          businessDate={vm.periodTo}
+          onchange={(v) => void vm.setPeriod(v, vm.periodTo)}
+        />
+        <DateInput
+          label={t('labels.to')}
+          value={vm.periodTo}
+          businessDate={vm.periodTo}
+          onchange={(v) => void vm.setPeriod(vm.periodFrom, v)}
+        />
+      </div>
+    {:else}
+      <div class="grow item">
+        <LookupField
+          label={t('labels.item')}
+          placeholder={vm.itemLabel || t('labels.itemPlaceholder')}
+          search={searchItems}
+          onpick={(o) => void vm.pickItem(o.id, o.code)}
+        />
+      </div>
+      <label class="narrow">
+        <span class="th">{t('labels.qty')}</span>
+        <input
+          class="input mono"
+          type="number"
+          min="1"
+          aria-label={t('labels.qty')}
+          value={vm.itemQty}
+          onchange={(e) => void vm.setItemQty(Number((e.currentTarget as HTMLInputElement).value))}
+        />
+      </label>
+    {/if}
+
     <label>
       <span class="th">{t('labels.template')}</span>
       <select
@@ -117,7 +236,7 @@
     <div class="summary">
       <span class="th">{t('labels.sheet')}</span>
       <span class="muted">
-        {vm.preview.grn_no} · {vm.preview.supplier_name} · {template.name} ·
+        {vm.preview.source_label} · {template.name} ·
         {t('labels.count', { count: labelCount })}
         {#if vm.startPosition > 0}
           · {t('labels.offset', { position: vm.startPosition })}
@@ -174,8 +293,23 @@
     <kbd>F5</kbd>
     {t('legend.refresh')} · <kbd>F8</kbd>
     {t('legend.printLabels')}
+    {#if canDecode}· <kbd>F6</kbd> {t('labels.decodeKey')}{/if}
+    {#if canEditTemplates}· <kbd>F7</kbd> {t('labels.templatesKey')}{/if}
   </p>
 </section>
+
+{#if decodeOpen}
+  <LabelDecodeDialog onclose={() => (decodeOpen = false)} />
+{/if}
+
+{#if templatesOpen}
+  <LabelTemplateDialog
+    templates={vm.templates}
+    initialId={vm.templateId}
+    onsaved={() => void vm.reloadTemplates()}
+    onclose={() => (templatesOpen = false)}
+  />
+{/if}
 
 <style>
   .page {
@@ -197,6 +331,8 @@
   }
   .tools {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--sp-2);
   }
   .filters {
@@ -216,6 +352,14 @@
   }
   .filters label.narrow {
     flex: 0 0 100px;
+  }
+  .period {
+    display: flex;
+    flex: 2 1 320px;
+    gap: var(--sp-2);
+  }
+  .item {
+    flex: 2 1 260px;
   }
   .summary {
     display: flex;

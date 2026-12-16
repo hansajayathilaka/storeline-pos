@@ -166,6 +166,7 @@ macro_rules! for_each_command {
             (stock_count_variance, StockCountIdRequest, StockCountVariance, Session),
             (stock_count_post, StockCountPostRequest, StockCountPostResponse, Session),
             (stock_count_cancel, StockCountIdRequest, StockCountDetail, Session),
+            (stock_count_list, StockCountListRequest, StockCountListResponse, Session),
             // F05 — stock adjustments (F05-FR-030/031)
             (stock_adjustment_create, StockAdjustmentCreateRequest, StockAdjustment, Session),
             (stock_adjustment_update, StockAdjustmentUpdateRequest, StockAdjustment, Session),
@@ -288,10 +289,13 @@ macro_rules! for_each_command {
             // F14 — price tags and labels
             (labels_job_from_items, LabelsJobFromItemsRequest, LabelJob, Session),
             (labels_job_from_grn, LabelsJobFromGrnRequest, LabelJob, Session),
+            (labels_job_from_count, LabelsJobFromCountRequest, LabelJob, Session),
+            (labels_job_from_price_change, LabelsJobFromPriceChangeRequest, LabelJob, Session),
             (labels_preview, LabelsPreviewRequest, LabelPreviewResponse, Session),
             (labels_print, LabelsPrintRequest, LabelPrintResponse, Session),
             (labels_reprint, LabelsReprintRequest, LabelPrintResponse, Session),
             (label_templates_list, Empty, LabelTemplatesResponse, Session),
+            (label_templates_create, LabelTemplateCreateRequest, LabelTemplate, Session),
             (label_templates_update, LabelTemplateUpdateRequest, LabelTemplate, Session),
             (labels_decode, LabelsDecodeRequest, LabelsDecodeResponse, Session),
             // F16 — general ledger: chart, posting map, bank and cash accounts

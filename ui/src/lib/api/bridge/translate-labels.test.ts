@@ -44,6 +44,8 @@ describe('labelTemplateFromBackend', () => {
       columns: 5,
       barcode: false,
       is_default: true,
+      layout: { positions_per_sheet: 55, tags_across: 5 },
+      version: 1,
     });
   });
 
@@ -179,11 +181,22 @@ describe('renderFromBackend and labelsPrintFromBackend', () => {
 });
 
 describe('previewRequestId', () => {
-  it('is one id per user, GRN and template, within the 64-character limit', () => {
-    expect(previewRequestId(1, 7, 2)).toBe('label-preview-1-7-2');
-    expect(previewRequestId(1, 7, 2)).not.toBe(previewRequestId(2, 7, 2));
-    expect(previewRequestId(1, 7, 2)).not.toBe(previewRequestId(1, 8, 2));
-    expect(previewRequestId(123456, 987654321, 99).length).toBeLessThanOrEqual(64);
+  it('is one id per user, source and template, within the 64-character limit', () => {
+    const grn = { kind: 'GRN', id: 7 } as const;
+    expect(previewRequestId(1, grn, 2)).toBe('label-preview-1-grn-7-2');
+    expect(previewRequestId(1, grn, 2)).not.toBe(previewRequestId(2, grn, 2));
+    expect(previewRequestId(1, grn, 2)).not.toBe(previewRequestId(1, { kind: 'GRN', id: 8 }, 2));
+    expect(previewRequestId(1, { kind: 'STOCK_COUNT', id: 7 }, 2)).not.toBe(
+      previewRequestId(1, grn, 2),
+    );
+    expect(
+      previewRequestId(1, { kind: 'PRICE_CHANGE', from: '2026-12-01', to: '2026-12-31' }, 2),
+    ).not.toBe(
+      previewRequestId(1, { kind: 'PRICE_CHANGE', from: '2026-12-01', to: '2026-12-30' }, 2),
+    );
+    expect(
+      previewRequestId(123456, { kind: 'ITEM', id: 987654321, qty: 3 }, 99).length,
+    ).toBeLessThanOrEqual(64);
   });
 });
 

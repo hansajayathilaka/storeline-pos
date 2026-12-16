@@ -181,12 +181,15 @@ import type { LabelJob } from './LabelJob';
 import type { LabelPreviewResponse } from './LabelPreviewResponse';
 import type { LabelPrintResponse } from './LabelPrintResponse';
 import type { LabelTemplate } from './LabelTemplate';
+import type { LabelTemplateCreateRequest } from './LabelTemplateCreateRequest';
 import type { LabelTemplateUpdateRequest } from './LabelTemplateUpdateRequest';
 import type { LabelTemplatesResponse } from './LabelTemplatesResponse';
 import type { LabelsDecodeRequest } from './LabelsDecodeRequest';
 import type { LabelsDecodeResponse } from './LabelsDecodeResponse';
+import type { LabelsJobFromCountRequest } from './LabelsJobFromCountRequest';
 import type { LabelsJobFromGrnRequest } from './LabelsJobFromGrnRequest';
 import type { LabelsJobFromItemsRequest } from './LabelsJobFromItemsRequest';
+import type { LabelsJobFromPriceChangeRequest } from './LabelsJobFromPriceChangeRequest';
 import type { LabelsPreviewRequest } from './LabelsPreviewRequest';
 import type { LabelsPrintRequest } from './LabelsPrintRequest';
 import type { LabelsReprintRequest } from './LabelsReprintRequest';
@@ -323,6 +326,8 @@ import type { StockCountAddLinesRequest } from './StockCountAddLinesRequest';
 import type { StockCountCreateRequest } from './StockCountCreateRequest';
 import type { StockCountDetail } from './StockCountDetail';
 import type { StockCountIdRequest } from './StockCountIdRequest';
+import type { StockCountListRequest } from './StockCountListRequest';
+import type { StockCountListResponse } from './StockCountListResponse';
 import type { StockCountPostRequest } from './StockCountPostRequest';
 import type { StockCountPostResponse } from './StockCountPostResponse';
 import type { StockCountScanRequest } from './StockCountScanRequest';
@@ -497,6 +502,7 @@ export interface Commands {
   stock_count_variance: { req: StockCountIdRequest; res: StockCountVariance; access: 'SESSION' };
   stock_count_post: { req: StockCountPostRequest; res: StockCountPostResponse; access: 'SESSION' };
   stock_count_cancel: { req: StockCountIdRequest; res: StockCountDetail; access: 'SESSION' };
+  stock_count_list: { req: StockCountListRequest; res: StockCountListResponse; access: 'SESSION' };
   stock_adjustment_create: { req: StockAdjustmentCreateRequest; res: StockAdjustment; access: 'SESSION' };
   stock_adjustment_update: { req: StockAdjustmentUpdateRequest; res: StockAdjustment; access: 'SESSION' };
   stock_adjustment_get: { req: StockAdjustmentIdRequest; res: StockAdjustment; access: 'SESSION' };
@@ -609,10 +615,13 @@ export interface Commands {
   document_printer_map_set: { req: DocumentPrinterMapSetRequest; res: DocumentPrinterMapResponse; access: 'SESSION' };
   labels_job_from_items: { req: LabelsJobFromItemsRequest; res: LabelJob; access: 'SESSION' };
   labels_job_from_grn: { req: LabelsJobFromGrnRequest; res: LabelJob; access: 'SESSION' };
+  labels_job_from_count: { req: LabelsJobFromCountRequest; res: LabelJob; access: 'SESSION' };
+  labels_job_from_price_change: { req: LabelsJobFromPriceChangeRequest; res: LabelJob; access: 'SESSION' };
   labels_preview: { req: LabelsPreviewRequest; res: LabelPreviewResponse; access: 'SESSION' };
   labels_print: { req: LabelsPrintRequest; res: LabelPrintResponse; access: 'SESSION' };
   labels_reprint: { req: LabelsReprintRequest; res: LabelPrintResponse; access: 'SESSION' };
   label_templates_list: { req: Empty; res: LabelTemplatesResponse; access: 'SESSION' };
+  label_templates_create: { req: LabelTemplateCreateRequest; res: LabelTemplate; access: 'SESSION' };
   label_templates_update: { req: LabelTemplateUpdateRequest; res: LabelTemplate; access: 'SESSION' };
   labels_decode: { req: LabelsDecodeRequest; res: LabelsDecodeResponse; access: 'SESSION' };
   gl_accounts_list: { req: GlAccountsListRequest; res: GlAccountsListResponse; access: 'SESSION' };
@@ -774,6 +783,7 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   stock_count_variance: 'SESSION',
   stock_count_post: 'SESSION',
   stock_count_cancel: 'SESSION',
+  stock_count_list: 'SESSION',
   stock_adjustment_create: 'SESSION',
   stock_adjustment_update: 'SESSION',
   stock_adjustment_get: 'SESSION',
@@ -886,10 +896,13 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   document_printer_map_set: 'SESSION',
   labels_job_from_items: 'SESSION',
   labels_job_from_grn: 'SESSION',
+  labels_job_from_count: 'SESSION',
+  labels_job_from_price_change: 'SESSION',
   labels_preview: 'SESSION',
   labels_print: 'SESSION',
   labels_reprint: 'SESSION',
   label_templates_list: 'SESSION',
+  label_templates_create: 'SESSION',
   label_templates_update: 'SESSION',
   labels_decode: 'SESSION',
   gl_accounts_list: 'SESSION',

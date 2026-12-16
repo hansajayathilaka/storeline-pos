@@ -192,11 +192,14 @@ export function createClient(t: CommandTransport) {
     },
     label: {
       templatesList: bind(t, 'label_templates_list'),
+      templatesCreate: bind(t, 'label_templates_create'),
       templatesUpdate: bind(t, 'label_templates_update'),
     },
     labels: {
       jobFromItems: bind(t, 'labels_job_from_items'),
       jobFromGrn: bind(t, 'labels_job_from_grn'),
+      jobFromCount: bind(t, 'labels_job_from_count'),
+      jobFromPriceChange: bind(t, 'labels_job_from_price_change'),
       preview: bind(t, 'labels_preview'),
       print: bind(t, 'labels_print'),
       reprint: bind(t, 'labels_reprint'),
@@ -342,6 +345,7 @@ export function createClient(t: CommandTransport) {
       countVariance: bind(t, 'stock_count_variance'),
       countPost: bind(t, 'stock_count_post'),
       countCancel: bind(t, 'stock_count_cancel'),
+      countList: bind(t, 'stock_count_list'),
       adjustmentCreate: bind(t, 'stock_adjustment_create'),
       adjustmentUpdate: bind(t, 'stock_adjustment_update'),
       adjustmentGet: bind(t, 'stock_adjustment_get'),

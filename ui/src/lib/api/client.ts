@@ -199,9 +199,14 @@ export function createApi(tr: Transport) {
     },
     labels: {
       templates: () => invoke(tr, 'label_templates_list', none),
-      preview: (req: CommandMap['labels_preview_from_grn']['req']) =>
-        invoke(tr, 'labels_preview_from_grn', req),
-      print: (req: CommandMap['labels_print']['req']) => invoke(tr, 'labels_print', req),
+      saveTemplate: (req: CommandMap['label_template_save']['req']) =>
+        invoke(tr, 'label_template_save', req),
+      preview: (req: CommandMap['labels_sheet_preview']['req']) =>
+        invoke(tr, 'labels_sheet_preview', req),
+      print: (req: CommandMap['labels_sheet_print']['req']) =>
+        invoke(tr, 'labels_sheet_print', req),
+      decode: (req: CommandMap['labels_decode']['req']) => invoke(tr, 'labels_decode', req),
+      countsPosted: () => invoke(tr, 'label_counts_posted', none),
     },
     printers: {
       setup: () => invoke(tr, 'printers_setup', none),

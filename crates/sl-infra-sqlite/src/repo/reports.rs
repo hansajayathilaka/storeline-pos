@@ -653,7 +653,7 @@ impl ReportRepo for SqlTx<'_> {
                 )
                 SELECT g.grn_id, g.grn_no, g.business_date, it.code, it.description,
                     g.prev_cost, g.unit_cost, g.previous_selling_price, g.selling_price,
-                    g.update_price
+                    g.update_price, g.item_id
                 FROM g
                 JOIN items it ON it.id = g.item_id
                 WHERE (?1 IS NULL OR g.business_date >= ?1)
@@ -677,6 +677,7 @@ impl ReportRepo for SqlTx<'_> {
                     previous_selling_price: r.get(7)?,
                     selling_price: r.get(8)?,
                     selling_updated: r.get::<_, i64>(9)? == 1,
+                    item_id: r.get(10)?,
                 })
             })
             .app()?
@@ -697,7 +698,8 @@ impl ReportRepo for SqlTx<'_> {
                     MAX(CASE WHEN h.field = 'SELLING_PRICE' THEN h.old_value END),
                     MAX(CASE WHEN h.field = 'SELLING_PRICE' THEN h.new_value END),
                     MAX(CASE WHEN h.field = 'LAST_COST' THEN h.old_value END),
-                    MAX(CASE WHEN h.field = 'LAST_COST' THEN h.new_value END)
+                    MAX(CASE WHEN h.field = 'LAST_COST' THEN h.new_value END),
+                    h.item_id
                  FROM item_price_history h
                  JOIN items it ON it.id = h.item_id
                  WHERE h.source = 'MANUAL' AND h.field IN ('SELLING_PRICE', 'LAST_COST')
@@ -717,6 +719,7 @@ impl ReportRepo for SqlTx<'_> {
                     new_selling_price: r.get(4)?,
                     old_cost: r.get(5)?,
                     new_cost: r.get(6)?,
+                    item_id: r.get(7)?,
                 })
             })
             .app()?

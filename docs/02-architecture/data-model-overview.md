@@ -83,6 +83,7 @@ Ledger rows (`stock_movements`, `ar_entries`, `ap_entries`, `journal_entries`, `
 - Permissions added: `receivables.receipt.reverse`, `receivables.receipt.discount` (Owner, Manager).
 - IC-3 now checks each customer, not only the total. IC-12 is new. Both run in `violations()`, so `assert_integrity` checks them after every posting test.
 - Migration `0036_customer_notes_write_off.sql`: `customer_notes` (one row per CN-/DN- note; `source` MANUAL or WRITE_OFF; links to its `ar_entries` row and journal, set once) and `customer_note_lines` (line amount and GL account, optional `debit_entry_id` for a credit note that settles an invoice). Both are append-only. `ar_entries` and `ar_allocations` are rebuilt to allow the note document types and the `CUSTOMER_NOTE` allocation source. Posting key `CUSTOMER_NOTE.AR` (AR control). Permission `receivables.write_off` (Owner, Manager).
+- Migration `0037_label_template_default.sql`: a partial unique index allows one default label template (`label_templates.is_default`). The repository clears the old default before it sets a new one. No table or column changes: a label template's `version` is bumped in code when its name or layout changes (F14 §9).
 
 ## 7. Implementation status (F19 printing, F14 labels, slice 15)
 

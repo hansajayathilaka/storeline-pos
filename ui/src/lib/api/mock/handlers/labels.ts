@@ -1,10 +1,12 @@
 import type { LabelItem, LabelSheetPreview, LabelTemplate, LabelsPrintResult } from '../../types';
 import { retailRound } from '../rules/rounding';
 import { writeAudit } from './audit';
+import type { DbState } from '../db';
 import { fail, requirePermission, type Ctx, type HandlerTable } from './context';
 
 const PERMISSION = 'labels.print';
 
+/** The prototype's templates. Saved edits change these in memory (F19-FR-007). */
 const TEMPLATES: LabelTemplate[] = [
   {
     id: 1,
@@ -14,6 +16,8 @@ const TEMPLATES: LabelTemplate[] = [
     columns: 5,
     barcode: false,
     is_default: true,
+    layout: { tags_across: 5, positions_per_sheet: 55, lines_per_tag: 4 },
+    version: 1,
   },
   {
     id: 2,
@@ -23,6 +27,8 @@ const TEMPLATES: LabelTemplate[] = [
     columns: 3,
     barcode: true,
     is_default: false,
+    layout: { rows: 8, columns: 3, barcode: true },
+    version: 1,
   },
   {
     id: 3,
@@ -32,6 +38,8 @@ const TEMPLATES: LabelTemplate[] = [
     columns: 1,
     barcode: true,
     is_default: false,
+    layout: { width_chars: 42, barcode: true },
+    version: 1,
   },
 ];
 
@@ -66,47 +74,53 @@ function barcodeFor(itemId: number, barcodes: string[]): string {
   return String(2_000_000_000_000 + itemId).slice(0, 13);
 }
 
+/** The prototype makes sheets from GRNs and single items only; other sources need the backend. */
+function unsupported(kind: string): never {
+  fail('VALIDATION', `${kind} labels are made by the backend only.`);
+}
+
 export const labelHandlers: HandlerTable = {
   label_templates_list(ctx) {
     requirePermission(ctx, PERMISSION);
     return structuredClone(TEMPLATES);
   },
 
-  labels_preview_from_grn(ctx, req) {
+  labels_sheet_preview(ctx, req) {
     requirePermission(ctx, PERMISSION);
-    const grn = ctx.db.grns.find((g) => g.id === req.grn_id);
-    if (!grn) fail('NOT_FOUND', 'That GRN no longer exists.');
-    if (grn.status !== 'POSTED') fail('VALIDATION', 'Only a posted GRN can be labelled.');
+    const source = req.source;
     const template =
       TEMPLATES.find((t) => t.id === req.template_id) ??
       TEMPLATES.find((t) => t.is_default) ??
       TEMPLATES[0]!;
     const seeCost = ctx.permissions.includes('items.view_cost');
     const labels: LabelItem[] = [];
-    for (const line of grn.lines) {
-      const item = ctx.db.items.find((i) => i.id === line.item_id);
-      if (!item) continue;
-      const count = Math.max(1, Math.round(line.label_qty / 1000));
-      for (let n = 0; n < count; n++) {
-        labels.push({
-          item_id: item.id,
-          code: item.code,
-          description: item.description,
-          price: item.selling_price,
-          cost: seeCost ? line.landed_unit_cost : null,
-          barcode: barcodeFor(item.id, item.barcodes),
-          price_code: codedSelling(ctx, item.selling_price),
-          cost_code: seeCost ? codedCost(ctx, line.landed_unit_cost) : null,
-          qty: n + 1,
-        });
+    let sourceLabel = '';
+    if (source.kind === 'GRN') {
+      const grn = ctx.db.grns.find((g) => g.id === source.id);
+      if (!grn) fail('NOT_FOUND', 'That GRN no longer exists.');
+      if (grn.status !== 'POSTED') fail('VALIDATION', 'Only a posted GRN can be labelled.');
+      sourceLabel = `${grn.number} · ${grn.supplier_name}`;
+      for (const line of grn.lines) {
+        const item = ctx.db.items.find((i) => i.id === line.item_id);
+        if (!item) continue;
+        const count = Math.max(1, Math.round(line.label_qty / 1000));
+        labels.push(...mockLabelLines(ctx, item, count, seeCost, line.landed_unit_cost));
       }
+    } else if (source.kind === 'ITEM') {
+      const item = ctx.db.items.find((i) => i.id === source.id);
+      if (!item) fail('NOT_FOUND', 'That item no longer exists.');
+      sourceLabel = item.code;
+      labels.push(
+        ...mockLabelLines(ctx, item, Math.max(1, source.qty), seeCost, item.last_cost ?? 0),
+      );
+    } else {
+      unsupported(source.kind);
     }
-    if (labels.length === 0) fail('VALIDATION', 'This GRN has no items to label.');
+    if (labels.length === 0) fail('VALIDATION', 'Nothing to label.');
     const preview: LabelSheetPreview = {
       template,
-      grn_id: grn.id,
-      grn_no: grn.number,
-      supplier_name: grn.supplier_name,
+      source,
+      source_label: sourceLabel,
       start_position: Math.max(0, req.start_position ?? 0),
       columns: template.columns,
       labels,
@@ -114,13 +128,21 @@ export const labelHandlers: HandlerTable = {
     return structuredClone(preview);
   },
 
-  labels_print(ctx, req) {
+  labels_sheet_print(ctx, req) {
     requirePermission(ctx, PERMISSION);
-    const grn = ctx.db.grns.find((g) => g.id === req.grn_id);
-    if (!grn) fail('NOT_FOUND', 'That GRN no longer exists.');
-    const count = grn.lines.reduce((a, l) => a + Math.max(1, Math.round(l.label_qty / 1000)), 0);
+    const source = req.source;
+    let count = 0;
+    if (source.kind === 'GRN') {
+      const grn = ctx.db.grns.find((g) => g.id === source.id);
+      if (!grn) fail('NOT_FOUND', 'That GRN no longer exists.');
+      count = grn.lines.reduce((a, l) => a + Math.max(1, Math.round(l.label_qty / 1000)), 0);
+    } else if (source.kind === 'ITEM') {
+      count = Math.max(1, source.qty);
+    } else {
+      unsupported(source.kind);
+    }
     jobSeq += 1;
-    writeAudit(ctx, 'PRINT', 'labels', `${grn.number}: ${count} labels`);
+    writeAudit(ctx, 'PRINT', 'labels', `${count} labels`);
     const result: LabelsPrintResult = {
       job_id: jobSeq,
       printed_labels: count,
@@ -128,4 +150,34 @@ export const labelHandlers: HandlerTable = {
     };
     return result;
   },
+
+  // The prototype has no stock counts to label; the picker is empty.
+  label_counts_posted(ctx) {
+    requirePermission(ctx, PERMISSION);
+    return [];
+  },
 };
+
+function mockLabelLines(
+  ctx: Ctx,
+  item: DbState['items'][number],
+  count: number,
+  seeCost: boolean,
+  unitCost: number,
+): LabelItem[] {
+  const out: LabelItem[] = [];
+  for (let n = 0; n < count; n++) {
+    out.push({
+      item_id: item.id,
+      code: item.code,
+      description: item.description,
+      price: item.selling_price,
+      cost: seeCost ? unitCost : null,
+      barcode: barcodeFor(item.id, item.barcodes),
+      price_code: codedSelling(ctx, item.selling_price),
+      cost_code: seeCost ? codedCost(ctx, unitCost) : null,
+      qty: n + 1,
+    });
+  }
+  return out;
+}

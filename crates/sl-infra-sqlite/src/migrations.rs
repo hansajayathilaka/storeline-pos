@@ -67,6 +67,7 @@ migration_set!(
     "0034_year_close.sql",
     "0035_commission_tiers_setoff.sql",
     "0036_customer_notes_write_off.sql",
+    "0037_label_template_default.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

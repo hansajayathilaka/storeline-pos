@@ -18,8 +18,9 @@ use crate::ports::{CountLineRow, CountRow, CountScopeFilter, NewCount, NewCountL
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
     CountLine, CountMode, CountScope, CountStatus, StockCount, StockCountAddLinesRequest,
-    StockCountCreateRequest, StockCountDetail, StockCountIdRequest, StockCountPostRequest,
-    StockCountPostResponse, StockCountScanRequest, StockCountVariance, UncountedMode, VarianceRow,
+    StockCountCreateRequest, StockCountDetail, StockCountIdRequest, StockCountListRequest,
+    StockCountListResponse, StockCountPostRequest, StockCountPostResponse, StockCountScanRequest,
+    StockCountVariance, UncountedMode, VarianceRow,
 };
 use sl_contract::permissions::{
     ITEMS_VIEW_COST, STOCK_ADJUST_APPROVE, STOCK_COUNT, STOCK_OPENING_APPROVE, STOCK_VIEW,
@@ -444,6 +445,37 @@ impl App {
             )?;
             touch_count(tx, count)?;
             detail(tx, count_id, show)
+        })
+    }
+
+    /// Stock counts, newest first (F05; the label source picker, F14). Capped at 200.
+    pub fn stock_count_list(
+        &self,
+        ctx: &Ctx,
+        req: StockCountListRequest,
+    ) -> AppResult<StockCountListResponse> {
+        self.authorize_any(ctx, &[STOCK_COUNT, STOCK_VIEW])?;
+        let limit = req.limit.unwrap_or(50);
+        if !(1..=200).contains(&limit) {
+            return Err(AppError::invalid(
+                "limit",
+                "OUT_OF_RANGE",
+                "The list takes between 1 and 200 counts",
+            ));
+        }
+        let status = req.status.map(|s| match s {
+            CountStatus::Draft => "DRAFT",
+            CountStatus::Counting => "COUNTING",
+            CountStatus::Posted => "POSTED",
+            CountStatus::Cancelled => "CANCELLED",
+        });
+        self.read(|tx| {
+            let mut counts = Vec::new();
+            for row in tx.stock_docs().counts(status, limit)? {
+                let lines = tx.stock_docs().count_lines(row.id)?;
+                counts.push(to_count(&row, &lines)?);
+            }
+            Ok(StockCountListResponse { counts })
         })
     }
 

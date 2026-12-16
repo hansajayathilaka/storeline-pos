@@ -64,6 +64,15 @@ impl LabelRepo for SqlTx<'_> {
     }
 
     fn insert_template(&self, t: &NewLabelTemplate<'_>, at: &str, by: i64) -> AppResult<i64> {
+        // One default template at a time (F14-FR-003): the new default replaces the old one.
+        if t.is_default {
+            self.conn
+                .execute(
+                    "UPDATE label_templates SET is_default = 0 WHERE is_default = 1",
+                    [],
+                )
+                .app()?;
+        }
         self.conn
             .query_row(
                 "INSERT INTO label_templates (name, kind, layout_json, is_builtin, is_default, created_at, created_by)
@@ -81,6 +90,14 @@ impl LabelRepo for SqlTx<'_> {
         at: &str,
         by: i64,
     ) -> AppResult<()> {
+        if patch.is_default == Some(true) {
+            self.conn
+                .execute(
+                    "UPDATE label_templates SET is_default = 0 WHERE id <> ?1 AND is_default = 1",
+                    [id],
+                )
+                .app()?;
+        }
         let n = self
             .conn
             .execute(
@@ -88,6 +105,7 @@ impl LabelRepo for SqlTx<'_> {
                      name = COALESCE(?2, name),
                      layout_json = COALESCE(?3, layout_json),
                      is_default = COALESCE(?4, is_default),
+                     version = version + ?7,
                      updated_at = ?5, updated_by = ?6, row_version = row_version + 1
                  WHERE id = ?1",
                 params![
@@ -96,7 +114,8 @@ impl LabelRepo for SqlTx<'_> {
                     &patch.layout_json,
                     &patch.is_default,
                     at,
-                    by
+                    by,
+                    i64::from(patch.bump_version),
                 ],
             )
             .app()?;

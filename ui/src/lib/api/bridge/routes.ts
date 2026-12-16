@@ -17,6 +17,7 @@ import * as sales from './translate-sales';
 import * as recv from './translate-receivables';
 import * as payables from './translate-payables';
 import * as labels from './translate-labels';
+import type { LabelSource } from '../contract/p1';
 import * as printing from './translate-printing';
 import * as reports from './translate-reports';
 import * as quotations from './translate-quotations';
@@ -261,24 +262,82 @@ async function receiptTenders(ctx: BridgeContext, tenders: ReceiptTenderInput[])
 /** Most GRNs one supplier read lists: enough to link the open rows and the ledger lines to their GRNs. */
 const GRN_LINK_LIMIT = 500;
 
-/** The backend label template and job of a GRN sheet, and the sheet built from them. */
-type LabelJob = BackendResponse<'labels_job_from_grn'>;
+/** The backend label template and job of a label sheet, and the sheet built from them. */
 type LabelTemplate = BackendResponse<'label_templates_list'>['templates'][number];
+
+/**
+ * The backend job a sheet's source makes. A preview makes one per source and template (its request
+ * id replays it); a print makes a job of its own. The item sources keep the item's own lines.
+ */
+async function labelJobFor(
+  ctx: BridgeContext,
+  source: LabelSource,
+  templateId: number,
+  requestId: string,
+): Promise<BackendResponse<'labels_job_from_grn'>> {
+  switch (source.kind) {
+    case 'GRN':
+      return send(ctx.backend, 'labels_job_from_grn', {
+        client_request_id: requestId,
+        grn_id: source.id,
+        template_id: templateId,
+      });
+    case 'STOCK_COUNT':
+      return send(ctx.backend, 'labels_job_from_count', {
+        client_request_id: requestId,
+        count_id: source.id,
+        template_id: templateId,
+      });
+    case 'PRICE_CHANGE':
+      return send(ctx.backend, 'labels_job_from_price_change', {
+        client_request_id: requestId,
+        template_id: templateId,
+        from: source.from,
+        to: source.to,
+      });
+    case 'ITEM':
+      return send(ctx.backend, 'labels_job_from_items', {
+        client_request_id: requestId,
+        template_id: templateId,
+        items: [{ item_id: source.id, qty: source.qty }],
+      });
+  }
+}
+
+/** The source as people name it on the sheet (a GRN and its supplier, a count, a period, an item code). */
+async function sourceLabel(ctx: BridgeContext, source: LabelSource): Promise<string> {
+  switch (source.kind) {
+    case 'GRN': {
+      const grn = await send(ctx.backend, 'grn_get', { grn_id: source.id });
+      return `${grn.number ?? ''} · ${grn.supplier_name}`;
+    }
+    case 'STOCK_COUNT': {
+      const count = await send(ctx.backend, 'stock_count_get', { count_id: source.id });
+      return labels.countLabel({ id: count.count.id, number: count.count.number });
+    }
+    case 'PRICE_CHANGE':
+      return labels.periodLabel(source.from, source.to);
+    case 'ITEM': {
+      const item = await send(ctx.backend, 'items_get', { id: source.id });
+      return item.code;
+    }
+  }
+}
 
 async function labelSheet(
   ctx: BridgeContext,
-  grnId: number,
-  job: LabelJob,
+  source: LabelSource,
+  job: BackendResponse<'labels_job_from_grn'>,
   template: LabelTemplate,
   startPosition: number,
 ) {
   const start = startPosition > 0 ? startPosition : undefined;
-  const [render, grn, labelLines] = await Promise.all([
+  const [render, label, labelLines] = await Promise.all([
     send(ctx.backend, 'labels_preview', {
       job_id: job.id,
       ...(start !== undefined ? { start_position: start } : {}),
     }),
-    send(ctx.backend, 'grn_get', { grn_id: grnId }),
+    sourceLabel(ctx, source),
     Promise.all(
       job.lines.map(async (line) =>
         labels.labelItemFromBackend(
@@ -290,10 +349,8 @@ async function labelSheet(
   ]);
   return labels.labelSheetFromBackend({
     template: labels.labelTemplateFromBackend(template),
-    grnId,
-    grnNumber: grn.number ?? '',
-    supplierName: grn.supplier_name,
-    startPosition: render.start_position,
+    source,
+    sourceLabel: label,
     labels: labelLines,
     render,
   });
@@ -1411,33 +1468,57 @@ export const MAPPED = {
     const res = await send(ctx.backend, 'label_templates_list', NONE);
     return res.templates.map(labels.labelTemplateFromBackend);
   }),
-  labels_preview_from_grn: route('labels_preview_from_grn', async (ctx, req) => {
+  label_template_save: route('label_template_save', async (ctx, req) => {
+    // A template with an id is changed in place (versioned by the backend); without one it is new.
+    const res =
+      req.id === null
+        ? await send(ctx.backend, 'label_templates_create', {
+            client_request_id: ctx.newId(),
+            name: req.name,
+            kind: req.kind,
+            layout: req.layout,
+            is_default: req.is_default,
+          })
+        : await send(ctx.backend, 'label_templates_update', {
+            id: req.id,
+            name: req.name,
+            layout: req.layout,
+            is_default: req.is_default,
+          });
+    return labels.labelTemplateFromBackend(res);
+  }),
+  labels_sheet_preview: route('labels_sheet_preview', async (ctx, req) => {
     const [me, list] = await Promise.all([
       session(ctx),
       send(ctx.backend, 'label_templates_list', NONE),
     ]);
     const template = labels.pickTemplate(list.templates, req.template_id);
     if (!template) throw bridgeFault('NOT_FOUND', 'No label template is set up.');
-    const job = await send(ctx.backend, 'labels_job_from_grn', {
-      client_request_id: labels.previewRequestId(me.user.id, req.grn_id, template.id),
-      grn_id: req.grn_id,
-      template_id: template.id,
-    });
-    return labelSheet(ctx, req.grn_id, job, template, req.start_position ?? 0);
+    const job = await labelJobFor(
+      ctx,
+      req.source,
+      template.id,
+      labels.previewRequestId(me.user.id, req.source, template.id),
+    );
+    return labelSheet(ctx, req.source, job, template, req.start_position ?? 0);
   }),
-  labels_print: route('labels_print', async (ctx, req) => {
+  labels_sheet_print: route('labels_sheet_print', async (ctx, req) => {
     // Each print is a new job (its own request id), so a reprint is a new record, not a replay.
-    const job = await send(ctx.backend, 'labels_job_from_grn', {
-      client_request_id: ctx.newId(),
-      grn_id: req.grn_id,
-      template_id: req.template_id,
-    });
+    const job = await labelJobFor(ctx, req.source, req.template_id, ctx.newId());
     const res = await send(ctx.backend, 'labels_print', {
       client_request_id: ctx.newId(),
       job_id: job.id,
       ...(req.start_position > 0 ? { start_position: req.start_position } : {}),
     });
     return labels.labelsPrintFromBackend(res, new Date().toISOString());
+  }),
+  labels_decode: route('labels_decode', async (ctx, req) => {
+    const res = await send(ctx.backend, 'labels_decode', { code: req.code });
+    return labels.decodeFromBackend(res);
+  }),
+  label_counts_posted: route('label_counts_posted', async (ctx) => {
+    const res = await send(ctx.backend, 'stock_count_list', { status: 'POSTED', limit: 100 });
+    return res.counts.map(labels.countOptionFromBackend);
   }),
 
   // F19 — printers and templates. The set-up is read from the backend's profiles, the document map,

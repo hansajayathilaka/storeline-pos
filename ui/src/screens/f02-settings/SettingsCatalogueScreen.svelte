@@ -125,6 +125,17 @@
                   disabled={!canEdit}
                   onchange={(e) => vm.setList(s.key, e.currentTarget.value)}
                 />
+              {:else if s.key === 'labels.price_code_key'}
+                <!-- F14-FR-005: ten distinct letters for the digits 0-9. Owner only (the server checks). -->
+                <input
+                  class="input mono"
+                  aria-label={s.key}
+                  maxlength="10"
+                  value={String(s.value)}
+                  disabled={!canEdit}
+                  onchange={(e) => vm.setValue(s.key, e.currentTarget.value.trim().toUpperCase())}
+                />
+                <span class="muted hint">{t('cfg.priceCodeKeyHint')}</span>
               {:else}
                 <input
                   class="input"
@@ -210,6 +221,10 @@
   }
   .key {
     white-space: nowrap;
+  }
+  .hint {
+    display: block;
+    font-size: var(--fs-xs);
   }
   .owner {
     margin-left: var(--sp-2);

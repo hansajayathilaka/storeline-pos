@@ -1182,6 +1182,8 @@ pub struct NewAdjustmentLine<'a> {
 pub trait StockDocRepo {
     fn insert_count(&self, c: &NewCount<'_>) -> AppResult<i64>;
     fn count(&self, id: i64) -> AppResult<Option<CountRow>>;
+    /// Newest first; `status` (a stored status word) filters when given.
+    fn counts(&self, status: Option<&str>, limit: i64) -> AppResult<Vec<CountRow>>;
     /// Writes every mutable column of the header and bumps `row_version`.
     fn save_count(&self, c: &CountRow) -> AppResult<()>;
     fn insert_count_line(&self, l: &NewCountLine<'_>) -> AppResult<i64>;
@@ -1221,6 +1223,8 @@ pub struct LabelTemplatePatch {
     pub name: Option<String>,
     pub layout_json: Option<String>,
     pub is_default: Option<bool>,
+    /// Bumps `version` (the name or the layout changed; F14 §6 versioning).
+    pub bump_version: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3891,6 +3895,7 @@ pub struct PriceOverrideRow {
 /// (the previous purchase of the item, when there was one).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrnPriceChangeRow {
+    pub item_id: i64,
     pub grn_id: i64,
     pub grn_no: Option<String>,
     pub business_date: String,
@@ -3906,6 +3911,7 @@ pub struct GrnPriceChangeRow {
 /// A manual edit of an item's selling price or cost (F04 §6), one row per edit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManualPriceChangeRow {
+    pub item_id: i64,
     pub changed_at: String,
     pub item_code: String,
     pub item_description: String,

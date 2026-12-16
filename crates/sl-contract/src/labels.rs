@@ -209,3 +209,63 @@ pub struct LabelsJobFromGrnLine {
     pub line_no: i64,
     pub qty: i64,
 }
+
+/// F14-FR-001: a label job from a posted stock count. Each line defaults to the counted whole
+/// units of its item (fractions are dropped; a line under one unit is left out). `lines`
+/// overrides quantities by `line_no` (0 leaves a line out).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct LabelsJobFromCountRequest {
+    pub client_request_id: String,
+    pub count_id: i64,
+    pub template_id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub lines: Option<Vec<LabelsJobFromCountLine>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_position: Option<i64>,
+}
+
+/// One quantity override of a count-sourced job, by the count line number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct LabelsJobFromCountLine {
+    pub line_no: i64,
+    pub qty: i64,
+}
+
+/// F14-FR-001: a label job from the price change report (F18) for a period. Every item with a
+/// selling price or cost change in the period gets `qty_per_item` labels (default one).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct LabelsJobFromPriceChangeRequest {
+    pub client_request_id: String,
+    pub template_id: i64,
+    /// Business dates, `YYYY-MM-DD`, both inclusive.
+    pub from: String,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub qty_per_item: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_position: Option<i64>,
+}
+
+/// F19-FR-007 / F14-FR-012: a new label template. The layout is checked and missing keys take
+/// the kind's defaults.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct LabelTemplateCreateRequest {
+    pub client_request_id: String,
+    pub name: String,
+    pub kind: LabelTemplateKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    #[ts(type = "Record<string, unknown>")]
+    pub layout: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub is_default: Option<bool>,
+}

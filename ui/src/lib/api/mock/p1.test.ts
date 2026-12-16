@@ -277,8 +277,8 @@ describe('slice 6 labels and printing (F14, F19)', () => {
     const grn = db0.grns.find((g) => g.status === 'POSTED');
     if (!grn) throw new Error('grn fixture');
     const preview = await m.call<unknown, { labels: { price_code: string }[] }>(
-      'labels_preview_from_grn',
-      { grn_id: grn.id, template_id: 1 },
+      'labels_sheet_preview',
+      { source: { kind: 'GRN', id: grn.id }, template_id: 1 },
     );
     expect(preview.labels.length).toBeGreaterThan(0);
     expect(preview.labels[0]?.price_code).toMatch(/^[A-Z]+$/);

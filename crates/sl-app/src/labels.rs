@@ -16,12 +16,14 @@ use crate::settings::price_code_key_value;
 use serde::{Deserialize, Serialize};
 use sl_contract::dto::{
     Empty, GrnStatus, LabelJob, LabelJobLine, LabelPreviewResponse, LabelPrintResponse,
-    LabelTemplate, LabelTemplateKind, LabelTemplateUpdateRequest, LabelTemplatesResponse,
-    LabelsDecodeRequest, LabelsDecodeResponse, LabelsJobFromGrnRequest, LabelsJobFromItemsRequest,
+    LabelTemplate, LabelTemplateCreateRequest, LabelTemplateKind, LabelTemplateUpdateRequest,
+    LabelTemplatesResponse, LabelsDecodeRequest, LabelsDecodeResponse, LabelsJobFromCountRequest,
+    LabelsJobFromGrnRequest, LabelsJobFromItemsRequest, LabelsJobFromPriceChangeRequest,
     LabelsPreviewRequest, LabelsPrintRequest, LabelsReprintRequest,
 };
 use sl_contract::permissions::{LABELS_PRINT, SETTINGS_EDIT};
 use sl_domain::barcode::internal_ean13;
+use sl_domain::date::DateYmd;
 use sl_domain::ids::ItemId;
 use sl_domain::price_code::PriceCodeKey;
 
@@ -40,6 +42,7 @@ pub const MAX_JOB_LINES: usize = 500;
 const DEFAULT_TAG_POSITIONS: i64 = 55;
 const DEFAULT_A4_ROWS: i64 = 8;
 const DEFAULT_A4_COLUMNS: i64 = 3;
+const DEFAULT_TAG_ACROSS: i64 = 5;
 
 /// The values resolved per label line at job creation, stored in
 /// `label_job_lines.printed_values_json` (F14 §6).
@@ -168,6 +171,107 @@ fn checked_total(quantities: impl IntoIterator<Item = i64>) -> AppResult<i64> {
     Ok(total)
 }
 
+/// Keys each template kind reads: the renderer layout structs (sl-infra-print). A key they
+/// do not read is refused, so a typo cannot pass for a setting.
+const TAG_LAYOUT_KEYS: &[&str] = &[
+    "positions_per_sheet",
+    "tags_across",
+    "tag_width",
+    "printer_columns",
+    "gutter",
+    "lines_per_tag",
+    "row_pitch_lines",
+    "top_margin_lines",
+    "condensed",
+];
+const A4_LAYOUT_KEYS: &[&str] = &[
+    "rows",
+    "columns",
+    "margins_mm",
+    "label_width_mm",
+    "label_height_mm",
+    "fields",
+    "barcode",
+];
+const THERMAL_LAYOUT_KEYS: &[&str] = &["width_chars", "fields", "barcode"];
+/// The fields a sheet or roll label can show (F14-FR-002).
+const LABEL_FIELDS: &[&str] = &["code", "description", "selling_price", "barcode"];
+/// Longest template name, in characters.
+const MAX_TEMPLATE_NAME: usize = 60;
+
+fn layout_keys(kind: LabelTemplateKind) -> &'static [&'static str] {
+    match kind {
+        LabelTemplateKind::DotMatrix => TAG_LAYOUT_KEYS,
+        LabelTemplateKind::A4Sheet => A4_LAYOUT_KEYS,
+        LabelTemplateKind::Thermal => THERMAL_LAYOUT_KEYS,
+    }
+}
+
+/// Every key of a kind with its default (F14-FR-012: values present or defaulted). The
+/// seeded built-ins (migration 0011) hold the same values.
+fn layout_defaults(kind: LabelTemplateKind) -> serde_json::Value {
+    match kind {
+        LabelTemplateKind::DotMatrix => serde_json::json!({
+            "printer_columns": 136,
+            "condensed": true,
+            "tags_across": DEFAULT_TAG_ACROSS,
+            "tag_width": 27,
+            "gutter": 0,
+            "lines_per_tag": 4,
+            "row_pitch_lines": 6,
+            "top_margin_lines": 0,
+            "positions_per_sheet": DEFAULT_TAG_POSITIONS,
+        }),
+        LabelTemplateKind::A4Sheet => serde_json::json!({
+            "rows": DEFAULT_A4_ROWS,
+            "columns": DEFAULT_A4_COLUMNS,
+            "margins_mm": [15, 15, 15, 15],
+            "label_width_mm": 60,
+            "label_height_mm": 35,
+            "fields": ["code", "description", "selling_price", "barcode"],
+            "barcode": true,
+        }),
+        LabelTemplateKind::Thermal => serde_json::json!({
+            "width_chars": 42,
+            "fields": ["code", "description", "selling_price", "barcode"],
+            "barcode": true,
+        }),
+    }
+}
+
+/// The layout a template is saved with: the kind's defaults, overlaid by the stored layout
+/// (`base`, for an update) and then by `patch` (null values are skipped). The result is
+/// checked (F14-FR-012).
+fn complete_layout(
+    kind: LabelTemplateKind,
+    base: Option<&serde_json::Value>,
+    patch: Option<&serde_json::Value>,
+) -> AppResult<serde_json::Value> {
+    let serde_json::Value::Object(mut out) = layout_defaults(kind) else {
+        return Err(AppError::internal("layout defaults are not an object"));
+    };
+    if let Some(stored) = base.and_then(serde_json::Value::as_object) {
+        for (k, v) in stored.iter().filter(|(_, v)| !v.is_null()) {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    if let Some(p) = patch {
+        let obj = p.as_object().ok_or_else(|| {
+            AppError::invalid(
+                "layout",
+                "INVALID_LAYOUT",
+                "The layout must be a JSON object",
+            )
+        })?;
+        for (k, v) in obj.iter().filter(|(_, v)| !v.is_null()) {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    let value = serde_json::Value::Object(out);
+    validate_layout(kind, &value)?;
+    Ok(value)
+}
+
 fn layout_int(
     layout: &serde_json::Value,
     key: &str,
@@ -213,11 +317,16 @@ fn layout_flag(layout: &serde_json::Value, key: &str) -> AppResult<()> {
 fn layout_fields(layout: &serde_json::Value) -> AppResult<()> {
     match layout.get("fields") {
         None => Ok(()),
-        Some(serde_json::Value::Array(a)) if a.iter().all(serde_json::Value::is_string) => Ok(()),
+        Some(serde_json::Value::Array(a))
+            if a.iter()
+                .all(|v| v.as_str().is_some_and(|s| LABEL_FIELDS.contains(&s))) =>
+        {
+            Ok(())
+        }
         Some(_) => Err(AppError::invalid(
             "layout",
             "INVALID_LAYOUT",
-            "`fields` must be a list of names",
+            format!("`fields` must be a list of: {}", LABEL_FIELDS.join(", ")),
         )),
     }
 }
@@ -244,14 +353,22 @@ fn layout_mm(layout: &serde_json::Value, key: &str, default: f64, max: f64) -> A
     }
 }
 
-/// F19-FR-007: a layout must hold what the renderer and the position maths rely
-/// on, so a bad edit cannot break printing later.
+/// F19-FR-007: a layout must hold what the renderer and the position maths rely on, so a bad
+/// edit cannot break printing later.
 fn validate_layout(kind: LabelTemplateKind, layout: &serde_json::Value) -> AppResult<()> {
-    if !layout.is_object() {
+    let Some(obj) = layout.as_object() else {
         return Err(AppError::invalid(
             "layout",
             "INVALID_LAYOUT",
             "The layout must be a JSON object",
+        ));
+    };
+    let allowed = layout_keys(kind);
+    if let Some(k) = obj.keys().find(|k| !allowed.contains(&k.as_str())) {
+        return Err(AppError::invalid(
+            "layout",
+            "INVALID_LAYOUT",
+            format!("`{k}` is not a setting of this kind of template"),
         ));
     }
     match kind {
@@ -262,7 +379,7 @@ fn validate_layout(kind: LabelTemplateKind, layout: &serde_json::Value) -> AppRe
                 DEFAULT_TAG_POSITIONS,
                 1..=500,
             )?;
-            layout_int(layout, "tags_across", 5, 1..=20)?;
+            layout_int(layout, "tags_across", DEFAULT_TAG_ACROSS, 1..=20)?;
             layout_int(layout, "tag_width", 27, 1..=80)?;
             layout_int(layout, "printer_columns", 136, 40..=200)?;
             layout_int(layout, "gutter", 0, 0..=10)?;
@@ -279,19 +396,19 @@ fn validate_layout(kind: LabelTemplateKind, layout: &serde_json::Value) -> AppRe
             layout_mm(layout, "label_height_mm", 35.0, 297.0)?;
             layout_fields(layout)?;
             layout_flag(layout, "barcode")?;
-            if let Some(m) = layout.get("margins_mm") {
-                let ok = m.as_array().is_some_and(|a| {
+            let margins_ok = layout.get("margins_mm").is_none_or(|m| {
+                m.as_array().is_some_and(|a| {
                     a.len() == 4
                         && a.iter()
                             .all(|v| v.as_f64().is_some_and(|x| (0.0..=100.0).contains(&x)))
-                });
-                if !ok {
-                    return Err(AppError::invalid(
-                        "layout",
-                        "INVALID_LAYOUT",
-                        "`margins_mm` must be four numbers: top, right, bottom, left",
-                    ));
-                }
+                })
+            });
+            if !margins_ok {
+                return Err(AppError::invalid(
+                    "layout",
+                    "INVALID_LAYOUT",
+                    "`margins_mm` must be four numbers: top, right, bottom, left",
+                ));
             }
         }
         LabelTemplateKind::Thermal => {
@@ -301,6 +418,48 @@ fn validate_layout(kind: LabelTemplateKind, layout: &serde_json::Value) -> AppRe
         }
     }
     Ok(())
+}
+
+/// A template name: trimmed, not empty, not too long, and unique (F14 §6).
+fn template_name(tx: &dyn Tx, raw: &str, own_id: Option<i64>) -> AppResult<String> {
+    let name = raw.trim().to_string();
+    if name.is_empty() {
+        return Err(AppError::invalid(
+            "name",
+            "REQUIRED",
+            "Give the template a name",
+        ));
+    }
+    if name.chars().count() > MAX_TEMPLATE_NAME {
+        return Err(AppError::invalid(
+            "name",
+            "TOO_LONG",
+            format!("At most {MAX_TEMPLATE_NAME} characters"),
+        ));
+    }
+    if let Some(other) = tx.labels().template_by_name(&name)?
+        && Some(other.id) != own_id
+    {
+        return Err(AppError::conflict(
+            "A label template with this name already exists",
+        ));
+    }
+    Ok(name)
+}
+
+fn template_for(tx: &dyn Tx, id: i64) -> AppResult<LabelTemplate> {
+    tx.labels()
+        .template_by_id(id)?
+        .ok_or_else(|| AppError::not_found("Label template not found"))
+}
+
+/// Where a label job's lines come from; becomes `label_jobs.source_type` and `source_id`.
+#[derive(Clone, Copy)]
+struct JobSource<'a> {
+    kind: &'a str,
+    id: Option<i64>,
+    /// The start position given when the job is made (F14-FR-004).
+    requested_start: Option<i64>,
 }
 
 /// The next free position after printing `count` labels from `start` on a sheet
@@ -529,7 +688,10 @@ impl App {
         Ok(LabelTemplatesResponse { templates })
     }
 
-    /// F19-FR-007 (owner): rename a template, change its layout or default flag.
+    /// F19-FR-007 (owner, `settings.edit`): rename a template, change its layout or its
+    /// default flag. A changed name or layout bumps `version` (print logs keep the version a
+    /// job was printed with). A layout is checked and missing keys take the stored value or
+    /// the kind's default.
     pub fn label_templates_update(
         &self,
         ctx: &Ctx,
@@ -538,26 +700,35 @@ impl App {
         let actor = self.authorize(ctx, Some(SETTINGS_EDIT))?;
         let at = self.now_iso();
         self.write(|tx| {
-            let before = tx
-                .labels()
-                .template_by_id(req.id)?
-                .ok_or_else(|| AppError::not_found("Label template not found"))?;
-            if let Some(layout) = &req.layout {
-                validate_layout(before.kind, layout)?;
-            }
+            let before = template_for(tx, req.id)?;
+            let name = match &req.name {
+                Some(n) => Some(template_name(tx, n, Some(before.id))?),
+                None => None,
+            };
+            let layout = match &req.layout {
+                Some(patch) => Some(complete_layout(
+                    before.kind,
+                    Some(&before.layout),
+                    Some(patch),
+                )?),
+                None => None,
+            };
+            let changed = name.as_ref().is_some_and(|n| *n != before.name)
+                || layout.as_ref().is_some_and(|l| *l != before.layout);
             let patch = crate::ports::LabelTemplatePatch {
-                name: req.name.clone(),
-                layout_json: req.layout.as_ref().map(|v| v.to_string()),
+                name: name.clone(),
+                layout_json: layout.as_ref().map(|v| v.to_string()),
                 is_default: req.is_default,
+                bump_version: changed,
             };
             tx.labels()
                 .update_template(req.id, &patch, &at, actor.user_id)?;
             let mut diff = Diff::default();
-            if let Some(name) = &req.name {
-                diff.field("name", &before.name, name);
+            if let Some(n) = &name {
+                diff.field("name", &before.name, n);
             }
-            if let Some(layout) = &req.layout {
-                diff.field("layout", &before.layout, layout);
+            if let Some(l) = &layout {
+                diff.field("layout", &before.layout, l);
             }
             if let Some(d) = req.is_default {
                 diff.field("is_default", &before.is_default, &d);
@@ -574,10 +745,146 @@ impl App {
                 rec.diff_json = diff.to_json();
                 tx.audit().insert(&rec)?;
             }
-            tx.labels()
-                .template_by_id(req.id)?
-                .ok_or_else(|| AppError::internal("template vanished"))
+            template_for(tx, req.id)
         })
+    }
+
+    /// F19-FR-007 (owner, `settings.edit`): a new template of a kind. Built-ins are seeded;
+    /// a new template is never a built-in. Idempotent on `client_request_id`.
+    pub fn label_templates_create(
+        &self,
+        ctx: &Ctx,
+        req: LabelTemplateCreateRequest,
+    ) -> AppResult<LabelTemplate> {
+        let actor = self.authorize(ctx, Some(SETTINGS_EDIT))?;
+        let at = self.now_iso();
+        self.write(|tx| {
+            idempotent(
+                tx,
+                &req.client_request_id,
+                "label_templates_create",
+                actor.user_id,
+                &at,
+                || {
+                    let name = template_name(tx, &req.name, None)?;
+                    let layout = complete_layout(req.kind, None, req.layout.as_ref())?;
+                    let id = tx.labels().insert_template(
+                        &crate::ports::NewLabelTemplate {
+                            name: &name,
+                            kind: req.kind.as_str(),
+                            layout_json: &layout.to_string(),
+                            is_builtin: false,
+                            is_default: req.is_default.unwrap_or(false),
+                        },
+                        &at,
+                        actor.user_id,
+                    )?;
+                    let mut rec = self.audit_record(
+                        ctx,
+                        actor.user_id,
+                        "label.template.created",
+                        "label_template",
+                    );
+                    rec.entity_id = Some(id);
+                    rec.entity_code = Some(name.clone());
+                    rec.summary = Some(req.kind.as_str().to_string());
+                    tx.audit().insert(&rec)?;
+                    template_for(tx, id)
+                },
+            )
+        })
+    }
+
+    /// Insert a label job and its lines for `selected` (item, qty) pairs, with the audit record.
+    /// Every source ends here: the quantity caps (F14-FR-009) and the start position
+    /// (F14-FR-004) are checked before anything is written, and each item's barcode is
+    /// resolved for barcode templates (F14-FR-007).
+    fn create_label_job(
+        &self,
+        tx: &dyn Tx,
+        ctx: &Ctx,
+        user_id: i64,
+        template: &LabelTemplate,
+        source: JobSource<'_>,
+        selected: &[(i64, i64)],
+    ) -> AppResult<LabelJob> {
+        if selected.is_empty() {
+            return Err(AppError::invalid(
+                "lines",
+                "REQUIRED",
+                "Choose at least one label to print",
+            ));
+        }
+        if selected.len() > MAX_JOB_LINES {
+            return Err(AppError::invalid(
+                "lines",
+                "TOO_MANY",
+                format!("At most {MAX_JOB_LINES} lines in one job"),
+            ));
+        }
+        for (_, qty) in selected {
+            check_line_qty(*qty)?;
+        }
+        let total = checked_total(selected.iter().map(|(_, q)| *q))?;
+        resolve_start(source.requested_start, 1, positions_per_sheet(template))?;
+        let wants_barcode = template_has_barcode(template);
+        let at = self.now_iso();
+
+        let mut lines = Vec::with_capacity(selected.len());
+        for (item_id, qty) in selected {
+            let item = tx
+                .items()
+                .get(*item_id)?
+                .ok_or_else(|| AppError::not_found("Item not found"))?;
+            let supplier = match item.preferred_supplier_id {
+                Some(id) => tx.suppliers().get(id)?,
+                None => None,
+            };
+            let barcode = resolve_barcode(tx, &item, wants_barcode)?;
+            let values = PrintedValues {
+                code: item.code.clone(),
+                description: item.description.clone(),
+                selling_price: item.selling_price,
+                cost: item.last_cost,
+                model: first_model_name(&item),
+                supplier_short_name: supplier.map(|s| s.short_name).unwrap_or_default(),
+                bin: item.bin_location.clone().unwrap_or_default(),
+                barcode,
+            };
+            lines.push((*item_id, *qty, serde_json::to_string(&values)?));
+        }
+
+        let job_id = tx.labels().insert_job(&NewLabelJob {
+            template_id: template.id,
+            user_id,
+            source_type: source.kind,
+            source_id: source.id,
+            start_position: 1,
+            total_labels: total,
+            printer_profile_id: None,
+            requested_start_position: source.requested_start,
+            at: &at,
+        })?;
+        for (i, (item_id, qty, json)) in lines.into_iter().enumerate() {
+            tx.labels().insert_job_line(&NewLabelJobLine {
+                job_id,
+                line_no: (i as i64) + 1,
+                item_id,
+                qty,
+                printed_values_json: &json,
+            })?;
+        }
+
+        let mut rec = self.audit_record(ctx, user_id, "label.job.created", "label_job");
+        rec.entity_id = Some(job_id);
+        rec.summary = Some(format!("{total} labels from {}", source.kind));
+        tx.audit().insert(&rec)?;
+
+        let row = tx
+            .labels()
+            .job(job_id)?
+            .ok_or_else(|| AppError::internal("job vanished"))?;
+        job_to_dto(tx, &row)
     }
 
     /// F14-FR-001/002: build a label job from a selection of items.
@@ -611,71 +918,22 @@ impl App {
                         ));
                     }
                     // Checked before any lookup or write.
-                    let total = checked_total(req.items.iter().map(|e| e.qty))?;
-                    let template = tx
-                        .labels()
-                        .template_by_id(req.template_id)?
-                        .ok_or_else(|| AppError::not_found("Label template not found"))?;
-                    let wants_barcode = template_has_barcode(&template);
-
-                    let mut lines = Vec::new();
-                    for entry in &req.items {
-                        let item = tx
-                            .items()
-                            .get(entry.item_id)?
-                            .ok_or_else(|| AppError::not_found("Item not found"))?;
-                        let supplier = match item.preferred_supplier_id {
-                            Some(id) => tx.suppliers().get(id)?,
-                            None => None,
-                        };
-                        let barcode = resolve_barcode(tx, &item, wants_barcode)?;
-                        let model = first_model_name(&item);
-                        let values = PrintedValues {
-                            code: item.code.clone(),
-                            description: item.description.clone(),
-                            selling_price: item.selling_price,
-                            cost: item.last_cost,
-                            model,
-                            supplier_short_name: supplier.map(|s| s.short_name).unwrap_or_default(),
-                            bin: item.bin_location.clone().unwrap_or_default(),
-                            barcode,
-                        };
-                        let json = serde_json::to_string(&values)?;
-                        lines.push((entry.item_id, entry.qty, json));
-                    }
-
-                    let job_id = tx.labels().insert_job(&NewLabelJob {
-                        template_id: template.id,
-                        user_id: actor.user_id,
-                        source_type: req.source_type.as_deref().unwrap_or("ITEMS"),
-                        source_id: req.source_id,
-                        start_position: 1,
-                        total_labels: total,
-                        printer_profile_id: None,
-                        requested_start_position: None,
-                        at: &at,
-                    })?;
-                    for (i, (item_id, qty, json)) in lines.into_iter().enumerate() {
-                        tx.labels().insert_job_line(&NewLabelJobLine {
-                            job_id,
-                            line_no: (i as i64) + 1,
-                            item_id,
-                            qty,
-                            printed_values_json: &json,
-                        })?;
-                    }
-
-                    let mut rec =
-                        self.audit_record(ctx, actor.user_id, "label.job.created", "label_job");
-                    rec.entity_id = Some(job_id);
-                    rec.summary = Some(format!("{} labels", total));
-                    tx.audit().insert(&rec)?;
-
-                    let row = tx
-                        .labels()
-                        .job(job_id)?
-                        .ok_or_else(|| AppError::internal("job vanished"))?;
-                    job_to_dto(tx, &row)
+                    checked_total(req.items.iter().map(|e| e.qty))?;
+                    let template = template_for(tx, req.template_id)?;
+                    let selected: Vec<(i64, i64)> =
+                        req.items.iter().map(|e| (e.item_id, e.qty)).collect();
+                    self.create_label_job(
+                        tx,
+                        ctx,
+                        actor.user_id,
+                        &template,
+                        JobSource {
+                            kind: req.source_type.as_deref().unwrap_or("ITEMS"),
+                            id: req.source_id,
+                            requested_start: None,
+                        },
+                        &selected,
+                    )
                 },
             )
         })
@@ -705,10 +963,7 @@ impl App {
                             "Labels can be made only from a posted GRN",
                         ));
                     }
-                    let template = tx
-                        .labels()
-                        .template_by_id(req.template_id)?
-                        .ok_or_else(|| AppError::not_found("Label template not found"))?;
+                    let template = template_for(tx, req.template_id)?;
                     // Selected lines: the GRN's label quantities, or the overrides by line.
                     let mut selected: Vec<(i64, i64)> = Vec::new();
                     match &req.lines {
@@ -739,86 +994,186 @@ impl App {
                             }
                         }
                     }
-                    if selected.is_empty() {
-                        return Err(AppError::invalid(
-                            "lines",
-                            "REQUIRED",
-                            "Choose at least one label to print",
-                        ));
-                    }
-                    if selected.len() > MAX_JOB_LINES {
-                        return Err(AppError::invalid(
-                            "lines",
-                            "TOO_MANY",
-                            format!("At most {MAX_JOB_LINES} lines in one job"),
-                        ));
-                    }
-                    // Checked before any lookup or write.
+                    // Checked before any write (the helper checks again, for every source).
                     for (_, qty) in &selected {
                         check_line_qty(*qty)?;
                     }
-                    let total = checked_total(selected.iter().map(|(_, q)| *q))?;
-                    // Checked now so a bad position is refused before the job exists.
-                    resolve_start(req.start_position, 1, positions_per_sheet(&template))?;
-                    let wants_barcode = template_has_barcode(&template);
+                    self.create_label_job(
+                        tx,
+                        ctx,
+                        actor.user_id,
+                        &template,
+                        JobSource {
+                            kind: "GRN",
+                            id: Some(grn.id),
+                            requested_start: req.start_position,
+                        },
+                        &selected,
+                    )
+                },
+            )
+        })
+    }
 
-                    let mut lines = Vec::new();
-                    for (item_id, qty) in &selected {
-                        let item = tx
-                            .items()
-                            .get(*item_id)?
-                            .ok_or_else(|| AppError::not_found("Item not found"))?;
-                        let supplier = match item.preferred_supplier_id {
-                            Some(id) => tx.suppliers().get(id)?,
-                            None => None,
-                        };
-                        let barcode = resolve_barcode(tx, &item, wants_barcode)?;
-                        let values = PrintedValues {
-                            code: item.code.clone(),
-                            description: item.description.clone(),
-                            selling_price: item.selling_price,
-                            cost: item.last_cost,
-                            model: first_model_name(&item),
-                            supplier_short_name: supplier.map(|s| s.short_name).unwrap_or_default(),
-                            bin: item.bin_location.clone().unwrap_or_default(),
-                            barcode,
-                        };
-                        let json = serde_json::to_string(&values)?;
-                        lines.push((*item_id, *qty, json));
+    /// F14-FR-001: build a label job from a posted stock count. Each line defaults to the
+    /// counted whole units of its item (a fraction is dropped; a line under one unit is left
+    /// out, and a count above 1,000 units of one item needs an explicit quantity). `lines`
+    /// overrides quantities by `line_no` (0 leaves a line out). The count is read, never
+    /// changed.
+    pub fn labels_job_from_count(
+        &self,
+        ctx: &Ctx,
+        req: LabelsJobFromCountRequest,
+    ) -> AppResult<LabelJob> {
+        let actor = self.authorize(ctx, Some(LABELS_PRINT))?;
+        let at = self.now_iso();
+        self.write(|tx| {
+            idempotent(
+                tx,
+                &req.client_request_id,
+                "labels_job_from_count",
+                actor.user_id,
+                &at,
+                || {
+                    let count = tx
+                        .stock_docs()
+                        .count(req.count_id)?
+                        .ok_or_else(|| AppError::not_found("Stock count not found"))?;
+                    if count.status != "POSTED" {
+                        return Err(AppError::conflict(
+                            "Labels can be made only from a posted stock count",
+                        ));
                     }
+                    let template = template_for(tx, req.template_id)?;
+                    let mut count_lines = tx.stock_docs().count_lines(count.id)?;
+                    count_lines.sort_by_key(|l| l.line_no);
+                    let mut selected: Vec<(i64, i64)> = Vec::new();
+                    match &req.lines {
+                        None => {
+                            for l in &count_lines {
+                                // Thousandths of a unit (F05 §6): whole units give the labels.
+                                let whole = l.counted_qty.unwrap_or(0) / 1_000;
+                                if whole > 0 {
+                                    selected.push((l.item_id, whole));
+                                }
+                            }
+                        }
+                        Some(overrides) => {
+                            for o in overrides {
+                                let line = count_lines
+                                    .iter()
+                                    .find(|l| l.line_no == o.line_no)
+                                    .ok_or_else(|| {
+                                        AppError::invalid(
+                                            "lines",
+                                            "NOT_FOUND",
+                                            format!("Count line {} not found", o.line_no),
+                                        )
+                                    })?;
+                                if o.qty == 0 {
+                                    continue;
+                                }
+                                selected.push((line.item_id, o.qty));
+                            }
+                        }
+                    }
+                    for (_, qty) in &selected {
+                        check_line_qty(*qty)?;
+                    }
+                    self.create_label_job(
+                        tx,
+                        ctx,
+                        actor.user_id,
+                        &template,
+                        JobSource {
+                            kind: "STOCK_COUNT",
+                            id: Some(count.id),
+                            requested_start: req.start_position,
+                        },
+                        &selected,
+                    )
+                },
+            )
+        })
+    }
 
-                    let job_id = tx.labels().insert_job(&NewLabelJob {
-                        template_id: template.id,
-                        user_id: actor.user_id,
-                        source_type: "GRN",
-                        source_id: Some(grn.id),
-                        start_position: 1,
-                        total_labels: total,
-                        printer_profile_id: None,
-                        requested_start_position: req.start_position,
-                        at: &at,
+    /// F14-FR-001: build a label job from the price change report (F18) for a period: every
+    /// item with a selling price or cost change dated in `from..=to`, `qty_per_item` labels
+    /// each (default one). The items are the report's own rows, in date and code order.
+    pub fn labels_job_from_price_change(
+        &self,
+        ctx: &Ctx,
+        req: LabelsJobFromPriceChangeRequest,
+    ) -> AppResult<LabelJob> {
+        let actor = self.authorize(ctx, Some(LABELS_PRINT))?;
+        let at = self.now_iso();
+        self.write(|tx| {
+            idempotent(
+                tx,
+                &req.client_request_id,
+                "labels_job_from_price_change",
+                actor.user_id,
+                &at,
+                || {
+                    let from = DateYmd::parse(req.from.trim()).map_err(|_| {
+                        AppError::invalid("from", "INVALID_DATE", "Enter the start date")
                     })?;
-                    for (i, (item_id, qty, json)) in lines.into_iter().enumerate() {
-                        tx.labels().insert_job_line(&NewLabelJobLine {
-                            job_id,
-                            line_no: (i as i64) + 1,
-                            item_id,
-                            qty,
-                            printed_values_json: &json,
-                        })?;
+                    let to = DateYmd::parse(req.to.trim()).map_err(|_| {
+                        AppError::invalid("to", "INVALID_DATE", "Enter the end date")
+                    })?;
+                    if from > to {
+                        return Err(AppError::invalid(
+                            "to",
+                            "RANGE",
+                            "The end date is before the start date",
+                        ));
                     }
+                    let qty = req.qty_per_item.unwrap_or(1);
+                    check_line_qty(qty)?;
+                    let template = template_for(tx, req.template_id)?;
 
-                    let mut rec =
-                        self.audit_record(ctx, actor.user_id, "label.job.created", "label_job");
-                    rec.entity_id = Some(job_id);
-                    rec.summary = Some(format!("{total} labels from GRN"));
-                    tx.audit().insert(&rec)?;
-
-                    let row = tx
-                        .labels()
-                        .job(job_id)?
-                        .ok_or_else(|| AppError::internal("job vanished"))?;
-                    job_to_dto(tx, &row)
+                    let (from_text, to_text) = (from.format(), to.format());
+                    // (date, item code, item id) for every change the report lists.
+                    let mut changes: Vec<(String, String, i64)> = Vec::new();
+                    for g in tx
+                        .reports()
+                        .grn_price_changes(Some(&from_text), Some(&to_text))?
+                    {
+                        changes.push((g.business_date, g.item_code, g.item_id));
+                    }
+                    for m in tx
+                        .reports()
+                        .manual_price_changes(Some(&from_text), Some(&to_text))?
+                    {
+                        let date = m.changed_at.get(0..10).unwrap_or("").to_string();
+                        changes.push((date, m.item_code, m.item_id));
+                    }
+                    changes.sort();
+                    let mut seen = std::collections::HashSet::new();
+                    let selected: Vec<(i64, i64)> = changes
+                        .into_iter()
+                        .filter(|(_, _, item)| seen.insert(*item))
+                        .map(|(_, _, item)| (item, qty))
+                        .collect();
+                    if selected.is_empty() {
+                        return Err(AppError::invalid(
+                            "from",
+                            "NOT_FOUND",
+                            "No selling price or cost changed in this period",
+                        ));
+                    }
+                    self.create_label_job(
+                        tx,
+                        ctx,
+                        actor.user_id,
+                        &template,
+                        JobSource {
+                            kind: "PRICE_CHANGE",
+                            id: None,
+                            requested_start: req.start_position,
+                        },
+                        &selected,
+                    )
                 },
             )
         })

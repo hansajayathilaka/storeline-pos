@@ -167,11 +167,14 @@ import type {
   ChequeActionRequest,
   ChequesSearchRequest,
   DocumentTemplate,
+  LabelCountOption,
+  LabelDecodeResult,
   LabelSheetPreview,
   LabelTemplate,
-  LabelsPreviewRequest,
-  LabelsPrintRequest,
+  LabelTemplateSaveRequest,
   LabelsPrintResult,
+  LabelsSheetPrintRequest,
+  LabelsSheetRequest,
   CommissionPayRequest,
   CommissionPaymentReverseRequest,
   CommissionPaymentView,
@@ -393,8 +396,11 @@ export const COMMAND_NAMES = [
   'backup_verify',
   // F14 labels
   'label_templates_list',
-  'labels_preview_from_grn',
-  'labels_print',
+  'label_template_save',
+  'labels_sheet_preview',
+  'labels_sheet_print',
+  'labels_decode',
+  'label_counts_posted',
   // F19 printers and templates
   'printers_setup',
   'templates_list',
@@ -535,8 +541,11 @@ export interface CommandMap {
   integrity_check_run: { req: Record<string, never>; res: IntegrityRunResponse };
   maintenance_run: { req: Record<string, never>; res: MaintenanceRunResponse };
   label_templates_list: { req: Record<string, never>; res: LabelTemplate[] };
-  labels_preview_from_grn: { req: LabelsPreviewRequest; res: LabelSheetPreview };
-  labels_print: { req: LabelsPrintRequest; res: LabelsPrintResult };
+  label_template_save: { req: LabelTemplateSaveRequest; res: LabelTemplate };
+  labels_sheet_preview: { req: LabelsSheetRequest; res: LabelSheetPreview };
+  labels_sheet_print: { req: LabelsSheetPrintRequest; res: LabelsPrintResult };
+  labels_decode: { req: { code: string }; res: LabelDecodeResult };
+  label_counts_posted: { req: Record<string, never>; res: LabelCountOption[] };
   printers_setup: { req: Record<string, never>; res: PrinterSetup };
   templates_list: { req: Record<string, never>; res: DocumentTemplate[] };
   sales_invoice_new_draft: { req: InvoiceNewDraftRequest; res: InvoiceDraft };
