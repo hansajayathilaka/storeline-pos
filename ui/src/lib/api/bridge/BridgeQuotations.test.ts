@@ -290,50 +290,173 @@ describe('quotation_get', () => {
 
 describe('quotation_convert_to_invoice', () => {
   it('opens an invoice draft from the quotation with the same lines and prices', async () => {
-    const backend = new FakeBackend().on('quotation_convert_to_invoice', (req) => {
-      expect(req.quotation_id).toBe(7);
-      expect(req.reprice).toBe(false);
-      return {
-        quotation: backendQuote({ id: 7, status: 'CONVERTED', invoice_ids: [42] }),
-        invoice: backendSalesInvoice({
-          id: 42,
-          status: 'DRAFT',
-          lines: [],
-        }),
-      };
-    });
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'ISSUED', number: 'QT-000003' }))
+      .on('quotation_convert_to_invoice', (req) => {
+        expect(req.quotation_id).toBe(7);
+        expect(req.reprice).toBe(false);
+        return {
+          quotation: backendQuote({ id: 7, status: 'CONVERTED', invoice_ids: [42] }),
+          invoice: backendSalesInvoice({
+            id: 42,
+            status: 'DRAFT',
+            lines: [],
+          }),
+        };
+      });
     const res = await bridge(backend).call<unknown, QuotationConvertResult>(
       'quotation_convert_to_invoice',
       { id: 7 },
     );
-    expect(backend.sent()).toEqual(['quotation_convert_to_invoice']);
+    expect(backend.sent()).toEqual(['quotation_get', 'quotation_convert_to_invoice']);
     expect(res.quotation.status).toBe('CONVERTED');
     const draft: InvoiceDraft = res.draft;
     expect(draft.draft_id).toBe('inv-42');
   });
 
   it('passes the re-price choice through (an expired quotation needs it)', async () => {
-    const backend = new FakeBackend().on('quotation_convert_to_invoice', (req) => {
-      expect(req.reprice).toBe(true);
-      return {
-        quotation: backendQuote({ id: 7, status: 'EXPIRED' as never }),
-        invoice: backendSalesInvoice({ id: 43, status: 'DRAFT' }),
-      };
-    });
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'EXPIRED' as never }))
+      .on('quotation_convert_to_invoice', (req) => {
+        expect(req.reprice).toBe(true);
+        return {
+          quotation: backendQuote({ id: 7, status: 'EXPIRED' as never }),
+          invoice: backendSalesInvoice({ id: 43, status: 'DRAFT' }),
+        };
+      });
     await bridge(backend).call('quotation_convert_to_invoice', { id: 7, reprice: true });
     expect(backend.count('quotation_convert_to_invoice')).toBe(1);
   });
 
   it('refuses an expired quotation without re-pricing with the backend message', async () => {
-    const backend = new FakeBackend().on('quotation_convert_to_invoice', () => {
-      throw backendError('VALIDATION', 'This quotation has expired. Re-price it to convert', {
-        field: 'quotation_id',
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'EXPIRED' as never }))
+      .on('quotation_convert_to_invoice', () => {
+        throw backendError('VALIDATION', 'This quotation has expired. Re-price it to convert', {
+          field: 'quotation_id',
+        });
       });
-    });
     const err = await bridge(backend)
       .call('quotation_convert_to_invoice', { id: 7 })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiFault);
     expect((err as ApiFault).message).toMatch(/expired/);
+  });
+});
+
+describe('quotation_convert_to_invoice on a saved DRAFT', () => {
+  /** A convert response for quotation 7 with one open invoice draft (42). */
+  function converted() {
+    return {
+      quotation: backendQuote({ id: 7, status: 'CONVERTED', invoice_ids: [42] }),
+      invoice: backendSalesInvoice({ id: 42, status: 'DRAFT', lines: [] }),
+    };
+  }
+
+  it('issues a DRAFT first, then converts it (quotation_get -> quotation_issue -> convert)', async () => {
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'DRAFT', number: null }))
+      .on('quotation_issue', (req) => {
+        expect(req).toEqual({ quotation_id: 7 });
+        return backendQuote({ id: 7, status: 'ISSUED', number: 'QT-000001' });
+      })
+      .on('quotation_convert_to_invoice', () => converted());
+    const res = await bridge(backend).call<unknown, QuotationConvertResult>(
+      'quotation_convert_to_invoice',
+      { id: 7 },
+    );
+    expect(backend.sent()).toEqual([
+      'quotation_get',
+      'quotation_issue',
+      'quotation_convert_to_invoice',
+    ]);
+    expect(res.draft.draft_id).toBe('inv-42');
+    expect(res.quotation.status).toBe('CONVERTED');
+  });
+
+  it('does not issue an ISSUED quotation again; it converts directly', async () => {
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'ISSUED', number: 'QT-000002' }))
+      .on('quotation_convert_to_invoice', () => converted());
+    await bridge(backend).call('quotation_convert_to_invoice', { id: 7 });
+    expect(backend.sent()).toEqual(['quotation_get', 'quotation_convert_to_invoice']);
+  });
+
+  it('leaves an already CONVERTED quotation to the backend (no issue call)', async () => {
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'CONVERTED', invoice_ids: [42] }))
+      .on('quotation_convert_to_invoice', () => {
+        throw backendError('CONFLICT', 'This quotation has already been converted.');
+      });
+    const err = await bridge(backend)
+      .call('quotation_convert_to_invoice', { id: 7 })
+      .catch((e: unknown) => e);
+    expect(backend.count('quotation_issue')).toBe(0);
+    expect((err as ApiFault).message).toMatch(/already been converted/);
+  });
+
+  it('issues an expired DRAFT and converts it only when re-price is asked for', async () => {
+    const backend = new FakeBackend()
+      .on('quotation_get', () =>
+        backendQuote({ id: 7, status: 'DRAFT', valid_until: '2026-11-01' }),
+      )
+      .on('quotation_issue', () =>
+        backendQuote({ id: 7, status: 'EXPIRED' as never, valid_until: '2026-11-01' }),
+      )
+      .on('quotation_convert_to_invoice', (req) => {
+        expect(req.reprice).toBe(true);
+        return converted();
+      });
+    await bridge(backend).call('quotation_convert_to_invoice', { id: 7, reprice: true });
+    expect(backend.sent()).toEqual([
+      'quotation_get',
+      'quotation_issue',
+      'quotation_convert_to_invoice',
+    ]);
+  });
+
+  it('propagates the backend refusal of an expired quotation without re-price, unchanged', async () => {
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'DRAFT' }))
+      .on('quotation_issue', () => backendQuote({ id: 7, status: 'EXPIRED' as never }))
+      .on('quotation_convert_to_invoice', (req) => {
+        expect(req.reprice).toBe(false);
+        throw backendError('VALIDATION', 'This quotation has expired. Re-price it to convert', {
+          field: 'quotation_id',
+        });
+      });
+    const err = await bridge(backend)
+      .call('quotation_convert_to_invoice', { id: 7 })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiFault);
+    expect((err as ApiFault).message).toBe('This quotation has expired. Re-price it to convert');
+  });
+
+  it('propagates an issue refusal (no lines) and never converts', async () => {
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'DRAFT' }))
+      .on('quotation_issue', () => {
+        throw backendError('VALIDATION', 'Add at least one line', {
+          errors: [{ field: 'lines', code: 'NO_LINES', message: 'Add at least one line' }],
+        });
+      });
+    const err = await bridge(backend)
+      .call('quotation_convert_to_invoice', { id: 7 })
+      .catch((e: unknown) => e);
+    expect((err as ApiFault).message).toBe('Add at least one line');
+    expect(backend.count('quotation_convert_to_invoice')).toBe(0);
+  });
+
+  it('never issues a CANCELLED quotation; the backend refusal comes back', async () => {
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'CANCELLED' as never }))
+      .on('quotation_convert_to_invoice', () => {
+        throw backendError('CONFLICT', 'A cancelled quotation cannot be converted');
+      });
+    const err = await bridge(backend)
+      .call('quotation_convert_to_invoice', { id: 7 })
+      .catch((e: unknown) => e);
+    expect(backend.count('quotation_issue')).toBe(0);
+    expect((err as ApiFault).message).toBe('A cancelled quotation cannot be converted');
   });
 });

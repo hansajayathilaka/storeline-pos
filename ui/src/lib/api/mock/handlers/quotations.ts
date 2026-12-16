@@ -234,6 +234,7 @@ export const quotationHandlers: HandlerTable = {
       tenders: [],
       notes: `From quotation ${quotation.number}`,
     };
+    // A saved DRAFT is issued by the conversion, as the bridge does against the backend.
     quotation.status = 'CONVERTED';
     writeAudit(ctx, 'CONVERT', 'quotation', `${quotation.number} → invoice draft`);
     return { quotation: clone(quotation), draft: structuredClone(draft) };

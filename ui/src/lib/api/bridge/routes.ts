@@ -1158,7 +1158,16 @@ export const MAPPED = {
     );
     return quotations.quotationFromBackend(res);
   }),
+  // The UI has no Issue action, so a saved quotation is still a DRAFT here. The backend converts only
+  // an ISSUED quotation, so a DRAFT is issued first (quotation_issue, which validates it and numbers
+  // it). Issue errors and convert errors come back unchanged. Expired quotations are not re-priced
+  // here: `reprice` is passed through as the caller set it, and the backend refuses an expired one
+  // without it.
   quotation_convert_to_invoice: route('quotation_convert_to_invoice', async (ctx, req) => {
+    const current = await send(ctx.backend, 'quotation_get', { quotation_id: req.id });
+    if (current.status === 'DRAFT') {
+      await send(ctx.backend, 'quotation_issue', { quotation_id: req.id });
+    }
     const res = await send(ctx.backend, 'quotation_convert_to_invoice', {
       client_request_id: ctx.newId(),
       ...quotations.convertRequest(req),
