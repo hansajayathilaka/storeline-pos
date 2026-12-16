@@ -16,6 +16,7 @@ pub mod bootstrap;
 pub mod db;
 pub mod error;
 pub mod fts;
+pub mod import;
 pub mod integrity;
 pub mod maintenance;
 pub mod migrations;

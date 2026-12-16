@@ -1,5 +1,6 @@
 //! `sl-cli` — maintenance commands for a Storeline database (backend plan §4.6):
-//! `seed`, `migrate`, `backup`, `check`, `fts-rebuild`. `import` (F22) is reserved.
+//! `seed`, `migrate`, `backup`, `check`, `fts-rebuild`, and `import` (F22, the data
+//! import of the shop's legacy extract).
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
@@ -9,6 +10,8 @@ use sl_app::seed::{SeedProfile, SeedReport};
 use sl_infra_backup::{BackupPace, create_backup};
 use sl_infra_sqlite::seed::{self, SeedOptions};
 use sl_infra_sqlite::{Db, OpenMode, bootstrap, fts, maintenance, migrations, schema_version};
+
+mod import;
 use std::path::{Path, PathBuf};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -63,6 +66,28 @@ enum Command {
         #[arg(long)]
         db: PathBuf,
     },
+    /// Import the legacy shop extract (F22): masters and open balances into a new
+    /// database. Use --dry-run first; see docs/04-plan/production-seeding.md.
+    Import {
+        /// The decoded legacy database, or the folder that contains `buddhika.db`.
+        #[arg(long, default_value = "legacy/extracted/buddhika.db")]
+        source: PathBuf,
+        /// The database to create (or upgrade, when empty). Required unless --dry-run.
+        #[arg(long)]
+        target: Option<PathBuf>,
+        /// Plan and report only: nothing is written to the target.
+        #[arg(long)]
+        dry_run: bool,
+        /// Mark the run FINAL (the cut-off import). Without it the run is a TRIAL.
+        #[arg(long = "final")]
+        final_run: bool,
+        /// The company name of the new database.
+        #[arg(long, default_value = "Buddhika Motors")]
+        company_name: String,
+        /// Where to write the reconciliation report (default: next to the target).
+        #[arg(long)]
+        report: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -93,6 +118,21 @@ fn main() -> Result<()> {
         Command::Backup { db, out } => run_backup(&db, &out),
         Command::Check { db } => run_check(&db),
         Command::FtsRebuild { db } => run_fts_rebuild(&db),
+        Command::Import {
+            source,
+            target,
+            dry_run,
+            final_run,
+            company_name,
+            report,
+        } => import::run(import::ImportArgs {
+            source,
+            target,
+            dry_run,
+            final_run,
+            company_name,
+            report,
+        }),
     }
 }
 

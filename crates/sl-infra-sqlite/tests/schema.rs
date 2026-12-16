@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 27);
+        assert_eq!(migrations::schema_version(), 28);
         Ok(())
     })
     .unwrap();

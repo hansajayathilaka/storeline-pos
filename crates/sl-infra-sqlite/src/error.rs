@@ -40,6 +40,10 @@ pub enum Error {
 
     #[error("no reader connection became free in time")]
     ReaderPoolExhausted,
+
+    /// The F22 import refused or could not read the source or the target.
+    #[error("import: {0}")]
+    Import(String),
 }
 
 /// Crate result alias.

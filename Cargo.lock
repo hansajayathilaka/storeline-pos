@@ -3486,7 +3486,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "rusqlite",
  "sl-app",
+ "sl-domain",
  "sl-infra-backup",
  "sl-infra-sqlite",
  "tempfile",

@@ -65,3 +65,9 @@ Document numbering starts fresh in the new system (`INV-000001`, etc.).
 - F22-AC-002 Σ imported customer open invoices equals Σ old open balances exactly; per-customer differences are listed.
 - F22-AC-003 The source files are byte-identical before and after the import (hash check).
 - F22-AC-004 After go-live: the trial balance balances; Inventory = opening count value; Accounts receivable = Σ customer balances; Accounts payable = Σ supplier balances.
+
+## 9. Build status
+
+Built in this slice: `sl-cli import` with dry run, trial and final runs, a read-only, hash-checked source, a single-transaction write with `import_runs` and `import_issues`, a Markdown reconciliation report, and the per-customer receivables check. Migration 0028 adds the `OPENING` and `OPENING_CREDIT` AR document types, the `OPENING` cheque source and an index on `import_issues`.
+
+Differences from this spec, pending owner decision: the build reads the decoded database, not the raw `.DAT` files (§3); F22-AC-002 is not met exactly, because open items for customers missing from the master are skipped and listed; cheques with a blank bank or cheque number are skipped and listed. Not built: users, the CSV archive and viewer (FR-006, FR-007), the opening journal (FR-009), PDF/XLSX reports. Operating guide: [production-seeding.md](../../04-plan/production-seeding.md).

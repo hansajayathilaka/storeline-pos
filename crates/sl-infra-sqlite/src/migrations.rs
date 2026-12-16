@@ -58,6 +58,7 @@ migration_set!(
     "0025_documents_print_labels.sql",
     "0026_commission.sql",
     "0027_tax.sql",
+    "0028_legacy_import.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.
