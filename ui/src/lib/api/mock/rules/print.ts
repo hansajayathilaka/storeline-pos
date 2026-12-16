@@ -135,7 +135,7 @@ export function renderInvoicePreview(
   push();
   for (const l of wrap(company.document_footer, width)) push(l);
   push();
-  push(centre('PROTOTYPE - NOT A REAL INVOICE', width));
+  push(centre('DEMO - NOT A REAL INVOICE', width));
 
   return {
     kind,
@@ -207,7 +207,7 @@ export function renderGrnPreview(
     for (const l of wrap(grn.notes, width)) push(l);
   }
   push();
-  push(centre('PROTOTYPE - NOT A REAL GRN', width));
+  push(centre('DEMO - NOT A REAL GRN', width));
 
   return {
     doc_type: 'GRN',

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { prototypeTools } from '../api/client';
   import type { PrintKind, PrintPreviewResult } from '../api/types';
   import { t } from '../i18n';
   import { toasts } from '../shell/toasts.svelte';
@@ -62,7 +63,7 @@
   </div>
   <div class="paperwrap">
     <div class="paper" class:thermal={shown.kind === 'THERMAL'}>
-      <div class="watermark">{t('status.prototype')}</div>
+      {#if prototypeTools}<div class="watermark">{t('status.prototype')}</div>{/if}
       {#if shown.copy_label}<div class="copy">{shown.copy_label}</div>{/if}
       <pre aria-label={t('print.preview')}>{shown.lines.join('\n')}</pre>
     </div>

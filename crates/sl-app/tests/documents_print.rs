@@ -42,10 +42,10 @@ struct Fx {
 
 fn company(phone1: &str) -> CompanyUpdateRequest {
     CompanyUpdateRequest {
-        business_name: "Sumudu Motor Spares".into(),
-        proprietor: "W. A. Sumudu Perera".into(),
-        address1: "No. 45, Dambulla Road".into(),
-        address2: "Kurunegala".into(),
+        business_name: "Buddhika Motors".into(),
+        proprietor: "Demo Proprietor".into(),
+        address1: "No. 1, Example Street".into(),
+        address2: "Sample Town".into(),
         address3: String::new(),
         phone1: phone1.into(),
         phone2: "071 555 0145".into(),

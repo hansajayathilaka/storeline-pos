@@ -1,5 +1,6 @@
 <script lang="ts">
   import CredentialsForm from '../../lib/components/CredentialsForm.svelte';
+  import { prototypeTools } from '../../lib/api/client';
   import { t } from '../../lib/i18n';
   import { session } from '../../lib/session/session.svelte';
 </script>
@@ -14,7 +15,9 @@
       <li>{t('login.point2')}</li>
       <li>{t('login.point3')}</li>
     </ul>
-    <p class="proto">{t('status.prototype')} · {t('login.protoNote')}</p>
+    {#if prototypeTools}
+      <p class="proto">{t('status.prototype')} · {t('login.protoNote')}</p>
+    {/if}
   </aside>
   <section class="panel">
     <h2>{t('login.title')}</h2>

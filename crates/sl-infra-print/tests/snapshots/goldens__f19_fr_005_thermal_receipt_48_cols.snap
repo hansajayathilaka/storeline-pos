@@ -2,8 +2,8 @@
 source: crates/sl-infra-print/tests/goldens.rs
 expression: render(job)
 ---
-<ESC>@<ESC>a<0x01><ESC>E<0x01>              Sumudu Motor Spares               
-<ESC>E<0x00>             No. 45, Dambulla Road              
+<ESC>@<ESC>a<0x01><ESC>E<0x01>                Buddhika Motors                 
+<ESC>E<0x00>             No. 1, Example Street              
          Ph: 037 555 0145  071 555 0145         
   Dealers of Motorcycle & Three-Wheeler Parts   
 <ESC>a<0x00>------------------------------------------------

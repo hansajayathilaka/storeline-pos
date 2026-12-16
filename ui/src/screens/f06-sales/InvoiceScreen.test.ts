@@ -76,7 +76,7 @@ describe('invoice screen (S05, plan §11 A1)', () => {
 
     const preview = await screen.findByRole('dialog', { name: 'Print preview' });
     expect(preview).toHaveTextContent(/INV-\d{6}/);
-    expect(preview).toHaveTextContent('PROTOTYPE');
+    expect(preview).toHaveTextContent('DEMO');
   });
 
   it('saves a parked draft with F6', async () => {

@@ -14,9 +14,9 @@ use sl_infra_print::PrintRenderer;
 
 fn company() -> CompanyHeader {
     CompanyHeader {
-        name: "Sumudu Motor Spares".into(),
-        address1: "No. 45, Dambulla Road".into(),
-        address2: "Kurunegala".into(),
+        name: "Buddhika Motors".into(),
+        address1: "No. 1, Example Street".into(),
+        address2: "Sample Town".into(),
         address3: String::new(),
         phone1: "037 555 0145".into(),
         phone2: "071 555 0145".into(),

@@ -2,9 +2,9 @@
 source: crates/sl-infra-print/tests/goldens.rs
 expression: render(job)
 ---
-<ESC>@<ESC>2<ESC>E<0x01>                                        Sumudu Motor Spares                                         
-                                       No. 45, Dambulla Road                                        
-                                             Kurunegala                                             
+<ESC>@<ESC>2<ESC>E<0x01>                                          Buddhika Motors                                           
+                                       No. 1, Example Street                                        
+                                            Sample Town                                             
                                    Ph: 037 555 0145  071 555 0145                                   
                             Dealers of Motorcycle & Three-Wheeler Parts                             
 <ESC>E<0x00>
@@ -49,9 +49,9 @@ L29            Item L29 (Bajaj CT100)                                        1  
 L30            Item L30 (Bajaj CT100)                                        1       5.30       5.30
 
                                    *** CONTINUED ON NEXT PAGE ***                                   
-<FF><ESC>E<0x01>                                        Sumudu Motor Spares                                         
-                                       No. 45, Dambulla Road                                        
-                                             Kurunegala                                             
+<FF><ESC>E<0x01>                                          Buddhika Motors                                           
+                                       No. 1, Example Street                                        
+                                            Sample Town                                             
                                    Ph: 037 555 0145  071 555 0145                                   
                             Dealers of Motorcycle & Three-Wheeler Parts                             
 <ESC>E<0x00>

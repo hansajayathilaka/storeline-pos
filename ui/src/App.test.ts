@@ -33,7 +33,7 @@ describe('shell flow (keyboard only)', () => {
 
     // S04 Dashboard for the Cashier, in the shell
     expect(await screen.findByRole('heading', { name: 'Hello, Kasun' })).toBeInTheDocument();
-    expect(screen.getByText('PROTOTYPE · demo data')).toBeInTheDocument();
+    expect(screen.getByText('DEMO · sample data')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Dashboard/ })).toHaveAttribute('aria-selected', 'true');
 
     // F01-AC-002: no Settings module for a cashier, and nothing for "settings" in Ctrl+K

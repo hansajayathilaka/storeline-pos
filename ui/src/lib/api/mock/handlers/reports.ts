@@ -77,7 +77,7 @@ function formatCell(type: ReportColumn['type'], cell: ReportCell): string {
 function defOrFail(id: string): ReportDef {
   const def = findReport(id);
   if (!def) fail('NOT_FOUND', 'That report does not exist.');
-  if (!def.available) fail('NOT_FOUND', 'This report is not part of the prototype yet.');
+  if (!def.available) fail('NOT_FOUND', 'This report is not available yet.');
   return def;
 }
 
@@ -331,7 +331,7 @@ function runReport(ctx: Ctx, id: string, filters: ReportFilters): ReportResult {
     case 'receivables_ageing':
       return receivablesAgeing(ctx, filters);
     default:
-      fail('NOT_FOUND', 'This report is not part of the prototype yet.');
+      fail('NOT_FOUND', 'This report is not available yet.');
   }
 }
 
@@ -418,7 +418,7 @@ function previewLines(ctx: Ctx, result: ReportResult, title: string): PrintPrevi
       .join(' '),
   );
   push();
-  push(centre('PROTOTYPE - NOT A REAL REPORT'));
+  push(centre('DEMO - NOT A REAL REPORT'));
   return {
     doc_type: 'REPORT',
     doc_id: 0,

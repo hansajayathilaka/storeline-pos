@@ -21,19 +21,19 @@ function mountForm(): void {
   });
 }
 
-describe('CredentialsForm demo accounts (slice 8)', () => {
+describe('CredentialsForm demo accounts', () => {
   beforeEach(() => {
     api.auth.demoUsers.mockReset();
   });
 
-  it('desktop build (prototype tools off): the login form never asks for demo accounts', () => {
+  it('production build (prototype tools off): the login form never asks for demo accounts', () => {
     flags.prototypeTools = false;
     mountForm();
 
     expect(api.auth.demoUsers).not.toHaveBeenCalled();
   });
 
-  it('prototype build: the login form loads the demo accounts', () => {
+  it('demo build (prototype tools on): the login form loads the demo accounts', () => {
     flags.prototypeTools = true;
     api.auth.demoUsers.mockResolvedValue([]);
     mountForm();

@@ -5,12 +5,12 @@ export interface SeedUser {
   code: string;
   full_name: string;
   role: RoleCode;
-  /** Plain-text on purpose: authentication is deliberately fake in the prototype. */
+  /** Plain-text on purpose: authentication is deliberately fake in the sample data. */
   secret: string;
 }
 
 export const SEED_USERS: SeedUser[] = [
-  { id: 1, code: 'OWNER', full_name: 'Sumudu Perera', role: 'OWNER', secret: '1111' },
+  { id: 1, code: 'OWNER', full_name: 'Demo Owner', role: 'OWNER', secret: '1111' },
   { id: 2, code: 'MGR', full_name: 'Nimali Fernando', role: 'MANAGER', secret: '2222' },
   { id: 3, code: 'CASH', full_name: 'Kasun Jayasinghe', role: 'CASHIER', secret: '3333' },
   { id: 4, code: 'STORE', full_name: 'Ranjith Bandara', role: 'STOREKEEPER', secret: '4444' },

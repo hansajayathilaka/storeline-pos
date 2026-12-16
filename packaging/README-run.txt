@@ -1,5 +1,5 @@
-Storeline - run notes (prototype build)
-=======================================
+Storeline - run notes
+======================
 
 This archive holds:
 
@@ -34,6 +34,6 @@ Check a database
 Notes
 -----
   * The screens in this build use the built-in sample data (mock transport);
-    they do not yet read the server database. This is a prototype.
+    they do not yet read the server database.
   * The server listens on this PC only (127.0.0.1). LAN mode and TLS come later.
   * Keep a copy of the data folder before trying new versions.

@@ -166,7 +166,7 @@ describe('MockTransport', () => {
     a.business_name = 'Changed';
     expect(
       (await m.call<unknown, { business_name: string }>('company_get', {})).business_name,
-    ).toBe('Sumudu Motor Spares');
+    ).toBe('Buddhika Motors');
   });
 
   it('dashboard tiles differ by role and hide profit without the permission', async () => {

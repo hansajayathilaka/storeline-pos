@@ -76,7 +76,7 @@ export class MockTransport implements TokenTransport, DemoControls, PrototypeTra
     if (!handler) {
       throw new ApiFault({
         code: 'NOT_FOUND',
-        message: 'This function is not part of the prototype yet.',
+        message: 'This function is not available yet.',
         details: { command: cmd },
       });
     }

@@ -1,3 +1,4 @@
+import { loadEnv } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -20,7 +21,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe('runtime: transport and prototype tools (slice 8, .env.tauri)', () => {
+describe('runtime: transport and prototype tools (.env.tauri, .env.production)', () => {
   it('desktop build (VITE_TRANSPORT=tauri, VITE_PROTOTYPE=false): Tauri transport, no prototype tools', async () => {
     const { rt, TauriTransport } = await runtimeWith({
       VITE_TRANSPORT: 'tauri',
@@ -59,5 +60,12 @@ describe('runtime: transport and prototype tools (slice 8, .env.tauri)', () => {
     expect(rt.transport).toBeInstanceOf(MockTransport);
     expect(rt.prototypeTools).toBe(true);
     expect(rt.demo).toBe(rt.transport);
+  });
+
+  it('production env file switches the prototype tools off (what `vite build` loads)', () => {
+    // `pnpm -C ui test` runs from the ui folder, where .env.production lives.
+    const env = loadEnv('production', process.cwd(), 'VITE_');
+
+    expect(env.VITE_PROTOTYPE).toBe('false');
   });
 });

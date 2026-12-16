@@ -128,15 +128,15 @@ describe('slice 5 reports and administration', () => {
     expect(updated.find((s) => s.key === 'sales.copies_cash')?.value).toBe(3);
 
     const company = await m.call<unknown, CompanyProfile>('company_update', {
-      business_name: 'Sumudu Motor Spares',
-      proprietor: 'W. A. Sumudu Perera',
-      address1: 'No. 45, Dambulla Road',
-      address2: 'Kurunegala',
+      business_name: 'Buddhika Motors',
+      proprietor: 'Demo Proprietor',
+      address1: 'No. 1, Example Street',
+      address2: 'Sample Town',
       address3: '',
       phone1: '037 555 0145',
       phone2: '071 555 0145',
-      email: 'sales@sumudumotors.example',
-      registration_no: 'WC/KU/1234',
+      email: 'sales@buddhikamotors.example',
+      registration_no: 'REG-0001',
       tax_registration_no: '',
       tagline: 'Dealers of Motorcycle & Three-Wheeler Parts',
       document_footer: 'Thank you!',

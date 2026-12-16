@@ -1,10 +1,10 @@
-# Storeline UI (UI-first prototype)
+# Storeline UI
 
-Svelte 5 (runes) + Vite + TypeScript strict. This is **slice 6 "P1 extras"** of the
-[UI-first prototype plan](../docs/04-plan/ui-prototype.md). It runs in a browser on a `MockTransport`
-with seeded demo data; there is no Rust backend yet. The shell, components, keyboard manager and theme
-carry over to M0–M6; the mock backend is replaced. All P0 and P1 prototype screens are now registered;
-none show a "later" badge.
+Svelte 5 (runes) + Vite + TypeScript strict. This is the Storeline production UI. The web build
+(`pnpm build`, the archive) runs on a `MockTransport` with built-in sample data until the screens move onto
+the server database (`VITE_TRANSPORT=http`). The desktop build (`pnpm build:tauri`) uses the Tauri transport.
+The production build (`.env.production`, `VITE_PROTOTYPE=false`) has no demo tools: no DEMO badge, no demo
+accounts on the login form, no demo panel, feedback notes or demo reset.
 
 ## Commands
 
@@ -20,11 +20,11 @@ pnpm e2e              # Playwright keyboard flows (first: pnpm exec playwright i
 
 URL switches: `?reset=1` restores the seed, `?probe=1` opens the key-probe page.
 
-## Demo users (shown on the login screen)
+## Demo users (shown on the login screen in demo builds only)
 
 | Code    | Name                  | Role        | PIN    |
 | ------- | --------------------- | ----------- | ------ |
-| `OWNER` | Sumudu Perera         | Owner       | `1111` |
+| `OWNER` | Demo Owner            | Owner       | `1111` |
 | `MGR`   | Nimali Fernando       | Manager     | `2222` |
 | `CASH`  | Kasun Jayasinghe      | Cashier     | `3333` |
 | `STORE` | Ranjith Bandara       | Storekeeper | `4444` |
@@ -41,7 +41,7 @@ On the login and lock screens `Alt+1…5` picks a user. Five wrong PINs lock tha
 | Customer search + quick create (S08) | modal                    | Code/name/phone search, walk-in, `Ins` quick create                                                                                                                     |
 | Payment (S06)                        | modal                    | Cash, cheque, card, on account, change, warnings, `Ctrl+Enter` acknowledgement                                                                                          |
 | Approval (S09)                       | modal                    | Approver code + PIN + reason, single-use token, price-below-floor path                                                                                                  |
-| Print preview (S10)                  | modal                    | Dot-matrix 100 col and thermal 42 col, COPY n, PROTOTYPE watermark                                                                                                      |
+| Print preview (S10)                  | modal                    | Dot-matrix 100 col and thermal 42 col, COPY n, DEMO watermark (demo builds)                                                                                             |
 | Parked drafts (S11)                  | `sales.drafts`           | Own drafts (managers see all), `Enter` resumes, survives reload and quick switch                                                                                        |
 | Invoice list / search (S12)          | `sales.invoices`         | Number/customer/date/amount/status filters, keyboard list, `Enter` opens, `F8` reprint                                                                                  |
 | Invoice view (S13)                   | `sales.invoice.view`     | Read-only header, lines, totals and tenders; `F8` reprint with COPY n; same-day Void with reason (reversal movements)                                                   |
@@ -70,14 +70,14 @@ On the login and lock screens `Alt+1…5` picks a user. Five wrong PINs lock tha
 | Mechanics and commission (S43)       | `mechanics.list`         | Mechanic list with rate, earned and balance; card with attributed sales, commission entries and a period statement                                                      |
 | Audit log (S44)                      | `audit.log`              | Date/user/action/entity filters, paging, seeded history plus rows written by the mock's own mutations                                                                   |
 | Backup and restore (S45)             | `settings.backup`        | History with verify status, "Back up now" with fake progress and a new verified row; restore shown disabled with the reason                                             |
-| Price tags and labels (S46)          | `labels.print`           | Pick a posted GRN and template, preview a label sheet with coded prices and an inline SVG barcode, print stub                                                           |
+| Price tags and labels (S46)          | `labels.print`           | Pick a posted GRN and template, preview a label sheet with coded prices and an inline SVG barcode, print                                                                |
 | Printers and templates (S47)         | `settings.printers`      | Printer profiles, document→printer mapping and template list; `Enter` previews a sample invoice or GRN                                                                  |
 
 Slices 1–5 are unchanged. The report catalogue also lists F18 reports that are not built yet, greyed out.
 The polish pass fixes the collapsed menu rail, the invoice net total, the customer ledger, the invoice
 filters, the status-bar legend and the GRN blank-form validation greeting.
 
-## Keys in this slice
+## Keys
 
 Global: `Ctrl+K` palette · `F1` help · `F2` new invoice · `F9` calculator · `Ctrl+L` lock / quick switch ·
 `Alt+S K P C U M A R T` modules · `Alt+1…9` tab n · `Ctrl+Tab` / `Alt+.` next tab · `Ctrl+B` menu rail ·
@@ -89,10 +89,10 @@ Line grid: `Enter` right then down · `↑↓` rows · `Ins` add item · `Ctrl+D
 Payment: `Alt+1` cash · `Alt+2` cheque · `Alt+3` card · `Alt+4` on account · `F5` post · `Ctrl+Enter` acknowledge · `Esc` back.
 Drafts: `↑↓` move · `Enter` resume · `F5` refresh. Lists: typing filters, `Enter` opens.
 Invoice list: `↑↓` move · `Enter` open · `F5` search · `F8` reprint · `Alt+F` filters.
-Invoice view: `F8` reprint · `Alt+V` void · `Alt+R` return (P1 stub) · `F5` reload.
+Invoice view: `F8` reprint · `Alt+V` void · `Alt+R` return · `F5` reload.
 Daily summary: `F5` run · `Alt+U` cash-up. Cash-up: `F5` save · `Alt+R` reload.
 Customer list: `↑↓` · `Enter` open · `Ins` new · `F5` refresh. Customer card: `Alt+R` receipt · `Alt+E` edit · `F5` refresh.
-Items: `↑↓` move · `Enter` open · `Ins` new · `F5` refresh · `F8` print stub · `Alt+F` filters. Item card: `F5` save · `Alt+R` reload.
+Items: `↑↓` move · `Enter` open · `Ins` new · `F5` refresh · `F8` print · `Alt+F` filters. Item card: `F5` save · `Alt+R` reload.
 Inventory: `↑↓` · `Enter` stock history · `F5` refresh · `Alt+F` filters. Stock history: `↑↓` · `Enter` opens the source document · `F5` run · `Alt+F` filters.
 Suppliers: `↑↓` · `Enter` open · `F5` reload. GRN list: `↑↓` · `Enter` open · `Ins` new · `F8` print · `F5` refresh.
 GRN entry: `F3` item · `F4` supplier · `Alt+X` extra costs · `F5` post · `F6` save draft · `F8` print · `Ctrl+Enter` acknowledge warnings.
@@ -103,14 +103,14 @@ Quotations: `↑↓` · `Enter` open · `F2` new · editor `F3` item · `F4` cus
 Sales returns: `↑↓` · `Enter` open · `F2` pick invoice · editor `F5` post · `Esc` back.
 Cheques: `↑↓` · `F5` refresh · `F6` deposit · `F7` clear · `F8` return (reason). Mechanics: `↑↓` · `Enter` card · `F5` refresh · `Esc` back.
 Audit: `↑↓` · `PgUp/PgDn` pages · `F5` search · `Alt+F` filters. Backup: `↑↓` · `F5` refresh · `F6` back up now · `F7` verify.
-Labels: `F5` reload · `F8` print stub. Printers: `↑↓` template · `Enter` preview · `F5` reload.
+Labels: `F5` reload · `F8` print. Printers: `↑↓` template · `Enter` preview · `F5` reload.
 
 Run the demo in an app window (`msedge --app=http://localhost:5173 --start-fullscreen`); `?probe=1` tells you
 which keys the browser lets the page see.
 
 ## Firebase Hosting
 
-Live prototype: **https://storeline-pos.web.app**
+Hosted web build: **https://storeline-pos.web.app**
 
 ```sh
 cd ..                      # repo root
@@ -149,7 +149,7 @@ the negative-stock or price-floor fixtures.
 
 Slice 5 adds reports and administration. `lib/reports/catalogue.ts` holds the F18 catalogue (four reports are
 live; the rest are greyed). `report_run` computes the four reports from the same mock tables, `report_export`
-returns CSV (XLSX is a stub), `report_print` renders a fixed-width text preview and `report_presets_*` stores
+returns CSV (XLSX is not available yet), `report_print` renders a fixed-width text preview and `report_presets_*` stores
 saved views per user. Company, settings, number-series, user and role commands validate in the mock, check
 permissions first and append to a small `audit_log`.
 

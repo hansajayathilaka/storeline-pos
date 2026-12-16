@@ -226,15 +226,15 @@ describe('slice 6 audit log (F21)', () => {
     const m = mock();
     await login(m, 'OWNER', '1111');
     const company: CompanyProfile = {
-      business_name: 'Sumudu Motor Spares',
-      proprietor: 'W. A. Sumudu Perera',
-      address1: 'No. 45, Dambulla Road',
-      address2: 'Kurunegala',
+      business_name: 'Buddhika Motors',
+      proprietor: 'Demo Proprietor',
+      address1: 'No. 1, Example Street',
+      address2: 'Sample Town',
       address3: '',
       phone1: '037 555 0145',
       phone2: '071 555 0145',
-      email: 'sales@sumudumotors.example',
-      registration_no: 'WC/KU/1234',
+      email: 'sales@buddhikamotors.example',
+      registration_no: 'REG-0001',
       tax_registration_no: '',
       tagline: 'Dealers of Motorcycle & Three-Wheeler Parts',
       document_footer: 'Thank you!',
