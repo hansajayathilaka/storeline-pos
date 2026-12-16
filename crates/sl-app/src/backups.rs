@@ -38,7 +38,7 @@ fn file_name_of(path: &str) -> Option<String> {
 }
 
 /// The DTO of a `backup_runs` row. A run with an error is not `ok`.
-fn info_of(row: &BackupRunRow) -> BackupInfo {
+pub(crate) fn info_of(row: &BackupRunRow) -> BackupInfo {
     let targets = row
         .targets_json
         .as_deref()

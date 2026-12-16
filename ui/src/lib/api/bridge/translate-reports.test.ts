@@ -50,7 +50,7 @@ describe('report ids to the backend', () => {
       'price_change',
     ];
     for (const id of served) expect(reportIdToBackend(id)).toBe(id);
-    expect(() => reportIdToBackend('trial_balance' as ReportId)).toThrow();
+    expect(() => reportIdToBackend('future_report' as ReportId)).toThrow();
   });
 });
 

@@ -7,12 +7,13 @@ use super::{SqlResultExt, SqlTx};
 use rusqlite::{Row, params};
 use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{
-    AdjustmentReportRow, BackupStamp, DayReceiptsTotals, DayReturnsTotals, DaySalesTotals,
-    GrnLineReportRow, GrnPriceChangeRow, InsuranceBillReportRow, InsuranceReportFilter,
-    InvoiceRegisterFilter, InvoiceRegisterRow, ManualPriceChangeRow, MechanicSalesRow,
-    NewReportPreset, PaymentReportRow, PriceOverrideRow, QuotationReportFilter, QuotationReportRow,
-    ReceiptReportRow, ReorderLevelRow, ReportPresetRow, ReportPurchaseReturnRow, ReportRepo,
-    ReportSalesReturnRow, SalesMovementFilter, SalesMovementRow,
+    AdjustmentReportRow, BackupStamp, DayBookLineRow, DayReceiptsTotals, DayReturnsTotals,
+    DaySalesTotals, GrnLineReportRow, GrnPriceChangeRow, ImportRunRow, InsuranceBillReportRow,
+    InsuranceReportFilter, InvoiceRegisterFilter, InvoiceRegisterRow, LedgerRow,
+    ManualPriceChangeRow, MechanicSalesRow, NewReportPreset, PaymentReportRow, PriceOverrideRow,
+    QuotationReportFilter, QuotationReportRow, ReceiptReportRow, ReconciliationRow,
+    ReorderLevelRow, ReportPresetRow, ReportPurchaseReturnRow, ReportRepo, ReportSalesReturnRow,
+    SalesMovementFilter, SalesMovementRow,
 };
 
 fn register_row(r: &Row<'_>) -> rusqlite::Result<InvoiceRegisterRow> {
@@ -926,6 +927,134 @@ impl ReportRepo for SqlTx<'_> {
                 invoices: r.get(2)?,
                 amount: r.get(3)?,
                 cost: r.get(4)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
+    }
+
+    fn journal_lines_between(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<DayBookLineRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT e.id, e.number, e.business_date, e.status, e.source_type, e.narration,
+                        l.line_no, a.id, a.code, a.name, l.description, l.debit, l.credit,
+                        e.source_id
+                 FROM journal_lines l
+                 JOIN journal_entries e ON e.id = l.entry_id
+                 JOIN gl_accounts a ON a.id = l.account_id
+                 WHERE (?1 IS NULL OR e.business_date >= ?1)
+                   AND (?2 IS NULL OR e.business_date <= ?2)
+                 ORDER BY e.business_date, e.id, l.line_no",
+            )
+            .app()?;
+        stmt.query_map(params![from, to], |r| {
+            Ok(DayBookLineRow {
+                entry_id: r.get(0)?,
+                entry_number: r.get(1)?,
+                business_date: r.get(2)?,
+                entry_status: r.get(3)?,
+                source_type: r.get(4)?,
+                source_id: r.get(13)?,
+                narration: r.get(5)?,
+                line_no: r.get(6)?,
+                account_id: r.get(7)?,
+                account_code: r.get(8)?,
+                account_name: r.get(9)?,
+                description: r.get(10)?,
+                debit: r.get(11)?,
+                credit: r.get(12)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
+    }
+
+    fn uncleared_bank_lines(&self, account_id: i64, to: &str) -> AppResult<Vec<LedgerRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT e.id, e.number, e.business_date, e.narration, e.source_type, e.source_id,
+                        e.status, l.description, l.debit, l.credit
+                 FROM journal_lines l
+                 JOIN journal_entries e ON e.id = l.entry_id
+                 WHERE l.account_id = ?1 AND l.cleared_date IS NULL
+                   AND e.business_date <= ?2
+                 ORDER BY e.business_date, e.id, l.line_no",
+            )
+            .app()?;
+        stmt.query_map(params![account_id, to], |r| {
+            Ok(LedgerRow {
+                entry_id: r.get(0)?,
+                entry_number: r.get(1)?,
+                business_date: r.get(2)?,
+                narration: r.get(3)?,
+                source_type: r.get(4)?,
+                source_id: r.get(5)?,
+                entry_status: r.get(6)?,
+                description: r.get(7)?,
+                debit: r.get(8)?,
+                credit: r.get(9)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
+    }
+
+    fn reconciliations_of(&self, bank_account_id: i64) -> AppResult<Vec<ReconciliationRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, statement_date, statement_balance, book_balance, status
+                 FROM bank_reconciliations
+                 WHERE bank_account_id = ?1
+                 ORDER BY statement_date DESC, id DESC",
+            )
+            .app()?;
+        stmt.query_map(params![bank_account_id], |r| {
+            Ok(ReconciliationRow {
+                id: r.get(0)?,
+                statement_date: r.get(1)?,
+                statement_balance: r.get(2)?,
+                book_balance: r.get(3)?,
+                status: r.get(4)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
+    }
+
+    fn import_runs(&self) -> AppResult<Vec<ImportRunRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT r.id, r.started_at, r.finished_at, r.mode, r.status, r.source_path,
+                        r.counts_json, u.full_name,
+                        (SELECT COUNT(*) FROM import_issues i WHERE i.run_id = r.id)
+                 FROM import_runs r
+                 LEFT JOIN users u ON u.id = r.user_id
+                 ORDER BY r.started_at DESC, r.id DESC",
+            )
+            .app()?;
+        stmt.query_map([], |r| {
+            Ok(ImportRunRow {
+                id: r.get(0)?,
+                started_at: r.get(1)?,
+                finished_at: r.get(2)?,
+                mode: r.get(3)?,
+                status: r.get(4)?,
+                source_path: r.get(5)?,
+                counts_json: r.get(6)?,
+                user_name: r.get(7)?,
+                issue_count: r.get(8)?,
             })
         })
         .app()?

@@ -1,10 +1,14 @@
 // The F18 filter panels: which fields each report draws, so the viewer shows the filters the spec names.
 import { describe, expect, it } from 'vitest';
-import { filterFields } from './filters';
+import { filterFields, firstMonthBack, shiftYears } from './filters';
 
 function kinds(id: string): string[] {
   return filterFields(id).map((f) =>
-    f.kind === 'select' || f.kind === 'text' || f.kind === 'date' || f.kind === 'number'
+    f.kind === 'select' ||
+    f.kind === 'text' ||
+    f.kind === 'date' ||
+    f.kind === 'number' ||
+    f.kind === 'money'
       ? `${f.kind}:${f.key}`
       : f.kind,
   );
@@ -41,8 +45,65 @@ describe('F18 filter panels', () => {
     expect(kinds('receivables_ageing')).toEqual(['date:as_of']);
   });
 
-  it('returns no fields for a report the viewer does not run', () => {
-    expect(filterFields('trial_balance')).toEqual([]);
+  it('returns no fields for a report with no filters (backup history, import report, integrity check)', () => {
+    for (const id of ['backup_history', 'import_report', 'integrity_check_report']) {
+      expect(filterFields(id), id).toEqual([]);
+    }
+  });
+
+  it('f18_ac_010_gives_the_ledger_and_the_books_an_account_picker_and_a_period', () => {
+    expect(kinds('account_ledger')).toEqual(['select:account_id', 'period']);
+    expect(kinds('cash_book')).toEqual(['select:account_id', 'period']);
+    expect(kinds('bank_book')).toEqual(['select:account_id', 'period']);
+    expect(kinds('day_book')).toEqual(['period']);
+  });
+
+  it('f18_ac_010_gives_the_bank_reconciliation_its_account_as_of_date_and_statement_balance', () => {
+    expect(kinds('bank_reconciliation_report')).toEqual([
+      'select:account_id',
+      'date:as_of',
+      'money:statement_balance',
+    ]);
+    const picker = filterFields('bank_reconciliation_report')[0];
+    expect(picker?.kind === 'select' && picker.optionsKey).toBe('bank_accounts');
+  });
+
+  it('f18_ac_010_gives_the_profit_and_loss_a_comparison_period_and_the_monthly_report_a_first_month', () => {
+    expect(kinds('profit_and_loss')).toEqual(['period', 'compare']);
+    expect(kinds('monthly_comparison')).toEqual(['date:from']);
+    expect(kinds('balance_sheet')).toEqual(['date:as_of']);
+  });
+
+  it('f18_ac_010_gives_the_tax_reports_a_period', () => {
+    for (const id of [
+      'tax_output',
+      'tax_input',
+      'tax_summary',
+      'trial_balance',
+      'profit_and_loss',
+    ]) {
+      expect(kinds(id)[0], id).toBe('period');
+    }
+  });
+
+  it('f18_ac_010_gives_the_audit_log_its_period_and_the_user_action_and_entity_filters', () => {
+    expect(kinds('audit_log')).toEqual([
+      'period',
+      'text:query',
+      'text:user_code',
+      'text:action',
+      'text:entity',
+    ]);
+  });
+
+  it('f18_ac_010_opens_the_monthly_report_on_the_first_of_the_month_eleven_months_back', () => {
+    expect(firstMonthBack('2026-12-16', 11)).toBe('2026-01-01');
+    expect(firstMonthBack('2026-03-01', 11)).toBe('2025-04-01');
+  });
+
+  it('f18_ac_010_opens_a_comparison_on_the_same_period_a_year_earlier', () => {
+    expect(shiftYears('2026-12-16', -1)).toBe('2025-12-16');
+    expect(shiftYears('2028-02-29', -1)).toBe('2027-02-28');
   });
 
   it('gives the sales velocity report its cover factor and the to-order switch', () => {

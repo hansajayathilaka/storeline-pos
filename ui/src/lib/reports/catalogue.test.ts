@@ -24,9 +24,12 @@ const messages = en as Record<string, string>;
 function labelKeysOf(field: FilterField): string[] {
   switch (field.kind) {
     case 'date':
+    case 'money':
       return [field.labelKey];
     case 'period':
       return ['report.filter.from', 'report.filter.to'];
+    case 'compare':
+      return ['report.filter.compareFrom', 'report.filter.compareTo'];
     case 'select':
       return [field.labelKey, field.allLabelKey];
     case 'choice':
@@ -40,8 +43,8 @@ function labelKeysOf(field: FilterField): string[] {
 }
 
 describe('F18 catalogue', () => {
-  it('serves the 48 catalogue reports of F18 batch A and B', () => {
-    expect(SERVED).toHaveLength(48);
+  it('serves the 64 catalogue reports of F18 batches A, B and C', () => {
+    expect(SERVED).toHaveLength(64);
   });
 
   it('marks available exactly the reports the backend serves', () => {
@@ -56,7 +59,11 @@ describe('F18 catalogue', () => {
       const def = findReport(id);
       expect(def, id).toBeDefined();
       expect(messages[def!.titleKey], `title of ${id}`).toBeTypeOf('string');
-      expect(filterFields(id).length, `filters of ${id}`).toBeGreaterThan(0);
+      // Backup history, the import report and the integrity check take no filters (F20, F22, F21).
+      const noFilters = ['backup_history', 'import_report', 'integrity_check_report'];
+      if (!noFilters.includes(id)) {
+        expect(filterFields(id).length, `filters of ${id}`).toBeGreaterThan(0);
+      }
     }
   });
 
@@ -90,6 +97,33 @@ describe('F18 catalogue', () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it('f18_ac_009_gives_every_accounts_and_system_report_an_available_catalogue_entry_with_its_permission', () => {
+    const expected: [string, string, string[]][] = [
+      ['trial_balance', 'accounts', ['gl.view']],
+      ['profit_and_loss', 'accounts', ['reports.profit']],
+      ['balance_sheet', 'accounts', ['reports.profit']],
+      ['account_ledger', 'accounts', ['gl.view']],
+      ['day_book', 'accounts', ['gl.view']],
+      ['cash_book', 'accounts', ['gl.view']],
+      ['bank_book', 'accounts', ['gl.view']],
+      ['bank_reconciliation_report', 'accounts', ['gl.view']],
+      ['monthly_comparison', 'accounts', ['gl.view']],
+      ['tax_output', 'accounts', ['gl.view']],
+      ['tax_input', 'accounts', ['gl.view']],
+      ['tax_summary', 'accounts', ['gl.view']],
+      ['audit_log', 'system', ['audit.view']],
+      ['backup_history', 'system', ['backup.run']],
+      ['import_report', 'system', ['settings.view']],
+      ['integrity_check_report', 'system', ['settings.view']],
+    ];
+    for (const [id, group, permission] of expected) {
+      const def = findReport(id);
+      expect(def?.available, id).toBe(true);
+      expect(def?.group, id).toBe(group);
+      expect(def?.permission, id).toEqual(permission);
+    }
   });
 
   it('gives the sales return reason and the quotation status their translated choices', () => {

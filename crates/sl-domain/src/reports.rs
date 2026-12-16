@@ -4,6 +4,8 @@
 //! the same reorder, cash and profit definitions apply everywhere (F18-FR-007,
 //! F18-AC-001, F18-AC-002). Quantities are thousandths and money is cents (rule 4).
 
+use crate::date::DateYmd;
+
 /// F18-AC-002: an item is listed for reorder when its on-hand quantity is at or
 /// below its reorder level (both in thousandths).
 #[must_use]
@@ -65,6 +67,50 @@ pub fn gp_pct_bp(profit: i64, revenue: i64) -> Option<i64> {
     share_bp(profit, revenue)
 }
 
+/// F18-BR-001: the statement balance a bank should show. The book balance less the
+/// deposits booked but not yet on the statement, plus the payments booked but not yet
+/// presented. Amounts are cents and all positive.
+#[must_use]
+pub fn bank_expected_balance(book: i64, uncleared_deposits: i64, uncleared_payments: i64) -> i64 {
+    book - uncleared_deposits + uncleared_payments
+}
+
+/// F18-BR-003: an account whose amounts are cost values: the cost of sales accounts and
+/// the inventory control account. Users without `items.view_cost` do not see them.
+#[must_use]
+pub fn is_cost_account(sub_type: &str, control_kind: Option<&str>) -> bool {
+    sub_type == "COST_OF_SALES" || control_kind == Some("INVENTORY")
+}
+
+/// F18-BR-002: an account's movement in its natural sign. Assets and expenses grow on
+/// the debit side; income, liabilities and equity grow on the credit side.
+#[must_use]
+pub fn natural_movement(account_type: &str, debit: i64, credit: i64) -> i64 {
+    match account_type {
+        "ASSET" | "EXPENSE" => debit - credit,
+        _ => credit - debit,
+    }
+}
+
+/// F18-BR-002: the twelve calendar months that start with the month of `first`, as
+/// `(first day, last day)` pairs. `None` when the dates would leave the supported range.
+#[must_use]
+pub fn twelve_months(first: DateYmd) -> Option<Vec<(DateYmd, DateYmd)>> {
+    let start = first.to_time();
+    let (year, month) = (start.year(), u8::from(start.month()));
+    let mut out = Vec::with_capacity(12);
+    for n in 0..12u8 {
+        let index = i32::from(month - 1) + i32::from(n);
+        let y = year + index / 12;
+        let m = u8::try_from(index % 12 + 1).ok()?;
+        let first_day = DateYmd::from_ymd(y, m, 1).ok()?;
+        let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+        let last_day = DateYmd::from_ymd(ny, nm, 1).ok()?.add_days(-1)?;
+        out.push((first_day, last_day));
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,5 +162,49 @@ mod tests {
     fn f18_fr_007_overdue_is_every_bucket_after_the_first() {
         assert_eq!(overdue_amount(&[100, 20, 30, 0, 5]), 55);
         assert_eq!(overdue_amount(&[]), 0);
+    }
+
+    /// F18-BR-001 / F18-AC-010: the book balance less uncleared deposits plus uncleared
+    /// payments is the statement balance a reconciled bank shows.
+    #[test]
+    fn f18_br_001_expected_statement_balance_moves_with_uncleared_lines() {
+        // Book 1,000.00; a 200.00 deposit not yet on the statement, a 50.00 cheque not yet
+        // presented: the bank should show 850.00.
+        assert_eq!(bank_expected_balance(100_000, 20_000, 5_000), 85_000);
+        assert_eq!(bank_expected_balance(100_000, 0, 0), 100_000);
+    }
+
+    #[test]
+    fn f18_br_002_natural_movement_takes_each_type_its_normal_side() {
+        assert_eq!(natural_movement("ASSET", 500, 200), 300);
+        assert_eq!(natural_movement("EXPENSE", 500, 200), 300);
+        assert_eq!(natural_movement("INCOME", 200, 500), 300);
+        assert_eq!(natural_movement("LIABILITY", 200, 500), 300);
+        assert_eq!(natural_movement("EQUITY", 0, 700), 700);
+    }
+
+    #[test]
+    fn f18_br_003_cost_accounts_are_cost_of_sales_and_inventory() {
+        assert!(is_cost_account("COST_OF_SALES", None));
+        assert!(is_cost_account("ASSET", Some("INVENTORY")));
+        assert!(!is_cost_account("OPERATING_EXPENSES", None));
+        assert!(!is_cost_account("ASSET", Some("AR")));
+    }
+
+    /// F18-BR-002: twelve months from any day of March 2026 run March 2026 to February 2027,
+    /// with leap-year February 2028 ending on the 29th.
+    #[test]
+    fn f18_br_002_twelve_months_cover_whole_calendar_months() {
+        let months = twelve_months(DateYmd::parse("2026-03-17").unwrap()).unwrap();
+        assert_eq!(months.len(), 12);
+        assert_eq!(months[0].0.format(), "2026-03-01");
+        assert_eq!(months[0].1.format(), "2026-03-31");
+        assert_eq!(months[11].0.format(), "2027-02-01");
+        assert_eq!(months[11].1.format(), "2027-02-28");
+        let leap = twelve_months(DateYmd::parse("2027-03-01").unwrap()).unwrap();
+        assert_eq!(leap[11].1.format(), "2028-02-29");
+        // December rolls into January of the next year.
+        let dec = twelve_months(DateYmd::parse("2026-12-01").unwrap()).unwrap();
+        assert_eq!(dec[1].0.format(), "2027-01-01");
     }
 }

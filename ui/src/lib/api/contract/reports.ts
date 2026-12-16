@@ -99,6 +99,17 @@ export interface ReportFilters {
   item_id?: number;
   /** Cheque state: due state for post-dated cheques, or the cheque status for registers. */
   cheque_state?: string;
+  /** Account ledger, cash book, bank book, bank reconciliation: the GL account (the book's account). */
+  account_id?: number;
+  /** Profit and loss comparison period (both dates or neither). */
+  compare_from?: Ymd;
+  compare_to?: Ymd;
+  /** Bank reconciliation: the closing balance on the bank statement, in cents. */
+  statement_balance?: number;
+  /** Audit log: the user code and the action and entity names (prefixes and exact names). */
+  user_code?: string;
+  action?: string;
+  entity?: string;
 }
 
 export interface ReportRunRequest {

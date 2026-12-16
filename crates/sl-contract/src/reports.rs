@@ -15,7 +15,8 @@ use crate::print::RenderFormat;
 
 /// The reports the backend serves (F18 §4). Every id is a catalogue entry. The first four
 /// are the slice 5/6 reports; then the batch A sales and purchasing reports; then the
-/// batch B stock, customer, supplier and mechanic reports.
+/// batch B stock, customer, supplier and mechanic reports; then batch C, the accounts and system
+/// reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ReportId {
@@ -115,11 +116,43 @@ pub enum ReportId {
     CommissionSummary,
     /// F18 mechanics: net sales, cost and gross profit per mechanic.
     SalesByMechanic,
+    /// F16 trial balance: opening, movement and closing debit and credit per account (F16-FR-050).
+    TrialBalance,
+    /// F16 profit and loss for a period, with an optional comparison period (F16-FR-051).
+    ProfitAndLoss,
+    /// F16 balance sheet as of a date, with profit not yet closed to equity (F16-FR-052).
+    BalanceSheet,
+    /// F16 account ledger: one account's lines in a period with the running balance (F16-FR-053).
+    AccountLedger,
+    /// F16 day book: every journal line in a period, in entry order (F16-FR-054).
+    DayBook,
+    /// F16 cash book: one cash account's receipts, payments and running balance (F16-FR-030).
+    CashBook,
+    /// F16 bank book: one bank account's receipts, payments and running balance (F16-FR-030).
+    BankBook,
+    /// F16 bank reconciliation: uncleared bank lines as of a statement date, the expected statement balance and the difference (F16-FR-032).
+    BankReconciliationReport,
+    /// F16 monthly comparison: each account's movement in twelve months (F16-FR-055).
+    MonthlyComparison,
+    /// F17 output tax by tax code and rate, from sales, returns and voids (F17-FR-007).
+    TaxOutput,
+    /// F17 input tax by tax code and rate, from purchases and purchase returns (F17-FR-007).
+    TaxInput,
+    /// F17 tax summary for a period: output tax less recoverable input tax (F17-FR-007).
+    TaxSummary,
+    /// F21 audit log: the newest rows that match the filters (F21-FR-004).
+    AuditLog,
+    /// F20 backup history: every backup run, newest first (F20).
+    BackupHistory,
+    /// F22 data import runs: mode, status, counts and the issue count per run (F22-FR-005).
+    ImportReport,
+    /// Integrity checks IC-1 to IC-12: every violation found, or an OK result (F20-FR-008).
+    IntegrityCheckReport,
 }
 
 impl ReportId {
     /// Every report this build serves, in catalogue order.
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 64] = [
         Self::DailySalesSummary,
         Self::InvoiceRegister,
         Self::StockValuation,
@@ -168,6 +201,22 @@ impl ReportId {
         Self::CommissionStatement,
         Self::CommissionSummary,
         Self::SalesByMechanic,
+        Self::TrialBalance,
+        Self::ProfitAndLoss,
+        Self::BalanceSheet,
+        Self::AccountLedger,
+        Self::DayBook,
+        Self::CashBook,
+        Self::BankBook,
+        Self::BankReconciliationReport,
+        Self::MonthlyComparison,
+        Self::TaxOutput,
+        Self::TaxInput,
+        Self::TaxSummary,
+        Self::AuditLog,
+        Self::BackupHistory,
+        Self::ImportReport,
+        Self::IntegrityCheckReport,
     ];
 
     /// The report with this wire name, if this build serves it.
@@ -227,6 +276,22 @@ impl ReportId {
             Self::CommissionStatement => "commission_statement",
             Self::CommissionSummary => "commission_summary",
             Self::SalesByMechanic => "sales_by_mechanic",
+            Self::TrialBalance => "trial_balance",
+            Self::ProfitAndLoss => "profit_and_loss",
+            Self::BalanceSheet => "balance_sheet",
+            Self::AccountLedger => "account_ledger",
+            Self::DayBook => "day_book",
+            Self::CashBook => "cash_book",
+            Self::BankBook => "bank_book",
+            Self::BankReconciliationReport => "bank_reconciliation_report",
+            Self::MonthlyComparison => "monthly_comparison",
+            Self::TaxOutput => "tax_output",
+            Self::TaxInput => "tax_input",
+            Self::TaxSummary => "tax_summary",
+            Self::AuditLog => "audit_log",
+            Self::BackupHistory => "backup_history",
+            Self::ImportReport => "import_report",
+            Self::IntegrityCheckReport => "integrity_check_report",
         }
     }
 }
@@ -328,6 +393,36 @@ pub struct ReportFilters {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub days: Option<i64>,
+    /// A GL account: the account ledger, the cash and bank books, the bank reconciliation
+    /// (a bank account's GL account) and the statement of one account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub account_id: Option<i64>,
+    /// Comparison period start (profit and loss). Give both comparison dates or neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub compare_from: Option<String>,
+    /// Comparison period end (profit and loss).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub compare_to: Option<String>,
+    /// Bank statement closing balance in cents (bank reconciliation). The report shows the
+    /// difference to the expected balance when it is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub statement_balance: Option<i64>,
+    /// User code the audit log shows (exact match).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub user_code: Option<String>,
+    /// Audit action: exact, or a prefix ending in `.` (`auth.`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub action: Option<String>,
+    /// Audit entity type (`user`, `setting`, `journal_entry`, …).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub entity: Option<String>,
     /// The stock count a variance report shows (default: the latest posted count).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

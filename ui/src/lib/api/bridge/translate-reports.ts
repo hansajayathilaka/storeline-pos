@@ -76,6 +76,22 @@ const TITLES: Record<ReportId, string> = {
   commission_statement: 'Commission statement',
   commission_summary: 'Commission summary',
   sales_by_mechanic: 'Sales by mechanic',
+  trial_balance: 'Trial balance',
+  profit_and_loss: 'Profit and loss',
+  balance_sheet: 'Balance sheet',
+  account_ledger: 'Account ledger',
+  day_book: 'Day book',
+  cash_book: 'Cash book',
+  bank_book: 'Bank book',
+  bank_reconciliation_report: 'Bank reconciliation',
+  monthly_comparison: 'Monthly comparison',
+  tax_output: 'Tax output',
+  tax_input: 'Tax input',
+  tax_summary: 'Tax summary',
+  audit_log: 'Audit log',
+  backup_history: 'Backup history',
+  import_report: 'Import report',
+  integrity_check_report: 'Integrity check report',
 };
 
 /** A screen filter set as the backend filter set. Fields the backend does not take are dropped. */
@@ -107,6 +123,15 @@ export function filtersToBackend(f: ReportFilters): BFilters {
   if (f.count_id !== undefined) out.count_id = f.count_id;
   if (f.item_id !== undefined) out.item_id = f.item_id;
   if (f.cheque_state !== undefined && f.cheque_state !== '') out.cheque_state = f.cheque_state;
+  if (f.account_id !== undefined) out.account_id = f.account_id;
+  if (f.compare_from !== undefined && f.compare_to !== undefined) {
+    out.compare_from = f.compare_from;
+    out.compare_to = f.compare_to;
+  }
+  if (f.statement_balance !== undefined) out.statement_balance = f.statement_balance;
+  if (f.user_code !== undefined && f.user_code.trim() !== '') out.user_code = f.user_code.trim();
+  if (f.action !== undefined && f.action.trim() !== '') out.action = f.action.trim();
+  if (f.entity !== undefined && f.entity.trim() !== '') out.entity = f.entity.trim();
   return out;
 }
 

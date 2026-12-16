@@ -9,7 +9,12 @@ import type {
   ReportPreset,
   ReportResult,
 } from '../../lib/api/types';
-import { filterFields, type FilterKey } from '../../lib/reports/filters';
+import {
+  filterFields,
+  firstMonthBack,
+  shiftYears,
+  type FilterKey,
+} from '../../lib/reports/filters';
 import { addDays } from '../../lib/format';
 import { t } from '../../lib/i18n';
 
@@ -23,8 +28,15 @@ export function defaultFilters(reportId: ReportId, businessDate: string): Report
     if (field.kind === 'period') {
       out.from = addDays(businessDate, -30);
       out.to = businessDate;
+    } else if (field.kind === 'date' && field.key === 'from') {
+      // A monthly report opens on the first month of its twelve (the business month and the eleven before).
+      out.from = firstMonthBack(businessDate, 11);
     } else if (field.kind === 'date') {
       out[field.key] = businessDate;
+    } else if (field.kind === 'compare') {
+      // The comparison opens on the same period a year earlier (the period above it, shifted).
+      out.compare_from = shiftYears(out.from ?? businessDate, -1);
+      out.compare_to = shiftYears(out.to ?? businessDate, -1);
     }
   }
   if (reportId === 'invoice_register') out.status = 'ALL';

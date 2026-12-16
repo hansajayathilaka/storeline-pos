@@ -132,68 +132,7 @@ impl App {
                 "The start date must be on or before the end date",
             ));
         }
-        self.read(|tx| {
-            let (accounts, _) = accounts_by_id(tx)?;
-            let (opening, movement) = match from {
-                Some(f) => {
-                    let before = f.add_days(-1).ok_or_else(|| {
-                        AppError::invalid("from_date", "RANGE", "Date out of range")
-                    })?;
-                    (
-                        sums_map(&tx.gl().account_sums(None, Some(&before.format()))?),
-                        sums_map(
-                            &tx.gl()
-                                .account_sums(Some(&f.format()), Some(&to.format()))?,
-                        ),
-                    )
-                }
-                None => (
-                    HashMap::new(),
-                    sums_map(&tx.gl().account_sums(None, Some(&to.format()))?),
-                ),
-            };
-
-            let mut rows = Vec::new();
-            let mut totals = TrialBalanceTotals::default();
-            for a in &accounts {
-                let (od, oc) = opening.get(&a.id).copied().unwrap_or((0, 0));
-                let (md, mc) = movement.get(&a.id).copied().unwrap_or((0, 0));
-                if od == 0 && oc == 0 && md == 0 && mc == 0 {
-                    continue;
-                }
-                let open_net = sub(od, oc)?;
-                let close_net = add(open_net, sub(md, mc)?)?;
-                let row = TrialBalanceRow {
-                    account_id: a.id,
-                    code: a.code.clone(),
-                    name: a.name.clone(),
-                    account_type: a.account_type.clone(),
-                    opening_debit: open_net.max(0),
-                    opening_credit: (-open_net).max(0),
-                    movement_debit: md,
-                    movement_credit: mc,
-                    closing_debit: close_net.max(0),
-                    closing_credit: (-close_net).max(0),
-                };
-                totals.opening_debit = add(totals.opening_debit, row.opening_debit)?;
-                totals.opening_credit = add(totals.opening_credit, row.opening_credit)?;
-                totals.movement_debit = add(totals.movement_debit, row.movement_debit)?;
-                totals.movement_credit = add(totals.movement_credit, row.movement_credit)?;
-                totals.closing_debit = add(totals.closing_debit, row.closing_debit)?;
-                totals.closing_credit = add(totals.closing_credit, row.closing_credit)?;
-                rows.push(row);
-            }
-            let balanced = totals.opening_debit == totals.opening_credit
-                && totals.movement_debit == totals.movement_credit
-                && totals.closing_debit == totals.closing_credit;
-            Ok(TrialBalance {
-                from_date: from.map(|f| f.format()),
-                to_date: to.format(),
-                rows,
-                totals,
-                balanced,
-            })
-        })
+        self.read(|tx| trial_balance_in(tx, from, to))
     }
 
     /// Profit and loss for a period, optionally against a comparison period
@@ -231,67 +170,7 @@ impl App {
                 ));
             }
         };
-        self.read(|tx| {
-            let (accounts, by_id) = accounts_by_id(tx)?;
-            let current = pl_by_account(tx, &by_id, Some(&from.format()), Some(&to.format()))?;
-            let compared = match compare {
-                Some((cf, ct)) => Some(pl_by_account(
-                    tx,
-                    &by_id,
-                    Some(&cf.format()),
-                    Some(&ct.format()),
-                )?),
-                None => None,
-            };
-            let cmp = compared.as_ref();
-            let is_income = |a: &AccountRow| a.account_type == "INCOME";
-            let is_expense = |a: &AccountRow| a.account_type == "EXPENSE";
-            let revenue = section("REVENUE", &accounts, &current, cmp, |a| {
-                is_income(a) && a.sub_type == "REVENUE"
-            })?;
-            let cost_of_sales = section("COST_OF_SALES", &accounts, &current, cmp, |a| {
-                is_expense(a) && a.sub_type == "COST_OF_SALES"
-            })?;
-            let operating_expenses =
-                section("OPERATING_EXPENSES", &accounts, &current, cmp, |a| {
-                    is_expense(a) && a.sub_type != "COST_OF_SALES"
-                })?;
-            let other_income = section("OTHER_INCOME", &accounts, &current, cmp, |a| {
-                is_income(a) && a.sub_type != "REVENUE"
-            })?;
-
-            let gross_profit = sub(revenue.total, cost_of_sales.total)?;
-            let net_profit = add(
-                sub(gross_profit, operating_expenses.total)?,
-                other_income.total,
-            )?;
-            let compare_gross_profit = match (revenue.compare_total, cost_of_sales.compare_total) {
-                (Some(r), Some(c)) => Some(sub(r, c)?),
-                _ => None,
-            };
-            let compare_net_profit = match (
-                compare_gross_profit,
-                operating_expenses.compare_total,
-                other_income.compare_total,
-            ) {
-                (Some(g), Some(o), Some(i)) => Some(add(sub(g, o)?, i)?),
-                _ => None,
-            };
-            Ok(ProfitAndLoss {
-                from_date: from.format(),
-                to_date: to.format(),
-                compare_from_date: compare.map(|(f, _)| f.format()),
-                compare_to_date: compare.map(|(_, t)| t.format()),
-                revenue,
-                cost_of_sales,
-                gross_profit,
-                compare_gross_profit,
-                operating_expenses,
-                other_income,
-                net_profit,
-                compare_net_profit,
-            })
-        })
+        self.read(|tx| profit_and_loss_in(tx, from, to, compare))
     }
 
     /// Balance sheet as of a date (F16-FR-052). Profit not yet closed to equity is
@@ -300,57 +179,7 @@ impl App {
     pub fn balance_sheet(&self, ctx: &Ctx, req: BalanceSheetRequest) -> AppResult<BalanceSheet> {
         self.authorize(ctx, Some(REPORTS_PROFIT))?;
         let as_of = parse_date("as_of_date", &req.as_of_date)?;
-        self.read(|tx| {
-            let (accounts, by_id) = accounts_by_id(tx)?;
-            let balances = sums_map(&tx.gl().account_sums(None, Some(&as_of.format()))?);
-            let mut amounts: HashMap<i64, i64> = HashMap::new();
-            for (id, (d, c)) in &balances {
-                let Some(a) = by_id.get(id) else { continue };
-                let amount = match a.account_type.as_str() {
-                    "ASSET" => sub(*d, *c)?,
-                    "LIABILITY" | "EQUITY" => sub(*c, *d)?,
-                    _ => continue,
-                };
-                if amount != 0 {
-                    amounts.insert(*id, amount);
-                }
-            }
-            // Profit not yet closed to equity is all income and expense posted up to the
-            // date. Year-end closing does not post closing entries yet, so no earlier
-            // year's profit sits in retained earnings; limiting this to the current
-            // fiscal year left earlier years' profit out and the sheet unbalanced.
-            let profit_by_account = pl_by_account(tx, &by_id, None, Some(&as_of.format()))?;
-            let mut current_year_profit = 0i64;
-            for (id, amount) in &profit_by_account {
-                let Some(a) = by_id.get(id) else { continue };
-                current_year_profit = match a.account_type.as_str() {
-                    "INCOME" => add(current_year_profit, *amount)?,
-                    _ => sub(current_year_profit, *amount)?,
-                };
-            }
-            let assets = section("ASSETS", &accounts, &amounts, None, |a| {
-                a.account_type == "ASSET"
-            })?;
-            let liabilities = section("LIABILITIES", &accounts, &amounts, None, |a| {
-                a.account_type == "LIABILITY"
-            })?;
-            let equity = section("EQUITY", &accounts, &amounts, None, |a| {
-                a.account_type == "EQUITY"
-            })?;
-            let total_assets = assets.total;
-            let total_liabilities_and_equity =
-                add(add(liabilities.total, equity.total)?, current_year_profit)?;
-            Ok(BalanceSheet {
-                as_of_date: as_of.format(),
-                balanced: total_assets == total_liabilities_and_equity,
-                assets,
-                liabilities,
-                equity,
-                current_year_profit,
-                total_assets,
-                total_liabilities_and_equity,
-            })
-        })
+        self.read(|tx| balance_sheet_in(tx, as_of))
     }
 
     /// Ledger of one account with a running balance (F16-FR-053).
@@ -379,52 +208,7 @@ impl App {
                 "The start date must be on or before the end date",
             ));
         }
-        self.read(|tx| {
-            let account = tx
-                .gl()
-                .account(req.account_id)?
-                .ok_or_else(|| AppError::not_found("Account not found"))?;
-            let opening = match from {
-                Some(f) => {
-                    let before = f.add_days(-1).ok_or_else(|| {
-                        AppError::invalid("from_date", "RANGE", "Date out of range")
-                    })?;
-                    net_of_lines(tx, account.id, None, Some(&before))?
-                }
-                None => 0,
-            };
-            let lines = tx.gl().ledger_lines(
-                account.id,
-                from.map(|f| f.format()).as_deref(),
-                to.map(|t| t.format()).as_deref(),
-            )?;
-            let mut running = opening;
-            let mut rows = Vec::with_capacity(lines.len());
-            for l in lines {
-                running = add(running, sub(l.debit, l.credit)?)?;
-                rows.push(HistoryLine {
-                    entry_id: l.entry_id,
-                    entry_number: l.entry_number,
-                    business_date: l.business_date,
-                    narration: l.narration,
-                    source_type: l.source_type,
-                    source_id: l.source_id,
-                    entry_status: l.entry_status,
-                    description: l.description,
-                    debit: l.debit,
-                    credit: l.credit,
-                    running_balance: running,
-                });
-            }
-            Ok(AccountHistory {
-                account: account_dto(&account),
-                from_date: from.map(|f| f.format()),
-                to_date: to.map(|t| t.format()),
-                opening_balance: opening,
-                closing_balance: running,
-                rows,
-            })
-        })
+        self.read(|tx| account_history_in(tx, req.account_id, from, to))
     }
 
     /// Journal register: entries in date order with their lines (F16-FR-054).
@@ -478,4 +262,245 @@ fn net_of_lines(
         net = add(net, sub(l.debit, l.credit)?)?;
     }
     Ok(net)
+}
+
+/// Shared by the F16 statement commands and the F18 accounts reports (one arithmetic).
+pub(crate) fn trial_balance_in(
+    tx: &dyn Tx,
+    from: Option<DateYmd>,
+    to: DateYmd,
+) -> AppResult<TrialBalance> {
+    let (accounts, _) = accounts_by_id(tx)?;
+    let (opening, movement) = match from {
+        Some(f) => {
+            let before = f
+                .add_days(-1)
+                .ok_or_else(|| AppError::invalid("from_date", "RANGE", "Date out of range"))?;
+            (
+                sums_map(&tx.gl().account_sums(None, Some(&before.format()))?),
+                sums_map(
+                    &tx.gl()
+                        .account_sums(Some(&f.format()), Some(&to.format()))?,
+                ),
+            )
+        }
+        None => (
+            HashMap::new(),
+            sums_map(&tx.gl().account_sums(None, Some(&to.format()))?),
+        ),
+    };
+
+    let mut rows = Vec::new();
+    let mut totals = TrialBalanceTotals::default();
+    for a in &accounts {
+        let (od, oc) = opening.get(&a.id).copied().unwrap_or((0, 0));
+        let (md, mc) = movement.get(&a.id).copied().unwrap_or((0, 0));
+        if od == 0 && oc == 0 && md == 0 && mc == 0 {
+            continue;
+        }
+        let open_net = sub(od, oc)?;
+        let close_net = add(open_net, sub(md, mc)?)?;
+        let row = TrialBalanceRow {
+            account_id: a.id,
+            code: a.code.clone(),
+            name: a.name.clone(),
+            account_type: a.account_type.clone(),
+            opening_debit: open_net.max(0),
+            opening_credit: (-open_net).max(0),
+            movement_debit: md,
+            movement_credit: mc,
+            closing_debit: close_net.max(0),
+            closing_credit: (-close_net).max(0),
+        };
+        totals.opening_debit = add(totals.opening_debit, row.opening_debit)?;
+        totals.opening_credit = add(totals.opening_credit, row.opening_credit)?;
+        totals.movement_debit = add(totals.movement_debit, row.movement_debit)?;
+        totals.movement_credit = add(totals.movement_credit, row.movement_credit)?;
+        totals.closing_debit = add(totals.closing_debit, row.closing_debit)?;
+        totals.closing_credit = add(totals.closing_credit, row.closing_credit)?;
+        rows.push(row);
+    }
+    let balanced = totals.opening_debit == totals.opening_credit
+        && totals.movement_debit == totals.movement_credit
+        && totals.closing_debit == totals.closing_credit;
+    Ok(TrialBalance {
+        from_date: from.map(|f| f.format()),
+        to_date: to.format(),
+        rows,
+        totals,
+        balanced,
+    })
+}
+
+/// Shared by the F16 statement commands and the F18 accounts reports (one arithmetic).
+pub(crate) fn profit_and_loss_in(
+    tx: &dyn Tx,
+    from: DateYmd,
+    to: DateYmd,
+    compare: Option<(DateYmd, DateYmd)>,
+) -> AppResult<ProfitAndLoss> {
+    let (accounts, by_id) = accounts_by_id(tx)?;
+    let current = pl_by_account(tx, &by_id, Some(&from.format()), Some(&to.format()))?;
+    let compared = match compare {
+        Some((cf, ct)) => Some(pl_by_account(
+            tx,
+            &by_id,
+            Some(&cf.format()),
+            Some(&ct.format()),
+        )?),
+        None => None,
+    };
+    let cmp = compared.as_ref();
+    let is_income = |a: &AccountRow| a.account_type == "INCOME";
+    let is_expense = |a: &AccountRow| a.account_type == "EXPENSE";
+    let revenue = section("REVENUE", &accounts, &current, cmp, |a| {
+        is_income(a) && a.sub_type == "REVENUE"
+    })?;
+    let cost_of_sales = section("COST_OF_SALES", &accounts, &current, cmp, |a| {
+        is_expense(a) && a.sub_type == "COST_OF_SALES"
+    })?;
+    let operating_expenses = section("OPERATING_EXPENSES", &accounts, &current, cmp, |a| {
+        is_expense(a) && a.sub_type != "COST_OF_SALES"
+    })?;
+    let other_income = section("OTHER_INCOME", &accounts, &current, cmp, |a| {
+        is_income(a) && a.sub_type != "REVENUE"
+    })?;
+
+    let gross_profit = sub(revenue.total, cost_of_sales.total)?;
+    let net_profit = add(
+        sub(gross_profit, operating_expenses.total)?,
+        other_income.total,
+    )?;
+    let compare_gross_profit = match (revenue.compare_total, cost_of_sales.compare_total) {
+        (Some(r), Some(c)) => Some(sub(r, c)?),
+        _ => None,
+    };
+    let compare_net_profit = match (
+        compare_gross_profit,
+        operating_expenses.compare_total,
+        other_income.compare_total,
+    ) {
+        (Some(g), Some(o), Some(i)) => Some(add(sub(g, o)?, i)?),
+        _ => None,
+    };
+    Ok(ProfitAndLoss {
+        from_date: from.format(),
+        to_date: to.format(),
+        compare_from_date: compare.map(|(f, _)| f.format()),
+        compare_to_date: compare.map(|(_, t)| t.format()),
+        revenue,
+        cost_of_sales,
+        gross_profit,
+        compare_gross_profit,
+        operating_expenses,
+        other_income,
+        net_profit,
+        compare_net_profit,
+    })
+}
+
+/// Shared by the F16 statement commands and the F18 accounts reports (one arithmetic).
+pub(crate) fn balance_sheet_in(tx: &dyn Tx, as_of: DateYmd) -> AppResult<BalanceSheet> {
+    let (accounts, by_id) = accounts_by_id(tx)?;
+    let balances = sums_map(&tx.gl().account_sums(None, Some(&as_of.format()))?);
+    let mut amounts: HashMap<i64, i64> = HashMap::new();
+    for (id, (d, c)) in &balances {
+        let Some(a) = by_id.get(id) else { continue };
+        let amount = match a.account_type.as_str() {
+            "ASSET" => sub(*d, *c)?,
+            "LIABILITY" | "EQUITY" => sub(*c, *d)?,
+            _ => continue,
+        };
+        if amount != 0 {
+            amounts.insert(*id, amount);
+        }
+    }
+    // Profit not yet closed to equity is all income and expense posted up to the
+    // date. Year-end closing does not post closing entries yet, so no earlier
+    // year's profit sits in retained earnings; limiting this to the current
+    // fiscal year left earlier years' profit out and the sheet unbalanced.
+    let profit_by_account = pl_by_account(tx, &by_id, None, Some(&as_of.format()))?;
+    let mut current_year_profit = 0i64;
+    for (id, amount) in &profit_by_account {
+        let Some(a) = by_id.get(id) else { continue };
+        current_year_profit = match a.account_type.as_str() {
+            "INCOME" => add(current_year_profit, *amount)?,
+            _ => sub(current_year_profit, *amount)?,
+        };
+    }
+    let assets = section("ASSETS", &accounts, &amounts, None, |a| {
+        a.account_type == "ASSET"
+    })?;
+    let liabilities = section("LIABILITIES", &accounts, &amounts, None, |a| {
+        a.account_type == "LIABILITY"
+    })?;
+    let equity = section("EQUITY", &accounts, &amounts, None, |a| {
+        a.account_type == "EQUITY"
+    })?;
+    let total_assets = assets.total;
+    let total_liabilities_and_equity =
+        add(add(liabilities.total, equity.total)?, current_year_profit)?;
+    Ok(BalanceSheet {
+        as_of_date: as_of.format(),
+        balanced: total_assets == total_liabilities_and_equity,
+        assets,
+        liabilities,
+        equity,
+        current_year_profit,
+        total_assets,
+        total_liabilities_and_equity,
+    })
+}
+
+/// Shared by the F16 statement commands and the F18 accounts reports (one arithmetic).
+pub(crate) fn account_history_in(
+    tx: &dyn Tx,
+    account_id: i64,
+    from: Option<DateYmd>,
+    to: Option<DateYmd>,
+) -> AppResult<AccountHistory> {
+    let account = tx
+        .gl()
+        .account(account_id)?
+        .ok_or_else(|| AppError::not_found("Account not found"))?;
+    let opening = match from {
+        Some(f) => {
+            let before = f
+                .add_days(-1)
+                .ok_or_else(|| AppError::invalid("from_date", "RANGE", "Date out of range"))?;
+            net_of_lines(tx, account.id, None, Some(&before))?
+        }
+        None => 0,
+    };
+    let lines = tx.gl().ledger_lines(
+        account.id,
+        from.map(|f| f.format()).as_deref(),
+        to.map(|t| t.format()).as_deref(),
+    )?;
+    let mut running = opening;
+    let mut rows = Vec::with_capacity(lines.len());
+    for l in lines {
+        running = add(running, sub(l.debit, l.credit)?)?;
+        rows.push(HistoryLine {
+            entry_id: l.entry_id,
+            entry_number: l.entry_number,
+            business_date: l.business_date,
+            narration: l.narration,
+            source_type: l.source_type,
+            source_id: l.source_id,
+            entry_status: l.entry_status,
+            description: l.description,
+            debit: l.debit,
+            credit: l.credit,
+            running_balance: running,
+        });
+    }
+    Ok(AccountHistory {
+        account: account_dto(&account),
+        from_date: from.map(|f| f.format()),
+        to_date: to.map(|t| t.format()),
+        opening_balance: opening,
+        closing_balance: running,
+        rows,
+    })
 }

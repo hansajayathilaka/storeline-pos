@@ -3,12 +3,18 @@
 // sends only the filters the backend takes, refuses a report the backend does not serve without sending
 // anything, and builds the dashboard tiles from the backend figures and the user's recent invoices.
 import { describe, expect, it } from 'vitest';
-import type { ReportExportResult, ReportFilters, ReportResult } from '../contract/reports';
+import type {
+  ReportExportResult,
+  ReportFilters,
+  ReportId,
+  ReportResult,
+} from '../contract/reports';
 import type { PrintPreviewResult } from '../contract/documents';
 import type { DashboardData } from '../contract/dashboard';
 import type { ReportPreset } from '../contract/reports';
 import type { BackendResponse } from './backend';
 import { BridgeTransport } from './BridgeTransport';
+import { reportIdToBackend } from './translate-reports';
 import { FakeBackend, backendSalesInvoice, backendSalesSummary, backendSession } from './testing';
 
 const NEW_ID = 'req-report-1';
@@ -87,10 +93,52 @@ describe('report_run', () => {
     expect(res.can_export).toBe(true);
   });
 
+  it('f18_ac_010_sends_the_account_comparison_statement_and_audit_filters_the_accounts_reports_take', async () => {
+    const backend = new FakeBackend().on('report_run', () =>
+      backendReport({ report_id: 'bank_reconciliation_report' }),
+    );
+    const filters: ReportFilters = {
+      account_id: 7,
+      as_of: '2026-12-16',
+      statement_balance: -5000,
+      compare_from: '2025-12-01',
+      compare_to: '2025-12-16',
+      user_code: '  ADM ',
+      action: 'sales_invoice.',
+      entity: '',
+    };
+
+    await bridge(backend).call<unknown, ReportResult>('report_run', {
+      report_id: 'bank_reconciliation_report',
+      filters,
+    });
+
+    expect(backend.requestsFor('report_run')).toEqual([
+      {
+        report_id: 'bank_reconciliation_report',
+        filters: {
+          account_id: 7,
+          as_of: '2026-12-16',
+          statement_balance: -5000,
+          compare_from: '2025-12-01',
+          compare_to: '2025-12-16',
+          user_code: 'ADM',
+          action: 'sales_invoice.',
+        },
+      },
+    ]);
+  });
+
+  it('f18_ac_009_the_bridge_knows_every_served_report_by_its_title', () => {
+    for (const id of ['trial_balance', 'bank_reconciliation_report', 'integrity_check_report']) {
+      expect(() => reportIdToBackend(id as ReportId)).not.toThrow();
+    }
+  });
+
   it('f18_ac_003_a_report_the_backend_does_not_serve_is_refused_and_nothing_is_sent', async () => {
     const backend = new FakeBackend();
     await expect(
-      bridge(backend).call('report_run', { report_id: 'trial_balance', filters: {} }),
+      bridge(backend).call('report_run', { report_id: 'future_report' as ReportId, filters: {} }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(backend.sent()).toEqual([]);
   });

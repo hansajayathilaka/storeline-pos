@@ -78,6 +78,36 @@ to_order_only?: boolean,
  */
 days?: number, 
 /**
+ * A GL account: the account ledger, the cash and bank books, the bank reconciliation
+ * (a bank account's GL account) and the statement of one account.
+ */
+account_id?: number, 
+/**
+ * Comparison period start (profit and loss). Give both comparison dates or neither.
+ */
+compare_from?: string, 
+/**
+ * Comparison period end (profit and loss).
+ */
+compare_to?: string, 
+/**
+ * Bank statement closing balance in cents (bank reconciliation). The report shows the
+ * difference to the expected balance when it is given.
+ */
+statement_balance?: number, 
+/**
+ * User code the audit log shows (exact match).
+ */
+user_code?: string, 
+/**
+ * Audit action: exact, or a prefix ending in `.` (`auth.`).
+ */
+action?: string, 
+/**
+ * Audit entity type (`user`, `setting`, `journal_entry`, …).
+ */
+entity?: string, 
+/**
  * The stock count a variance report shows (default: the latest posted count).
  */
 count_id?: number, 

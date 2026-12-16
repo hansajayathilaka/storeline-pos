@@ -13,6 +13,7 @@
   import { session } from '../../lib/session/session.svelte';
   import DateInput from '../../lib/components/DateInput.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
+  import MoneyInput from '../../lib/components/MoneyInput.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import PrintPreview from '../../lib/components/PrintPreview.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
@@ -325,6 +326,47 @@
               }}
             />
           </label>
+        {:else if field.kind === 'compare'}
+          <label>
+            <span class="th">{t('report.filter.compareFrom')}</span>
+            <DateInput
+              label={t('report.filter.compareFrom')}
+              value={vm.filters.compare_from ?? businessDate}
+              {businessDate}
+              onchange={(v) => {
+                vm.setFilter('compare_from', v);
+                void vm.run();
+              }}
+              onenter={() => void vm.run()}
+            />
+          </label>
+          <label>
+            <span class="th">{t('report.filter.compareTo')}</span>
+            <DateInput
+              label={t('report.filter.compareTo')}
+              value={vm.filters.compare_to ?? businessDate}
+              {businessDate}
+              onchange={(v) => {
+                vm.setFilter('compare_to', v);
+                void vm.run();
+              }}
+              onenter={() => void vm.run()}
+            />
+          </label>
+        {:else if field.kind === 'money'}
+          <label>
+            <span class="th">{t(field.labelKey)}</span>
+            <MoneyInput
+              label={t(field.labelKey)}
+              value={vm.filters[field.key] ?? null}
+              allowNegative
+              onchange={(v) => {
+                vm.setFilter(field.key, v);
+                void vm.run();
+              }}
+              onenter={() => void vm.run()}
+            />
+          </label>
         {:else if field.kind === 'toggle'}
           <label class="check">
             <input
@@ -388,7 +430,9 @@
           <thead>
             <tr>
               {#each columns as col (col.key)}
-                <th class:num={align(col)}>{t(col.label_key)}</th>
+                <th class:num={align(col)}>
+                  {col.label_key === '' ? col.label : t(col.label_key)}
+                </th>
               {/each}
             </tr>
           </thead>

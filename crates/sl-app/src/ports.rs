@@ -3744,6 +3744,63 @@ pub trait ReportRepo {
         from: Option<&str>,
         to: Option<&str>,
     ) -> AppResult<Vec<MechanicSalesRow>>;
+    // ── F18 batch C: accounts and system reports (set-based row sources) ──
+
+    /// Every journal line dated in `[from, to]` (either bound optional), in entry order.
+    fn journal_lines_between(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<DayBookLineRow>>;
+    /// Lines of one bank account not yet cleared, dated on or before `to`, oldest first.
+    fn uncleared_bank_lines(&self, account_id: i64, to: &str) -> AppResult<Vec<LedgerRow>>;
+    /// Saved bank reconciliations of one bank account, newest statement first.
+    fn reconciliations_of(&self, bank_account_id: i64) -> AppResult<Vec<ReconciliationRow>>;
+    /// Every import run, newest first, with the user and the number of issues.
+    fn import_runs(&self) -> AppResult<Vec<ImportRunRow>>;
+}
+
+/// One journal line of the day book, joined to its entry and its account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DayBookLineRow {
+    pub entry_id: i64,
+    pub entry_number: String,
+    pub business_date: String,
+    pub entry_status: String,
+    pub source_type: String,
+    pub source_id: Option<i64>,
+    pub narration: String,
+    pub line_no: i64,
+    pub account_id: i64,
+    pub account_code: String,
+    pub account_name: String,
+    pub description: Option<String>,
+    pub debit: i64,
+    pub credit: i64,
+}
+
+/// A saved bank reconciliation (F16-FR-032) of one bank account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReconciliationRow {
+    pub id: i64,
+    pub statement_date: String,
+    pub statement_balance: i64,
+    pub book_balance: i64,
+    pub status: String,
+}
+
+/// One import run (F22) with the user who ran it and its issue count.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportRunRow {
+    pub id: i64,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+    pub mode: String,
+    pub status: String,
+    pub source_path: Option<String>,
+    pub counts_json: Option<String>,
+    pub user_name: Option<String>,
+    pub issue_count: i64,
 }
 
 /// One posted stock adjustment line (F18 stock adjustments register).

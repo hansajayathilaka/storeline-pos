@@ -11,9 +11,9 @@ use std::collections::BTreeMap;
 
 use sl_contract::common::Empty;
 use sl_contract::permissions::{
-    CHEQUES_MANAGE, ITEMS_VIEW_COST, PAYABLES_ADJUST, PAYABLES_PAYMENT, RECEIVABLES_ADJUST,
-    RECEIVABLES_RECEIPT, REPORTS_EXPORT, REPORTS_PROFIT, REPORTS_SALES, REPORTS_SALES_OWN_DAY,
-    SETTINGS_VIEW, STOCK_VIEW,
+    AUDIT_VIEW, BACKUP_RUN, CHEQUES_MANAGE, GL_VIEW, ITEMS_VIEW_COST, PAYABLES_ADJUST,
+    PAYABLES_PAYMENT, RECEIVABLES_ADJUST, RECEIVABLES_RECEIPT, REPORTS_EXPORT, REPORTS_PROFIT,
+    REPORTS_SALES, REPORTS_SALES_OWN_DAY, SETTINGS_VIEW, STOCK_VIEW,
 };
 use sl_contract::print::RenderFormat as ContractFormat;
 use sl_contract::receivables::AgeingBasis;
@@ -30,12 +30,14 @@ use sl_domain::date::DateYmd;
 use sl_domain::reports as rules;
 use sl_domain::stock;
 
+mod accounts;
 mod customers;
 mod mechanics;
 mod purchasing;
 mod sales;
 mod stock_catalogue;
 mod suppliers;
+mod system;
 
 use crate::app::{App, idempotent};
 use crate::ctx::{Actor, Ctx};
@@ -715,6 +717,26 @@ impl App {
             ReportId::CommissionStatement
             | ReportId::CommissionSummary
             | ReportId::SalesByMechanic => actor.allows(REPORTS_SALES),
+            // The ledger, statements, books and tax reports are the F16 and F17 screens:
+            // the trial balance, ledger, day book and books need `gl.view`, as do the tax
+            // reports (`tax_report_*`). Profit and loss and the balance sheet need
+            // `reports.profit`, as their F16 commands do (F18-FR-004).
+            ReportId::TrialBalance
+            | ReportId::AccountLedger
+            | ReportId::DayBook
+            | ReportId::CashBook
+            | ReportId::BankBook
+            | ReportId::BankReconciliationReport
+            | ReportId::MonthlyComparison
+            | ReportId::TaxOutput
+            | ReportId::TaxInput
+            | ReportId::TaxSummary => actor.allows(GL_VIEW),
+            ReportId::ProfitAndLoss | ReportId::BalanceSheet => actor.allows(REPORTS_PROFIT),
+            // The audit log is the F21 viewer; backup history the F20 backup right; the
+            // import and integrity reports the settings view (Owner, as the dashboard tile).
+            ReportId::AuditLog => actor.allows(AUDIT_VIEW),
+            ReportId::BackupHistory => actor.allows(BACKUP_RUN),
+            ReportId::ImportReport | ReportId::IntegrityCheckReport => actor.allows(SETTINGS_VIEW),
         };
         if allowed {
             Ok(actor)
@@ -795,6 +817,24 @@ impl App {
                 | ReportId::CommissionSummary
                 | ReportId::SalesByMechanic => {
                     mechanics::build(tx, actor, report, f, today, &stamp)
+                }
+                ReportId::TrialBalance
+                | ReportId::ProfitAndLoss
+                | ReportId::BalanceSheet
+                | ReportId::AccountLedger
+                | ReportId::DayBook
+                | ReportId::CashBook
+                | ReportId::BankBook
+                | ReportId::BankReconciliationReport
+                | ReportId::MonthlyComparison
+                | ReportId::TaxOutput
+                | ReportId::TaxInput
+                | ReportId::TaxSummary => accounts::build(tx, actor, report, f, today, &stamp),
+                ReportId::AuditLog
+                | ReportId::BackupHistory
+                | ReportId::ImportReport
+                | ReportId::IntegrityCheckReport => {
+                    system::build(tx, actor, report, f, today, &stamp)
                 }
             }?;
             choice_lists(tx, report, &mut built.result.options)?;

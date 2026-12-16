@@ -104,15 +104,25 @@ export const REPORTS: ReportDef[] = [
   def('commission_statement', 'mechanics', ['reports.sales'], true),
   def('commission_summary', 'mechanics', ['reports.sales'], true),
   def('sales_by_mechanic', 'mechanics', ['reports.sales'], true),
-  // Accounts (not in the batch B catalogue yet)
-  def('trial_balance', 'accounts', ['reports.profit']),
-  def('profit_and_loss', 'accounts', ['reports.profit']),
-  def('balance_sheet', 'accounts', ['reports.profit']),
-  def('cash_book', 'accounts', ['reports.profit']),
-  // System
-  def('audit_log', 'system', ['audit.view']),
-  def('backup_history', 'system', ['settings.*']),
-  def('import_report', 'system', ['settings.*']),
+  // Accounts (F16 GL, F17 tax): trial balance, statements and books need gl.view; P&L and balance
+  // sheet need reports.profit (F18-FR-004).
+  def('trial_balance', 'accounts', ['gl.view'], true),
+  def('profit_and_loss', 'accounts', ['reports.profit'], true),
+  def('balance_sheet', 'accounts', ['reports.profit'], true),
+  def('account_ledger', 'accounts', ['gl.view'], true),
+  def('day_book', 'accounts', ['gl.view'], true),
+  def('cash_book', 'accounts', ['gl.view'], true),
+  def('bank_book', 'accounts', ['gl.view'], true),
+  def('bank_reconciliation_report', 'accounts', ['gl.view'], true),
+  def('monthly_comparison', 'accounts', ['gl.view'], true),
+  def('tax_output', 'accounts', ['gl.view'], true),
+  def('tax_input', 'accounts', ['gl.view'], true),
+  def('tax_summary', 'accounts', ['gl.view'], true),
+  // System: audit (audit.view), backups (backup.run), import and integrity (settings.view)
+  def('audit_log', 'system', ['audit.view'], true),
+  def('backup_history', 'system', ['backup.run'], true),
+  def('import_report', 'system', ['settings.view'], true),
+  def('integrity_check_report', 'system', ['settings.view'], true),
 ];
 
 export function findReport(id: string): ReportDef | undefined {

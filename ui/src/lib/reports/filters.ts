@@ -1,4 +1,5 @@
 import type { ReportId } from '../api/types';
+import type { Ymd } from '../api/contract/common';
 
 /**
  * The filter panel of each report (F18-FR-001), as data: the viewer draws the fields in
@@ -8,6 +9,13 @@ import type { ReportId } from '../api/types';
 export type FilterKey =
   | 'from'
   | 'to'
+  | 'account_id'
+  | 'compare_from'
+  | 'compare_to'
+  | 'statement_balance'
+  | 'user_code'
+  | 'action'
+  | 'entity'
   | 'date'
   | 'as_of'
   | 'user_id'
@@ -38,9 +46,13 @@ export interface Choice {
 
 export type FilterField =
   /** A single business date (daily summary, balances as of a date). */
-  | { kind: 'date'; key: 'date' | 'as_of'; labelKey: string }
+  | { kind: 'date'; key: 'date' | 'as_of' | 'from'; labelKey: string }
   /** From and To business dates (`from`, `to`). */
   | { kind: 'period' }
+  /** A comparison period (`compare_from`, `compare_to`): both dates, or neither for no comparison. */
+  | { kind: 'compare' }
+  /** An amount in cents (`statement_balance`); a blank field keeps the previous amount. */
+  | { kind: 'money'; key: 'statement_balance'; labelKey: string }
   /** A choice from the report's option list (`options[optionsKey]`), `''` = all. */
   | {
       kind: 'select';
@@ -56,7 +68,7 @@ export type FilterField =
   /** Free text; Enter runs the report. */
   | {
       kind: 'text';
-      key: 'query' | 'insurer' | 'bin_location';
+      key: 'query' | 'insurer' | 'bin_location' | 'user_code' | 'action' | 'entity';
       labelKey: string;
       placeholderKey: string;
     }
@@ -140,6 +152,43 @@ const ISSUED_CHOICES: Choice[] = [
 
 const PERIOD: FilterField = { kind: 'period' };
 const AS_OF: FilterField = { kind: 'date', key: 'as_of', labelKey: 'report.filter.asOf' };
+const COMPARE: FilterField = { kind: 'compare' };
+const STATEMENT_BALANCE: FilterField = {
+  kind: 'money',
+  key: 'statement_balance',
+  labelKey: 'report.filter.statementBalance',
+};
+const FIRST_MONTH: FilterField = {
+  kind: 'date',
+  key: 'from',
+  labelKey: 'report.filter.firstMonth',
+};
+
+/** Accounts for the ledger and the books (GL account ids; the bank and cash lists for the books). */
+const ACCOUNT: FilterField = {
+  kind: 'select',
+  key: 'account_id',
+  optionsKey: 'accounts',
+  labelKey: 'report.filter.account',
+  allLabelKey: 'report.filter.chooseAccount',
+  valueType: 'id',
+};
+const CASH_ACCOUNT: FilterField = {
+  kind: 'select',
+  key: 'account_id',
+  optionsKey: 'cash_accounts',
+  labelKey: 'report.filter.cashAccount',
+  allLabelKey: 'report.filter.chooseCashAccount',
+  valueType: 'id',
+};
+const BANK_ACCOUNT: FilterField = {
+  kind: 'select',
+  key: 'account_id',
+  optionsKey: 'bank_accounts',
+  labelKey: 'report.filter.bankAccount',
+  allLabelKey: 'report.filter.chooseBankAccount',
+  valueType: 'id',
+};
 
 const SUPPLIER: FilterField = {
   kind: 'select',
@@ -442,9 +491,71 @@ export const REPORT_FILTERS: Partial<Record<ReportId, FilterField[]>> = {
   commission_statement: [MECHANIC, PERIOD],
   commission_summary: [PERIOD],
   sales_by_mechanic: [PERIOD],
+  // Accounts (F16 GL, F17 tax)
+  trial_balance: [PERIOD],
+  profit_and_loss: [PERIOD, COMPARE],
+  balance_sheet: [AS_OF],
+  account_ledger: [ACCOUNT, PERIOD],
+  day_book: [PERIOD],
+  cash_book: [CASH_ACCOUNT, PERIOD],
+  bank_book: [BANK_ACCOUNT, PERIOD],
+  bank_reconciliation_report: [BANK_ACCOUNT, AS_OF, STATEMENT_BALANCE],
+  monthly_comparison: [FIRST_MONTH],
+  tax_output: [PERIOD],
+  tax_input: [PERIOD],
+  tax_summary: [PERIOD],
+  // System (F21 audit, F20 backups, F22 import, integrity checks)
+  audit_log: [
+    PERIOD,
+    {
+      kind: 'text',
+      key: 'query',
+      labelKey: 'report.filter.auditSearch',
+      placeholderKey: 'report.filter.queryPlaceholder',
+    },
+    {
+      kind: 'text',
+      key: 'user_code',
+      labelKey: 'report.filter.auditUser',
+      placeholderKey: 'report.filter.auditUserPlaceholder',
+    },
+    {
+      kind: 'text',
+      key: 'action',
+      labelKey: 'report.filter.auditAction',
+      placeholderKey: 'report.filter.auditActionPlaceholder',
+    },
+    {
+      kind: 'text',
+      key: 'entity',
+      labelKey: 'report.filter.auditEntity',
+      placeholderKey: 'report.filter.auditEntityPlaceholder',
+    },
+  ],
+  backup_history: [],
+  import_report: [],
+  integrity_check_report: [],
 };
 
 /** The filter fields of a report (none for a report the viewer does not run yet). */
 export function filterFields(reportId: string): FilterField[] {
   return (REPORT_FILTERS as Record<string, FilterField[] | undefined>)[reportId] ?? [];
+}
+
+/** The same calendar date `years` years earlier (29 February falls back to 28 February). */
+export function shiftYears(ymd: Ymd, years: number): Ymd {
+  const [y = 0, m = 1, d = 1] = ymd.split('-').map(Number);
+  const year = y + years;
+  const lastDay = new Date(Date.UTC(year, m, 0)).getUTCDate();
+  const pad = (n: number, w = 2): string => String(n).padStart(w, '0');
+  return `${pad(year, 4)}-${pad(m)}-${pad(Math.min(d, lastDay))}`;
+}
+
+/** The first day of the month `months` months before the business date's month. */
+export function firstMonthBack(businessDate: Ymd, months: number): Ymd {
+  const [y = 0, m = 1] = businessDate.split('-').map(Number);
+  const index = y * 12 + (m - 1) - months;
+  const year = Math.floor(index / 12);
+  const month = (index % 12) + 1;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
 }

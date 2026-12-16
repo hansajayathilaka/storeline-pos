@@ -444,7 +444,7 @@ fn kind_text(kind: &str) -> AppResult<String> {
 }
 
 /// Group the lines of one direction by code and rate (F17-FR-007).
-fn report_of(
+pub(crate) fn report_of(
     tx: &dyn Tx,
     direction: &str,
     from: Option<String>,
