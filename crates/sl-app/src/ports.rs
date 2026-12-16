@@ -3417,6 +3417,218 @@ pub struct NewReportPreset<'a> {
     pub at: &'a str,
 }
 
+/// Filters of the sales movement query (sales invoice lines less sales return lines).
+/// Dates are `YYYY-MM-DD` and inclusive; `None` = not limited by it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SalesMovementFilter {
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub category_id: Option<i64>,
+    pub make_id: Option<i64>,
+    pub vehicle_model_id: Option<i64>,
+    /// The item's preferred supplier.
+    pub preferred_supplier_id: Option<i64>,
+    pub customer_id: Option<i64>,
+    pub salesperson_user_id: Option<i64>,
+}
+
+/// One sales line, or one sales return line with its quantity, amount and cost negated
+/// (F18 sales reports, F18-AC-004). Quantities are thousandths, money is cents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SalesMovementRow {
+    pub is_return: bool,
+    /// The sales invoice, or the sales return.
+    pub doc_id: i64,
+    /// The invoice number, or the return number.
+    pub doc_no: Option<String>,
+    /// The date of the invoice or the return.
+    pub business_date: String,
+    /// The invoice the sale belongs to; for a return, its original invoice.
+    pub invoice_id: Option<i64>,
+    pub invoice_no: Option<String>,
+    pub invoice_date: Option<String>,
+    pub item_id: i64,
+    pub item_code: String,
+    pub item_description: String,
+    pub category_name: Option<String>,
+    pub make_name: Option<String>,
+    pub qty: i64,
+    pub amount: i64,
+    pub cost: i64,
+    pub customer_id: Option<i64>,
+    pub customer_name: Option<String>,
+    pub salesperson_user_id: Option<i64>,
+    pub salesperson_name: Option<String>,
+}
+
+/// A posted sales return (F07) with its original invoice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportSalesReturnRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub business_date: String,
+    pub original_invoice_no: Option<String>,
+    pub customer_name: Option<String>,
+    /// The value returned, cents.
+    pub net_total: i64,
+    /// `WRONG_PART`, `DEFECTIVE`, `NOT_NEEDED`, `WARRANTY` or `OTHER`.
+    pub reason_code: Option<String>,
+}
+
+/// One posted GRN line (F13) with its item and supplier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrnLineReportRow {
+    pub line_id: i64,
+    pub grn_id: i64,
+    pub grn_no: Option<String>,
+    pub business_date: String,
+    pub supplier_id: i64,
+    pub supplier_name: String,
+    pub supplier_invoice_no: String,
+    pub item_id: i64,
+    pub item_code: String,
+    pub item_description: String,
+    pub category_name: Option<String>,
+    pub make_name: Option<String>,
+    /// Thousandths.
+    pub qty: i64,
+    pub supplier_price: i64,
+    pub discount_bp: i64,
+    pub margin_bp: i64,
+    pub selling_price: i64,
+    pub previous_selling_price: Option<i64>,
+    pub update_price: bool,
+    /// Cost per unit, cents.
+    pub unit_cost: i64,
+    /// Net value of the line before tax, cents.
+    pub value: i64,
+}
+
+/// One posted purchase return line (F13-BR-006) with its supplier and item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportPurchaseReturnRow {
+    pub return_id: i64,
+    pub return_no: Option<String>,
+    pub business_date: String,
+    pub supplier_id: i64,
+    pub supplier_name: String,
+    pub reason: String,
+    /// The return total, cents.
+    pub total: i64,
+    pub item_id: i64,
+    pub item_code: String,
+    pub item_description: String,
+    pub category_name: Option<String>,
+    pub make_name: Option<String>,
+    /// Thousandths, positive.
+    pub qty: i64,
+    /// Cents, positive.
+    pub value: i64,
+}
+
+/// Filters of the quotation list (F08). Dates are inclusive `YYYY-MM-DD`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QuotationReportFilter {
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// `DRAFT`, `ISSUED`, `CONVERTED` or `CANCELLED`.
+    pub status: Option<String>,
+    /// Number or customer name contains this text.
+    pub query: Option<String>,
+}
+
+/// One line of the current revision of a quotation (F08).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuotationReportRow {
+    pub quotation_id: i64,
+    pub number: Option<String>,
+    pub business_date: String,
+    pub customer_name: Option<String>,
+    pub status: String,
+    pub item_code: Option<String>,
+    pub description: String,
+    /// Thousandths.
+    pub qty: i64,
+    /// Net unit price, cents.
+    pub net_unit_price: i64,
+    /// Line amount, cents.
+    pub amount: i64,
+}
+
+/// Filters of the insurance bill list (F09). Dates are inclusive `YYYY-MM-DD`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InsuranceReportFilter {
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub salesperson_user_id: Option<i64>,
+    /// `DRAFT`, `ISSUED` or `CANCELLED`.
+    pub status: Option<String>,
+    /// The insurer name contains this text.
+    pub insurer: Option<String>,
+}
+
+/// One insurance claim bill of the current revision (F09).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InsuranceBillReportRow {
+    pub bill_id: i64,
+    pub number: Option<String>,
+    pub business_date: String,
+    pub status: String,
+    pub insurer_name: Option<String>,
+    pub claim_no: Option<String>,
+    pub vehicle_no: Option<String>,
+    /// Net total, cents.
+    pub net_total: i64,
+}
+
+/// A sales line that was sold below the cost floor under an approval (F06-FR-007).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriceOverrideRow {
+    pub invoice_id: i64,
+    pub invoice_no: Option<String>,
+    pub business_date: String,
+    pub item_code: String,
+    pub item_description: String,
+    /// Thousandths.
+    pub qty: i64,
+    /// Net unit price given, cents.
+    pub net_unit_price: i64,
+    /// Cost of the line, cents (the floor the price was checked against).
+    pub cost_amount: i64,
+    pub approver_name: Option<String>,
+    pub reason: String,
+    /// The user who asked for the approval (the cashier).
+    pub requested_by: i64,
+}
+
+/// A selling price or cost change from a posted GRN, with the item's cost before it
+/// (the previous purchase of the item, when there was one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrnPriceChangeRow {
+    pub grn_id: i64,
+    pub grn_no: Option<String>,
+    pub business_date: String,
+    pub item_code: String,
+    pub item_description: String,
+    pub previous_unit_cost: Option<i64>,
+    pub unit_cost: i64,
+    pub previous_selling_price: Option<i64>,
+    pub selling_price: i64,
+    pub selling_updated: bool,
+}
+
+/// A manual edit of an item's selling price or cost (F04 §6), one row per edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManualPriceChangeRow {
+    pub changed_at: String,
+    pub item_code: String,
+    pub item_description: String,
+    pub old_selling_price: Option<i64>,
+    pub new_selling_price: Option<i64>,
+    pub old_cost: Option<i64>,
+    pub new_cost: Option<i64>,
+}
+
 /// Read-only queries for F18 reports and the dashboard, plus the preset store.
 /// Implemented by `sl-infra-sqlite`; every figure is computed in SQL, not in the adapter.
 pub trait ReportRepo {
@@ -3445,6 +3657,57 @@ pub trait ReportRepo {
     fn insert_preset(&self, p: &NewReportPreset<'_>) -> AppResult<i64>;
     /// Every preset of one user, oldest first.
     fn presets_of(&self, user_id: i64) -> AppResult<Vec<ReportPresetRow>>;
+
+    // ── F18 batch A: sales and purchasing reports (set-based row sources) ──
+
+    /// Posted sales lines and posted sales return lines, signed, in date order.
+    fn sales_movements(&self, f: &SalesMovementFilter) -> AppResult<Vec<SalesMovementRow>>;
+    /// Posted sales returns, in date order.
+    fn sales_returns(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        reason: Option<&str>,
+    ) -> AppResult<Vec<ReportSalesReturnRow>>;
+    /// Quotation lines of the current revision (F08), newest first.
+    fn quotation_lines(&self, f: &QuotationReportFilter) -> AppResult<Vec<QuotationReportRow>>;
+    /// Insurance bills of the current revision (F09), newest first.
+    fn insurance_bills(&self, f: &InsuranceReportFilter) -> AppResult<Vec<InsuranceBillReportRow>>;
+    /// Lines of posted invoices sold under a price-below-cost approval (`action`).
+    fn price_overrides(
+        &self,
+        action: &str,
+        from: Option<&str>,
+        to: Option<&str>,
+        requested_by: Option<i64>,
+    ) -> AppResult<Vec<PriceOverrideRow>>;
+    /// Lines of posted GRNs, in date order, limited to one supplier when given.
+    fn grn_lines(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        supplier_id: Option<i64>,
+    ) -> AppResult<Vec<GrnLineReportRow>>;
+    /// Lines of posted purchase returns, in date order, limited to one supplier when given.
+    fn purchase_return_lines(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        supplier_id: Option<i64>,
+    ) -> AppResult<Vec<ReportPurchaseReturnRow>>;
+    /// GRN lines whose cost changed from the item's previous purchase, or whose selling
+    /// price was updated with the GRN.
+    fn grn_price_changes(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<GrnPriceChangeRow>>;
+    /// Manual selling price and cost edits of items, one row per edit.
+    fn manual_price_changes(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<ManualPriceChangeRow>>;
 }
 
 // ── F08 quotations and F09 insurance claim bills ─────────────────────────────

@@ -805,12 +805,14 @@ fn f18_fr_004_dashboard_shows_a_cashier_only_their_tiles() {
     assert_eq!(sales.value, 50_000, "the cashier's own cash sale");
 }
 
-/// The four served reports round-trip their wire names; other catalogue reports are
-/// not served.
+/// Every served report round-trips its wire name; catalogue reports this build does not
+/// serve yet are not parsed.
 #[test]
 fn f18_report_ids_round_trip_and_unserved_reports_are_not_parsed() {
     for id in ReportId::ALL {
         assert_eq!(ReportId::parse(id.as_str()), Some(id));
     }
-    assert_eq!(ReportId::parse("sales_by_item"), None);
+    assert_eq!(ReportId::ALL.len(), 20);
+    assert_eq!(ReportId::parse("stock_balance"), None);
+    assert_eq!(ReportId::parse("trial_balance"), None);
 }

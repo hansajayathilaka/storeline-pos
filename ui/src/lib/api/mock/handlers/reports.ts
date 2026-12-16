@@ -138,7 +138,7 @@ function dailySales(ctx: Ctx, filters: ReportFilters): ReportResult {
     userId === undefined ? '' : (userOptions.find((u) => u.value === userId)?.label ?? '');
   return {
     report_id: 'daily_sales_summary',
-    title_key: 'reports.name.daily_sales_summary',
+    title_key: 'rep.name.daily_sales_summary',
     generated_at: new Date(ctx.now()).toISOString(),
     filters: [
       { label_key: 'report.filter.date', value: formatDate(date) },
@@ -200,7 +200,7 @@ function invoiceRegister(ctx: Ctx, filters: ReportFilters): ReportResult {
     .map((u) => ({ value: u.id, label: u.full_name }));
   return {
     report_id: 'invoice_register',
-    title_key: 'reports.name.invoice_register',
+    title_key: 'rep.name.invoice_register',
     generated_at: new Date(ctx.now()).toISOString(),
     filters: [
       { label_key: 'report.filter.from', value: formatDate(from) },
@@ -266,7 +266,7 @@ function stockValuation(ctx: Ctx, filters: ReportFilters): ReportResult {
   if (seeCost) columns.push(col('value', 'report.col.value', 'Value', 'money'));
   return {
     report_id: 'stock_valuation',
-    title_key: 'reports.name.stock_valuation',
+    title_key: 'rep.name.stock_valuation',
     generated_at: new Date(ctx.now()).toISOString(),
     filters: [
       { label_key: 'report.filter.asOf', value: formatDate(asOf) },
@@ -307,7 +307,7 @@ function receivablesAgeing(ctx: Ctx, filters: ReportFilters): ReportResult {
   ];
   return {
     report_id: 'receivables_ageing',
-    title_key: 'reports.name.receivables_ageing',
+    title_key: 'rep.name.receivables_ageing',
     generated_at: new Date(ctx.now()).toISOString(),
     filters: [{ label_key: 'report.filter.asOf', value: formatDate(asOf) }],
     options: {},
@@ -331,7 +331,9 @@ function runReport(ctx: Ctx, id: string, filters: ReportFilters): ReportResult {
     case 'receivables_ageing':
       return receivablesAgeing(ctx, filters);
     default:
-      fail('NOT_FOUND', 'This report is not available yet.');
+      // The browser prototype keeps four sample reports; the other catalogue reports run on the
+      // desktop backend, which the prototype does not have.
+      fail('NOT_FOUND', 'This report runs on the desktop backend, not in the browser prototype.');
   }
 }
 

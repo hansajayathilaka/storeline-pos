@@ -32,6 +32,32 @@ user_id?: number, customer_id?: number, salesperson_user_id?: number, mechanic_i
  */
 query?: string, status?: ReportStatusFilter, 
 /**
- * Category name, matched exactly (stock valuation).
+ * Category name, matched exactly (stock valuation, sales by item).
  */
-category?: string, };
+category?: string, 
+/**
+ * Item make (sales by item).
+ */
+make_id?: number, 
+/**
+ * Vehicle model an item fits (sales by item).
+ */
+vehicle_model_id?: number, 
+/**
+ * Supplier: the GRN supplier (GRN register, purchases, purchase returns) or the
+ * item's preferred supplier (sales by item).
+ */
+supplier_id?: number, 
+/**
+ * Sales return reason code (`WRONG_PART`, `DEFECTIVE`, `NOT_NEEDED`, `WARRANTY`, `OTHER`).
+ */
+reason?: string, 
+/**
+ * Document status for quotations (`DRAFT`, `ISSUED`, `CONVERTED`, `CANCELLED`) and
+ * insurance bills (`DRAFT`, `ISSUED`, `CANCELLED`). `None` = every status.
+ */
+doc_status?: string, 
+/**
+ * Insurer name contains this text (insurance bills).
+ */
+insurer?: string, };

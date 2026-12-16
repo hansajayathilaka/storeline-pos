@@ -75,7 +75,7 @@ Audit log (F21) · backup history (F20) · import report (F22) · integrity chec
 ## 6. Backend commands
 Built in this slice (sl-contract `reports.rs`, sl-app `reports.rs`):
 
-- `report_run(report_id, filters)` returns the report as columns, rows (each with an optional drill-down), totals and filter options. The four reports served are `daily_sales_summary`, `invoice_register`, `stock_valuation` and `receivables_ageing`. Paging is not built: each run returns every row.
+- `report_run(report_id, filters)` returns the report as columns, rows (each with an optional drill-down), totals and filter options. The 20 reports served are `daily_sales_summary`, `invoice_register`, `stock_valuation`, `receivables_ageing` (slice 5) and, in batch A, `sales_by_item`, `sales_by_category`, `sales_by_make`, `sales_by_customer`, `sales_by_salesperson`, `gross_profit_by_invoice`, `sales_returns`, `quotations`, `insurance_bills`, `price_override_log`, `grn_register`, `purchases_by_supplier`, `purchases_by_item`, `purchases_by_category`, `purchase_returns` and `price_change`. Batch A rules: sales figures are invoice lines less posted sales-return lines; FIFO cost comes from the stock layers; cost, profit and GP % columns and the purchase value columns are shown only with `items.view_cost`, and the gross profit report needs `reports.profit`; purchasing reports need `stock.view`. Paging is not built: each run returns every row.
 - `report_export(report_id, filters, format)` returns the file: CSV as text, XLSX as base64 bytes. Totals in the file equal the screen totals.
 - `report_print(report_id, filters, kind)` returns the text layout (dot-matrix 136 columns, thermal 48) through the F19 renderer, with the report header. It is a preview: no print log row is written and nothing is sent to a printer.
 - `report_presets_list()` and `report_presets_save(client_request_id, report_id, name, filters)`: a user's presets; a duplicate name for the same report is refused.
@@ -88,7 +88,17 @@ Report queries live in `sl-infra-sqlite` behind the `ReportRepo` port (`Tx::repo
 - F18-AC-002 Reorder: an item with on hand 3 and reorder level 5 is listed; with on hand 6 it is not.
 - F18-AC-003 Every report exports to XLSX with the same totals as on screen.
 - F18-AC-004 A cashier without `items.view_cost` sees no cost or profit columns.
+- F18-AC-005 Batch A sales and purchasing reports: the group rows tie to the item total, the returns are netted, and the CSV export carries the screen totals (tests `f18_ac_003_csv_export_carries_the_screen_totals`, `f18_fr_001_sales_groups_tie_to_the_item_total`).
+- F18-AC-006 Gross profit by invoice needs `reports.profit`; purchasing values need `items.view_cost` (tests `f18_fr_004_gross_profit_report_needs_the_profit_permission`, `f18_fr_004_purchases_hide_value_without_items_view_cost`).
 
 ## 9. Status (slice 6)
 No new F18 report in slice 6. The F08 quotation list (`quotation_list`) and the F09 bill search (`insurance_bill_search`) are the filtered lists those documents need (F08-FR-006, F09-FR-006); a quotation report and a claim bill report in this catalogue are not built yet.
 
+## 10. Status (batch A)
+Batch A is built end to end: the sales reports (sales by item, category, make, customer and salesperson; gross profit by invoice; sales returns register; quotations; insurance claim bills; price override log) and the purchasing reports (GRN register; purchases by supplier, item and category; purchase returns register; price change). Each is served by `report_run`, and export and print use the same rows and totals. The catalogue marks these reports available; the viewer shows only the filters listed in the UI report filter table for each report.
+
+Built beyond the list above: the purchase returns register (the catalogue lists it under purchasing) and the price change report, which lists GRN cost and selling changes and manual price edits.
+
+Drill-down is limited to screens that take an id: sales by item opens the item card; gross profit by invoice and the price override log open the invoice.
+
+Still to build in F18: the stock, customer, supplier, mechanic, accounts and system reports in §4 (see the list there).

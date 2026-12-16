@@ -7,8 +7,12 @@ use super::{SqlResultExt, SqlTx};
 use rusqlite::{Row, params};
 use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{
-    BackupStamp, DayReceiptsTotals, DayReturnsTotals, DaySalesTotals, InvoiceRegisterFilter,
-    InvoiceRegisterRow, NewReportPreset, ReorderLevelRow, ReportPresetRow, ReportRepo,
+    BackupStamp, DayReceiptsTotals, DayReturnsTotals, DaySalesTotals, GrnLineReportRow,
+    GrnPriceChangeRow, InsuranceBillReportRow, InsuranceReportFilter, InvoiceRegisterFilter,
+    InvoiceRegisterRow, ManualPriceChangeRow, NewReportPreset, PriceOverrideRow,
+    QuotationReportFilter, QuotationReportRow, ReorderLevelRow, ReportPresetRow,
+    ReportPurchaseReturnRow, ReportRepo, ReportSalesReturnRow, SalesMovementFilter,
+    SalesMovementRow,
 };
 
 fn register_row(r: &Row<'_>) -> rusqlite::Result<InvoiceRegisterRow> {
@@ -23,6 +27,98 @@ fn register_row(r: &Row<'_>) -> rusqlite::Result<InvoiceRegisterRow> {
         net_total: r.get(7)?,
         paid_total: r.get(8)?,
         on_account: r.get(9)?,
+    })
+}
+
+/// The sales movement select list (aliases: `m.*` is the union; the item, category,
+/// make and salesperson names come from the joins after it).
+const MOVEMENT_SQL: &str = "WITH m AS (
+    SELECT 0 AS is_return, i.id AS doc_id, i.number AS doc_no, i.business_date AS bdate,
+        i.id AS invoice_id, i.number AS invoice_no, i.business_date AS invoice_date,
+        l.item_id AS item_id, l.qty AS qty, l.amount AS amount,
+        COALESCE(l.cost_amount, 0) AS cost,
+        i.customer_id AS customer_id, i.customer_name AS customer_name,
+        i.salesperson_user_id AS sp
+    FROM sales_invoice_lines l
+    JOIN sales_invoices i ON i.id = l.invoice_id
+    WHERE i.status = 'POSTED'
+      AND (?1 IS NULL OR i.business_date >= ?1) AND (?2 IS NULL OR i.business_date <= ?2)
+    UNION ALL
+    SELECT 1, r.id, r.number, r.business_date,
+        oi.id, oi.number, oi.business_date,
+        rl.item_id, -rl.qty, -rl.amount, -rl.cost_amount,
+        COALESCE(r.customer_id, oi.customer_id), COALESCE(r.customer_name, oi.customer_name),
+        oi.salesperson_user_id
+    FROM sales_return_lines rl
+    JOIN sales_returns r ON r.id = rl.return_id
+    LEFT JOIN sales_invoices oi ON oi.id = r.original_invoice_id
+    WHERE r.status = 'POSTED'
+      AND (?1 IS NULL OR r.business_date >= ?1) AND (?2 IS NULL OR r.business_date <= ?2)
+)
+SELECT m.is_return, m.doc_id, m.doc_no, m.bdate, m.invoice_id, m.invoice_no, m.invoice_date,
+    m.item_id, it.code, it.description, c.name, mk.name, m.qty, m.amount, m.cost,
+    m.customer_id, m.customer_name, m.sp, COALESCE(u.full_name, u.code)
+FROM m
+JOIN items it ON it.id = m.item_id
+LEFT JOIN categories c ON c.id = it.category_id
+LEFT JOIN makes mk ON mk.id = it.make_id
+LEFT JOIN users u ON u.id = m.sp
+WHERE (?3 IS NULL OR it.category_id = ?3)
+  AND (?4 IS NULL OR it.make_id = ?4)
+  AND (?5 IS NULL OR EXISTS (SELECT 1 FROM item_fitments f
+        WHERE f.item_id = it.id AND f.vehicle_model_id = ?5))
+  AND (?6 IS NULL OR it.preferred_supplier_id = ?6)
+  AND (?7 IS NULL OR m.customer_id = ?7)
+  AND (?8 IS NULL OR m.sp = ?8)
+ORDER BY m.bdate, m.doc_id, it.code";
+
+fn movement_row(r: &Row<'_>) -> rusqlite::Result<SalesMovementRow> {
+    Ok(SalesMovementRow {
+        is_return: r.get::<_, i64>(0)? == 1,
+        doc_id: r.get(1)?,
+        doc_no: r.get(2)?,
+        business_date: r.get(3)?,
+        invoice_id: r.get(4)?,
+        invoice_no: r.get(5)?,
+        invoice_date: r.get(6)?,
+        item_id: r.get(7)?,
+        item_code: r.get(8)?,
+        item_description: r.get(9)?,
+        category_name: r.get(10)?,
+        make_name: r.get(11)?,
+        qty: r.get(12)?,
+        amount: r.get(13)?,
+        cost: r.get(14)?,
+        customer_id: r.get(15)?,
+        customer_name: r.get(16)?,
+        salesperson_user_id: r.get(17)?,
+        salesperson_name: r.get(18)?,
+    })
+}
+
+fn grn_line_row(r: &Row<'_>) -> rusqlite::Result<GrnLineReportRow> {
+    Ok(GrnLineReportRow {
+        line_id: r.get(0)?,
+        grn_id: r.get(1)?,
+        grn_no: r.get(2)?,
+        business_date: r.get(3)?,
+        supplier_id: r.get(4)?,
+        supplier_name: r.get(5)?,
+        supplier_invoice_no: r.get(6)?,
+        item_id: r.get(7)?,
+        item_code: r.get(8)?,
+        item_description: r.get(9)?,
+        category_name: r.get(10)?,
+        make_name: r.get(11)?,
+        qty: r.get(12)?,
+        supplier_price: r.get(13)?,
+        discount_bp: r.get(14)?,
+        margin_bp: r.get(15)?,
+        selling_price: r.get(16)?,
+        previous_selling_price: r.get(17)?,
+        update_price: r.get::<_, i64>(18)? == 1,
+        unit_cost: r.get(19)?,
+        value: r.get(20)?,
     })
 }
 
@@ -253,6 +349,375 @@ impl ReportRepo for SqlTx<'_> {
             .app()?;
         let rows = stmt
             .query_map(params![user_id], preset_row)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn sales_movements(&self, f: &SalesMovementFilter) -> AppResult<Vec<SalesMovementRow>> {
+        let mut stmt = self.conn.prepare(MOVEMENT_SQL).app()?;
+        let rows = stmt
+            .query_map(
+                params![
+                    f.from,
+                    f.to,
+                    f.category_id,
+                    f.make_id,
+                    f.vehicle_model_id,
+                    f.preferred_supplier_id,
+                    f.customer_id,
+                    f.salesperson_user_id
+                ],
+                movement_row,
+            )
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn sales_returns(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        reason: Option<&str>,
+    ) -> AppResult<Vec<ReportSalesReturnRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT r.id, r.number, r.business_date, oi.number, r.customer_name,
+                    r.net_total, r.reason_code
+                 FROM sales_returns r
+                 LEFT JOIN sales_invoices oi ON oi.id = r.original_invoice_id
+                 WHERE r.status = 'POSTED'
+                   AND (?1 IS NULL OR r.business_date >= ?1)
+                   AND (?2 IS NULL OR r.business_date <= ?2)
+                   AND (?3 IS NULL OR r.reason_code = ?3)
+                 ORDER BY r.business_date, r.id",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![from, to, reason], |r| {
+                Ok(ReportSalesReturnRow {
+                    id: r.get(0)?,
+                    number: r.get(1)?,
+                    business_date: r.get(2)?,
+                    original_invoice_no: r.get(3)?,
+                    customer_name: r.get(4)?,
+                    net_total: r.get(5)?,
+                    reason_code: r.get(6)?,
+                })
+            })
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn quotation_lines(&self, f: &QuotationReportFilter) -> AppResult<Vec<QuotationReportRow>> {
+        let query = f
+            .query
+            .as_ref()
+            .map(|q| format!("%{}%", q.trim()))
+            .filter(|q| q.len() > 2);
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT q.id, q.number, q.business_date, q.customer_name, q.status,
+                    ql.item_code, ql.description, ql.qty, ql.net_unit_price, ql.amount
+                 FROM quotation_lines ql
+                 JOIN quotations q ON q.id = ql.quotation_id
+                 WHERE q.superseded_by IS NULL
+                   AND (?1 IS NULL OR q.business_date >= ?1)
+                   AND (?2 IS NULL OR q.business_date <= ?2)
+                   AND (?3 IS NULL OR q.status = ?3)
+                   AND (?4 IS NULL OR q.number LIKE ?4 OR q.customer_name LIKE ?4)
+                 ORDER BY q.business_date DESC, q.id DESC, ql.line_no",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![f.from, f.to, f.status, query], |r| {
+                Ok(QuotationReportRow {
+                    quotation_id: r.get(0)?,
+                    number: r.get(1)?,
+                    business_date: r.get(2)?,
+                    customer_name: r.get(3)?,
+                    status: r.get(4)?,
+                    item_code: r.get(5)?,
+                    description: r.get(6)?,
+                    qty: r.get(7)?,
+                    net_unit_price: r.get(8)?,
+                    amount: r.get(9)?,
+                })
+            })
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn insurance_bills(&self, f: &InsuranceReportFilter) -> AppResult<Vec<InsuranceBillReportRow>> {
+        let insurer = f
+            .insurer
+            .as_ref()
+            .map(|q| format!("%{}%", q.trim()))
+            .filter(|q| q.len() > 2);
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT b.id, b.number, b.business_date, b.status, b.insurer_name, b.claim_no,
+                    b.vehicle_no, b.net_total
+                 FROM insurance_bills b
+                 WHERE b.superseded_by IS NULL
+                   AND (?1 IS NULL OR b.business_date >= ?1)
+                   AND (?2 IS NULL OR b.business_date <= ?2)
+                   AND (?3 IS NULL OR b.salesperson_user_id = ?3)
+                   AND (?4 IS NULL OR b.status = ?4)
+                   AND (?5 IS NULL OR b.insurer_name LIKE ?5)
+                 ORDER BY b.business_date DESC, b.id DESC",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(
+                params![f.from, f.to, f.salesperson_user_id, f.status, insurer],
+                |r| {
+                    Ok(InsuranceBillReportRow {
+                        bill_id: r.get(0)?,
+                        number: r.get(1)?,
+                        business_date: r.get(2)?,
+                        status: r.get(3)?,
+                        insurer_name: r.get(4)?,
+                        claim_no: r.get(5)?,
+                        vehicle_no: r.get(6)?,
+                        net_total: r.get(7)?,
+                    })
+                },
+            )
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn price_overrides(
+        &self,
+        action: &str,
+        from: Option<&str>,
+        to: Option<&str>,
+        requested_by: Option<i64>,
+    ) -> AppResult<Vec<PriceOverrideRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT i.id, i.number, i.business_date, it.code, it.description, l.qty,
+                    l.net_unit_price, COALESCE(l.cost_amount, 0), ap.full_name, a.reason,
+                    a.requested_by
+                 FROM sales_invoice_lines l
+                 JOIN sales_invoices i ON i.id = l.invoice_id
+                 JOIN approvals a ON a.id = l.approval_id
+                 JOIN items it ON it.id = l.item_id
+                 LEFT JOIN users ap ON ap.id = a.approver_id
+                 WHERE i.status = 'POSTED' AND a.action = ?1
+                   AND (?2 IS NULL OR i.business_date >= ?2)
+                   AND (?3 IS NULL OR i.business_date <= ?3)
+                   AND (?4 IS NULL OR a.requested_by = ?4)
+                 ORDER BY i.business_date, i.id, l.line_no",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![action, from, to, requested_by], |r| {
+                Ok(PriceOverrideRow {
+                    invoice_id: r.get(0)?,
+                    invoice_no: r.get(1)?,
+                    business_date: r.get(2)?,
+                    item_code: r.get(3)?,
+                    item_description: r.get(4)?,
+                    qty: r.get(5)?,
+                    net_unit_price: r.get(6)?,
+                    cost_amount: r.get(7)?,
+                    approver_name: r.get(8)?,
+                    reason: r.get(9)?,
+                    requested_by: r.get(10)?,
+                })
+            })
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn grn_lines(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        supplier_id: Option<i64>,
+    ) -> AppResult<Vec<GrnLineReportRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT gl.id, g.id, g.number, g.business_date, g.supplier_id, g.supplier_name,
+                    g.supplier_invoice_no, it.id, it.code, it.description, c.name, mk.name,
+                    gl.qty, gl.supplier_price, gl.discount_bp, gl.margin_bp, gl.selling_price,
+                    gl.previous_selling_price, gl.update_price, gl.unit_cost, gl.value
+                 FROM grn_lines gl
+                 JOIN grns g ON g.id = gl.grn_id
+                 JOIN items it ON it.id = gl.item_id
+                 LEFT JOIN categories c ON c.id = it.category_id
+                 LEFT JOIN makes mk ON mk.id = it.make_id
+                 WHERE g.status = 'POSTED'
+                   AND (?1 IS NULL OR g.business_date >= ?1)
+                   AND (?2 IS NULL OR g.business_date <= ?2)
+                   AND (?3 IS NULL OR g.supplier_id = ?3)
+                 ORDER BY g.business_date, g.id, gl.line_no",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![from, to, supplier_id], grn_line_row)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn purchase_return_lines(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        supplier_id: Option<i64>,
+    ) -> AppResult<Vec<ReportPurchaseReturnRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT pr.id, pr.number, pr.business_date, pr.supplier_id, pr.supplier_name,
+                    pr.reason, pr.total, it.id, it.code, it.description, c.name, mk.name,
+                    pl.qty, pl.value
+                 FROM purchase_return_lines pl
+                 JOIN purchase_returns pr ON pr.id = pl.return_id
+                 JOIN items it ON it.id = pl.item_id
+                 LEFT JOIN categories c ON c.id = it.category_id
+                 LEFT JOIN makes mk ON mk.id = it.make_id
+                 WHERE pr.status = 'POSTED'
+                   AND (?1 IS NULL OR pr.business_date >= ?1)
+                   AND (?2 IS NULL OR pr.business_date <= ?2)
+                   AND (?3 IS NULL OR pr.supplier_id = ?3)
+                 ORDER BY pr.business_date, pr.id, pl.line_no",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![from, to, supplier_id], |r| {
+                Ok(ReportPurchaseReturnRow {
+                    return_id: r.get(0)?,
+                    return_no: r.get(1)?,
+                    business_date: r.get(2)?,
+                    supplier_id: r.get(3)?,
+                    supplier_name: r.get(4)?,
+                    reason: r.get(5)?,
+                    total: r.get(6)?,
+                    item_id: r.get(7)?,
+                    item_code: r.get(8)?,
+                    item_description: r.get(9)?,
+                    category_name: r.get(10)?,
+                    make_name: r.get(11)?,
+                    qty: r.get(12)?,
+                    value: r.get(13)?,
+                })
+            })
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn grn_price_changes(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<GrnPriceChangeRow>> {
+        // The previous purchase of the same item is the window's previous line, in
+        // posting order. A line is a change when its cost differs from that purchase, or
+        // when it updated the selling price.
+        let mut stmt = self
+            .conn
+            .prepare(
+                "WITH g AS (
+                    SELECT g.id AS grn_id, g.number AS grn_no, g.business_date, gl.item_id,
+                        gl.line_no, gl.unit_cost, gl.selling_price, gl.previous_selling_price,
+                        gl.update_price,
+                        LAG(gl.unit_cost) OVER (PARTITION BY gl.item_id ORDER BY g.id, gl.line_no)
+                            AS prev_cost
+                    FROM grn_lines gl
+                    JOIN grns g ON g.id = gl.grn_id
+                    WHERE g.status = 'POSTED'
+                )
+                SELECT g.grn_id, g.grn_no, g.business_date, it.code, it.description,
+                    g.prev_cost, g.unit_cost, g.previous_selling_price, g.selling_price,
+                    g.update_price
+                FROM g
+                JOIN items it ON it.id = g.item_id
+                WHERE (?1 IS NULL OR g.business_date >= ?1)
+                  AND (?2 IS NULL OR g.business_date <= ?2)
+                  AND ((g.prev_cost IS NOT NULL AND g.prev_cost <> g.unit_cost)
+                       OR (g.update_price = 1 AND g.previous_selling_price IS NOT NULL
+                           AND g.previous_selling_price <> g.selling_price))
+                ORDER BY g.business_date, g.grn_id, g.line_no",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![from, to], |r| {
+                Ok(GrnPriceChangeRow {
+                    grn_id: r.get(0)?,
+                    grn_no: r.get(1)?,
+                    business_date: r.get(2)?,
+                    item_code: r.get(3)?,
+                    item_description: r.get(4)?,
+                    previous_unit_cost: r.get(5)?,
+                    unit_cost: r.get(6)?,
+                    previous_selling_price: r.get(7)?,
+                    selling_price: r.get(8)?,
+                    selling_updated: r.get::<_, i64>(9)? == 1,
+                })
+            })
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok(rows)
+    }
+
+    fn manual_price_changes(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<ManualPriceChangeRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT h.changed_at, it.code, it.description,
+                    MAX(CASE WHEN h.field = 'SELLING_PRICE' THEN h.old_value END),
+                    MAX(CASE WHEN h.field = 'SELLING_PRICE' THEN h.new_value END),
+                    MAX(CASE WHEN h.field = 'LAST_COST' THEN h.old_value END),
+                    MAX(CASE WHEN h.field = 'LAST_COST' THEN h.new_value END)
+                 FROM item_price_history h
+                 JOIN items it ON it.id = h.item_id
+                 WHERE h.source = 'MANUAL' AND h.field IN ('SELLING_PRICE', 'LAST_COST')
+                   AND (?1 IS NULL OR substr(h.changed_at, 1, 10) >= ?1)
+                   AND (?2 IS NULL OR substr(h.changed_at, 1, 10) <= ?2)
+                 GROUP BY h.item_id, h.changed_at
+                 ORDER BY h.changed_at, it.code",
+            )
+            .app()?;
+        let rows = stmt
+            .query_map(params![from, to], |r| {
+                Ok(ManualPriceChangeRow {
+                    changed_at: r.get(0)?,
+                    item_code: r.get(1)?,
+                    item_description: r.get(2)?,
+                    old_selling_price: r.get(3)?,
+                    new_selling_price: r.get(4)?,
+                    old_cost: r.get(5)?,
+                    new_cost: r.get(6)?,
+                })
+            })
             .app()?
             .collect::<rusqlite::Result<Vec<_>>>()
             .app()?;

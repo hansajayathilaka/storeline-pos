@@ -40,15 +40,19 @@ export const REPORT_GROUPS: ReportGroup[] = [
 ];
 
 export const REPORTS: ReportDef[] = [
-  // Sales
+  // Sales (permissions as the backend checks them, F18-FR-004)
   def('daily_sales_summary', 'sales', ['reports.sales', 'reports.sales.own_day'], true),
   def('invoice_register', 'sales', ['reports.sales'], true),
-  def('sales_by_item', 'sales', ['reports.sales']),
-  def('sales_by_category', 'sales', ['reports.sales']),
-  def('gross_profit_by_invoice', 'sales', ['reports.profit']),
-  def('sales_returns', 'sales', ['reports.sales']),
-  def('quotations', 'sales', ['reports.sales']),
-  def('price_override_log', 'sales', ['reports.profit']),
+  def('sales_by_item', 'sales', ['reports.sales'], true),
+  def('sales_by_category', 'sales', ['reports.sales'], true),
+  def('sales_by_make', 'sales', ['reports.sales'], true),
+  def('sales_by_customer', 'sales', ['reports.sales'], true),
+  def('sales_by_salesperson', 'sales', ['reports.sales'], true),
+  def('gross_profit_by_invoice', 'sales', ['reports.profit'], true),
+  def('sales_returns', 'sales', ['reports.sales'], true),
+  def('quotations', 'sales', ['reports.sales'], true),
+  def('insurance_bills', 'sales', ['reports.sales'], true),
+  def('price_override_log', 'sales', ['reports.sales'], true),
   // Stock
   def('price_list', 'stock', ['reports.sales']),
   def('stock_balance', 'stock', ['reports.profit']),
@@ -56,10 +60,13 @@ export const REPORTS: ReportDef[] = [
   def('reorder', 'stock', ['reports.profit']),
   def('negative_stock', 'stock', ['reports.profit']),
   def('item_stock_ledger', 'stock', ['reports.profit']),
-  // Purchasing
-  def('grn_register', 'purchasing', ['reports.sales']),
-  def('purchases_by_supplier', 'purchasing', ['reports.sales']),
-  def('price_change', 'purchasing', ['reports.profit']),
+  // Purchasing (stock.view, F18 §4)
+  def('grn_register', 'purchasing', ['stock.view'], true),
+  def('purchases_by_supplier', 'purchasing', ['stock.view'], true),
+  def('purchases_by_item', 'purchasing', ['stock.view'], true),
+  def('purchases_by_category', 'purchasing', ['stock.view'], true),
+  def('purchase_returns', 'purchasing', ['stock.view'], true),
+  def('price_change', 'purchasing', ['stock.view'], true),
   // Customers
   def('customer_balances', 'customers', ['reports.sales']),
   def('open_invoices', 'customers', ['reports.sales']),

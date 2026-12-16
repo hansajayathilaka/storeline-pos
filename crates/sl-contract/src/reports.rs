@@ -13,7 +13,8 @@ use ts_rs::TS;
 
 use crate::print::RenderFormat;
 
-/// The reports the backend serves (F18 §4, the implemented subset).
+/// The reports the backend serves (F18 §4). Every id is a catalogue entry; the
+/// sales and purchasing reports of batch A are listed after the first four.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ReportId {
@@ -25,15 +26,63 @@ pub enum ReportId {
     StockValuation,
     /// Open customer balances by days past due, tied to the receivables control.
     ReceivablesAgeing,
+    /// Net sales per item (sales less returns) with FIFO cost and gross profit.
+    SalesByItem,
+    /// Net sales per item category.
+    SalesByCategory,
+    /// Net sales per item make.
+    SalesByMake,
+    /// Net sales per customer (walk-in sales grouped as one row).
+    SalesByCustomer,
+    /// Net sales per salesperson.
+    SalesBySalesperson,
+    /// One row per invoice (and per return without an invoice) with its gross profit.
+    GrossProfitByInvoice,
+    /// Posted sales returns with the original invoice and the reason.
+    SalesReturns,
+    /// Quotation lines of the current revision with their status.
+    Quotations,
+    /// Insurance claim bills of the current revision.
+    InsuranceBills,
+    /// Lines sold below the cost floor with the approver who allowed them (F06-FR-007).
+    PriceOverrideLog,
+    /// Posted GRN lines: supplier price, discount, margin, selling price, cost and value.
+    GrnRegister,
+    /// Net purchases per supplier (GRN lines less purchase returns).
+    PurchasesBySupplier,
+    /// Net purchases per item.
+    PurchasesByItem,
+    /// Net purchases per item category.
+    PurchasesByCategory,
+    /// Posted purchase returns with the supplier and the reason.
+    PurchaseReturns,
+    /// Selling price and cost changes from GRNs and manual item edits.
+    PriceChange,
 }
 
 impl ReportId {
     /// Every report this build serves, in catalogue order.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 20] = [
         Self::DailySalesSummary,
         Self::InvoiceRegister,
         Self::StockValuation,
         Self::ReceivablesAgeing,
+        Self::SalesByItem,
+        Self::SalesByCategory,
+        Self::SalesByMake,
+        Self::SalesByCustomer,
+        Self::SalesBySalesperson,
+        Self::GrossProfitByInvoice,
+        Self::SalesReturns,
+        Self::Quotations,
+        Self::InsuranceBills,
+        Self::PriceOverrideLog,
+        Self::GrnRegister,
+        Self::PurchasesBySupplier,
+        Self::PurchasesByItem,
+        Self::PurchasesByCategory,
+        Self::PurchaseReturns,
+        Self::PriceChange,
     ];
 
     /// The report with this wire name, if this build serves it.
@@ -49,6 +98,22 @@ impl ReportId {
             Self::InvoiceRegister => "invoice_register",
             Self::StockValuation => "stock_valuation",
             Self::ReceivablesAgeing => "receivables_ageing",
+            Self::SalesByItem => "sales_by_item",
+            Self::SalesByCategory => "sales_by_category",
+            Self::SalesByMake => "sales_by_make",
+            Self::SalesByCustomer => "sales_by_customer",
+            Self::SalesBySalesperson => "sales_by_salesperson",
+            Self::GrossProfitByInvoice => "gross_profit_by_invoice",
+            Self::SalesReturns => "sales_returns",
+            Self::Quotations => "quotations",
+            Self::InsuranceBills => "insurance_bills",
+            Self::PriceOverrideLog => "price_override_log",
+            Self::GrnRegister => "grn_register",
+            Self::PurchasesBySupplier => "purchases_by_supplier",
+            Self::PurchasesByItem => "purchases_by_item",
+            Self::PurchasesByCategory => "purchases_by_category",
+            Self::PurchaseReturns => "purchase_returns",
+            Self::PriceChange => "price_change",
         }
     }
 }
@@ -104,10 +169,36 @@ pub struct ReportFilters {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub status: Option<ReportStatusFilter>,
-    /// Category name, matched exactly (stock valuation).
+    /// Category name, matched exactly (stock valuation, sales by item).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub category: Option<String>,
+    /// Item make (sales by item).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub make_id: Option<i64>,
+    /// Vehicle model an item fits (sales by item).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub vehicle_model_id: Option<i64>,
+    /// Supplier: the GRN supplier (GRN register, purchases, purchase returns) or the
+    /// item's preferred supplier (sales by item).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub supplier_id: Option<i64>,
+    /// Sales return reason code (`WRONG_PART`, `DEFECTIVE`, `NOT_NEEDED`, `WARRANTY`, `OTHER`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reason: Option<String>,
+    /// Document status for quotations (`DRAFT`, `ISSUED`, `CONVERTED`, `CANCELLED`) and
+    /// insurance bills (`DRAFT`, `ISSUED`, `CANCELLED`). `None` = every status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub doc_status: Option<String>,
+    /// Insurer name contains this text (insurance bills).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub insurer: Option<String>,
 }
 
 /// A report cell or total: an integer (cents, thousandths, bp or a count), text, or

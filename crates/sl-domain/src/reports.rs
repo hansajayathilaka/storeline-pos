@@ -47,9 +47,39 @@ pub fn overdue_amount(buckets: &[i64]) -> i64 {
     buckets.iter().skip(1).sum()
 }
 
+/// A part of a value as basis points, rounded half away from zero (data-conventions §2).
+/// `None` when the whole is zero: a percentage of nothing is not shown (F18-FR-001).
+#[must_use]
+pub fn share_bp(part: i64, whole: i64) -> Option<i64> {
+    if whole == 0 {
+        return None;
+    }
+    let bp = crate::money::div_round_half_away(part as i128 * 10_000, whole as i128);
+    Some(i64::try_from(bp).unwrap_or(if bp < 0 { i64::MIN } else { i64::MAX }))
+}
+
+/// Gross profit percentage of a revenue (F18 GP %): profit as a share of revenue in
+/// basis points. `None` when there is no revenue.
+#[must_use]
+pub fn gp_pct_bp(profit: i64, revenue: i64) -> Option<i64> {
+    share_bp(profit, revenue)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// F18 GP %: 50.00 profit on 200.00 revenue is 25.00%; no revenue shows nothing.
+    #[test]
+    fn f18_fr_001_gp_percentage_is_profit_over_revenue_in_bp() {
+        assert_eq!(gp_pct_bp(5_000, 20_000), Some(2_500));
+        // Rounds half away from zero: 1 of 3 is 33.33% → 3333 bp; 2 of 3 is 66.67% → 6667.
+        assert_eq!(gp_pct_bp(1, 3), Some(3_333));
+        assert_eq!(gp_pct_bp(2, 3), Some(6_667));
+        // A loss shows a negative percentage.
+        assert_eq!(gp_pct_bp(-5_000, 20_000), Some(-2_500));
+        assert_eq!(gp_pct_bp(100, 0), None);
+    }
 
     /// F18-AC-001: 12 sold in range, factor 2, on hand 5 → forecast 24, suggested 19.
     #[test]

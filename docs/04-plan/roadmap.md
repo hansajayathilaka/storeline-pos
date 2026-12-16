@@ -47,3 +47,5 @@ Build order for v1. Each milestone ends with working, tested software. A feature
 | Q1 | Make vehicle-specific features (vehicle brands/models, fitments, vehicle no. on invoices, insurance bills, mechanic commission, vehicle-type letter in item codes) an optional "automotive" module, so Storeline suits other kinds of shops? | 2026-12-12 |
 | Q2 | Exchange return: the return value is applied only to a new invoice on account. Should a cash invoice also take the exchange value as a tender (cash, cheque, or card reference), or keep it on account? | 2026-12-16 |
 | Q3 | Customer notes CN-/DN-: schedule in the next slice, or defer to the F10 screens slice? | 2026-12-16 |
+
+**Note (F18 batch A):** the sales and purchasing catalogue reports are built and tested (see [F18](../03-features/F18-reports/README.md) §10). Remaining F18 catalogue work: stock, customer, supplier, mechanic, accounts and system reports.

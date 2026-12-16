@@ -90,7 +90,7 @@ describe('report_run', () => {
   it('f18_ac_003_a_report_the_backend_does_not_serve_is_refused_and_nothing_is_sent', async () => {
     const backend = new FakeBackend();
     await expect(
-      bridge(backend).call('report_run', { report_id: 'sales_by_item', filters: {} }),
+      bridge(backend).call('report_run', { report_id: 'trial_balance', filters: {} }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(backend.sent()).toEqual([]);
   });

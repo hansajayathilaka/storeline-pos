@@ -9,19 +9,33 @@ import type {
   ReportPreset,
   ReportResult,
 } from '../../lib/api/types';
+import { filterFields, type FilterKey } from '../../lib/reports/filters';
 import { addDays } from '../../lib/format';
 import { t } from '../../lib/i18n';
 
+/**
+ * The filters a report opens with (F18-FR-001): a period report covers the last 30 days up
+ * to the business date; a single-date report uses the business date.
+ */
 export function defaultFilters(reportId: ReportId, businessDate: string): ReportFilters {
+  const out: ReportFilters = {};
+  if (filterFields(reportId).some((f) => f.kind === 'period')) {
+    out.from = addDays(businessDate, -30);
+    out.to = businessDate;
+  }
   switch (reportId) {
     case 'daily_sales_summary':
-      return { date: businessDate };
+      out.date = businessDate;
+      break;
     case 'invoice_register':
-      return { from: addDays(businessDate, -30), to: businessDate, status: 'ALL' };
+      out.status = 'ALL';
+      break;
     case 'stock_valuation':
     case 'receivables_ageing':
-      return { as_of: businessDate };
+      out.as_of = businessDate;
+      break;
   }
+  return out;
 }
 
 export class ReportViewerState {
@@ -72,6 +86,11 @@ export class ReportViewerState {
     } finally {
       this.loading = false;
     }
+  }
+
+  /** Sets one filter field; `undefined` clears it (the report's "all" value). */
+  setFilter(key: FilterKey, value: string | number | undefined): void {
+    (this.filters as Record<string, unknown>)[key] = value;
   }
 
   setCursor(index: number): void {

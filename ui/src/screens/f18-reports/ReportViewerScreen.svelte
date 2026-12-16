@@ -19,6 +19,7 @@
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import { findReport } from '../../lib/reports/catalogue';
+  import { filterFields, type FilterKey, type FilterField } from '../../lib/reports/filters';
   import { reportViewerKeys } from './viewer.keys';
   import { ReportViewerState } from './viewer.state.svelte';
 
@@ -69,6 +70,7 @@
     ),
   );
 
+  const fields = filterFields(reportId);
   const columns = $derived(vm.result?.columns ?? []);
   const rows = $derived(vm.result?.rows ?? []);
 
@@ -160,13 +162,24 @@
     toasts.show(t('report.filter.presetSaved'), 'success');
   }
 
-  function setUserFilter(value: string): void {
-    vm.filters.user_id = value === '' ? undefined : Number(value);
+  type SelectField = Extract<FilterField, { kind: 'select' }>;
+
+  /** The value a select shows: the filter's value, or `''` for all. */
+  function selectValue(key: FilterKey): string {
+    const value = vm.filters[key];
+    return value === undefined || value === null ? '' : String(value);
+  }
+
+  /** A select's choice as the filter value: `''` clears the filter, ids are numbers. */
+  function setSelect(field: SelectField, value: string): void {
+    if (value === '') vm.setFilter(field.key, undefined);
+    else vm.setFilter(field.key, field.valueType === 'id' ? Number(value) : value);
     void vm.run();
   }
 
-  function setSalesperson(value: string): void {
-    vm.filters.salesperson_user_id = value === '' ? undefined : Number(value);
+  /** A fixed choice: the value is kept as chosen (`''` clears it). */
+  function setChoice(key: FilterKey, value: string): void {
+    vm.setFilter(key, value === '' ? undefined : value);
     void vm.run();
   }
 </script>
@@ -205,154 +218,95 @@
     </header>
 
     <div class="filters" bind:this={filtersEl}>
-      {#if reportId === 'daily_sales_summary'}
-        <label>
-          <span class="th">{t('report.filter.date')}</span>
-          <DateInput
-            label={t('report.filter.date')}
-            value={vm.filters.date ?? businessDate}
-            {businessDate}
-            onchange={(v) => {
-              vm.filters.date = v;
-              void vm.run();
-            }}
-            onenter={() => void vm.run()}
-          />
-        </label>
-        <label>
-          <span class="th">{t('report.filter.user')}</span>
-          <select
-            class="input"
-            aria-label={t('report.filter.user')}
-            value={vm.filters.user_id === undefined ? '' : String(vm.filters.user_id)}
-            onchange={(e) => setUserFilter(e.currentTarget.value)}
-          >
-            <option value="">{t('report.filter.allUsers')}</option>
-            {#each vm.result?.options['users'] ?? [] as option (option.value)}
-              <option value={String(option.value)}>{option.label}</option>
-            {/each}
-          </select>
-        </label>
-      {:else if reportId === 'invoice_register'}
-        <label>
-          <span class="th">{t('report.filter.from')}</span>
-          <DateInput
-            label={t('report.filter.from')}
-            value={vm.filters.from ?? businessDate}
-            {businessDate}
-            onchange={(v) => {
-              vm.filters.from = v;
-              void vm.run();
-            }}
-            onenter={() => void vm.run()}
-          />
-        </label>
-        <label>
-          <span class="th">{t('report.filter.to')}</span>
-          <DateInput
-            label={t('report.filter.to')}
-            value={vm.filters.to ?? businessDate}
-            {businessDate}
-            onchange={(v) => {
-              vm.filters.to = v;
-              void vm.run();
-            }}
-            onenter={() => void vm.run()}
-          />
-        </label>
-        <label>
-          <span class="th">{t('report.filter.status')}</span>
-          <select
-            class="input"
-            aria-label={t('report.filter.status')}
-            value={vm.filters.status ?? 'ALL'}
-            onchange={(e) => {
-              vm.filters.status = e.currentTarget.value as 'ALL' | 'POSTED' | 'VOID';
-              void vm.run();
-            }}
-          >
-            <option value="ALL">{t('report.filter.statusAll')}</option>
-            <option value="POSTED">{t('report.status.POSTED')}</option>
-            <option value="VOID">{t('report.status.VOID')}</option>
-          </select>
-        </label>
-        <label>
-          <span class="th">{t('report.filter.salesperson')}</span>
-          <select
-            class="input"
-            aria-label={t('report.filter.salesperson')}
-            value={vm.filters.salesperson_user_id === undefined
-              ? ''
-              : String(vm.filters.salesperson_user_id)}
-            onchange={(e) => setSalesperson(e.currentTarget.value)}
-          >
-            <option value="">{t('report.filter.allSalespeople')}</option>
-            {#each vm.result?.options['salespeople'] ?? [] as option (option.value)}
-              <option value={String(option.value)}>{option.label}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="grow">
-          <span class="th">{t('report.filter.query')}</span>
-          <input
-            class="input"
-            placeholder={t('report.filter.queryPlaceholder')}
-            bind:value={vm.filters.query}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
+      {#each fields as field, i (i)}
+        {#if field.kind === 'date'}
+          <label>
+            <span class="th">{t(field.labelKey)}</span>
+            <DateInput
+              label={t(field.labelKey)}
+              value={vm.filters[field.key] ?? businessDate}
+              {businessDate}
+              onchange={(v) => {
+                vm.setFilter(field.key, v);
                 void vm.run();
-              }
-            }}
-          />
-        </label>
-      {:else if reportId === 'stock_valuation'}
-        <label>
-          <span class="th">{t('report.filter.asOf')}</span>
-          <DateInput
-            label={t('report.filter.asOf')}
-            value={vm.filters.as_of ?? businessDate}
-            {businessDate}
-            onchange={(v) => {
-              vm.filters.as_of = v;
-              void vm.run();
-            }}
-            onenter={() => void vm.run()}
-          />
-        </label>
-        <label>
-          <span class="th">{t('report.filter.category')}</span>
-          <select
-            class="input"
-            aria-label={t('report.filter.category')}
-            value={vm.filters.category ?? ''}
-            onchange={(e) => {
-              vm.filters.category =
-                e.currentTarget.value === '' ? undefined : e.currentTarget.value;
-              void vm.run();
-            }}
-          >
-            <option value="">{t('report.filter.allCategories')}</option>
-            {#each vm.result?.options['categories'] ?? [] as option (option.value)}
-              <option value={String(option.value)}>{option.label}</option>
-            {/each}
-          </select>
-        </label>
-      {:else if reportId === 'receivables_ageing'}
-        <label>
-          <span class="th">{t('report.filter.asOf')}</span>
-          <DateInput
-            label={t('report.filter.asOf')}
-            value={vm.filters.as_of ?? businessDate}
-            {businessDate}
-            onchange={(v) => {
-              vm.filters.as_of = v;
-              void vm.run();
-            }}
-            onenter={() => void vm.run()}
-          />
-        </label>
-      {/if}
+              }}
+              onenter={() => void vm.run()}
+            />
+          </label>
+        {:else if field.kind === 'period'}
+          <label>
+            <span class="th">{t('report.filter.from')}</span>
+            <DateInput
+              label={t('report.filter.from')}
+              value={vm.filters.from ?? businessDate}
+              {businessDate}
+              onchange={(v) => {
+                vm.setFilter('from', v);
+                void vm.run();
+              }}
+              onenter={() => void vm.run()}
+            />
+          </label>
+          <label>
+            <span class="th">{t('report.filter.to')}</span>
+            <DateInput
+              label={t('report.filter.to')}
+              value={vm.filters.to ?? businessDate}
+              {businessDate}
+              onchange={(v) => {
+                vm.setFilter('to', v);
+                void vm.run();
+              }}
+              onenter={() => void vm.run()}
+            />
+          </label>
+        {:else if field.kind === 'select'}
+          <label>
+            <span class="th">{t(field.labelKey)}</span>
+            <select
+              class="input"
+              aria-label={t(field.labelKey)}
+              value={selectValue(field.key)}
+              onchange={(e) => setSelect(field, e.currentTarget.value)}
+            >
+              <option value="">{t(field.allLabelKey)}</option>
+              {#each vm.result?.options[field.optionsKey] ?? [] as option (option.value)}
+                <option value={String(option.value)}>{option.label}</option>
+              {/each}
+            </select>
+          </label>
+        {:else if field.kind === 'choice'}
+          <label>
+            <span class="th">{t(field.labelKey)}</span>
+            <select
+              class="input"
+              aria-label={t(field.labelKey)}
+              value={selectValue(field.key)}
+              onchange={(e) => setChoice(field.key, e.currentTarget.value)}
+            >
+              {#each field.choices as choice (choice.value)}
+                <option value={choice.value}>{t(choice.labelKey)}</option>
+              {/each}
+            </select>
+          </label>
+        {:else if field.kind === 'text'}
+          <label class="grow">
+            <span class="th">{t(field.labelKey)}</span>
+            <input
+              class="input"
+              placeholder={t(field.placeholderKey)}
+              value={selectValue(field.key)}
+              oninput={(e) => vm.setFilter(field.key, e.currentTarget.value)}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void vm.run();
+                }
+              }}
+            />
+          </label>
+        {/if}
+      {/each}
 
       <label>
         <span class="th">{t('report.filter.preset')}</span>

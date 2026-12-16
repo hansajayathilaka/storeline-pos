@@ -29,6 +29,9 @@ use sl_domain::date::DateYmd;
 use sl_domain::reports as rules;
 use sl_domain::stock;
 
+mod purchasing;
+mod sales;
+
 use crate::app::{App, idempotent};
 use crate::ctx::{Actor, Ctx};
 use crate::error::{AppError, AppResult};
@@ -566,8 +569,27 @@ impl App {
             ReportId::DailySalesSummary => {
                 actor.allows(REPORTS_SALES) || actor.allows(REPORTS_SALES_OWN_DAY)
             }
-            ReportId::InvoiceRegister | ReportId::ReceivablesAgeing => actor.allows(REPORTS_SALES),
             ReportId::StockValuation => actor.allows(STOCK_VIEW) || actor.allows(REPORTS_PROFIT),
+            // Gross profit is the profit group; its cost columns also need items.view_cost.
+            ReportId::GrossProfitByInvoice => actor.allows(REPORTS_PROFIT),
+            // Purchasing reports read the stock receiving documents (F13).
+            ReportId::GrnRegister
+            | ReportId::PurchasesBySupplier
+            | ReportId::PurchasesByItem
+            | ReportId::PurchasesByCategory
+            | ReportId::PurchaseReturns
+            | ReportId::PriceChange => actor.allows(STOCK_VIEW),
+            ReportId::InvoiceRegister
+            | ReportId::ReceivablesAgeing
+            | ReportId::SalesByItem
+            | ReportId::SalesByCategory
+            | ReportId::SalesByMake
+            | ReportId::SalesByCustomer
+            | ReportId::SalesBySalesperson
+            | ReportId::SalesReturns
+            | ReportId::Quotations
+            | ReportId::InsuranceBills
+            | ReportId::PriceOverrideLog => actor.allows(REPORTS_SALES),
         };
         if allowed {
             Ok(actor)
@@ -599,6 +621,22 @@ impl App {
                 ReportId::InvoiceRegister => invoice_register(tx, actor, f, today, &stamp),
                 ReportId::StockValuation => stock_valuation(tx, actor, f, today, &stamp),
                 ReportId::ReceivablesAgeing => receivables_ageing(tx, actor, f, today, &stamp),
+                ReportId::SalesByItem
+                | ReportId::SalesByCategory
+                | ReportId::SalesByMake
+                | ReportId::SalesByCustomer
+                | ReportId::SalesBySalesperson
+                | ReportId::GrossProfitByInvoice
+                | ReportId::SalesReturns
+                | ReportId::Quotations
+                | ReportId::InsuranceBills
+                | ReportId::PriceOverrideLog => sales::build(tx, actor, report, f, today, &stamp),
+                ReportId::GrnRegister
+                | ReportId::PurchasesBySupplier
+                | ReportId::PurchasesByItem
+                | ReportId::PurchasesByCategory
+                | ReportId::PurchaseReturns
+                | ReportId::PriceChange => purchasing::build(tx, actor, report, f, today, &stamp),
             }
         })
     }
@@ -745,7 +783,7 @@ fn daily_sales(
     }
     Ok(Frame {
         report: ReportId::DailySalesSummary,
-        title_key: "reports.name.daily_sales_summary",
+        title_key: "rep.name.daily_sales_summary",
         title: "Daily sales summary",
         stamp,
         can_export: actor.allows(REPORTS_EXPORT),
@@ -914,7 +952,7 @@ fn invoice_register(
     options.insert("salespeople".to_string(), user_options(tx)?);
     Ok(Frame {
         report: ReportId::InvoiceRegister,
-        title_key: "reports.name.invoice_register",
+        title_key: "rep.name.invoice_register",
         title: "Invoice register",
         stamp,
         can_export: actor.allows(REPORTS_EXPORT),
@@ -1074,7 +1112,7 @@ fn stock_valuation(
     let as_of_text = as_of.format();
     Ok(Frame {
         report: ReportId::StockValuation,
-        title_key: "reports.name.stock_valuation",
+        title_key: "rep.name.stock_valuation",
         title: "Stock valuation",
         stamp,
         can_export: actor.allows(REPORTS_EXPORT),
@@ -1188,7 +1226,7 @@ fn receivables_ageing(
     }
     Ok(Frame {
         report: ReportId::ReceivablesAgeing,
-        title_key: "reports.name.receivables_ageing",
+        title_key: "rep.name.receivables_ageing",
         title: "Receivables ageing",
         stamp,
         can_export: actor.allows(REPORTS_EXPORT),
@@ -1201,6 +1239,105 @@ fn receivables_ageing(
     }
     .finish())
 }
+
+/// The period of a report: the first and last business dates, inclusive. Without a
+/// `from` the period is the last 30 days; without a `to` it ends today (F18-FR-001).
+fn period(f: &ReportFilters, today: DateYmd) -> AppResult<(DateYmd, DateYmd)> {
+    let to = match &f.to {
+        Some(d) => parse_date("to", d)?,
+        None => today,
+    };
+    let from = match &f.from {
+        Some(d) => parse_date("from", d)?,
+        None => to
+            .add_days(-DEFAULT_REGISTER_DAYS)
+            .ok_or_else(|| AppError::invalid("from", "INVALID_DATE", "Use YYYY-MM-DD"))?,
+    };
+    if from.is_after(to) {
+        return Err(AppError::invalid(
+            "from",
+            "DATE_RANGE",
+            "The first date is after the last date",
+        ));
+    }
+    Ok((from, to))
+}
+
+/// The period as filter lines (`From`, `To`).
+fn period_lines(from: DateYmd, to: DateYmd) -> Vec<FilterLine> {
+    vec![
+        FilterLine {
+            label_key: "report.filter.from",
+            label: "From",
+            value: dmy(&from.format()),
+        },
+        FilterLine {
+            label_key: "report.filter.to",
+            label: "To",
+            value: dmy(&to.format()),
+        },
+    ]
+}
+
+/// The active entries of a reference list as filter choices, valued by id.
+fn ref_options(tx: &dyn Tx, kind: RefKind) -> AppResult<Vec<(i64, String, ReportOption)>> {
+    Ok(tx
+        .refdata()
+        .list(kind, false)?
+        .into_iter()
+        .filter(|e| e.is_active)
+        .filter_map(|e| {
+            let id = e.id?;
+            Some((
+                id,
+                e.name.clone(),
+                ReportOption {
+                    value: ReportValue::Int(id),
+                    label: e.name,
+                },
+            ))
+        })
+        .collect())
+}
+
+/// The name of a chosen filter value, or `All` when none is chosen.
+fn chosen(list: &[(i64, String, ReportOption)], id: Option<i64>, all: &str) -> String {
+    id.and_then(|id| list.iter().find(|(i, _, _)| *i == id))
+        .map_or_else(|| all.to_string(), |(_, name, _)| name.clone())
+}
+
+/// The label of a chosen id among plain filter choices (valued by id), or `all`.
+fn chosen_in(options: &[ReportOption], id: Option<i64>, all: &str) -> String {
+    id.and_then(|id| options.iter().find(|o| o.value == ReportValue::Int(id)))
+        .map_or_else(|| all.to_string(), |o| o.label.clone())
+}
+
+/// Active suppliers as filter choices (`value` is the supplier id).
+fn supplier_options(tx: &dyn Tx) -> AppResult<Vec<(i64, String, ReportOption)>> {
+    Ok(tx
+        .suppliers()
+        .search("", false, 1_000)?
+        .into_iter()
+        .map(|s| {
+            (
+                s.id,
+                s.name.clone(),
+                ReportOption {
+                    value: ReportValue::Int(s.id),
+                    label: s.name,
+                },
+            )
+        })
+        .collect())
+}
+
+/// Option list of a choice list, without the id-name bookkeeping.
+fn options_of(list: &[(i64, String, ReportOption)]) -> Vec<ReportOption> {
+    list.iter().map(|(_, _, o)| o.clone()).collect()
+}
+
+/// The text of a blank name cell.
+const NO_NAME: &str = "—";
 
 fn dashboard(tx: &dyn Tx, actor: &Actor, today: DateYmd) -> AppResult<DashboardResponse> {
     let date = today.format();

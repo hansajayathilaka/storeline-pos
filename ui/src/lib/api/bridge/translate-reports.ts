@@ -32,6 +32,22 @@ const TITLES: Record<ReportId, string> = {
   invoice_register: 'Invoice register',
   stock_valuation: 'Stock valuation',
   receivables_ageing: 'Receivables ageing',
+  sales_by_item: 'Sales by item',
+  sales_by_category: 'Sales by category',
+  sales_by_make: 'Sales by make',
+  sales_by_customer: 'Sales by customer',
+  sales_by_salesperson: 'Sales by salesperson',
+  gross_profit_by_invoice: 'Gross profit by invoice',
+  sales_returns: 'Sales returns register',
+  quotations: 'Quotations',
+  insurance_bills: 'Insurance claim bills',
+  price_override_log: 'Price override log',
+  grn_register: 'GRN register',
+  purchases_by_supplier: 'Purchases by supplier',
+  purchases_by_item: 'Purchases by item',
+  purchases_by_category: 'Purchases by category',
+  purchase_returns: 'Purchase returns register',
+  price_change: 'Price change report',
 };
 
 /** A screen filter set as the backend filter set. Fields the backend does not take are dropped. */
@@ -48,6 +64,12 @@ export function filtersToBackend(f: ReportFilters): BFilters {
   if (f.query !== undefined && f.query.trim() !== '') out.query = f.query.trim();
   if (f.status !== undefined) out.status = f.status;
   if (f.category !== undefined && f.category.trim() !== '') out.category = f.category.trim();
+  if (f.make_id !== undefined) out.make_id = f.make_id;
+  if (f.vehicle_model_id !== undefined) out.vehicle_model_id = f.vehicle_model_id;
+  if (f.supplier_id !== undefined) out.supplier_id = f.supplier_id;
+  if (f.reason !== undefined && f.reason !== '') out.reason = f.reason;
+  if (f.doc_status !== undefined && f.doc_status !== '') out.doc_status = f.doc_status;
+  if (f.insurer !== undefined && f.insurer.trim() !== '') out.insurer = f.insurer.trim();
   return out;
 }
 

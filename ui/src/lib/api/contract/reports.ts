@@ -1,8 +1,9 @@
 // Report DTOs for slice 5 (F18 §3–§6). Shaped like the ts-rs output (PA-15).
 import type { Iso, Ymd } from './common';
 
-export type ReportId =
-  'daily_sales_summary' | 'invoice_register' | 'stock_valuation' | 'receivables_ageing';
+/** The report ids the backend serves: the generated union, so the two never drift. */
+export type { ReportId } from '../generated/ReportId';
+import type { ReportId } from '../generated/ReportId';
 
 /** F18 §4 catalogue groups. */
 export type ReportGroup =
@@ -69,6 +70,14 @@ export interface ReportFilters {
   category?: string;
   salesperson_user_id?: number;
   mechanic_id?: number;
+  make_id?: number;
+  vehicle_model_id?: number;
+  supplier_id?: number;
+  /** Sales return reason code (`WRONG_PART`, `DEFECTIVE`, `NOT_NEEDED`, `WARRANTY`, `OTHER`). */
+  reason?: string;
+  /** Quotation or insurance bill status (`DRAFT`, `ISSUED`, `CONVERTED`, `CANCELLED`). */
+  doc_status?: string;
+  insurer?: string;
 }
 
 export interface ReportRunRequest {
