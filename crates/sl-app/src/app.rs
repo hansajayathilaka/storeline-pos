@@ -4,10 +4,11 @@
 
 use crate::ctx::{Ctx, SessionStore};
 use crate::error::{AppError, AppResult};
-use crate::ports::{AuditRecord, Clock, EndReason, IdGen, SecretHasher, Store, Tx};
+use crate::ports::{AuditRecord, BackupFiles, Clock, EndReason, IdGen, SecretHasher, Store, Tx};
 use crate::render::{PrintSink, Renderer};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// The reserved, non-login user that owns migrations, seeds and jobs (D-5).
@@ -21,6 +22,9 @@ pub struct AppDeps {
     pub hasher: Arc<dyn SecretHasher>,
     pub renderer: Arc<dyn Renderer>,
     pub print_sink: Arc<dyn PrintSink>,
+    /// Online copies, verification and the folder backups are written to (F20).
+    pub backups: Arc<dyn BackupFiles>,
+    pub backups_dir: PathBuf,
     pub app_version: String,
 }
 
@@ -31,6 +35,8 @@ pub struct App {
     pub(crate) hasher: Arc<dyn SecretHasher>,
     pub(crate) renderer: Arc<dyn Renderer>,
     pub(crate) print_sink: Arc<dyn PrintSink>,
+    pub(crate) backups: Arc<dyn BackupFiles>,
+    pub(crate) backups_dir: PathBuf,
     pub(crate) sessions: SessionStore,
     pub(crate) dummy_hash: std::sync::OnceLock<String>,
     pub(crate) app_version: String,
@@ -47,6 +53,8 @@ impl App {
             hasher: deps.hasher,
             renderer: deps.renderer,
             print_sink: deps.print_sink,
+            backups: deps.backups,
+            backups_dir: deps.backups_dir,
             sessions: SessionStore::default(),
             dummy_hash: std::sync::OnceLock::new(),
             app_version: deps.app_version,

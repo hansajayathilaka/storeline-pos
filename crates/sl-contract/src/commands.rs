@@ -84,6 +84,10 @@ macro_rules! for_each_command {
             // F21 — audit
             (audit_search, AuditSearchRequest, AuditPage, Session),
             (audit_verify_chain, Empty, AuditChainReport, Session),
+            // F20 — backup history and manual backup
+            (backup_list, Empty, BackupListResponse, Session),
+            (backup_run, Empty, BackupRunResponse, Session),
+            (backup_verify, BackupVerifyRequest, BackupInfo, Session),
             // F04 — items
             (items_search, ItemSearchRequest, ItemSearchResponse, Session),
             (items_get, ItemGetRequest, Item, Session),
@@ -180,6 +184,8 @@ macro_rules! for_each_command {
             (sales_invoice_void, SalesVoidRequest, SalesInvoiceDetail, Session),
             (sales_invoice_print, SalesInvoiceIdRequest, DocumentTextResponse, Session),
             (sales_day_summary, SalesDaySummaryRequest, SalesDaySummaryResponse, Session),
+            (cash_up_create, CashUpCreateRequest, CashUpDraft, Session),
+            (cash_up_post, CashUpPostRequest, CashUp, Session),
             // F08 — quotations and proforma invoices (F08 §7)
             (quotation_new_draft, QuotationNewDraftRequest, QuotationDetail, Session),
             (quotation_validate, QuotationValidateRequest, QuotationValidateResponse, Session),

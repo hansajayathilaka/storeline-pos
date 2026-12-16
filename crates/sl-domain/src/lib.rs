@@ -10,6 +10,7 @@
 
 pub mod auth;
 pub mod barcode;
+pub mod cash_up;
 pub mod cheques;
 pub mod code;
 pub mod commission;

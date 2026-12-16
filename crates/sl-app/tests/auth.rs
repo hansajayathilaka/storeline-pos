@@ -516,13 +516,16 @@ fn d6_restart_ends_open_sessions() {
     let t = TestApp::new();
     let (_owner, _) = t.setup_owner();
     // A second App on the same database = an app restart.
+    let store = std::sync::Arc::new(sl_infra_sqlite::SqliteStore::from_shared(t.db.clone()));
     let _restarted = sl_app::App::new(sl_app::AppDeps {
-        store: std::sync::Arc::new(sl_infra_sqlite::SqliteStore::from_shared(t.db.clone())),
+        store: store.clone(),
         clock: t.clock.clone(),
         ids: std::sync::Arc::new(sl_testkit::SeqIds::default()),
         hasher: std::sync::Arc::new(sl_infra_sqlite::Argon2Hasher),
         renderer: std::sync::Arc::new(sl_infra_print::PrintRenderer),
         print_sink: t.sink.clone(),
+        backups: store,
+        backups_dir: t.backups_dir(),
         app_version: "test".into(),
     })
     .unwrap();

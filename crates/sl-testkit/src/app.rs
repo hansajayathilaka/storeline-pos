@@ -132,6 +132,8 @@ pub struct TestApp {
     pub sink: Arc<MemorySink>,
     /// Keeps a file database's folder alive (see [`TestApp::on_disk`]).
     dir: Option<tempfile::TempDir>,
+    /// The backups folder of this app (kept alive for the test).
+    backups: tempfile::TempDir,
 }
 
 impl TestApp {
@@ -174,13 +176,17 @@ impl TestApp {
     fn on(db: Arc<Db>) -> Self {
         let clock = Arc::new(FixedClock::at(START));
         let sink = Arc::new(MemorySink::default());
+        let backups = tempfile::tempdir().expect("temporary backups folder");
+        let store = Arc::new(SqliteStore::from_shared(Arc::clone(&db)));
         let app = App::new(AppDeps {
-            store: Arc::new(SqliteStore::from_shared(Arc::clone(&db))),
+            store: store.clone(),
             clock: clock.clone(),
             ids: Arc::new(SeqIds::default()),
             hasher: Arc::new(Argon2Hasher),
             renderer: Arc::new(sl_infra_print::PrintRenderer),
             print_sink: sink.clone(),
+            backups: store,
+            backups_dir: backups.path().to_path_buf(),
             app_version: "test".to_string(),
         })
         .expect("app");
@@ -190,6 +196,7 @@ impl TestApp {
             clock,
             sink,
             dir: None,
+            backups,
         }
     }
 
@@ -209,6 +216,12 @@ impl TestApp {
         let mut t = Self::on(Arc::new(db));
         t.dir = Some(dir);
         t
+    }
+
+    /// The backups folder of this app (F20).
+    #[must_use]
+    pub fn backups_dir(&self) -> std::path::PathBuf {
+        self.backups.path().to_path_buf()
     }
 
     /// Run first-run set-up; returns the Owner's context and the response.

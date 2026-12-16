@@ -12,8 +12,8 @@ use crate::error::Result;
 use crate::repo::SqlTx;
 use rusqlite::TransactionBehavior;
 use rusqlite::{Connection, Transaction};
-use sl_app::error::AppResult;
-use sl_app::ports::{Store, Tx};
+use sl_app::error::{AppError, AppResult};
+use sl_app::ports::{BackupCheck, BackupCopy, BackupFiles, Store, Tx};
 use std::sync::Arc;
 
 /// Store facade: holds the database and provides read/write access.
@@ -100,6 +100,56 @@ impl Store for SqliteStore {
                 Err(e)
             }
         }
+    }
+}
+
+/// F20 file-level backup work on the live database (`sl-infra-backup`). Copies run on a
+/// reader connection, so the shop keeps posting while a backup is taken.
+impl BackupFiles for SqliteStore {
+    fn copy_live(&self, dest: &std::path::Path) -> AppResult<BackupCopy> {
+        let manifest = self
+            .db
+            .read(|conn| {
+                let version = crate::migrations::current_version(conn)?;
+                Ok(sl_infra_backup::create_backup(
+                    conn,
+                    dest,
+                    version,
+                    version,
+                    sl_infra_backup::BackupPace::Online,
+                )?)
+            })
+            .map_err(|e| AppError::internal(format!("the backup failed: {e}")))?;
+        let size = std::fs::metadata(dest)
+            .map_err(|e| AppError::internal(format!("the backup file is missing: {e}")))?
+            .len();
+        Ok(BackupCopy {
+            sha256: manifest.sha256,
+            size: i64::try_from(size).unwrap_or(i64::MAX),
+        })
+    }
+
+    fn check_file(&self, path: &std::path::Path) -> AppResult<BackupCheck> {
+        let Ok(meta) = std::fs::metadata(path) else {
+            return Ok(BackupCheck {
+                sha256: None,
+                size: None,
+                problem: Some("The backup file is missing".to_string()),
+            });
+        };
+        let size = i64::try_from(meta.len()).unwrap_or(i64::MAX);
+        Ok(match sl_infra_backup::verify_backup(path) {
+            Ok(manifest) => BackupCheck {
+                sha256: Some(manifest.sha256),
+                size: Some(size),
+                problem: None,
+            },
+            Err(e) => BackupCheck {
+                sha256: None,
+                size: Some(size),
+                problem: Some(e.to_string()),
+            },
+        })
     }
 }
 

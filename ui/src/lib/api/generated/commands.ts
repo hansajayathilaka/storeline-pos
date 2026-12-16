@@ -29,6 +29,10 @@ import type { ArStatementResponse } from './ArStatementResponse';
 import type { AuditChainReport } from './AuditChainReport';
 import type { AuditPage } from './AuditPage';
 import type { AuditSearchRequest } from './AuditSearchRequest';
+import type { BackupInfo } from './BackupInfo';
+import type { BackupListResponse } from './BackupListResponse';
+import type { BackupRunResponse } from './BackupRunResponse';
+import type { BackupVerifyRequest } from './BackupVerifyRequest';
 import type { BalanceSheet } from './BalanceSheet';
 import type { BalanceSheetRequest } from './BalanceSheetRequest';
 import type { BankAccount } from './BankAccount';
@@ -45,6 +49,10 @@ import type { CashAccountCreateRequest } from './CashAccountCreateRequest';
 import type { CashAccountUpdateRequest } from './CashAccountUpdateRequest';
 import type { CashAccountsListRequest } from './CashAccountsListRequest';
 import type { CashAccountsListResponse } from './CashAccountsListResponse';
+import type { CashUp } from './CashUp';
+import type { CashUpCreateRequest } from './CashUpCreateRequest';
+import type { CashUpDraft } from './CashUpDraft';
+import type { CashUpPostRequest } from './CashUpPostRequest';
 import type { ChangeSecretRequest } from './ChangeSecretRequest';
 import type { ChequeClearRequest } from './ChequeClearRequest';
 import type { ChequeCloseRequest } from './ChequeCloseRequest';
@@ -384,6 +392,9 @@ export interface Commands {
   refdata_usage: { req: RefdataKeyRequest; res: RefUsage; access: 'SESSION' };
   audit_search: { req: AuditSearchRequest; res: AuditPage; access: 'SESSION' };
   audit_verify_chain: { req: Empty; res: AuditChainReport; access: 'SESSION' };
+  backup_list: { req: Empty; res: BackupListResponse; access: 'SESSION' };
+  backup_run: { req: Empty; res: BackupRunResponse; access: 'SESSION' };
+  backup_verify: { req: BackupVerifyRequest; res: BackupInfo; access: 'SESSION' };
   items_search: { req: ItemSearchRequest; res: ItemSearchResponse; access: 'SESSION' };
   items_get: { req: ItemGetRequest; res: Item; access: 'SESSION' };
   items_create: { req: ItemCreateRequest; res: ItemCreateResponse; access: 'SESSION' };
@@ -470,6 +481,8 @@ export interface Commands {
   sales_invoice_void: { req: SalesVoidRequest; res: SalesInvoiceDetail; access: 'SESSION' };
   sales_invoice_print: { req: SalesInvoiceIdRequest; res: DocumentTextResponse; access: 'SESSION' };
   sales_day_summary: { req: SalesDaySummaryRequest; res: SalesDaySummaryResponse; access: 'SESSION' };
+  cash_up_create: { req: CashUpCreateRequest; res: CashUpDraft; access: 'SESSION' };
+  cash_up_post: { req: CashUpPostRequest; res: CashUp; access: 'SESSION' };
   quotation_new_draft: { req: QuotationNewDraftRequest; res: QuotationDetail; access: 'SESSION' };
   quotation_validate: { req: QuotationValidateRequest; res: QuotationValidateResponse; access: 'SESSION' };
   quotation_save: { req: QuotationSaveRequest; res: QuotationDetail; access: 'SESSION' };
@@ -633,6 +646,9 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   refdata_usage: 'SESSION',
   audit_search: 'SESSION',
   audit_verify_chain: 'SESSION',
+  backup_list: 'SESSION',
+  backup_run: 'SESSION',
+  backup_verify: 'SESSION',
   items_search: 'SESSION',
   items_get: 'SESSION',
   items_create: 'SESSION',
@@ -719,6 +735,8 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   sales_invoice_void: 'SESSION',
   sales_invoice_print: 'SESSION',
   sales_day_summary: 'SESSION',
+  cash_up_create: 'SESSION',
+  cash_up_post: 'SESSION',
   quotation_new_draft: 'SESSION',
   quotation_validate: 'SESSION',
   quotation_save: 'SESSION',

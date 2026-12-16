@@ -7,7 +7,7 @@ use super::{SqlResultExt, SqlTx, one_row, opt};
 use rusqlite::{Row, params};
 use sl_app::error::AppResult;
 use sl_app::ports::{
-    ChequeRow, DaySummaryRow, NewCheque, NewSalesInvoice, NewSalesLine, NewSalesTender,
+    ChequeRow, NewCheque, NewSalesInvoice, NewSalesLine, NewSalesTender, SalesDayTotals,
     SalesInvoiceRow, SalesLineRow, SalesRepo, SalesSearch, SalesTenderRow,
 };
 
@@ -527,54 +527,94 @@ impl SalesRepo for SqlTx<'_> {
         ))
     }
 
-    fn day_summary(
-        &self,
-        business_date: &str,
-        user_id: Option<i64>,
-    ) -> AppResult<Vec<DaySummaryRow>> {
+    fn day_totals(&self, business_date: &str, user_id: Option<i64>) -> AppResult<SalesDayTotals> {
+        let mut t = SalesDayTotals::default();
+        // Posted invoices by salesperson (a voided invoice is not counted: F06-FR-033).
+        let (count, gross, net, credit, change): (i64, i64, i64, i64, i64) = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*), COALESCE(SUM(gross), 0), COALESCE(SUM(net_total), 0),
+                    COALESCE(SUM(on_account), 0), COALESCE(SUM(change_given), 0)
+                 FROM sales_invoices
+                 WHERE status = 'POSTED' AND business_date = ?1
+                   AND (?2 IS NULL OR salesperson_user_id = ?2)",
+                params![business_date, user_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .app()?;
+        t.invoice_count = count;
+        t.gross = gross;
+        t.net = net;
+        t.credit_sales = credit;
+        t.change_given = change;
+
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT i.salesperson_user_id, COALESCE(u.full_name, u.code),
-                    SUM(CASE WHEN i.status = 'POSTED' THEN 1 ELSE 0 END),
-                    SUM(CASE WHEN i.status = 'VOID' THEN 1 ELSE 0 END),
-                    COALESCE(SUM(CASE WHEN i.status = 'POSTED' THEN
-                        (SELECT COALESCE(SUM(t.amount), 0) FROM sales_tenders t
-                          WHERE t.invoice_id = i.id AND t.kind = 'CASH') - i.change_given
-                        ELSE 0 END), 0),
-                    COALESCE(SUM(CASE WHEN i.status = 'POSTED' THEN i.on_account ELSE 0 END), 0),
-                    COALESCE(SUM(CASE WHEN i.status = 'POSTED' THEN
-                        (SELECT COALESCE(SUM(t.amount), 0) FROM sales_tenders t
-                          WHERE t.invoice_id = i.id AND t.kind = 'CHEQUE')
-                        ELSE 0 END), 0),
-                    COALESCE(SUM(CASE WHEN i.status = 'POSTED' THEN
-                        (SELECT COALESCE(SUM(t.amount), 0) FROM sales_tenders t
-                          WHERE t.invoice_id = i.id AND t.kind = 'CARD')
-                        ELSE 0 END), 0)
-                 FROM sales_invoices i
-                 JOIN users u ON u.id = i.salesperson_user_id
-                 WHERE i.business_date = ?1 AND i.status IN ('POSTED', 'VOID')
+                "SELECT t.kind, COALESCE(SUM(t.amount), 0)
+                 FROM sales_tenders t
+                 JOIN sales_invoices i ON i.id = t.invoice_id
+                 WHERE i.status = 'POSTED' AND i.business_date = ?1
                    AND (?2 IS NULL OR i.salesperson_user_id = ?2)
-                 GROUP BY i.salesperson_user_id, COALESCE(u.full_name, u.code)
-                 ORDER BY COALESCE(u.full_name, u.code)",
+                 GROUP BY t.kind",
             )
             .app()?;
         let rows = stmt
             .query_map(params![business_date, user_id], |r| {
-                Ok(DaySummaryRow {
-                    user_id: r.get(0)?,
-                    user_name: r.get(1)?,
-                    invoice_count: r.get(2)?,
-                    void_count: r.get(3)?,
-                    cash_sales: r.get(4)?,
-                    credit_sales: r.get(5)?,
-                    cheques: r.get(6)?,
-                    card: r.get(7)?,
-                })
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
             })
             .app()?
             .collect::<rusqlite::Result<Vec<_>>>()
             .app()?;
-        Ok(rows)
+        for (kind, amount) in rows {
+            match kind.as_str() {
+                "CASH" => t.cash_sales = amount,
+                "CHEQUE" => t.cheques = amount,
+                "CARD" => t.card = amount,
+                _ => {}
+            }
+        }
+
+        // Posted sales returns (F07) by the user who posted them. Cash refunds are the
+        // part paid out of the till (`refund_method = CASH`).
+        let (returns_net, cash_refunds): (i64, i64) = self
+            .conn
+            .query_row(
+                "SELECT COALESCE(SUM(net_total), 0),
+                    COALESCE(SUM(CASE WHEN refund_method = 'CASH' THEN refund_amount ELSE 0 END), 0)
+                 FROM sales_returns
+                 WHERE status = 'POSTED' AND business_date = ?1
+                   AND (?2 IS NULL OR posted_by = ?2)",
+                params![business_date, user_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .app()?;
+        t.returns_net = returns_net;
+        t.cash_refunds = cash_refunds;
+
+        // Posted receipts on account (F10) by the user who posted them.
+        t.receipts_total = self
+            .conn
+            .query_row(
+                "SELECT COALESCE(SUM(tender_total), 0) FROM receipts
+                 WHERE status = 'POSTED' AND business_date = ?1
+                   AND (?2 IS NULL OR posted_by = ?2)",
+                params![business_date, user_id],
+                |r| r.get(0),
+            )
+            .app()?;
+        t.cash_receipts = self
+            .conn
+            .query_row(
+                "SELECT COALESCE(SUM(t.amount), 0)
+                 FROM receipt_tenders t
+                 JOIN receipts r ON r.id = t.receipt_id
+                 WHERE t.kind = 'CASH' AND r.status = 'POSTED' AND r.business_date = ?1
+                   AND (?2 IS NULL OR r.posted_by = ?2)",
+                params![business_date, user_id],
+                |r| r.get(0),
+            )
+            .app()?;
+        Ok(t)
     }
 }

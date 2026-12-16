@@ -381,39 +381,57 @@ pub struct SalesVoidRequest {
     pub reason: String,
 }
 
-/// `sales_day_summary` (F06-FR-040): one row per salesperson, plus the totals.
+/// `sales_day_summary` (F06-FR-040): one day's sales, returns, receipts and expected
+/// cash, for every user or for one user. Without `reports.sales` the caller sees only
+/// their own figures.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct SalesDaySummaryRequest {
     /// `YYYY-MM-DD`; today when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub business_date: Option<String>,
+    pub date: Option<String>,
+    /// One salesperson or cashier; every user when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub user_id: Option<i64>,
 }
 
+/// A user the caller may pick in the day summary or cash-up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
-pub struct SalesDaySummaryRow {
-    pub user_id: i64,
-    pub user_name: String,
-    pub invoice_count: i64,
-    pub void_count: i64,
-    pub cash_sales: i64,
-    pub credit_sales: i64,
-    /// Returns (F07) are not built yet: always 0.
-    pub returns: i64,
-    pub cheques: i64,
-    pub card: i64,
-    /// Receipts on account (F10) are not built yet: always 0.
-    pub receipts_on_account: i64,
-    /// Cash taken less change given, plus receipts on account.
-    pub expected_cash: i64,
+pub struct SalesDaySummaryUser {
+    pub id: i64,
+    pub code: String,
+    pub full_name: String,
 }
 
+/// The day summary (F06-FR-040). Money is cents. Invoices are counted by salesperson;
+/// returns and receipts by the user who posted them. Expected cash = cash sales −
+/// change + cash receipts − cash refunds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct SalesDaySummaryResponse {
     pub business_date: String,
-    pub rows: Vec<SalesDaySummaryRow>,
-    pub totals: SalesDaySummaryRow,
+    /// The user the figures are for; `None` for every user.
+    pub user_id: Option<i64>,
+    /// The user's name, or empty for every user.
+    pub user_name: String,
+    pub invoice_count: i64,
+    pub gross_sales: i64,
+    pub net_sales: i64,
+    pub cash_sales: i64,
+    pub credit_sales: i64,
+    /// Net value of posted sales returns (F07).
+    pub returns: i64,
+    pub cheques: i64,
+    pub card: i64,
+    /// Receipts on account (F10) received, all tenders.
+    pub receipts_on_account: i64,
+    /// Cash part of the receipts on account.
+    pub cash_receipts: i64,
+    pub expected_cash: i64,
+    /// Users the caller may pick: all active users with `reports.sales`, otherwise only
+    /// the caller.
+    pub available_users: Vec<SalesDaySummaryUser>,
 }

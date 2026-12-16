@@ -22,6 +22,12 @@ use sl_contract::dto::{
     SalesTenderInput, SalesTenderKind, SalesVoidRequest, SettingValue, SettingsUpdateRequest,
     SupplierCreateRequest,
 };
+use sl_contract::dto::{
+    CashUp, CashUpCreateRequest, CashUpDenomination, CashUpDraft, CashUpPostRequest,
+    ReturnCondition, ReturnReasonCode, ReturnRefundMethod, SalesReturnFromInvoiceRequest,
+    SalesReturnLineInput, SalesReturnPostRequest, SalesReturnSaveDraftRequest,
+};
+use sl_contract::permissions::SALES_CASH_UP_APPROVE;
 use sl_domain::date::DateYmd;
 use sl_domain::stock::MovementKind;
 use sl_testkit::app::START;
@@ -1095,51 +1101,633 @@ fn reprint_counts_copies_and_marks_reprints() {
     assert!(printed >= 2);
 }
 
+/// A cash-up count: the expected cash is what the books say; `counts` are (value, count).
+fn counted(ctx_draft: CashUpDraft, counts: &[(i64, i64)]) -> CashUpDraft {
+    let mut d = ctx_draft;
+    for den in &mut d.denominations {
+        den.count = counts
+            .iter()
+            .find(|(v, _)| *v == den.value)
+            .map_or(0, |(_, c)| *c);
+    }
+    d
+}
+
+fn cash_up_post(
+    f: &Fx,
+    ctx: &Ctx,
+    draft: CashUpDraft,
+    key: &str,
+    token: Option<String>,
+) -> Result<CashUp, AppError> {
+    f.t.app.cash_up_post(
+        ctx,
+        CashUpPostRequest {
+            draft,
+            approval_token: token,
+            client_request_id: key.into(),
+        },
+    )
+}
+
+/// A supervisor's approval of a cash difference, requested by the cashier.
+fn approve_cash_up(f: &Fx) -> String {
+    f.t.app
+        .auth_approve(
+            &f.cashier,
+            ApproveRequest {
+                action: SALES_CASH_UP_APPROVE.into(),
+                approver_code: OWNER_CODE.into(),
+                secret: OWNER_PASSWORD.into(),
+                reason: "cash count checked".into(),
+                entity_type: None,
+                entity_id: None,
+            },
+        )
+        .unwrap()
+        .approval_token
+}
+
+/// Journal lines of cash-ups as (account code, debit, credit).
+fn cash_up_lines(t: &TestApp) -> Vec<(String, i64, i64)> {
+    t.sql(|c| {
+        let mut stmt = c.prepare(
+            "SELECT a.code, l.debit, l.credit FROM journal_lines l
+             JOIN journal_entries e ON e.id = l.entry_id
+             JOIN gl_accounts a ON a.id = l.account_id
+             WHERE e.source_type = 'CASH_UP' ORDER BY l.id",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    })
+}
+
+fn cash_up_rows(t: &TestApp) -> i64 {
+    t.sql(|c| c.query_row("SELECT COUNT(*) FROM cash_ups", [], |r| r.get(0)))
+}
+
 #[test]
-fn day_summary_adds_posted_and_voided_per_cashier() {
+fn f06_fr_040_day_summary_totals_invoices_receipts_and_returns() {
     let f = fx();
+    let customer = account_customer(&f, "DS1", 1_000_000);
+    // Cash sale 50.00.
     let a = draft(
         &f,
         &f.cashier,
-        "ds1",
+        "dsa",
         None,
         vec![line(f.stock, 1_000, 5_000)],
         vec![cash(5_000)],
     );
-    post(&f, &f.cashier, a, "ds1", vec![]).unwrap();
+    post(&f, &f.cashier, a, "dsa", vec![]).unwrap();
+    // Part cash 30.00, part on account 20.00 (a credit sale to an account customer).
     let b = draft(
         &f,
         &f.cashier,
-        "ds2",
+        "dsb",
+        Some(customer),
+        vec![line(f.stock, 1_000, 5_000)],
+        vec![cash(3_000), on_account(2_000)],
+    );
+    post(&f, &f.cashier, b, "dsb", vec![]).unwrap();
+    // A voided sale is not counted.
+    let c = draft(
+        &f,
+        &f.cashier,
+        "dsc",
         None,
         vec![line(f.stock, 1_000, 4_000)],
         vec![cash(4_000)],
     );
-    post(&f, &f.cashier, b, "ds2", vec![]).unwrap();
+    post(&f, &f.cashier, c, "dsc", vec![]).unwrap();
     f.t.app
         .sales_invoice_void(
             &f.owner,
             SalesVoidRequest {
-                invoice_id: b,
+                invoice_id: c,
                 reason: "test".into(),
             },
         )
         .unwrap();
+    // The customer pays 15.00 cash, applied to the credit sale.
+    f.t.app
+        .receipt_post(
+            &f.cashier,
+            ReceiptRequest {
+                client_request_id: "dsr".into(),
+                customer_id: customer,
+                business_date: None,
+                tenders: vec![ReceiptTenderInput {
+                    kind: ReceiptTenderKind::Cash,
+                    amount: 1_500,
+                    reference: None,
+                    cheque: None,
+                }],
+                allocations: vec![],
+                auto_allocate: true,
+                advance_amount: None,
+                acknowledged_warnings: vec![],
+                notes: None,
+            },
+        )
+        .unwrap();
+    // The cashier returns the line of sale A (restocked) and takes 50.00 back in cash.
+    let ret =
+        f.t.app
+            .sales_return_from_invoice(
+                &f.cashier,
+                SalesReturnFromInvoiceRequest {
+                    client_request_id: "dsret".into(),
+                    invoice_id: a,
+                },
+            )
+            .unwrap();
+    let line_a: i64 = f.t.sql(|c| {
+        c.query_row(
+            "SELECT id FROM sales_invoice_lines WHERE invoice_id = ?1",
+            [a],
+            |r| r.get(0),
+        )
+    });
+    f.t.app
+        .sales_return_save_draft(
+            &f.cashier,
+            SalesReturnSaveDraftRequest {
+                return_id: ret.id,
+                business_date: None,
+                reason_code: Some(ReturnReasonCode::Defective),
+                reason_note: None,
+                refund_method: ReturnRefundMethod::Cash,
+                customer_id: None,
+                lines: vec![SalesReturnLineInput {
+                    original_line_id: Some(line_a),
+                    item_id: None,
+                    qty: 1_000,
+                    unit_price: None,
+                    condition: ReturnCondition::Restock,
+                }],
+            },
+        )
+        .unwrap();
+    f.t.app
+        .sales_return_post(
+            &f.cashier,
+            SalesReturnPostRequest {
+                return_id: ret.id,
+                client_request_id: "dsret-post".into(),
+                acknowledged_warnings: vec![],
+                approval_token: None,
+            },
+        )
+        .unwrap();
+
     let s =
         f.t.app
             .sales_day_summary(
                 &f.owner,
                 SalesDaySummaryRequest {
-                    business_date: None,
+                    date: None,
+                    user_id: None,
                 },
             )
             .unwrap();
     assert_eq!(s.business_date, "2026-12-15");
-    assert_eq!(s.totals.void_count, 1);
+    assert_eq!(s.user_id, None);
+    assert_eq!(s.invoice_count, 2, "the voided sale is not counted");
+    assert_eq!(s.gross_sales, 10_000);
+    assert_eq!(s.net_sales, 10_000);
+    assert_eq!(s.cash_sales, 8_000, "cash tendered on the two posted sales");
+    assert_eq!(s.credit_sales, 2_000);
+    assert_eq!(s.returns, 5_000);
+    assert_eq!(s.receipts_on_account, 1_500);
+    assert_eq!(s.cash_receipts, 1_500);
     assert_eq!(
-        s.totals.cash_sales, 5_000,
-        "the voided invoice's cash is not counted as a sale"
+        s.expected_cash, 4_500,
+        "cash sales 8000 - change 0 + cash receipts 1500 - cash refunds 5000"
     );
+    let cashier_id = user_id(&f.t, "CSH1");
+    assert!(
+        s.available_users.iter().any(|u| u.id == cashier_id),
+        "the owner can pick any active user"
+    );
+
+    // One user: the figures are that user's (all of these are the cashier's).
+    let mine =
+        f.t.app
+            .sales_day_summary(
+                &f.owner,
+                SalesDaySummaryRequest {
+                    date: None,
+                    user_id: Some(cashier_id),
+                },
+            )
+            .unwrap();
+    assert_eq!(mine.user_id, Some(cashier_id));
+    assert_eq!(mine.user_name, "User CSH1");
+    assert_eq!(mine.expected_cash, 4_500);
+
+    // A cashier sees only their own figures, whatever user is asked for.
+    let owner_id = user_id(&f.t, OWNER_CODE);
+    let own =
+        f.t.app
+            .sales_day_summary(
+                &f.cashier,
+                SalesDaySummaryRequest {
+                    date: None,
+                    user_id: Some(owner_id),
+                },
+            )
+            .unwrap();
+    assert_eq!(own.user_id, Some(cashier_id));
+    assert_eq!(own.available_users.len(), 1);
+    assert_eq!(own.available_users[0].id, cashier_id);
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f06_fr_041_balanced_cash_up_posts_no_journal_and_needs_no_approval() {
+    let f = fx();
+    let a = draft(
+        &f,
+        &f.cashier,
+        "cu-a",
+        None,
+        vec![line(f.stock, 1_000, 5_000)],
+        vec![cash(5_000)],
+    );
+    post(&f, &f.cashier, a, "cu-a", vec![]).unwrap();
+    let draft =
+        f.t.app
+            .cash_up_create(
+                &f.cashier,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap();
+    assert_eq!(draft.expected_cash, 5_000);
+    assert_eq!(
+        draft.denominations.len(),
+        11,
+        "every denomination in use is offered"
+    );
+    let posted = cash_up_post(
+        &f,
+        &f.cashier,
+        counted(draft, &[(5_000, 1)]),
+        "cu-bal",
+        None,
+    )
+    .unwrap();
+    assert_eq!(posted.counted_cash, 5_000);
+    assert_eq!(posted.difference, 0);
+    assert_eq!(posted.approved_by, None);
+    assert!(
+        cash_up_lines(&f.t).is_empty(),
+        "a balanced count posts no journal"
+    );
+    assert_eq!(cash_up_rows(&f.t), 1);
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f06_fr_041_over_count_needs_approval_and_debits_cash_against_cash_over_short() {
+    let f = fx();
+    let a = draft(
+        &f,
+        &f.cashier,
+        "cu-o",
+        None,
+        vec![line(f.stock, 1_000, 5_000)],
+        vec![cash(5_000)],
+    );
+    post(&f, &f.cashier, a, "cu-o", vec![]).unwrap();
+    let draft =
+        f.t.app
+            .cash_up_create(
+                &f.cashier,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap();
+    let counts = [(5_000, 1), (1_000, 1)];
+
+    let err = cash_up_post(
+        &f,
+        &f.cashier,
+        counted(draft.clone(), &counts),
+        "cu-o1",
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, ErrorCode::ApprovalRequired);
+    let details = err.details.unwrap();
+    assert_eq!(details["difference"], 1_000);
+    assert_eq!(details["action"], SALES_CASH_UP_APPROVE);
+    assert_eq!(cash_up_rows(&f.t), 0, "a refused cash-up posts nothing");
+
+    let token = approve_cash_up(&f);
+    let posted = cash_up_post(
+        &f,
+        &f.cashier,
+        counted(draft, &counts),
+        "cu-o2",
+        Some(token),
+    )
+    .unwrap();
+    assert_eq!(posted.difference, 1_000);
+    assert!(posted.approved_by.is_some(), "the approver is recorded");
+    assert_eq!(
+        cash_up_lines(&f.t),
+        vec![
+            ("1000".to_string(), 1_000, 0),
+            ("6900".to_string(), 0, 1_000),
+        ],
+        "over: Dr cash in hand, Cr cash over/short"
+    );
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f06_fr_041_short_count_credits_cash_and_debits_cash_over_short() {
+    let f = fx();
+    let a = draft(
+        &f,
+        &f.cashier,
+        "cu-s",
+        None,
+        vec![line(f.stock, 1_000, 5_000)],
+        vec![cash(5_000)],
+    );
+    post(&f, &f.cashier, a, "cu-s", vec![]).unwrap();
+    let draft =
+        f.t.app
+            .cash_up_create(
+                &f.cashier,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap();
+    let token = approve_cash_up(&f);
+    let posted = cash_up_post(
+        &f,
+        &f.cashier,
+        counted(draft, &[(1_000, 4)]),
+        "cu-s1",
+        Some(token),
+    )
+    .unwrap();
+    assert_eq!(posted.difference, -1_000);
+    assert_eq!(
+        cash_up_lines(&f.t),
+        vec![
+            ("6900".to_string(), 1_000, 0),
+            ("1000".to_string(), 0, 1_000),
+        ],
+        "short: Dr cash over/short, Cr cash in hand"
+    );
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f06_fr_041_cash_up_approval_is_bound_to_the_user_who_asked_for_it() {
+    let f = fx();
+    let a = draft(
+        &f,
+        &f.cashier,
+        "cu-b",
+        None,
+        vec![line(f.stock, 1_000, 5_000)],
+        vec![cash(5_000)],
+    );
+    post(&f, &f.cashier, a, "cu-b", vec![]).unwrap();
+    f.t.create_user(&f.owner, "CSH2", "CASHIER", "2222");
+    let second = f.t.login("CSH2", "csh2-pass").unwrap();
+    let first_draft =
+        f.t.app
+            .cash_up_create(
+                &f.cashier,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap();
+    let second_draft =
+        f.t.app
+            .cash_up_create(
+                &second,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap();
+    let token = approve_cash_up(&f);
+    // Another cashier cannot use an approval that was asked for by someone else.
+    let stolen = cash_up_post(
+        &f,
+        &second,
+        counted(second_draft.clone(), &[(1_000, 1)]),
+        "cu-b2",
+        Some(token.clone()),
+    );
+    assert_eq!(stolen.unwrap_err().code, ErrorCode::ApprovalRequired);
+    let ok = cash_up_post(
+        &f,
+        &f.cashier,
+        counted(first_draft, &[(5_000, 1), (1_000, 1)]),
+        "cu-b1",
+        Some(token),
+    );
+    assert_eq!(ok.unwrap().difference, 1_000);
+    assert_eq!(cash_up_rows(&f.t), 1);
+}
+
+#[test]
+fn f06_fr_041_replayed_request_returns_the_first_cash_up_and_a_second_one_for_the_day_conflicts() {
+    let f = fx();
+    let draft =
+        f.t.app
+            .cash_up_create(
+                &f.owner,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap();
+    let first = cash_up_post(&f, &f.owner, draft.clone(), "cu-rep", None).unwrap();
+    let replay = cash_up_post(&f, &f.owner, draft.clone(), "cu-rep", None).unwrap();
+    assert_eq!(first, replay);
+    assert_eq!(cash_up_rows(&f.t), 1, "one cash-up per user and day");
+    let other = cash_up_post(&f, &f.owner, draft, "cu-rep-2", None).unwrap_err();
+    assert_eq!(other.code, ErrorCode::Conflict);
+    let create =
+        f.t.app
+            .cash_up_create(
+                &f.owner,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap_err();
+    assert_eq!(create.code, ErrorCode::Conflict);
+}
+
+#[test]
+fn f06_fr_041_cashier_cannot_cash_up_another_user_and_day_rules_hold() {
+    let f = fx();
+    let owner_id = user_id(&f.t, OWNER_CODE);
+    let other =
+        f.t.app
+            .cash_up_create(
+                &f.cashier,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: Some(owner_id),
+                },
+            )
+            .unwrap_err();
+    assert_eq!(other.code, ErrorCode::Forbidden);
+
+    let future =
+        f.t.app
+            .cash_up_create(
+                &f.cashier,
+                CashUpCreateRequest {
+                    business_date: Some("2026-12-20".into()),
+                    user_id: None,
+                },
+            )
+            .unwrap_err();
+    assert_eq!(future.code, ErrorCode::Validation);
+    assert!(future.message.contains("future"));
+
+    // A past day needs documents.backdate; the cashier does not have it.
+    let past =
+        f.t.app
+            .cash_up_create(
+                &f.cashier,
+                CashUpCreateRequest {
+                    business_date: Some("2026-12-14".into()),
+                    user_id: None,
+                },
+            )
+            .unwrap_err();
+    assert_eq!(past.code, ErrorCode::Forbidden);
+}
+
+#[test]
+fn f06_fr_041_closed_period_refuses_a_cash_up_even_without_a_difference() {
+    let f = fx();
+    let draft =
+        f.t.app
+            .cash_up_create(
+                &f.owner,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap();
+    let dec: i64 = f.t.sql(|c| {
+        c.query_row(
+            "SELECT id FROM gl_periods WHERE start_date <= '2026-12-15' AND end_date >= '2026-12-15'",
+            [],
+            |r| r.get(0),
+        )
+    });
+    f.t.app
+        .periods_close(
+            &f.owner,
+            PeriodCloseRequest {
+                period_id: dec,
+                acknowledged_warnings: vec![],
+            },
+        )
+        .unwrap();
+    let err = cash_up_post(&f, &f.owner, draft, "cu-closed", None).unwrap_err();
+    assert_eq!(err.code, ErrorCode::PeriodClosed);
+    assert_eq!(cash_up_rows(&f.t), 0);
+}
+
+#[test]
+fn f06_fr_041_expected_cash_is_read_when_posted_not_when_created() {
+    let f = fx();
+    let draft =
+        f.t.app
+            .cash_up_create(
+                &f.cashier,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap();
+    assert_eq!(draft.expected_cash, 0);
+    // A sale after the draft was made: the count (5000) now agrees with the books.
+    let a = draft_sale_for_cash_up(&f);
+    assert!(a > 0);
+    let posted = cash_up_post(
+        &f,
+        &f.cashier,
+        counted(draft, &[(5_000, 1)]),
+        "cu-late",
+        None,
+    )
+    .unwrap();
+    assert_eq!(posted.expected_cash, 5_000);
+    assert_eq!(posted.difference, 0);
+}
+
+fn draft_sale_for_cash_up(f: &Fx) -> i64 {
+    let a = draft(
+        f,
+        &f.cashier,
+        "cu-late-sale",
+        None,
+        vec![line(f.stock, 1_000, 5_000)],
+        vec![cash(5_000)],
+    );
+    post(f, &f.cashier, a, "cu-late-sale", vec![]).unwrap();
+    a
+}
+
+#[test]
+fn f06_fr_041_invalid_denomination_is_refused_before_posting() {
+    let f = fx();
+    let mut draft =
+        f.t.app
+            .cash_up_create(
+                &f.owner,
+                CashUpCreateRequest {
+                    business_date: None,
+                    user_id: None,
+                },
+            )
+            .unwrap();
+    draft.denominations.push(CashUpDenomination {
+        value: 12_345,
+        count: 1,
+    });
+    let err = cash_up_post(&f, &f.owner, draft, "cu-bad", None).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+    assert_eq!(cash_up_rows(&f.t), 0);
 }
 
 #[test]

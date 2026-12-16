@@ -96,6 +96,8 @@ pub trait Tx {
     fn reports(&self) -> &dyn ReportRepo;
     fn quotations(&self) -> &dyn QuotationRepo;
     fn insurance(&self) -> &dyn InsuranceRepo;
+    fn cash_ups(&self) -> &dyn CashUpRepo;
+    fn backups(&self) -> &dyn BackupRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -2246,17 +2248,27 @@ pub struct SalesSearch {
     pub limit: i64,
 }
 
-/// One salesperson's totals for a day (`sales_day_summary`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DaySummaryRow {
-    pub user_id: i64,
-    pub user_name: String,
+/// One day's money and counts (`sales_day_summary`), for every user or one user.
+/// Invoices are counted by salesperson; returns and receipts by the user who posted
+/// them. Only posted documents count.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SalesDayTotals {
     pub invoice_count: i64,
-    pub void_count: i64,
+    pub gross: i64,
+    pub net: i64,
     pub cash_sales: i64,
     pub credit_sales: i64,
+    pub change_given: i64,
     pub cheques: i64,
     pub card: i64,
+    /// Net value of posted sales returns.
+    pub returns_net: i64,
+    /// Refunds paid in cash on posted returns (`refund_method = CASH`).
+    pub cash_refunds: i64,
+    /// Receipts on account, all tenders.
+    pub receipts_total: i64,
+    /// Cash part of the receipts on account.
+    pub cash_receipts: i64,
 }
 
 /// A cheque record (`cheques`, F11 §7).
@@ -2342,12 +2354,9 @@ pub trait SalesRepo {
     /// One invoice line by id (F07 returns, F06 void).
     fn line(&self, id: i64) -> AppResult<Option<SalesLineRow>>;
 
-    /// `sales_day_summary` rows for a business date, one per salesperson.
-    fn day_summary(
-        &self,
-        business_date: &str,
-        user_id: Option<i64>,
-    ) -> AppResult<Vec<DaySummaryRow>>;
+    /// `sales_day_summary` totals for a business date (F06-FR-040). `user_id` limits
+    /// invoices to one salesperson and returns and receipts to one poster.
+    fn day_totals(&self, business_date: &str, user_id: Option<i64>) -> AppResult<SalesDayTotals>;
 }
 
 // ── Sales returns (F07 §6) ────────────────────────────────────────────────────
@@ -3626,4 +3635,118 @@ pub trait InsuranceRepo {
     fn lines(&self, bill_id: i64) -> AppResult<Vec<StoredLine>>;
     fn invoice_ids(&self, bill_id: i64) -> AppResult<Vec<i64>>;
     fn insert_link(&self, bill_id: i64, invoice_id: i64, at: &str, by: i64) -> AppResult<()>;
+}
+
+// ── F06 cash-up (F06-FR-041) ─────────────────────────────────────────────────
+
+/// A posted cash-up (`cash_ups`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CashUpRow {
+    pub id: i64,
+    pub business_date: String,
+    pub user_id: i64,
+    pub expected_cash: i64,
+    pub counted_cash: i64,
+    pub difference: i64,
+    pub denominations_json: String,
+    pub note: Option<String>,
+    pub approved_by: Option<i64>,
+    pub journal_entry_id: Option<i64>,
+    pub client_request_id: String,
+    pub posted_at: String,
+    pub posted_by: i64,
+}
+
+/// A cash-up to insert. Rows are append-only (migration 0031).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewCashUp<'a> {
+    pub business_date: &'a str,
+    pub user_id: i64,
+    pub expected_cash: i64,
+    pub counted_cash: i64,
+    pub difference: i64,
+    pub denominations_json: &'a str,
+    pub note: Option<&'a str>,
+    pub approval_id: Option<i64>,
+    pub approved_by: Option<i64>,
+    pub journal_entry_id: Option<i64>,
+    pub client_request_id: &'a str,
+    pub posted_at: &'a str,
+    pub posted_by: i64,
+}
+
+pub trait CashUpRepo {
+    /// The posted cash-up of one user for one business day, if any.
+    fn find(&self, business_date: &str, user_id: i64) -> AppResult<Option<CashUpRow>>;
+    /// Insert a posted cash-up; returns its id.
+    fn insert(&self, row: &NewCashUp<'_>) -> AppResult<i64>;
+}
+
+// ── F20 backups (F20-FR-001..005) ────────────────────────────────────────────
+
+/// A `backup_runs` row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupRunRow {
+    pub id: i64,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+    pub kind: String,
+    pub file_path: Option<String>,
+    pub size: Option<i64>,
+    pub sha256: Option<String>,
+    pub targets_json: Option<String>,
+    pub verified: bool,
+    pub error: Option<String>,
+}
+
+/// A `backup_runs` row to insert.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewBackupRun<'a> {
+    pub started_at: &'a str,
+    pub finished_at: Option<&'a str>,
+    pub kind: &'a str,
+    pub file_path: Option<&'a str>,
+    pub size: Option<i64>,
+    pub sha256: Option<&'a str>,
+    pub targets_json: Option<&'a str>,
+    pub verified: bool,
+    pub error: Option<&'a str>,
+}
+
+pub trait BackupRepo {
+    /// Every backup run, newest first.
+    fn list(&self) -> AppResult<Vec<BackupRunRow>>;
+    fn get(&self, id: i64) -> AppResult<Option<BackupRunRow>>;
+    fn insert(&self, row: &NewBackupRun<'_>) -> AppResult<i64>;
+    /// Set the verification result of a run (the only change a run ever gets).
+    fn record_verify(&self, id: i64, verified: bool, error: Option<&str>) -> AppResult<()>;
+}
+
+/// The result of an online copy of the live database.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupCopy {
+    /// SHA-256 of the copy, hex.
+    pub sha256: String,
+    /// Size of the copy in bytes.
+    pub size: i64,
+}
+
+/// The result of checking a backup file. `problem` is `None` when the file matches its
+/// manifest and passes `PRAGMA integrity_check`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupCheck {
+    pub sha256: Option<String>,
+    pub size: Option<i64>,
+    pub problem: Option<String>,
+}
+
+/// File-level backup work that needs the live database or the file system. The SQLite
+/// adapter implements it (rule 1: `sl-app` does not depend on `sl-infra-backup`).
+pub trait BackupFiles: Send + Sync {
+    /// Online copy of the live database into a new file at `dest`, with its manifest.
+    /// The copy is checked (`integrity_check`) before it is reported; a failed copy is
+    /// removed and returns an error.
+    fn copy_live(&self, dest: &std::path::Path) -> AppResult<BackupCopy>;
+    /// Check a backup file: its SHA-256 against its manifest, and `integrity_check`.
+    fn check_file(&self, path: &std::path::Path) -> AppResult<BackupCheck>;
 }

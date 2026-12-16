@@ -59,7 +59,8 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
   it('a mapped command is never reported as not wired', () => {
     expect(unmappedReason('items_search')).toBeUndefined();
     expect(unmappedReason('sales_invoice_post')).toBeUndefined();
-    expect(unmappedReason('sales_day_summary')).toMatch(/F06/);
+    expect(unmappedReason('backup_run')).toBeUndefined();
+    expect(unmappedReason('sales_day_summary')).toBeUndefined();
   });
 
   it('the stock and GRN commands are mapped (slice 2)', () => {
@@ -112,9 +113,8 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
     }
     // Still not wired, each with its reason: no backend command for these in this build.
     for (const [cmd, pattern] of [
-      ['cash_up_create', /no backend cash-up/],
-      ['sales_day_summary', /day summary/],
-      ['backup_run', /F20 backup/],
+      ['users_get', /F01 users/],
+      ['proto_session_get', /Prototype only/],
     ] as const) {
       expect(isMapped(cmd), cmd).toBe(false);
       expect(unmappedReason(cmd), cmd).toMatch(pattern);
@@ -147,10 +147,21 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
       expect(isMapped(cmd), cmd).toBe(true);
       expect(unmappedReason(cmd), cmd).toBeUndefined();
     }
-    // Still not wired, each with its reason: no backend cash-up, and a day summary without gross or net.
-    expect(unmappedReason('cash_up_create')).toMatch(/no backend cash-up/);
-    expect(unmappedReason('sales_day_summary')).toMatch(/day summary/);
     expect(isMapped('quotation_list')).toBe(true);
+  });
+
+  it('the day summary, cash-up and backup commands are mapped (slice 7)', () => {
+    for (const cmd of [
+      'sales_day_summary',
+      'cash_up_create',
+      'cash_up_post',
+      'backup_list',
+      'backup_run',
+      'backup_verify',
+    ]) {
+      expect(isMapped(cmd), cmd).toBe(true);
+      expect(unmappedReason(cmd), cmd).toBeUndefined();
+    }
   });
 
   it('the quotation commands are mapped (slice 6, F08) and no quotation command is left unwired', () => {

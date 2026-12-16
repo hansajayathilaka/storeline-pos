@@ -899,6 +899,28 @@ export const MAPPED = {
     return details.map((d) => sales.returnFromBackend(d, units));
   }),
 
+  // F06 — day summary and cash-up (F06-FR-040, FR-041). The backend returns the screen's shapes, so
+  // these pass straight through. The cash-up posts the count; a difference needs an approval token, and
+  // the backend refuses it without one (APPROVAL_REQUIRED with the difference in its details).
+  sales_day_summary: route('sales_day_summary', async (ctx, req) =>
+    send(ctx.backend, 'sales_day_summary', req),
+  ),
+  cash_up_create: route('cash_up_create', async (ctx, req) =>
+    send(ctx.backend, 'cash_up_create', req),
+  ),
+  cash_up_post: route('cash_up_post', async (ctx, req) => send(ctx.backend, 'cash_up_post', req)),
+
+  // F20 — backups (F20-FR-001, FR-002, FR-005). The list is the backup history, newest first. Restore is not
+  // a command here (CLI only), so the screen does not offer it.
+  backup_list: route(
+    'backup_list',
+    async (ctx) => (await send(ctx.backend, 'backup_list', NONE)).backups,
+  ),
+  backup_run: route('backup_run', async (ctx) => send(ctx.backend, 'backup_run', NONE)),
+  backup_verify: route('backup_verify', async (ctx, req) =>
+    send(ctx.backend, 'backup_verify', req),
+  ),
+
   // F10 — receipts. A receipt is auto-allocated to the oldest open items; the screen has no
   // allocation step yet. Warnings come back refused (with their keys) until the screen acknowledges.
   receipt_validate: route('receipt_validate', async (ctx, req) => {
@@ -1199,17 +1221,7 @@ type RouteTable = { [C in ImplementedCommand]: Route<C> };
  * named where one exists; the UI payload for it is not translated in this slice.
  */
 export const UNMAPPED = {
-  // F06 day summary: the backend summary is per user and has no gross or net sales, and no cash
-  // receipts; the screen's figures would be invented, so it stays unwired until the backend has them.
-  sales_day_summary:
-    'F06 day summary: the backend summary (sales_day_summary) has no gross or net sales or cash receipts per day; not translated yet.',
-  cash_up_create: 'F06 cash-up: no backend cash-up command in this build.',
-  cash_up_post: 'F06 cash-up: no backend cash-up command in this build.',
   // F18 reports
-  // F20 backup (the backend has no backup command yet)
-  backup_list: 'F20 backup: no backend backup command in this build.',
-  backup_run: 'F20 backup: no backend backup command in this build.',
-  backup_verify: 'F20 backup: no backend backup command in this build.',
   // Backend commands with no screen call yet (listed so every contract name is classified)
   users_get: 'F01 users: no screen reads one user yet (the users list covers it).',
   roles_get: 'F01 roles: no screen reads one role yet (the roles list covers it).',

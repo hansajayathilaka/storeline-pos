@@ -101,6 +101,20 @@ impl Timestamp {
         Self(self.0.to_offset(colombo_offset()))
     }
 
+    /// Asia/Colombo wall-clock time as `YYYYMMDD_HHMM`, for backup file names (F20-FR-001).
+    #[must_use]
+    pub fn colombo_file_stamp(self) -> String {
+        let t = self.0.to_offset(colombo_offset());
+        format!(
+            "{:04}{:02}{:02}_{:02}{:02}",
+            t.year(),
+            u8::from(t.month()),
+            t.day(),
+            t.hour(),
+            t.minute()
+        )
+    }
+
     /// The calendar date in Asia/Colombo (the default business date).
     pub fn colombo_date(self) -> DateYmd {
         DateYmd(self.0.to_offset(colombo_offset()).date())

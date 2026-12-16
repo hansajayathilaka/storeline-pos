@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 30);
+        assert_eq!(migrations::schema_version(), 31);
         Ok(())
     })
     .unwrap();
@@ -138,6 +138,7 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("stock_count_lines", &["id", "count_id", "line_no", "item_id", "system_qty", "counted_qty", "unit_cost", "counted_by", "counted_at", "note", "approval_id"]),
     ("stock_adjustments", &["id", "number", "reason", "status", "business_date", "note", "created_at", "created_by", "updated_at", "updated_by", "posted_at", "posted_by", "row_version"]),
     ("stock_adjustment_lines", &["id", "adjustment_id", "line_no", "item_id", "qty", "unit_cost", "note", "stock_movement_id"]),
+    ("cash_ups", &["id", "business_date", "user_id", "expected_cash", "counted_cash", "difference", "denominations_json", "note", "approval_id", "approved_by", "journal_entry_id", "client_request_id", "posted_at", "posted_by"]),
     ("quotations", &["id", "number", "kind", "revision", "status", "business_date", "valid_until", "customer_id", "customer_name", "customer_address", "customer_phone", "salesperson_user_id", "mechanic_id", "gross", "discount", "net_total", "notes", "superseded_by", "cancel_reason", "cancelled_at", "cancelled_by", "issued_at", "issued_by", "printed_count", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("quotation_lines", &["id", "quotation_id", "line_no", "item_id", "item_code", "description", "unit", "qty", "unit_price", "discount_bp", "discount_amount", "net_unit_price", "amount", "price_reason", "converted_qty"]),
     ("quotation_invoice_links", &["id", "quotation_id", "quotation_line_id", "invoice_id", "qty", "created_at", "created_by"]),

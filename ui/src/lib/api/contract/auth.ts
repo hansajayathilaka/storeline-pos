@@ -115,14 +115,15 @@ export interface DemoUser {
   pin: string;
 }
 
+/** One backup run (F20). The backend sends every field; the optional ones are null for a failed run. */
 export interface BackupInfo {
   id: number;
   finished_at: Iso;
   ok: boolean;
   size_bytes: number;
-  kind: 'AUTO' | 'MANUAL';
-  file_name?: string;
-  sha256?: string;
+  kind: 'AUTO' | 'MANUAL' | 'PRE_UPGRADE' | 'SAFETY';
+  file_name?: string | null;
+  sha256?: string | null;
   verified?: boolean;
   error?: string | null;
   targets?: string[];

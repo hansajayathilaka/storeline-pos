@@ -982,14 +982,23 @@ describe('sales returns', () => {
   });
 });
 
-describe('sales commands still not wired', () => {
-  it('the day summary and the cash-up stay NOT_IMPLEMENTED and send nothing', async () => {
-    const backend = new FakeBackend();
+describe('day summary and cash-up are wired', () => {
+  it('reach the backend (never answered NOT_IMPLEMENTED by the bridge)', async () => {
+    const backend = new FakeBackend()
+      .on('sales_day_summary', () => {
+        throw backendError('FORBIDDEN', 'no summary permission');
+      })
+      .on('cash_up_create', () => {
+        throw backendError('FORBIDDEN', 'no cash-up permission');
+      })
+      .on('cash_up_post', () => {
+        throw backendError('FORBIDDEN', 'no cash-up permission');
+      });
     const b = bridge(backend);
     for (const cmd of ['sales_day_summary', 'cash_up_create', 'cash_up_post']) {
       const err = await b.call(cmd, {}).catch((e: unknown) => e);
-      expect(err, cmd).toMatchObject({ code: 'NOT_IMPLEMENTED', details: { command: cmd } });
+      expect(err, cmd).toMatchObject({ code: 'FORBIDDEN' });
     }
-    expect(backend.calls).toHaveLength(0);
+    expect(backend.sent()).toEqual(['sales_day_summary', 'cash_up_create', 'cash_up_post']);
   });
 });

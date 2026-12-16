@@ -15,6 +15,8 @@
 pub mod admin;
 pub mod audit;
 pub mod auth;
+pub mod backup;
+pub mod cash_up;
 pub mod cheques;
 pub mod commands;
 pub mod commission;
@@ -49,6 +51,8 @@ pub mod dto {
     pub use crate::admin::*;
     pub use crate::audit::*;
     pub use crate::auth::*;
+    pub use crate::backup::*;
+    pub use crate::cash_up::*;
     pub use crate::cheques::*;
     pub use crate::commission::*;
     pub use crate::common::*;

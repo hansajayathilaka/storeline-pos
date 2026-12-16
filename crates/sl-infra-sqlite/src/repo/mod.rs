@@ -4,6 +4,8 @@
 
 mod audit;
 mod auth;
+mod backups;
+mod cash_up;
 mod cheques;
 mod commission;
 mod company;
@@ -28,11 +30,12 @@ use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{
-    ApprovalRepo, AuditRepo, ChequeRepo, CompanyRepo, CustomerRepo, DocumentTemplateRepo, GlRepo,
-    IdempotencyRepo, InsuranceRepo, ItemRepo, LabelRepo, MechanicRepo, PayablesRepo, PrintLogRepo,
-    PrinterRepo, PurchasingRepo, QuotationRepo, ReceivablesRepo, RecoveryRepo, RefRepo, ReportRepo,
-    ReturnsRepo, RoleRepo, SalesRepo, SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo,
-    StockRepo, SupplierRepo, TaxRepo, Tx, UserRepo,
+    ApprovalRepo, AuditRepo, BackupRepo, CashUpRepo, ChequeRepo, CompanyRepo, CustomerRepo,
+    DocumentTemplateRepo, GlRepo, IdempotencyRepo, InsuranceRepo, ItemRepo, LabelRepo,
+    MechanicRepo, PayablesRepo, PrintLogRepo, PrinterRepo, PurchasingRepo, QuotationRepo,
+    ReceivablesRepo, RecoveryRepo, RefRepo, ReportRepo, ReturnsRepo, RoleRepo, SalesRepo,
+    SeriesRepo, SessionRepo, SettingsRepo, StockDocRepo, StockRepo, SupplierRepo, TaxRepo, Tx,
+    UserRepo,
 };
 
 /// Repositories bound to one connection or transaction.
@@ -203,6 +206,12 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn insurance(&self) -> &dyn InsuranceRepo {
+        self
+    }
+    fn cash_ups(&self) -> &dyn CashUpRepo {
+        self
+    }
+    fn backups(&self) -> &dyn BackupRepo {
         self
     }
 }

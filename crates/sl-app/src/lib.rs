@@ -14,6 +14,8 @@
 pub mod app;
 pub mod audit;
 pub mod auth;
+pub mod backups;
+pub mod cash_up;
 pub mod cheques;
 pub mod commission;
 pub mod company;

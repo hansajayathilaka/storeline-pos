@@ -61,6 +61,7 @@ migration_set!(
     "0028_legacy_import.sql",
     "0029_report_presets.sql",
     "0030_quotations_insurance.sql",
+    "0031_cash_up_backup.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

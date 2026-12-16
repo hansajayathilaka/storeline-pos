@@ -49,6 +49,11 @@ export function createClient(t: CommandTransport) {
       approve: bind(t, 'auth_approve'),
       changeSecret: bind(t, 'auth_change_secret'),
     },
+    backup: {
+      list: bind(t, 'backup_list'),
+      run: bind(t, 'backup_run'),
+      verify: bind(t, 'backup_verify'),
+    },
     balance: {
       sheet: bind(t, 'balance_sheet'),
     },
@@ -61,6 +66,8 @@ export function createClient(t: CommandTransport) {
       accountsUpdate: bind(t, 'bank_accounts_update'),
     },
     cash: {
+      upCreate: bind(t, 'cash_up_create'),
+      upPost: bind(t, 'cash_up_post'),
       accountsList: bind(t, 'cash_accounts_list'),
       accountsCreate: bind(t, 'cash_accounts_create'),
       accountsUpdate: bind(t, 'cash_accounts_update'),

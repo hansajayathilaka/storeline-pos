@@ -1204,69 +1204,76 @@ impl App {
         self.document_text_print(ctx, sl_contract::dto::DocType::Invoice, req.invoice_id)
     }
 
-    /// F06-FR-040: per salesperson, cash, credit, cheques and card for a day. Returns
-    /// and receipts on account are 0 until F07 and F10 are built. Without
-    /// `reports.sales` a user sees only their own sales.
+    /// F06-FR-040: the day's sales, returns, receipts and expected cash, for every user
+    /// or for one user. Without `reports.sales` a user sees only their own figures.
     pub fn sales_day_summary(
         &self,
         ctx: &Ctx,
         req: SalesDaySummaryRequest,
     ) -> AppResult<SalesDaySummaryResponse> {
         let actor = self.authorize_any(ctx, &[REPORTS_SALES, REPORTS_SALES_OWN_DAY])?;
-        let date = match req.business_date {
-            Some(d) => stored_date("business_date", &d)?.format(),
+        let date = match req.date {
+            Some(d) => stored_date("date", &d)?.format(),
             None => self.clock.now().colombo_date().format(),
         };
-        let only = if actor.allows(REPORTS_SALES) {
-            None
+        let all_users = actor.allows(REPORTS_SALES);
+        let only = if all_users {
+            req.user_id
         } else {
             Some(actor.user_id)
         };
         self.read(|tx| {
-            let rows: Vec<SalesDaySummaryRow> = tx
-                .sales()
-                .day_summary(&date, only)?
-                .into_iter()
-                .map(|r| SalesDaySummaryRow {
-                    user_id: r.user_id,
-                    user_name: r.user_name,
-                    invoice_count: r.invoice_count,
-                    void_count: r.void_count,
-                    cash_sales: r.cash_sales,
-                    credit_sales: r.credit_sales,
-                    returns: 0,
-                    cheques: r.cheques,
-                    card: r.card,
-                    receipts_on_account: 0,
-                    expected_cash: r.cash_sales,
-                })
-                .collect();
-            let mut totals = SalesDaySummaryRow {
-                user_id: 0,
-                user_name: "Total".to_string(),
-                invoice_count: 0,
-                void_count: 0,
-                cash_sales: 0,
-                credit_sales: 0,
-                returns: 0,
-                cheques: 0,
-                card: 0,
-                receipts_on_account: 0,
-                expected_cash: 0,
+            let user_name = match only {
+                Some(id) => tx
+                    .users()
+                    .get(id)?
+                    .map(|u| u.full_name)
+                    .ok_or_else(|| AppError::not_found("User not found"))?,
+                None => String::new(),
             };
-            for r in &rows {
-                totals.invoice_count += r.invoice_count;
-                totals.void_count += r.void_count;
-                totals.cash_sales += r.cash_sales;
-                totals.credit_sales += r.credit_sales;
-                totals.cheques += r.cheques;
-                totals.card += r.card;
-                totals.expected_cash += r.expected_cash;
-            }
+            let t = tx.sales().day_totals(&date, only)?;
+            let expected_cash = sl_domain::cash_up::expected_cash(
+                t.cash_sales,
+                t.change_given,
+                t.cash_receipts,
+                t.cash_refunds,
+            );
+            let available_users = if all_users {
+                tx.users()
+                    .list(false)?
+                    .into_iter()
+                    .map(|u| SalesDaySummaryUser {
+                        id: u.id,
+                        code: u.code,
+                        full_name: u.full_name,
+                    })
+                    .collect()
+            } else {
+                let me = tx.users().get(actor.user_id)?;
+                me.map(|u| SalesDaySummaryUser {
+                    id: u.id,
+                    code: u.code,
+                    full_name: u.full_name,
+                })
+                .into_iter()
+                .collect()
+            };
             Ok(SalesDaySummaryResponse {
                 business_date: date.clone(),
-                rows,
-                totals,
+                user_id: only,
+                user_name,
+                invoice_count: t.invoice_count,
+                gross_sales: t.gross,
+                net_sales: t.net,
+                cash_sales: t.cash_sales,
+                credit_sales: t.credit_sales,
+                returns: t.returns_net,
+                cheques: t.cheques,
+                card: t.card,
+                receipts_on_account: t.receipts_total,
+                cash_receipts: t.cash_receipts,
+                expected_cash,
+                available_users,
             })
         })
     }

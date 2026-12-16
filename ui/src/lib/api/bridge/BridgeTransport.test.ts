@@ -953,14 +953,14 @@ describe('BridgeTransport: errors and unwired commands', () => {
   it('an unwired UI command fails with NOT_IMPLEMENTED and the reason, and sends nothing to the backend', async () => {
     const backend = new FakeBackend();
     const err = await bridgeOver(backend)
-      .call('sales_day_summary', {})
+      .call('proto_session_get', {})
       .catch((e: unknown) => e);
 
     expect(err).toMatchObject({
       code: 'NOT_IMPLEMENTED',
-      details: { command: 'sales_day_summary' },
+      details: { command: 'proto_session_get' },
     });
-    expect((err as ApiFault).message).toMatch(/day summary/i);
+    expect((err as ApiFault).message).toMatch(/prototype/i);
     expect(backend.calls).toHaveLength(0);
   });
 
@@ -984,16 +984,10 @@ describe('BridgeTransport: errors and unwired commands', () => {
     expect(backend.calls).toHaveLength(0);
   });
 
-  it('backup and prototype-only commands are NOT_IMPLEMENTED', async () => {
+  it('prototype-only commands are NOT_IMPLEMENTED', async () => {
     const backend = new FakeBackend();
     const bridge = bridgeOver(backend);
-    for (const cmd of [
-      'backup_list',
-      'backup_run',
-      'backup_verify',
-      'proto_demo_users',
-      'proto_session_get',
-    ]) {
+    for (const cmd of ['proto_demo_users', 'proto_session_get']) {
       await expect(bridge.call(cmd, {})).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
     }
     expect(backend.calls).toHaveLength(0);

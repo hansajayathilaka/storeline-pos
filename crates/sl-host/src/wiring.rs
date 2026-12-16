@@ -46,12 +46,14 @@ pub fn build(
     let db = Db::open(&db_path, OpenMode::ReadWrite)?;
     let store = Arc::new(SqliteStore::new(db));
     let app = App::new(AppDeps {
-        store,
+        store: store.clone(),
         clock: Arc::new(SystemClock),
         ids: Arc::new(OsRandom),
         hasher: Arc::new(Argon2Hasher),
         renderer: Arc::new(PrintRenderer),
         print_sink: Arc::new(FileSink::at(print_out_dir)),
+        backups: store,
+        backups_dir: data_dir.join("backups"),
         app_version: app_version.to_string(),
     })?;
 
