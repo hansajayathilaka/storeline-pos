@@ -4,11 +4,14 @@
 //! read. A dry run plans the import and writes the report, but never creates or changes
 //! the target. A real run creates or upgrades an empty target, writes the plan in one
 //! transaction and then checks the stored receivables against the plan.
+//!
+//! The default is the clean go-live: masters only. Open customer items and pending
+//! post-dated cheques are not imported unless `--include-opening` is given.
 
 use anyhow::{Context, Result, bail};
 use sl_domain::date::Timestamp;
 use sl_infra_backup::now_utc_iso;
-use sl_infra_sqlite::import::{self, Plan, RunInfo, Severity, Source, report};
+use sl_infra_sqlite::import::{self, Plan, RunInfo, Severity, Source, plan::Options, report};
 use sl_infra_sqlite::{Db, OpenMode, bootstrap, maintenance, migrations, schema_version};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -23,6 +26,7 @@ pub struct ImportArgs {
     pub final_run: bool,
     pub company_name: String,
     pub report: Option<PathBuf>,
+    pub include_opening: bool,
 }
 
 pub fn run(args: ImportArgs) -> Result<()> {
@@ -33,6 +37,9 @@ pub fn run(args: ImportArgs) -> Result<()> {
     if args.company_name.trim().is_empty() {
         bail!("--company-name cannot be empty");
     }
+    let options = Options {
+        include_opening: args.include_opening,
+    };
 
     // Hash, read, hash again: the source must be the same bytes throughout.
     let before = import::hash_sources(&args.source)?;
@@ -43,7 +50,7 @@ pub fn run(args: ImportArgs) -> Result<()> {
         let source = Source::open(&args.source)?;
         let extract = source.extract()?;
         let today = Timestamp::now_utc().colombo_date();
-        import::build(&extract, today, args.company_name.trim())
+        import::build(&extract, today, args.company_name.trim(), options)
     };
     let after = import::hash_sources(&args.source)?;
     if before != after {
@@ -59,23 +66,26 @@ pub fn run(args: ImportArgs) -> Result<()> {
         if let Some(target) = &args.target {
             check_target_for_dry_run(target)?;
         }
-        let text = report::render(
-            &plan,
-            &report::ReportContext {
-                mode,
-                dry_run: true,
-                source_names: &source_names,
-                hashes_before: &before,
-                hashes_after: &after,
-                target: None,
-                written: None,
-                app_version: APP_VERSION,
-            },
-        );
         print_summary(&plan, None);
         if let Some(path) = &args.report {
-            write_report(path, &text)?;
+            let csv = csv_path(path);
+            let text = report::render(
+                &plan,
+                &report::ReportContext {
+                    mode,
+                    dry_run: true,
+                    source_names: &source_names,
+                    hashes_before: &before,
+                    hashes_after: &after,
+                    target: None,
+                    written: None,
+                    app_version: APP_VERSION,
+                    gaps_file: file_name(&csv),
+                },
+            );
+            write_outputs(path, &text, &csv, &plan)?;
             println!("report written to {}", path.display());
+            println!("missing pieces written to {}", csv.display());
         }
         println!("dry run: nothing was written");
         return Ok(());
@@ -103,6 +113,7 @@ pub fn run(args: ImportArgs) -> Result<()> {
         .report
         .clone()
         .unwrap_or_else(|| default_report_path(&target));
+    let csv = csv_path(&report_path);
     let text = report::render(
         &plan,
         &report::ReportContext {
@@ -114,12 +125,14 @@ pub fn run(args: ImportArgs) -> Result<()> {
             target: Some(&target.display().to_string()),
             written: Some(&written),
             app_version: APP_VERSION,
+            gaps_file: file_name(&csv),
         },
     );
-    write_report(&report_path, &text)?;
+    write_outputs(&report_path, &text, &csv, &plan)?;
     print_summary(&plan, Some(&written));
     println!("target: {}", target.display());
     println!("report: {}", report_path.display());
+    println!("missing pieces: {}", csv.display());
     if check.is_empty() {
         println!("integrity: ok");
     } else {
@@ -196,14 +209,30 @@ fn default_report_path(target: &Path) -> PathBuf {
     target.with_file_name(name)
 }
 
-fn write_report(path: &Path, text: &str) -> Result<()> {
+/// The missing-pieces CSV: the report path with a `.csv` extension, in the same folder.
+fn csv_path(report: &Path) -> PathBuf {
+    report.with_extension("csv")
+}
+
+fn file_name(path: &Path) -> Option<&str> {
+    path.file_name().and_then(|n| n.to_str())
+}
+
+/// Write the Markdown report and the missing-pieces CSV, creating the folder if needed.
+fn write_outputs(report_path: &Path, text: &str, csv: &Path, plan: &Plan) -> Result<()> {
+    write_file(report_path, text)?;
+    write_file(csv, &report::gaps_csv(plan))
+}
+
+fn write_file(path: &Path, text: &str) -> Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(path, text).with_context(|| format!("cannot write report {}", path.display()))
+    std::fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// The summary printed after a run: counts, money and issue totals.
+/// The summary printed after a run: records read, imported and missing, balances and
+/// the issue counts.
 fn print_summary(plan: &Plan, written: Option<&import::Written>) {
     let imported = |key: &str| -> i64 {
         written
@@ -219,74 +248,102 @@ fn print_summary(plan: &Plan, written: Option<&import::Written>) {
             })
     };
     let read = |key: &str| plan.table_counts.get(key).copied().unwrap_or(0);
+    let missing = |kind: &str| plan.missing_count(kind) as i64;
+    let check = |kind: &str| plan.check_count(kind) as i64;
     println!(
-        "{:<34} {:>8} {:>10}",
-        "source table / record", "read", "imported"
+        "{:<30} {:>7} {:>9} {:>8} {:>9}",
+        "source table / record", "read", "imported", "missing", "to check"
     );
-    println!(
-        "{:<34} {:>8} {:>10}",
+    let line = |label: &str, r: i64, i: i64, m: i64, c: i64| {
+        println!("{label:<30} {r:>7} {i:>9} {m:>8} {c:>9}");
+    };
+    line(
         "stock -> items",
         read("stock"),
-        imported("items")
+        imported("items"),
+        missing(import::plan::kind::ITEM),
+        check(import::plan::kind::ITEM),
     );
-    println!(
-        "{:<34} {:>8} {:>10}",
+    line(
         "categories (SET-CAT)",
         read("category"),
-        plan.categories.len()
+        plan.categories.len() as i64,
+        missing(import::plan::kind::CATEGORY),
+        check(import::plan::kind::CATEGORY),
     );
-    println!(
-        "{:<34} {:>8} {:>10}",
+    line(
         "vehicle models (SET-VMOD)",
         read("vehicle_model"),
-        plan.models.len()
+        plan.models.len() as i64,
+        0,
+        0,
     );
-    println!(
-        "{:<34} {:>8} {:>10}",
+    line(
         "customers (AR-MST)",
         read("customer"),
-        imported("customers")
+        imported("customers"),
+        missing(import::plan::kind::CUSTOMER),
+        check(import::plan::kind::CUSTOMER),
     );
-    println!(
-        "{:<34} {:>8} {:>10}",
-        "suppliers (AP-MST)",
-        read("supplier"),
-        imported("suppliers")
+    line(
+        "suppliers (AP-MST + lists)",
+        read("supplier") + read("supplier_list"),
+        imported("suppliers"),
+        missing(import::plan::kind::SUPPLIER),
+        check(import::plan::kind::SUPPLIER),
     );
-    println!(
-        "{:<34} {:>8} {:>10}",
-        "mechanics (SLSREP, dash codes)",
+    line(
+        "mechanics (SLSREP)",
         read("sales_rep"),
-        imported("mechanics")
+        imported("mechanics"),
+        missing(import::plan::kind::MECHANIC),
+        check(import::plan::kind::MECHANIC),
     );
-    println!(
-        "{:<34} {:>8} {:>10}",
+    line(
         "open customer items (AR-OS)",
         plan.ar_open_rows,
-        imported("opening_items")
+        imported("opening_items"),
+        if plan.include_opening {
+            plan.ar_open_skipped
+        } else {
+            plan.ar_open_rows
+        },
+        0,
     );
-    println!(
-        "{:<34} {:>8} {:>10}",
+    line(
         "post-dated cheques (PD-CQ)",
         read("postdated_cheque"),
-        imported("cheques")
+        imported("cheques"),
+        missing(import::plan::kind::CHEQUE),
+        check(import::plan::kind::CHEQUE),
     );
     println!();
-    let imported_open: i64 = plan.opening.iter().map(|o| o.amount).sum();
+    let balances = if plan.include_opening {
+        "included (--include-opening)"
+    } else {
+        "NOT imported (clean go-live: enter them by hand)"
+    };
+    println!("balances: {balances}");
     println!(
-        "customer open balances: legacy {}  imported {}  skipped {}",
+        "customer open balances: legacy {}  imported {}  not imported {}",
         import::plan::money_text(plan.legacy_open_total),
-        import::plan::money_text(imported_open),
+        import::plan::money_text(plan.opening.iter().map(|o| o.amount).sum()),
         import::plan::money_text(plan.open_skipped_total)
     );
     println!(
-        "post-dated cheques: legacy {}  imported {}",
+        "post-dated cheques: pending legacy {}  imported {}",
         import::plan::money_text(plan.pdc_legacy_total),
         import::plan::money_text(plan.pdc_imported_total)
     );
     println!(
         "supplier open balances listed (not imported): {} suppliers",
         plan.supplier_balances.len()
+    );
+    let gaps_missing = plan.gaps.iter().filter(|g| g.is_missing()).count();
+    println!(
+        "missing pieces: {} records removed, skipped or not imported; {} to check (see the CSV)",
+        gaps_missing,
+        plan.gaps.len() - gaps_missing
     );
     println!(
         "issues: {} error, {} warning, {} info",

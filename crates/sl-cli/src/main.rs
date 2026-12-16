@@ -84,9 +84,14 @@ enum Command {
         /// The company name of the new database.
         #[arg(long, default_value = "Buddhika Motors")]
         company_name: String,
-        /// Where to write the reconciliation report (default: next to the target).
+        /// Where to write the reconciliation report (default: next to the target). The
+        /// missing-pieces CSV is written next to it, with a `.csv` extension.
         #[arg(long)]
         report: Option<PathBuf>,
+        /// Also import the open customer items and the pending post-dated cheques. Off by
+        /// default: the clean go-live starts with masters only (balances entered by hand).
+        #[arg(long = "include-opening")]
+        include_opening: bool,
     },
 }
 
@@ -125,6 +130,7 @@ fn main() -> Result<()> {
             final_run,
             company_name,
             report,
+            include_opening,
         } => import::run(import::ImportArgs {
             source,
             target,
@@ -132,6 +138,7 @@ fn main() -> Result<()> {
             final_run,
             company_name,
             report,
+            include_opening,
         }),
     }
 }

@@ -160,6 +160,81 @@ fn f22_fr_002_real_import_writes_target_and_report_and_a_rerun_is_refused() {
 }
 
 #[test]
+fn f22_fr_005_clean_default_writes_the_missing_pieces_csv_and_skips_balances() {
+    let dir = TempDir::new().unwrap();
+    let source = synthetic_source(dir.path());
+    let target = dir.path().join("clean.db");
+    let report = dir.path().join("clean.md");
+
+    let out = sl_cli(&[
+        "import",
+        "--source",
+        path_str(&source),
+        "--target",
+        path_str(&target),
+        "--report",
+        path_str(&report),
+    ]);
+    assert!(out.status.success(), "{}", text(&out));
+    let csv = dir.path().join("clean.csv");
+    let body = std::fs::read_to_string(&csv).expect("the CSV is written next to the report");
+    assert!(body.starts_with("kind,outcome,missing,"));
+    assert!(
+        body.contains("Customer open item,Not imported (clean go-live)"),
+        "the skipped open item is listed"
+    );
+    let md = std::fs::read_to_string(&report).unwrap();
+    assert!(md.contains("NOT imported (clean go-live)"));
+    assert!(md.contains("Opening receivables stored: Rs 0.00"));
+    assert!(text(&out).contains("balances: NOT imported"));
+}
+
+#[test]
+fn f22_fr_002_include_opening_imports_the_open_items() {
+    let dir = TempDir::new().unwrap();
+    let source = synthetic_source(dir.path());
+    let target = dir.path().join("opening.db");
+    let report = dir.path().join("opening.md");
+
+    let out = sl_cli(&[
+        "import",
+        "--source",
+        path_str(&source),
+        "--target",
+        path_str(&target),
+        "--include-opening",
+        "--report",
+        path_str(&report),
+    ]);
+    assert!(out.status.success(), "{}", text(&out));
+    let md = std::fs::read_to_string(&report).unwrap();
+    assert!(md.contains("IMPORTED (--include-opening)"));
+    assert!(
+        md.contains("Opening receivables stored: Rs 1000.50"),
+        "{md}"
+    );
+    assert!(md.contains("Source unchanged (SHA-256 before and after): yes"));
+}
+
+#[test]
+fn f22_fr_005_a_dry_run_with_a_report_also_writes_the_csv() {
+    let dir = TempDir::new().unwrap();
+    let source = synthetic_source(dir.path());
+    let report = dir.path().join("plan.md");
+    let out = sl_cli(&[
+        "import",
+        "--source",
+        path_str(&source),
+        "--dry-run",
+        "--report",
+        path_str(&report),
+    ]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(dir.path().join("plan.csv").is_file());
+    assert!(text(&out).contains("missing pieces written to"));
+}
+
+#[test]
 fn f22_fr_002_a_real_run_without_a_target_is_refused() {
     let dir = TempDir::new().unwrap();
     let source = synthetic_source(dir.path());

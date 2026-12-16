@@ -125,6 +125,15 @@ pub struct SalesRepRow {
     pub name: String,
 }
 
+/// One row of `supplier_list`: the legacy supplier list (code and name only). Optional:
+/// an extract without the table is read with no rows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SupplierListRow {
+    pub rec: i64,
+    pub code: String,
+    pub name: String,
+}
+
 /// One row of `category` (SET-CAT.DAT).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CategoryRow {
@@ -153,7 +162,12 @@ pub struct Extract {
     pub sales_reps: Vec<SalesRepRow>,
     pub categories: Vec<CategoryRow>,
     pub vehicle_models: Vec<VehicleModelRow>,
+    /// Empty when the extract has no `supplier_list` table.
+    pub supplier_list: Vec<SupplierListRow>,
 }
+
+/// The optional legacy supplier list table.
+const OPTIONAL_SUPPLIER_LIST: &str = "supplier_list";
 
 /// An open, read-only legacy extract.
 pub struct Source {
@@ -205,6 +219,15 @@ impl Source {
         &self.file
     }
 
+    fn has_table(&self, name: &str) -> Result<bool> {
+        let present: i64 = self.conn.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [name],
+            |r| r.get(0),
+        )?;
+        Ok(present > 0)
+    }
+
     /// Read every table the import uses.
     pub fn extract(&self) -> Result<Extract> {
         let conn = &self.conn;
@@ -214,8 +237,30 @@ impl Source {
                 conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))?;
             table_counts.insert((*table).to_string(), n);
         }
+        let supplier_list = if self.has_table(OPTIONAL_SUPPLIER_LIST)? {
+            let n: i64 = conn.query_row(
+                &format!("SELECT count(*) FROM {OPTIONAL_SUPPLIER_LIST}"),
+                [],
+                |r| r.get(0),
+            )?;
+            table_counts.insert(OPTIONAL_SUPPLIER_LIST.to_string(), n);
+            query(
+                conn,
+                "SELECT id, code, name FROM supplier_list ORDER BY id",
+                |r| {
+                    Ok(SupplierListRow {
+                        rec: r.get(0)?,
+                        code: text(r, 1)?,
+                        name: text(r, 2)?,
+                    })
+                },
+            )?
+        } else {
+            Vec::new()
+        };
         Ok(Extract {
             table_counts,
+            supplier_list,
             stock: query(
                 conn,
                 "SELECT id, flag, item_code, part_no, make, category, vehicle_brand,

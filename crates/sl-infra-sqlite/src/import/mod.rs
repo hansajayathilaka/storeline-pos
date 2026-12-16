@@ -11,6 +11,6 @@ pub mod report;
 pub mod source;
 pub mod write;
 
-pub use plan::{Issue, Plan, Severity, build};
+pub use plan::{Gap, Issue, Options, Plan, Severity, build};
 pub use source::{Extract, Source, hash_sources, locate};
 pub use write::{RunInfo, Written, apply, ensure_fresh};

@@ -632,6 +632,9 @@ fn counts_json(plan: &Plan, stored: &BTreeMap<&'static str, i64>) -> Result<Stri
         "pdc_legacy_total_cents": plan.pdc_legacy_total,
         "pdc_imported_cents": plan.pdc_imported_total,
         "money_text": money_text(plan.legacy_open_total),
+        "include_opening": plan.include_opening,
+        "gaps_missing": plan.gaps.iter().filter(|g| g.is_missing()).count(),
+        "gaps_to_check": plan.gaps.iter().filter(|g| !g.is_missing()).count(),
     });
     Ok(serde_json::to_string(&value)?)
 }

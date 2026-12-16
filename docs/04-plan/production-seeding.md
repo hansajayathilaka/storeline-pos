@@ -1,10 +1,23 @@
 # Production seeding (F22 import)
 
-How to load the shop's master data and open balances into a new Storeline database with `sl-cli import`. The rules are in [F22](../03-features/F22-data-migration/README.md). This guide covers running it.
+How to load the shop's master data into a new Storeline database with `sl-cli import`. The rules are in [F22](../03-features/F22-data-migration/README.md). This guide covers running it, the clean go-live default, and the missing-pieces list the owner works through.
+
+## 0. The go-live mode
+
+**The default is a clean go-live: masters only.** The run imports:
+
+- items (with fitments), categories, makes, vehicle brands and models;
+- customers, suppliers (including the legacy supplier list), mechanics.
+
+It does **not** import any balance or history: no open customer items, no post-dated cheques, no supplier balances, no sales, no stock quantities. The new system starts from the beginning. Opening stock comes from a physical count (F05).
+
+Balances are not lost. Every one is listed in the report and in the missing-pieces CSV with its amount, so the owner can decide how each is handled. **Note:** this build has no screen or command to enter an opening customer or supplier balance by hand, so the figures are a record to work from, not something the app can post. If the owner needs them in the system, use the optional `--include-opening` run (section 2), which imports the open customer items and pending cheques.
+
+`--include-opening` is optional. It is for a run that must bring the customer open items and pending post-dated cheques across. Supplier balances are never imported.
 
 ## 1. Safety first
 
-- **Never commit `legacy/`.** It holds real customer and supplier personal data and is git-ignored. Do not paste its contents into issues, docs, tests or logs. Reports and databases built from it stay outside the repository.
+- **Never commit `legacy/`.** It holds real customer and supplier personal data and is git-ignored. Do not paste its contents into issues, docs, tests or logs. Reports, CSVs and databases built from it stay outside the repository.
 - **The source is read-only.** The importer opens it read-only, hashes it before and after reading, and refuses to write if the bytes changed. The hashes are recorded in the report.
 - **Work on a copy.** Before a final run, copy the shop's data folder and point the importer at the copy.
 - **Target must be new.** A real run refuses any target that already holds master data, documents or receivables. It never migrates a target that holds data.
@@ -13,14 +26,22 @@ How to load the shop's master data and open balances into a new Storeline databa
 ## 2. Commands
 
 ```bash
-# Plan only: reads the source, writes nothing to the target, writes the report.
-sl-cli import --source legacy/extracted/buddhika.db --dry-run --report /path/outside/repo/dry-run.md
+# Plan only (clean go-live): reads the source, writes nothing to the target.
+# Writes the report and the missing-pieces CSV next to it.
+sl-cli import --source <copy of the data folder> --dry-run \
+  --report /path/outside/repo/import-report.md
 
-# Trial import into a new database (mode TRIAL, the default).
-sl-cli import --source <copy of the data> --target /path/outside/repo/trial.db
+# Trial import into a new database (clean go-live, mode TRIAL, the default).
+sl-cli import --source <copy of the data folder> \
+  --target /path/outside/repo/trial.db --report /path/outside/repo/trial-report.md
 
-# Final import at cut-off (mode FINAL).
-sl-cli import --source <copy of the data> --target /path/to/storeline.db --final --report /path/to/final-report.md
+# Final import at cut-off (clean go-live, mode FINAL).
+sl-cli import --source <copy of the data folder> \
+  --target /path/to/storeline.db --final --report /path/to/final-report.md
+
+# Optional: also import open customer items and pending post-dated cheques.
+sl-cli import --source <copy of the data folder> \
+  --target /path/to/storeline.db --final --include-opening --report /path/to/final-report.md
 ```
 
 | Option | Default | Meaning |
@@ -29,63 +50,120 @@ sl-cli import --source <copy of the data> --target /path/to/storeline.db --final
 | `--target` | none | New database file. Required unless `--dry-run`. |
 | `--dry-run` | off | Plan and report without creating or changing the target. |
 | `--final` | off (TRIAL) | Record the run as FINAL in `import_runs`. |
+| `--include-opening` | off (clean go-live) | Also import open customer items (`AR-OS`) and pending post-dated cheques (`PD-CQ`). Supplier balances are never imported. |
 | `--company-name` | `Buddhika Motors` | Company profile name. |
-| `--report` | `<target>.import-report.md` | Where the Markdown reconciliation report is written. For a dry run, the report is written only if this is given. |
+| `--report` | `<target>.import-report.md` | Markdown reconciliation report. The missing-pieces CSV is written next to it with a `.csv` extension (for the default, `<target>.import-report.csv`). For a dry run, both are written only if `--report` is given. |
 
-A real run prints a summary table (records read vs imported, customer and cheque totals, issue counts), the target and report paths, and the integrity result.
+A run prints a table (records read, imported, missing, to check), the balance mode, the money totals, the missing-pieces counts, the issue counts, the target and report paths, and the integrity result.
 
-## 3. The report
+With `--include-opening`, a clean integrity result is not expected until the opening journal entry is posted: IC-3 (receivables against the sub-ledger) reports the imported receivables as a difference. This is the documented state of an opening import.
 
-The report is Markdown and contains:
+## 3. The report and the missing-pieces CSV
 
-- source file hashes before and after the read, and the line "Source unchanged";
-- records read vs imported for each table;
-- money totals: legacy vs imported customer open balances, with the skipped amount, and post-dated cheques;
-- a per-customer reconciliation of opening receivables;
-- the list of supplier open balances (listed for owner confirmation, not imported);
-- items per category;
-- the issue summary and the full issue list (severity, file, record number, problem, action).
+### 3.1 Report (Markdown)
 
-The report is generated from the same plan that is written, so it describes what was stored.
+- Mode and balance mode (clean or included), source file hashes before and after, and the line "Source unchanged".
+- A summary: missing records, records to check, issues, and the balances not imported.
+- Records read, imported, missing and to check, per legacy file.
+- Money: customer open balances (legacy, imported, not imported), pending cheques.
+- Duplicates removed and merged, one row each, with the code and the record kept.
+- Missing and to-check pieces, counted by kind and outcome.
+- Customer open balances per customer (the figures to work from in the clean go-live).
+- Supplier balances per supplier, for confirmation.
+- Items per category, and every issue.
+
+### 3.2 Missing-pieces CSV
+
+One row per record the owner may need to act on. Columns:
+
+| Column | Meaning |
+|---|---|
+| `kind` | Item, Customer, Supplier, Mechanic, Category, Make, Vehicle brand, Vehicle model, Customer open item, Post-dated cheque, Supplier balance. |
+| `outcome` | What the importer did (see the table below). |
+| `missing` | `yes` when the record is not in the new database (removed, skipped or not imported). `no` when it was imported and needs a check. |
+| `source_file` | The legacy file (`STOCK.DAT`, `AR-MST.DAT`, `supplier_list`, ...). |
+| `record_no` | The legacy record number, to find the row in the legacy system. |
+| `code` | The cleaned code or name of the record. |
+| `field` | The field concerned. |
+| `reason` | Why. |
+| `action` | What to do. |
+
+| Outcome | Missing? | Meaning |
+|---|---|---|
+| Removed (duplicate) | yes | The same cleaned code as an earlier record. The earlier record is kept. |
+| Skipped | yes | Not imported: the code cannot be used or the data is unusable. |
+| Not imported (clean go-live) | yes | A customer open item or pending cheque, not imported because the run is clean. The amount is in the reason. |
+| Skipped (--include-opening) | yes | Not imported even with `--include-opening`, for example a customer not in the master. |
+| Listed, not imported | yes | A supplier balance, listed for confirmation. |
+| Merged (same name) | no | Differs from an existing entry only by case, spaces or punctuation: merged into it. |
+| Created | no | Not in a reference list, created from a legacy record (for example a make found only on items, or a supplier from the supplier list). Check the spelling or delete it. |
+| Auto-filled | no | A placeholder or default was used (`UNKNOWN` make, `UNCATEGORISED` category, `NOCODE-<record>` item code, the code as a name). |
+| Set to 0 | no | A blank, negative or invalid value was set to 0. |
+| Imported at 0 | no | A zero price or cost: imported as 0 and must be entered. |
+| Left blank | no | A missing supplier, phone, address or other reference, imported blank. |
+| Imported (check) | no | Imported as given, but needs a look (for example a cost above the price, a description cut to 80 characters, an inactive or undashed mechanic code). |
+
+**How to work through the CSV**
+
+1. Open the CSV in a spreadsheet and sort or filter by `missing`, then by `kind`.
+2. Fix each kind in its own screen, then re-check it in the item, customer, supplier or mechanic list:
+   - **Item**: F04 (item catalogue). Set the make, category, supplier and prices; delete or merge the removed duplicates' data that you need.
+   - **Customer**: the customer master. Add the phone, address or name where the record needs them.
+   - **Supplier**: the supplier master. Confirm each supplier from the list is real; delete the ones you do not use.
+   - **Mechanic**: F15 (mechanics). Confirm the code is a mechanic or garage; set the commission scheme; deactivate the ones that are not.
+   - **Customer open item** (clean go-live): the report's customer table gives the amount per customer. Decide with the owner how each balance is recorded (see section 6).
+   - **Post-dated cheque** (clean go-live): take the details from the physical cheque (F11).
+   - **Supplier balance**: confirm each balance with the supplier before it is recorded (section 6).
+3. Keep the CSV and the report with the go-live papers. They are the record of what was not carried across.
+
+Never edit the legacy data to fix a row. Fix the Storeline record.
 
 ## 4. What is imported
 
-| Legacy source | Storeline | Notes |
+| Legacy source | Storeline | Rule |
 |---|---|---|
-| Stock (`STOCK`) | Items, fitments, equivalents | Codes cleaned (upper case, `/` and spaces to `-`). Duplicate codes after cleaning: the first record is kept and the rest are listed as errors. Prices in cents (half up); discount and margin in basis points; reorder level in thousandths (negatives become 0). Quantities are **not** imported. |
-| Categories, makes, vehicle brands and models | Reference lists | Merged by name; values found only on items are added and listed as info. Generic brands (`NONE`, `ALL MODEL*`) are universal and not created. |
-| Customers (`AR-MST`) | Customers | Name, address, phone, e-mail, contact person, credit days from the legacy period. Fax, discount group and sales/receipt totals are not stored. |
-| Suppliers (`AP-MST`) | Suppliers | Name, address, phone. Fax not stored. |
-| Sales reps (`SLSREP`) with `-` in the code | Mechanics | Commission scheme is not set; set it in F15. |
-| Open customer items (`AR-OS`, flag 1, balance ≠ 0) | Opening receivables (`OPENING` and `OPENING_CREDIT` entries in the AR ledger) | Reconciled per customer. Due date = document date + 30 days (the default). Negative balances (returns) are imported as credits with no due date. Invalid dates fall back to the import date (warning). |
-| Post-dated cheques (`PD-CQ`, status P) | Cheques in hand (source `OPENING`, status PDC) | Imported only when the customer is in the master, the due date is valid, the bank is recorded and the cheque number is a real number. Others are listed as errors. |
+| Stock (`STOCK.DAT`) | Items, fitments, equivalents | Codes cleaned (upper case, `/` and spaces to `-` where the code kind requires). Duplicate codes after cleaning: the first record is kept and the others are **removed** and listed. A blank code gets the placeholder `NOCODE-<record>`. Blank make → `UNKNOWN`; blank category → `UNCATEGORISED`; blank supplier or a supplier not in the master → left blank (listed). Zero price or cost → 0 (listed). Negative or invalid price, cost, margin, discount or reorder level → 0 (listed). Prices in cents (half up); discount and margin in basis points; reorder level in thousandths. Descriptions over 80 characters are cut to 80 (listed). Blank part number and rack are imported blank (not listed). **Quantities are not imported.** |
+| Categories (`SET-CAT`), makes, vehicle brands and models (`SET-VMOD` and item fields) | Reference lists | Merged case-insensitively; the kept spelling is used and merges are listed. Values found only on items are created (listed). Generic brands (`NONE`, `ALL MODEL*`) are universal and not created. |
+| Customers (`AR-MST`) | Customers | All rows. Duplicate codes after cleaning: first kept, others removed (listed). Blank name → the code is used (listed). No phone, mobile or address → left blank (listed). Credit limit from the legacy field (negative → 0, listed). Credit days from the legacy period. Fax, discount group and sales/receipt totals are not stored. |
+| Suppliers (`AP-MST`) | Suppliers | All rows. Duplicate codes: first kept, others removed (listed). Blank name → the code is used (listed). No phone or address → left blank (listed). |
+| Legacy supplier list (`supplier_list`, when present) | Suppliers | A row whose code or name is already in the master is merged (listed). Any other row is created as a supplier (listed) so you can check it. |
+| Supplier open items (`AP-OS`) for a supplier not in the master | Suppliers | Created so the balance can be confirmed (listed). |
+| Sales reps (`SLSREP`) | Mechanics | Every rep with a usable code is imported as a mechanic. Codes without a dash and inactive reps are listed to check. Blank names → the code (listed). No user accounts are created. Commission schemes are not set (F15). |
+| Open customer items (`AR-OS`) | Opening receivables | **Clean go-live: not imported** (listed, with per-customer totals in the report). With `--include-opening`: imported as `OPENING` / `OPENING_CREDIT`, reconciled per customer. |
+| Post-dated cheques (`PD-CQ`, pending) | Cheques in hand | **Clean go-live: not imported** (listed). With `--include-opening`: imported when the customer is in the master, the due date is valid, the bank is recorded and the cheque number is real; others are listed. |
+| Supplier open items (`AP-OS`) | Listed per supplier | **Never imported.** Listed for confirmation. |
 
-**Not imported:** sales, returns, GRN, receipt, payment, quotation, insurance bill and stock movement history; item price history; quantities (opening stock comes from a physical count); users; the GL opening journal (the owner enters it); supplier balances (listed for confirmation only).
+**Not imported (archive only):** sales, returns, GRN, receipt, payment, quotation, insurance bill and stock movement history; item price history; quantities (opening stock comes from a physical count); users; the GL opening journal (the owner enters it); supplier balances.
 
-## 5. Known gaps in the first run
+## 5. Known gaps and checks
 
-- **Open items for customers not in the master** are skipped and shown as errors. The report shows the skipped total.
-- **Cheques with a blank bank or no cheque number** are skipped and shown as errors. The owner must decide whether to enter them by hand.
-- **Integrity check IC-3** (receivables control vs sub-ledger) reports differences after the import. This is expected until the opening journal entry is posted (step 9 below).
+- **Duplicates removed**: 9 item codes in the current extract. Check each pair in the report's duplicate table before deleting anything; the kept record is the first one.
+- **Balances**: in the clean go-live the open customer items, pending cheques and supplier balances are not in the new system. The report has the figures.
+- **Supplier list**: entries created from `supplier_list` have no balance and no contact details. Check each one is a supplier you still use.
+- **Mechanics**: codes without a dash are imported because they may be mechanics; check them in F15.
+- **Integrity check IC-3** (receivables control against the sub-ledger) reports differences only after `--include-opening`, until the opening journal entry is posted.
+- **Equivalent codes**: an `equal_to` value that is not an item code in the import is kept in the issues only.
 
 ## 6. Next steps after the import
 
-1. Review every error and warning in the report with the owner; fix the source data or enter the missing records by hand.
-2. Physical stock count by bin location; enter it as the opening stock count (F05). Stock is not imported from the legacy system.
-3. Confirm supplier balances with each supplier; enter them as opening open items.
-4. Enter cash in hand, bank balances and capital; post the opening journal entry (F16).
-5. Run the integrity checks (`sl-cli check`); IC-3 should now pass.
-6. Take the first backup.
+1. Review the report and the missing-pieces CSV with the owner; fix each row (section 3.2) or record the decision.
+2. Physical stock count by bin location; enter it as the opening stock count (F05). Stock quantities are not imported.
+3. Decide how each customer open balance is carried forward (the report lists them per customer). Enter them with the owner's approval; if the owner wants them in the system, the optional `--include-opening` run is the only automated route in this build.
+4. Confirm each supplier balance with the supplier; record it as the owner decides.
+5. Enter cash in hand, bank balances and capital; post the opening journal entry (F16).
+6. Run the integrity checks (`sl-cli check`). Without `--include-opening`, IC-3 should pass; with it, IC-3 passes after the opening journal entry is posted.
+7. Take the first backup.
 
 ## 7. Rerunning and resetting
 
 - A rerun into the same target is **refused** and nothing is written.
-- To start again, stop using the target, delete the database file (and its `-wal`/`-shm` files) and any report you no longer need, then run the import again. Only delete a target you created for this import.
+- To start again, stop using the target, delete the database file (and its `-wal`/`-shm` files) and any report or CSV you no longer need, then run the import again. Only delete a target you created for this import.
 - Re-running a dry run is always safe: it never writes to the target.
 
 ## 8. Known limits of this build
 
 - The importer reads the **decoded** database (`buddhika.db`), not the raw `.DAT` files. The raw layout reader in F22 §3 is not built.
-- Reports are Markdown only (no PDF or XLSX).
+- Reports are Markdown and CSV only (no PDF or XLSX).
+- There is no command or screen to enter an opening customer or supplier balance by hand. The clean go-live therefore leaves those balances out of the system; the report and CSV hold the figures.
 - The CSV archive of the old data folder (F22-FR-006) and the archive viewer (F22-FR-007) are not built.
-- F22-AC-002 asks for the imported receivables to equal the legacy total exactly. Customers missing from the master are skipped, so the first run differs by the skipped amount. The owner must decide whether to add those customers.
+- F22-AC-001 (counts): items, customers, suppliers and mechanics match the source, with only the true duplicate item codes removed. F22-AC-002 (receivables equal the legacy total) does not apply to the clean go-live, which carries no receivables; with `--include-opening` it holds except for the customer items that are listed as skipped (unknown customer).

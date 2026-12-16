@@ -7,7 +7,8 @@
 
 use rusqlite::Connection;
 use sl_domain::date::DateYmd;
-use sl_infra_sqlite::import::{self, RunInfo, Severity, Source, plan::Plan};
+use sl_infra_sqlite::import::plan::{Gap, Options, Plan, kind, outcome};
+use sl_infra_sqlite::import::{self, RunInfo, Severity, Source};
 use sl_infra_sqlite::{Db, maintenance};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -33,6 +34,7 @@ CREATE TABLE postdated_cheque (id INTEGER PRIMARY KEY, flag TEXT, date TEXT, dat
 CREATE TABLE sales_rep (id INTEGER PRIMARY KEY, flag TEXT, code TEXT, name TEXT);
 CREATE TABLE category (id INTEGER PRIMARY KEY, name TEXT);
 CREATE TABLE vehicle_model (id INTEGER PRIMARY KEY, brand TEXT, model TEXT);
+CREATE TABLE supplier_list (id INTEGER PRIMARY KEY, code TEXT, name TEXT);
 ";
 
 /// A customer address in the fixed-width layout: three 30-character lines and a
@@ -225,6 +227,19 @@ fn synthetic_source(dir: &Path) -> PathBuf {
         .unwrap();
     }
 
+    // The legacy supplier list: one code the master has, one name it has, one new.
+    for (code, name) in [
+        ("SUP001", "OTHER NAME"),
+        ("SL01", "test supplier"),
+        ("SL02", "NEW LIST SUPPLIER"),
+    ] {
+        conn.execute(
+            "INSERT INTO supplier_list (code, name) VALUES (?1, ?2)",
+            rusqlite::params![code, name],
+        )
+        .unwrap();
+    }
+
     // Open customer items: (flag, customer, date, ref, balance, invoice)
     for (flag, cust, date, reference, balance, invoice) in [
         ("1", "A0001", "21-05-26", "INV-1", 1000.50, 1000.50),
@@ -299,14 +314,38 @@ fn synthetic_source(dir: &Path) -> PathBuf {
     path
 }
 
+/// The clean go-live plan (the default): masters only, balances listed as gaps.
 fn plan_of(path: &Path) -> Plan {
+    plan_with(path, Options::default())
+}
+
+/// The plan with `--include-opening`: open customer items and pending cheques imported.
+fn plan_with_opening(path: &Path) -> Plan {
+    plan_with(
+        path,
+        Options {
+            include_opening: true,
+        },
+    )
+}
+
+fn plan_with(path: &Path, options: Options) -> Plan {
     let source = Source::open(path).unwrap();
     let extract = source.extract().unwrap();
     import::build(
         &extract,
         DateYmd::from_ymd(2026, 12, 16).unwrap(),
         "Buddhika Motors",
+        options,
     )
+}
+
+/// The gaps of one kind and outcome, for assertions.
+fn gaps<'a>(plan: &'a Plan, kind: &str, outcome: &str) -> Vec<&'a Gap> {
+    plan.gaps
+        .iter()
+        .filter(|g| g.kind == kind && g.outcome == outcome)
+        .collect()
 }
 
 fn run_info(path: &Path) -> RunInfo<'static> {
@@ -494,8 +533,18 @@ fn f22_fr_003_parties_and_mechanics_map_fixed_width_fields() {
     let blank = plan.customers.iter().find(|c| c.code == "A0003").unwrap();
     assert_eq!(blank.name, "A0003", "a blank name falls back to the code");
 
+    // The supplier list adds SL02 (new). SUP001 merges by code and SL01 by name. XX9 has an
+    // open supplier balance and is created so the balance can be confirmed.
     let suppliers: Vec<&str> = plan.suppliers.iter().map(|s| s.code.as_str()).collect();
-    assert_eq!(suppliers, ["SUP001", "S-9"]);
+    assert_eq!(suppliers, ["SUP001", "S-9", "SL02", "XX9"]);
+    assert_eq!(gaps(&plan, kind::SUPPLIER, outcome::MERGED).len(), 2);
+    assert_eq!(
+        gaps(&plan, kind::SUPPLIER, outcome::CREATED)
+            .iter()
+            .map(|g| g.code.as_str())
+            .collect::<Vec<_>>(),
+        ["SL02", "XX9"]
+    );
     assert!(has_issue(&plan, Severity::Info, "code changed"));
     let s9 = plan.suppliers.iter().find(|s| s.code == "S-9").unwrap();
     assert_eq!(s9.short_name, "S-9");
@@ -506,23 +555,33 @@ fn f22_fr_003_parties_and_mechanics_map_fixed_width_fields() {
     assert_eq!(sup.phone, "0112345678");
     assert!(has_issue(&plan, Severity::Error, "duplicate supplier code"));
 
+    // Every usable sales rep is a mechanic, even without a dash; the code without one is
+    // listed for the owner to check.
     let mechanics: Vec<&str> = plan.mechanics.iter().map(|m| m.code.as_str()).collect();
-    assert_eq!(
-        mechanics,
-        ["A-1", "M-7"],
-        "sales reps with a dash are mechanics"
+    assert_eq!(mechanics, ["A-1", "B2", "M-7"]);
+    assert!(
+        gaps(&plan, kind::MECHANIC, outcome::CHECK)
+            .iter()
+            .any(|g| g.code == "B2" && g.reason.contains("no dash")),
+        "a code without a dash is imported and listed to check"
     );
-    assert_eq!(
-        plan.reference_reps,
-        ["B2"],
-        "other sales reps are reference only"
+    assert!(
+        gaps(&plan, kind::MECHANIC, outcome::AUTO_FILLED)
+            .iter()
+            .any(|g| g.code == "M-7"),
+        "a blank mechanic name is filled from the code and listed"
     );
 }
 
 #[test]
 fn f22_ac_002_opening_items_reconcile_per_customer() {
     let dir = TempDir::new().unwrap();
-    let plan = plan_of(&synthetic_source(dir.path()));
+    let plan = plan_with_opening(&synthetic_source(dir.path()));
+    assert_eq!(
+        gaps(&plan, kind::OPEN_ITEM, outcome::SKIPPED_OPENING).len(),
+        1,
+        "the unknown customer's item is listed as a gap"
+    );
 
     // Open items: 100050 + (-20025) + 40000 (unknown customer) + 10000 (99.999 rounded).
     assert_eq!(plan.legacy_open_total, 130_025);
@@ -579,7 +638,7 @@ fn f22_ac_002_opening_items_reconcile_per_customer() {
 #[test]
 fn f22_fr_004_post_dated_cheques_are_imported_or_listed_as_issues() {
     let dir = TempDir::new().unwrap();
-    let plan = plan_of(&synthetic_source(dir.path()));
+    let plan = plan_with_opening(&synthetic_source(dir.path()));
 
     assert_eq!(
         plan.cheques.len(),
@@ -637,26 +696,36 @@ fn f22_fr_005_supplier_balances_are_listed_not_imported() {
         .iter()
         .find(|s| s.code == "XX9")
         .unwrap();
-    assert!(unknown.name.is_none());
-    assert!(has_issue(
-        &plan,
-        Severity::Warning,
-        "not in the supplier master"
-    ));
+    assert_eq!(
+        unknown.name.as_deref(),
+        Some("XX9"),
+        "a balance for a supplier missing from the master creates it, named by its code"
+    );
+    assert!(
+        gaps(&plan, kind::SUPPLIER, outcome::CREATED)
+            .iter()
+            .any(|g| g.code == "XX9" && g.file == "AP-OS.DAT"),
+        "the created supplier is listed"
+    );
+    // Balances are listed in both modes, never imported by default.
+    assert_eq!(
+        gaps(&plan, kind::SUPPLIER_BALANCE, outcome::LISTED).len(),
+        2
+    );
 }
 
 #[test]
 fn f22_fr_002_fresh_import_writes_everything_and_a_rerun_is_refused() {
     let dir = TempDir::new().unwrap();
     let path = synthetic_source(dir.path());
-    let plan = plan_of(&path);
+    let plan = plan_with_opening(&path);
     let db = Db::open_in_memory().unwrap();
 
     let written = import::apply(&db, &plan, &run_info(&path)).unwrap();
     assert_eq!(written.stored["items"], 6);
     assert_eq!(written.stored["customers"], 4);
-    assert_eq!(written.stored["suppliers"], 2);
-    assert_eq!(written.stored["mechanics"], 2);
+    assert_eq!(written.stored["suppliers"], 4);
+    assert_eq!(written.stored["mechanics"], 3);
     assert_eq!(written.stored["cheques"], 2);
     assert_eq!(
         written.opening_total, 90_025,
@@ -768,4 +837,239 @@ fn f22_fr_001_a_file_that_is_not_an_extract_is_refused() {
     drop(conn);
     let err = Source::open(&path).err().expect("must be refused");
     assert!(err.to_string().contains("not a legacy extract"), "{err}");
+}
+
+#[test]
+fn f22_fr_003_duplicate_item_codes_are_removed_and_listed() {
+    let dir = TempDir::new().unwrap();
+    let plan = plan_of(&synthetic_source(dir.path()));
+
+    let removed = gaps(&plan, kind::ITEM, outcome::REMOVED);
+    assert_eq!(removed.len(), 1, "only the true duplicate is removed");
+    assert_eq!(removed[0].code, "MBRK CT100 01");
+    assert_eq!(removed[0].record_no, Some(2));
+    assert!(
+        removed[0].reason.contains("record 1"),
+        "{}",
+        removed[0].reason
+    );
+    assert!(removed[0].is_missing());
+    assert_eq!(plan.items.len(), 6, "every other item is imported");
+}
+
+#[test]
+fn f22_fr_003_blank_make_category_and_supplier_use_placeholders_and_are_listed() {
+    let dir = TempDir::new().unwrap();
+    let plan = plan_of(&synthetic_source(dir.path()));
+
+    let eng = plan.items.iter().find(|i| i.code == "ENG 001").unwrap();
+    assert_eq!(
+        eng.make.as_deref(),
+        Some("UNKNOWN"),
+        "a blank make is UNKNOWN"
+    );
+    assert_eq!(
+        eng.category_key,
+        sl_domain::code::name_key("UNCATEGORISED"),
+        "a blank category is UNCATEGORISED"
+    );
+    assert_eq!(eng.preferred_supplier, None, "a blank supplier is allowed");
+    assert!(plan.makes.iter().any(|m| m.name == "UNKNOWN"));
+    assert!(plan.categories.iter().any(|c| c.name == "UNCATEGORISED"));
+
+    let auto: Vec<&str> = gaps(&plan, kind::ITEM, outcome::AUTO_FILLED)
+        .iter()
+        .filter(|g| g.code == "ENG 001")
+        .map(|g| g.field)
+        .collect();
+    assert!(
+        auto.contains(&"make") && auto.contains(&"category"),
+        "{auto:?}"
+    );
+    assert!(
+        gaps(&plan, kind::ITEM, outcome::LEFT_BLANK)
+            .iter()
+            .any(|g| g.code == "ENG 001" && g.field == "supplier"),
+        "the missing supplier is listed"
+    );
+    assert!(
+        gaps(&plan, kind::ITEM, outcome::LEFT_BLANK)
+            .iter()
+            .any(|g| g.code == "9 9-9 9" && g.reason.contains("XX")),
+        "a supplier code that is not in the master is listed"
+    );
+    assert!(
+        gaps(&plan, kind::MAKE, outcome::AUTO_FILLED)
+            .iter()
+            .any(|g| g.code == "UNKNOWN"),
+        "the placeholder make is listed once"
+    );
+}
+
+#[test]
+fn f22_fr_003_zero_and_invalid_values_are_imported_clamped_and_listed() {
+    let dir = TempDir::new().unwrap();
+    let plan = plan_of(&synthetic_source(dir.path()));
+
+    let eng = plan.items.iter().find(|i| i.code == "ENG 001").unwrap();
+    assert_eq!(eng.selling_price, 0, "a zero price is imported as 0");
+    assert!(
+        gaps(&plan, kind::ITEM, outcome::ZERO_VALUE)
+            .iter()
+            .any(|g| g.code == "ENG 001" && g.field == "selling_price")
+    );
+
+    let slash = plan.items.iter().find(|i| i.code == "9 9-9 9").unwrap();
+    assert_eq!(
+        slash.reorder_level, 0,
+        "a negative reorder level is set to 0"
+    );
+    assert!(
+        gaps(&plan, kind::ITEM, outcome::SET_TO_ZERO)
+            .iter()
+            .any(|g| g.code == "9 9-9 9" && g.field == "reorder_level")
+    );
+
+    let long = plan.items.iter().find(|i| i.code == "LONGDESC").unwrap();
+    assert_eq!(long.description.chars().count(), 80);
+    assert!(
+        gaps(&plan, kind::ITEM, outcome::CHECK)
+            .iter()
+            .any(|g| g.code == "LONGDESC" && g.field == "description")
+    );
+}
+
+#[test]
+fn f22_fr_003_customers_and_suppliers_with_missing_details_are_imported_and_listed() {
+    let dir = TempDir::new().unwrap();
+    let plan = plan_of(&synthetic_source(dir.path()));
+
+    // A0003 has no name and no contact details: imported with the code as its name.
+    assert!(plan.customers.iter().any(|c| c.code == "A0003"));
+    let blank_gaps: Vec<&str> = gaps(&plan, kind::CUSTOMER, outcome::LEFT_BLANK)
+        .iter()
+        .filter(|g| g.code == "A0003")
+        .map(|g| g.field)
+        .collect();
+    assert!(blank_gaps.contains(&"phone") && blank_gaps.contains(&"address"));
+    assert!(
+        gaps(&plan, kind::CUSTOMER, outcome::AUTO_FILLED)
+            .iter()
+            .any(|g| g.code == "A0003" && g.field == "name")
+    );
+    assert!(
+        gaps(&plan, kind::CUSTOMER, outcome::REMOVED)
+            .iter()
+            .any(|g| g.code == "A0001" && g.reason.contains("record 1")),
+        "the duplicate customer is removed and listed"
+    );
+    assert!(
+        gaps(&plan, kind::SUPPLIER, outcome::LEFT_BLANK)
+            .iter()
+            .any(|g| g.code == "S-9" && g.field == "address"),
+        "a supplier with no address is listed"
+    );
+}
+
+#[test]
+fn f22_fr_002_clean_go_live_imports_no_balances_and_lists_them() {
+    let dir = TempDir::new().unwrap();
+    let plan = plan_of(&synthetic_source(dir.path()));
+
+    assert!(!plan.include_opening);
+    assert!(plan.opening.is_empty(), "no open items are imported");
+    assert!(plan.cheques.is_empty(), "no cheques are imported");
+    assert_eq!(
+        gaps(&plan, kind::OPEN_ITEM, outcome::SKIPPED_CLEAN).len(),
+        4
+    );
+    assert_eq!(gaps(&plan, kind::CHEQUE, outcome::SKIPPED_CLEAN).len(), 5);
+    assert_eq!(
+        plan.legacy_open_total, 130_025,
+        "the legacy totals are still reported"
+    );
+    assert_eq!(plan.open_skipped_total, 130_025);
+    assert_eq!(plan.pdc_legacy_total, 302_550);
+    assert_eq!(plan.pdc_imported_total, 0);
+    assert!(
+        !has_issue(
+            &plan,
+            Severity::Error,
+            "customer not in the customer master"
+        ),
+        "a clean go-live does not treat balances as errors"
+    );
+    let a1 = plan
+        .customer_recon
+        .iter()
+        .find(|r| r.code == "A0001")
+        .unwrap();
+    assert_eq!(a1.legacy_open, 110_050, "the balance to enter by hand");
+    assert_eq!(a1.imported_open, 0);
+}
+
+#[test]
+fn f22_fr_002_include_opening_imports_balances_and_skips_unknown_customers() {
+    let dir = TempDir::new().unwrap();
+    let plan = plan_with_opening(&synthetic_source(dir.path()));
+
+    assert!(plan.include_opening);
+    assert_eq!(
+        plan.opening.len(),
+        3,
+        "the unknown customer's item is not imported"
+    );
+    assert_eq!(plan.cheques.len(), 2);
+    assert!(gaps(&plan, kind::OPEN_ITEM, outcome::SKIPPED_CLEAN).is_empty());
+    assert_eq!(
+        gaps(&plan, kind::OPEN_ITEM, outcome::SKIPPED_OPENING).len(),
+        1
+    );
+    assert_eq!(gaps(&plan, kind::CHEQUE, outcome::SKIPPED_OPENING).len(), 3);
+}
+
+#[test]
+fn f22_fr_005_gap_csv_has_a_header_and_one_row_per_gap() {
+    let dir = TempDir::new().unwrap();
+    let plan = plan_of(&synthetic_source(dir.path()));
+
+    let csv = import::report::gaps_csv(&plan);
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(
+        lines[0],
+        "kind,outcome,missing,source_file,record_no,code,field,reason,action"
+    );
+    assert_eq!(lines.len(), plan.gaps.len() + 1, "one row per gap");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Item,Removed (duplicate),yes,STOCK.DAT,2,")),
+        "the removed duplicate is in the CSV"
+    );
+}
+
+#[test]
+fn f22_fr_005_report_states_the_balance_mode_and_the_missing_counts() {
+    let dir = TempDir::new().unwrap();
+    let path = synthetic_source(dir.path());
+    let plan = plan_of(&path);
+    let before = import::hash_sources(&path).unwrap();
+    let text = import::report::render(
+        &plan,
+        &import::report::ReportContext {
+            mode: "TRIAL",
+            dry_run: true,
+            source_names: "buddhika.db",
+            hashes_before: &before,
+            hashes_after: &before,
+            target: None,
+            written: None,
+            app_version: "test",
+            gaps_file: Some("import.csv"),
+        },
+    );
+    assert!(text.contains("NOT imported (clean go-live)"));
+    assert!(text.contains("| STOCK.DAT (items) | 7 | 6 | 1 |"), "{text}");
+    assert!(text.contains("import.csv"));
+    assert!(text.contains("Source unchanged (SHA-256 before and after): yes"));
 }

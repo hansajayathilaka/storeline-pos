@@ -14,7 +14,7 @@ Build order for v1. Each milestone ends with working, tested software. A feature
 | M5 | **Money** | F10 receivables (receipts, allocation, statements, ageing), F11 cheques, F15 commission, F16 cash & bank + financial statements, F17 tax (built, off) | Trial balance balances; control accounts equal sub-ledgers (IC-3, IC-4, IC-6, IC-7) |
 | M6 | **Reports & go-live** | F18 reports & dashboard, F22 data import, parallel run, cut-over | Import reconciliation matches; owner signs off a parallel-run week; old system archived read-only |
 
-**Note (M6 status, F22 import):** `sl-cli import` loads stock, categories, reference lists, customers, suppliers, mechanics, opening receivables and post-dated cheques into a new database, with a dry run and a reconciliation report; the source is read-only and hash-checked. Built on the decoded legacy database, not the raw `.DAT` files; the archive, opening stock and opening journal are still manual steps. See [production-seeding.md](production-seeding.md).
+**Note (M6 status, F22 import):** `sl-cli import` is set up for a **clean go-live**: by default it loads masters only (items with fitments, categories, makes, brands and models, customers, suppliers including the legacy supplier list, mechanics) into a new database. Open customer items, pending cheques and supplier balances are not imported unless `--include-opening` is given; they are listed with their totals. Duplicate item codes are removed and listed; other gaps are imported with a placeholder or blank and listed. Every gap goes to a missing-pieces CSV beside the reconciliation report; the source is read-only and hash-checked. Built on the decoded legacy database, not the raw `.DAT` files; the archive, opening stock and opening journal are still manual steps, and this build has no screen to enter opening balances by hand. See [production-seeding.md](production-seeding.md).
 
 **Note (M5 status, slice 16):** F15 mechanics and commission are built: schemes (flat, by category or make, fixed per item; tiered refused until built), mechanic records and card, bulk reassignment, commission accrued at invoice posting and reversed by returns and voids, payable tracking, `CP-` payment vouchers (cash, bank transfer, cheque), statements and summary, and IC-7. Set-off, tiered schemes, payment reversal and the screens are not built. See [F15 §10](../03-features/F15-mechanics-commission/README.md).
 
@@ -30,11 +30,11 @@ Build order for v1. Each milestone ends with working, tested software. A feature
 
 ## Go-live checklist (F22)
 
-1. Run `sl-cli import --dry-run` on a fresh copy of the shop's live data folder; review the reconciliation report with the owner.
+1. Run `sl-cli import --dry-run --report <file>` on a fresh copy of the shop's live data folder; review the report and its missing-pieces CSV with the owner.
 2. Physical stock count; enter opening stock through a stock count document (D5).
-3. Import masters and open balances; confirm customer and supplier balances with the owner (D4).
+3. Import masters (clean go-live, the default: no balances, no history). Work through the missing-pieces CSV; decide with the owner how each customer balance, pending cheque and supplier balance is carried forward (confirm supplier balances with each supplier, D4). Use `--include-opening` only if the owner wants open customer items and pending cheques imported.
 4. Parallel run: old and new systems side by side, daily comparison of sales totals and cash.
-5. Cut-over: final import of balances, old data folder archived under `%ProgramData%\Storeline\archive\`.
+5. Cut-over: final import of masters (`--final`), old data folder archived under `%ProgramData%\Storeline\archive\`. See [production-seeding.md](production-seeding.md) for commands.
 
 ## Open questions
 
