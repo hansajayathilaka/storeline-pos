@@ -1,0 +1,1037 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createApi } from '../client';
+import { HttpTransport } from '../HttpTransport';
+import { ApiFault } from '../transport';
+import { BridgeTransport, HttpBridgeTransport } from './BridgeTransport';
+import {
+  FakeBackend,
+  backendAuditEntry,
+  backendCompany,
+  backendCustomer,
+  backendCustomerCard,
+  backendItem,
+  backendItemCard,
+  backendItemEquivalent,
+  backendMechanic,
+  backendMechanicCard,
+  backendPrinter,
+  backendRef,
+  backendRole,
+  backendSearchHit,
+  backendSeries,
+  backendSession,
+  backendSetting,
+  backendSupplier,
+  backendSupplierCard,
+  backendUser,
+  backendError,
+} from './testing';
+
+const NO_IDS = () => 'req-1';
+
+/** A bridge over a fake backend, with a fixed request id. */
+function bridgeOver(backend: FakeBackend) {
+  return new BridgeTransport(backend, NO_IDS);
+}
+
+/** Reference lists for the common name resolutions. */
+function withRefs(backend: FakeBackend): FakeBackend {
+  return backend.on('refdata_list', (req) => {
+    const lists: Record<string, ReturnType<typeof backendRef>[]> = {
+      MAKE: [
+        backendRef({ kind: 'MAKE', id: 1, name: 'Bajaj' }),
+        backendRef({ kind: 'MAKE', id: 8, name: 'Old make', is_active: false }),
+      ],
+      CATEGORY: [backendRef({ kind: 'CATEGORY', id: 4, name: 'Brakes', short_code: 'BRK' })],
+      VEHICLE_MODEL: [
+        backendRef({
+          kind: 'VEHICLE_MODEL',
+          id: 30,
+          name: 'Pulsar 150',
+          brand_id: 2,
+          brand_name: 'Bajaj',
+          vehicle_type: 'M',
+        }),
+      ],
+      VEHICLE_BRAND: [backendRef({ kind: 'VEHICLE_BRAND', id: 2, name: 'Bajaj' })],
+      BANK: [backendRef({ kind: 'BANK', id: null, name: 'BOC' })],
+      UNIT: [
+        backendRef({
+          kind: 'UNIT',
+          id: null,
+          code: 'Kg',
+          name: 'Kg',
+          allows_decimal: true,
+          row_version: null,
+        }),
+        backendRef({
+          kind: 'UNIT',
+          id: null,
+          code: 'Nos',
+          name: 'Nos',
+          allows_decimal: false,
+          row_version: null,
+        }),
+      ],
+      COUNTRY: [],
+    };
+    return { entries: lists[req.kind] ?? [] };
+  });
+}
+
+describe('BridgeTransport: session and login (F01)', () => {
+  it('auth_login sends user code and secret, and maps the session', async () => {
+    const backend = new FakeBackend().on('auth_login', () => backendSession());
+    const session = await bridgeOver(backend).call<unknown, unknown>('auth_login', {
+      user_code: 'OWNER',
+      secret: 'pw',
+    });
+
+    expect(backend.requestsFor('auth_login')).toEqual([{ user_code: 'OWNER', secret: 'pw' }]);
+    expect(session).toEqual({
+      token: 'tok-1',
+      user: { id: 1, code: 'OWNER', full_name: 'Shop Owner', roles: ['OWNER'] },
+      permissions: ['items.view', 'customers.view'],
+      business_date: '2026-12-16',
+      settings: { 'shop.name': 'Buddhika Motors' },
+    });
+  });
+
+  it('auth_session (session restore) maps the same way and passes no body', async () => {
+    const backend = new FakeBackend().on('auth_session', () => backendSession());
+    const api = createApi(bridgeOver(backend));
+    const s = await api.auth.restoreSession();
+
+    expect(s.user.code).toBe('OWNER');
+    expect(backend.requestsFor('auth_session')).toEqual([{}]);
+  });
+
+  it('auth_logout sends an empty body and resolves to null', async () => {
+    const backend = new FakeBackend().on('auth_logout', () => ({}));
+    const res = await bridgeOver(backend).call<unknown, unknown>('auth_logout', {});
+
+    expect(res).toBeNull();
+    expect(backend.requestsFor('auth_logout')).toEqual([{}]);
+  });
+
+  it('auth_approve passes the approval request through and returns the token', async () => {
+    const backend = new FakeBackend().on('auth_approve', () => ({
+      approval_token: 'appr-1',
+      approver_name: 'Shop Owner',
+      expires_at: '2026-12-16T09:02:00Z',
+    }));
+    const req = {
+      action: 'items.last_cost.approve',
+      approver_code: 'OWNER',
+      secret: 'pw',
+      reason: 'Supplier change',
+      entity_type: 'item',
+      entity_id: 5,
+    };
+    const res = await bridgeOver(backend).call<unknown, unknown>('auth_approve', req);
+
+    expect(backend.requestsFor('auth_approve')).toEqual([req]);
+    expect(res).toEqual({
+      approval_token: 'appr-1',
+      approver_name: 'Shop Owner',
+      expires_at: '2026-12-16T09:02:00Z',
+    });
+  });
+});
+
+describe('BridgeTransport: users, roles, company, settings (F01, F02)', () => {
+  it('users_list asks for all users and maps each user', async () => {
+    const backend = new FakeBackend().on('users_list', () => ({ users: [backendUser()] }));
+    const rows = await bridgeOver(backend).call<unknown, unknown[]>('users_list', {});
+
+    expect(backend.requestsFor('users_list')).toEqual([{ include_inactive: true }]);
+    expect(rows).toEqual([
+      {
+        id: 2,
+        code: 'CASH1',
+        full_name: 'Counter Cashier',
+        role_codes: ['CASHIER'],
+        is_active: true,
+        last_login_at: null,
+      },
+    ]);
+  });
+
+  it('users_create sends a new client_request_id and maps the UI secret to the backend password', async () => {
+    const backend = new FakeBackend().on('users_create', () => backendUser());
+    const bridge = new BridgeTransport(backend, () => 'req-42');
+    await bridge.call('users_create', {
+      code: 'CASH1',
+      full_name: 'Counter Cashier',
+      role_codes: ['CASHIER'],
+      secret: 'pw-1',
+    });
+
+    expect(backend.requestsFor('users_create')).toEqual([
+      {
+        client_request_id: 'req-42',
+        code: 'CASH1',
+        full_name: 'Counter Cashier',
+        role_codes: ['CASHIER'],
+        password: 'pw-1',
+      },
+    ]);
+  });
+
+  it('users_update omits is_active when the UI does not send it', async () => {
+    const backend = new FakeBackend().on('users_update', () => backendUser());
+    await bridgeOver(backend).call('users_update', {
+      id: 2,
+      full_name: 'Counter',
+      role_codes: ['CASHIER'],
+    });
+
+    expect(backend.requestsFor('users_update')).toEqual([
+      { id: 2, full_name: 'Counter', role_codes: ['CASHIER'] },
+    ]);
+  });
+
+  it('users_deactivate and users_reset_secret map the id and secret', async () => {
+    const backend = new FakeBackend()
+      .on('users_deactivate', () => backendUser({ is_active: false }))
+      .on('users_reset_secret', () => ({}));
+    const bridge = bridgeOver(backend);
+    const deactivated = await bridge.call<unknown, { is_active: boolean }>('users_deactivate', {
+      id: 2,
+    });
+    const reset = await bridge.call('users_reset_secret', { id: 2, secret: 'new-pw' });
+
+    expect(deactivated.is_active).toBe(false);
+    expect(reset).toBeNull();
+    expect(backend.requestsFor('users_reset_secret')).toEqual([{ id: 2, password: 'new-pw' }]);
+  });
+
+  it('roles_list unwraps the roles and maps them', async () => {
+    const backend = new FakeBackend().on('roles_list', () => ({ roles: [backendRole()] }));
+    const roles = await bridgeOver(backend).call<unknown, unknown[]>('roles_list', {});
+
+    expect(roles).toEqual([
+      {
+        code: 'CASHIER',
+        name: 'Cashier',
+        permissions: ['sales.post'],
+        allows_pin: true,
+        idle_minutes: 15,
+      },
+    ]);
+  });
+
+  it('roles_update sends only the fields the UI sends', async () => {
+    const backend = new FakeBackend().on('roles_update', () => backendRole());
+    await bridgeOver(backend).call('roles_update', {
+      code: 'CASHIER',
+      permissions: ['sales.post'],
+      idle_minutes: 10,
+    });
+
+    expect(backend.requestsFor('roles_update')).toEqual([
+      { code: 'CASHIER', permissions: ['sales.post'], idle_minutes: 10 },
+    ]);
+  });
+
+  it('permissions_catalogue maps description_key to the description the UI shows', async () => {
+    const backend = new FakeBackend().on('permissions_catalogue', () => ({
+      permissions: [
+        {
+          key: 'items.view',
+          module: 'items',
+          description_key: 'perm.items.view',
+          is_wildcard: false,
+        },
+      ],
+    }));
+    const rows = await bridgeOver(backend).call<unknown, unknown[]>('permissions_catalogue', {});
+
+    expect(rows).toEqual([{ key: 'items.view', module: 'items', description: 'perm.items.view' }]);
+  });
+
+  it('company_get and company_update keep the profile fields', async () => {
+    const backend = new FakeBackend()
+      .on('company_get', () => backendCompany())
+      .on('company_update', (req) => backendCompany({ business_name: req.business_name }));
+    const bridge = bridgeOver(backend);
+    const got = await bridge.call<unknown, { business_name: string; row_version?: number }>(
+      'company_get',
+      {},
+    );
+    expect(got.business_name).toBe('Buddhika Motors');
+    expect(got).not.toHaveProperty('row_version');
+
+    const { row_version: _rv, ...profile } = backendCompany({ business_name: 'Renamed' });
+    const updated = await bridge.call<unknown, { business_name: string }>(
+      'company_update',
+      profile,
+    );
+    expect(updated.business_name).toBe('Renamed');
+    expect(backend.requestsFor('company_update')[0]).toMatchObject({ business_name: 'Renamed' });
+  });
+
+  it('settings_get_all unwraps the settings and maps description_key to description', async () => {
+    const backend = new FakeBackend().on('settings_get_all', () => ({
+      settings: [backendSetting({ min: 0, max: 9 })],
+    }));
+    const rows = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>(
+      'settings_get_all',
+      {},
+    );
+
+    expect(rows[0]).toMatchObject({
+      key: 'sales.round_to',
+      type: 'enum',
+      description: 'sales_round_to.description',
+      options: ['NONE', 'NEAREST_RUPEE'],
+      min: 0,
+      max: 9,
+    });
+    expect(rows[0]).not.toHaveProperty('description_key');
+  });
+
+  it('settings_update sends the values and returns the refreshed settings', async () => {
+    const backend = new FakeBackend().on('settings_update', () => ({
+      settings: [backendSetting({ value: 'NEAREST_RUPEE' })],
+    }));
+    const rows = await bridgeOver(backend).call<unknown, { value: unknown }[]>('settings_update', {
+      values: [{ key: 'sales.round_to', value: 'NEAREST_RUPEE' }],
+    });
+
+    expect(backend.requestsFor('settings_update')).toEqual([
+      { values: [{ key: 'sales.round_to', value: 'NEAREST_RUPEE' }] },
+    ]);
+    expect(rows[0]?.value).toBe('NEAREST_RUPEE');
+  });
+
+  it('number_series_list unwraps the series and sets updated_at to null (the backend keeps none)', async () => {
+    const backend = new FakeBackend().on('number_series_list', () => ({
+      series: [backendSeries()],
+    }));
+    const rows = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>(
+      'number_series_list',
+      {},
+    );
+
+    expect(rows).toEqual([
+      {
+        doc_type: 'SALES_INVOICE',
+        prefix: 'INV',
+        next_number: 42,
+        padding: 5,
+        yearly_reset: false,
+        last_used: 41,
+        updated_at: null,
+      },
+    ]);
+  });
+
+  it('number_series_update sends the series fields without the row version', async () => {
+    const backend = new FakeBackend().on('number_series_update', () =>
+      backendSeries({ next_number: 50 }),
+    );
+    const res = await bridgeOver(backend).call<unknown, { next_number: number }>(
+      'number_series_update',
+      {
+        doc_type: 'SALES_INVOICE',
+        prefix: 'INV',
+        next_number: 50,
+        padding: 5,
+        yearly_reset: false,
+      },
+    );
+
+    expect(backend.requestsFor('number_series_update')).toEqual([
+      {
+        doc_type: 'SALES_INVOICE',
+        prefix: 'INV',
+        next_number: 50,
+        padding: 5,
+        yearly_reset: false,
+      },
+    ]);
+    expect(res.next_number).toBe(50);
+  });
+
+  it('printer_profiles_list unwraps the profiles and keeps the UI fields', async () => {
+    const backend = new FakeBackend().on('printer_profiles_list', () => ({
+      profiles: [backendPrinter()],
+    }));
+    const rows = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>(
+      'printer_profiles_list',
+      {},
+    );
+
+    expect(rows).toEqual([
+      { id: 7, name: 'Counter dot matrix', kind: 'DOT_MATRIX', columns: 80, is_default: true },
+    ]);
+  });
+});
+
+describe('BridgeTransport: audit (F21)', () => {
+  it('audit_search passes the filter through and maps the rows', async () => {
+    const backend = new FakeBackend().on('audit_search', () => ({
+      rows: [backendAuditEntry(), backendAuditEntry({ id: 91, entity: null, detail: null })],
+      total: 2,
+      limit: 50,
+      offset: 0,
+    }));
+    const page = await bridgeOver(backend).call<
+      unknown,
+      { rows: Record<string, unknown>[]; total: number }
+    >('audit_search', {
+      filter: { query: 'price', user_code: 'OWNER', from: '2026-12-01', to: '2026-12-16' },
+      limit: 50,
+      offset: 0,
+    });
+
+    expect(backend.requestsFor('audit_search')[0]).toEqual({
+      filter: { query: 'price', user_code: 'OWNER', from: '2026-12-01', to: '2026-12-16' },
+      limit: 50,
+      offset: 0,
+    });
+    expect(page.total).toBe(2);
+    expect(page.rows[0]).toEqual({
+      id: 90,
+      at: '2026-12-16T09:00:00Z',
+      user_code: 'OWNER',
+      action: 'items.update',
+      entity: 'item',
+      detail: 'Price changed',
+    });
+    expect(page.rows[1]).toMatchObject({ entity: '', detail: '' });
+  });
+});
+
+describe('BridgeTransport: reference data and items (F03, F04)', () => {
+  it('refdata_list makes one backend call per kind and builds the UI RefData', async () => {
+    const backend = withRefs(new FakeBackend());
+    const data = await bridgeOver(backend).call<unknown, Record<string, unknown>>(
+      'refdata_list',
+      {},
+    );
+
+    expect(backend.count('refdata_list')).toBe(5);
+    expect(data).toEqual({
+      makes: ['Bajaj'],
+      categories: [{ code: 'BRK', name: 'Brakes' }],
+      vehicle_models: [{ brand: 'Bajaj', model: 'Pulsar 150', kind: 'MOTORCYCLE' }],
+      banks: ['BOC'],
+      units: [
+        { code: 'Kg', name: 'Kg', allows_decimals: true },
+        { code: 'Nos', name: 'Nos', allows_decimals: false },
+      ],
+    });
+  });
+
+  it('items_search resolves the category name to an id, maps hits and fetches equivalents', async () => {
+    const backend = withRefs(new FakeBackend())
+      .on('items_search', () => ({
+        hits: [backendSearchHit({ equivalents: [backendItemEquivalent()], last_cost: 30000 })],
+      }))
+      .on('items_get', ({ id }) =>
+        backendItem({ id, code: 'BRK-0006', selling_price: 43000, bin_location: 'B-1' }),
+      );
+    const hits = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>(
+      'items_search',
+      {
+        query: '  brake  ',
+        limit: 20,
+        category: 'Brakes',
+        in_stock_only: true,
+      },
+    );
+
+    expect(backend.requestsFor('items_search')[0]).toEqual({
+      query: 'brake',
+      limit: 20,
+      in_stock_only: true,
+      category_id: 4,
+      include_inactive: false,
+    });
+    expect(backend.requestsFor('items_get')).toEqual([{ id: 6 }]);
+    expect(hits[0]).toMatchObject({
+      id: 5,
+      code: 'BRK-0005',
+      make: 'Bajaj',
+      vehicles: 'Pulsar 150',
+      on_hand: 3000,
+      selling_price: 45000,
+      last_cost: 30000,
+      equivalents: [
+        { id: 6, code: 'BRK-0006', on_hand: 1000, selling_price: 43000, bin_location: 'B-1' },
+      ],
+    });
+  });
+
+  it('items_search with a filter name that matches nothing returns no hits and makes no search call', async () => {
+    const backend = withRefs(new FakeBackend()).on('items_search', () => ({ hits: [] }));
+    const hits = await bridgeOver(backend).call<unknown, unknown[]>('items_search', {
+      query: '',
+      category: 'Not a category',
+    });
+
+    expect(hits).toEqual([]);
+    expect(backend.count('items_search')).toBe(0);
+  });
+
+  it('items_search maps a brand name in the vehicle filter to the brand id', async () => {
+    const backend = withRefs(new FakeBackend()).on('items_search', () => ({ hits: [] }));
+    await bridgeOver(backend).call('items_search', { query: '', vehicle: 'Bajaj' });
+
+    // "Bajaj" is a brand (VEHICLE_BRAND 2) and also a make; the vehicle filter takes the brand.
+    expect(backend.requestsFor('items_search')[0]).toMatchObject({ vehicle_brand_id: 2 });
+    expect(backend.requestsFor('items_search')[0]).not.toHaveProperty('vehicle_model_id');
+  });
+
+  it('items_get maps the master record and reads the unit decimal flag from the unit list', async () => {
+    const backend = withRefs(new FakeBackend()).on('items_get', () => backendItem({ unit: 'Kg' }));
+    const item = await bridgeOver(backend).call<unknown, Record<string, unknown>>('items_get', {
+      id: 5,
+    });
+
+    expect(item).toMatchObject({
+      id: 5,
+      part_no: 'BP-22',
+      make: 'Bajaj',
+      category: 'Brakes',
+      unit: 'Kg',
+      unit_allows_decimals: true,
+      bin_location: 'A-3',
+      min_price: 40000,
+      preferred_supplier_id: 9,
+      barcodes: ['8901234567890'],
+      equivalent_ids: [],
+      fitments: [{ brand: 'Honda', model: null, is_universal: true }],
+    });
+  });
+
+  it('items_card maps the card and reports cost as visible only when the backend gave a FIFO value', async () => {
+    const backend = withRefs(new FakeBackend()).on('items_card', () => backendItemCard());
+    const visible = await bridgeOver(backend).call<unknown, Record<string, unknown>>('items_card', {
+      id: 5,
+    });
+
+    expect(visible).toMatchObject({
+      on_hand: 3000,
+      fifo_value: 90000,
+      can_see_cost: true,
+      avg_monthly_sales: 0,
+      last_purchases: [],
+      last_sales: [],
+    });
+    expect(visible.price_history).toEqual([
+      {
+        changed_at: '2026-12-01T08:00:00Z',
+        changed_by: 'OWNER',
+        field: 'selling_price',
+        old_value: 42000,
+        new_value: 45000,
+        source: 'items_update',
+      },
+    ]);
+
+    const hidden = withRefs(new FakeBackend()).on('items_card', () =>
+      backendItemCard({ fifo_value: null }),
+    );
+    const card = await bridgeOver(hidden).call<unknown, Record<string, unknown>>('items_card', {
+      id: 5,
+    });
+    expect(card).toMatchObject({ can_see_cost: false });
+    expect(card).not.toHaveProperty('fifo_value');
+  });
+
+  it('items_create resolves category and make names, sends a request id, and omits a blank code', async () => {
+    const backend = withRefs(new FakeBackend()).on('items_create', () => ({
+      item: backendItem(),
+      warnings: [],
+    }));
+    const item = await bridgeOver(backend).call<unknown, Record<string, unknown>>('items_create', {
+      code: '',
+      description: 'Brake pad, front',
+      category: 'Brakes',
+      make: 'Bajaj',
+      unit: 'Nos',
+      selling_price: 45000,
+      reorder_level: 2000,
+    });
+
+    expect(backend.requestsFor('items_create')).toEqual([
+      {
+        client_request_id: 'req-1',
+        description: 'Brake pad, front',
+        category_id: 4,
+        make_id: 1,
+        unit: 'Nos',
+        is_stock: true,
+        fitments: [],
+        acknowledged_warnings: [],
+        selling_price: 45000,
+        reorder_level: 2000,
+      },
+    ]);
+    expect(item).toMatchObject({ code: 'BRK-0005' });
+  });
+
+  it('items_create with an unknown category is a VALIDATION fault on the category field, with no backend call', async () => {
+    const backend = withRefs(new FakeBackend());
+    const err = await bridgeOver(backend)
+      .call('items_create', {
+        code: 'X',
+        description: 'Thing',
+        category: 'Nope',
+        make: '',
+        unit: 'Nos',
+      })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiFault);
+    expect(err).toMatchObject({ code: 'VALIDATION', details: { field: 'category' } });
+    expect(backend.count('items_create')).toBe(0);
+  });
+
+  it('items_create with a make that is retired is refused (only active makes can be used for a new item)', async () => {
+    const backend = withRefs(new FakeBackend());
+    const err = await bridgeOver(backend)
+      .call('items_create', {
+        code: 'X',
+        description: 'Thing',
+        category: 'Brakes',
+        make: 'Old make',
+        unit: 'Nos',
+      })
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ code: 'VALIDATION', details: { field: 'make' } });
+    expect(backend.count('items_create')).toBe(0);
+  });
+
+  it('refdata is loaded once and reused by later calls, then reloaded after logout', async () => {
+    const backend = withRefs(new FakeBackend())
+      .on('items_create', () => ({ item: backendItem(), warnings: [] }))
+      .on('auth_logout', () => ({}));
+    const bridge = bridgeOver(backend);
+    const base = { description: 'Thing', unit: 'Nos', make: '', code: '' };
+
+    // Each create loads the CATEGORY list (request) and the UNIT list (response decimals) once.
+    await bridge.call('items_create', { ...base, category: 'Brakes' });
+    await bridge.call('items_create', { ...base, category: 'Brakes' });
+    expect(backend.count('refdata_list')).toBe(2);
+
+    await bridge.call('auth_logout', {});
+    await bridge.call('items_create', { ...base, category: 'Brakes' });
+    expect(backend.count('refdata_list')).toBe(4);
+  });
+
+  it('items_update resolves names, sends the update, and deactivates only when is_active is false', async () => {
+    const backend = withRefs(new FakeBackend())
+      .on('items_update', () => ({ item: backendItem({ is_active: true }), warnings: [] }))
+      .on('items_deactivate', () => backendItem({ is_active: false }));
+    const bridge = bridgeOver(backend);
+
+    const kept = await bridge.call<unknown, { is_active: boolean }>('items_update', {
+      id: 5,
+      code: 'BRK-0005',
+      description: 'Brake pad, front',
+      category: 'Brakes',
+      make: 'Bajaj',
+      unit: 'Nos',
+      is_stock: true,
+      is_active: true,
+      row_version: 4,
+    } as never);
+    expect(kept.is_active).toBe(true);
+    expect(backend.count('items_deactivate')).toBe(0);
+    expect(backend.requestsFor('items_update')[0]).toMatchObject({
+      id: 5,
+      category_id: 4,
+      make_id: 1,
+      row_version: 4,
+      acknowledged_warnings: [],
+    });
+
+    const gone = await bridge.call<unknown, { is_active: boolean }>('items_update', {
+      id: 5,
+      description: 'Brake pad, front',
+      category: '',
+      make: '',
+      unit: 'Nos',
+      is_stock: true,
+      is_active: false,
+    } as never);
+    expect(gone.is_active).toBe(false);
+    expect(backend.requestsFor('items_deactivate')).toEqual([{ id: 5 }]);
+  });
+
+  it('items_update does not send a min price or supplier that the UI cleared (null cannot clear in this contract)', async () => {
+    const backend = withRefs(new FakeBackend()).on('items_update', () => ({
+      item: backendItem(),
+      warnings: [],
+    }));
+    await bridgeOver(backend).call('items_update', {
+      id: 5,
+      description: 'Brake pad',
+      category: '',
+      make: '',
+      unit: 'Nos',
+      is_stock: true,
+      min_price: null,
+      preferred_supplier_id: null,
+    } as never);
+
+    const sent = backend.requestsFor('items_update')[0] as Record<string, unknown>;
+    expect(sent).not.toHaveProperty('min_price');
+    expect(sent).not.toHaveProperty('preferred_supplier_id');
+  });
+
+  it('items_suggest_code maps the category and model names to ids and defaults the type to general', async () => {
+    const backend = withRefs(new FakeBackend()).on('items_suggest_code', () => ({
+      code: 'BRK-GEN-001',
+    }));
+    const res = await bridgeOver(backend).call<unknown, { code: string }>('items_suggest_code', {
+      category: 'Brakes',
+    });
+
+    expect(res).toEqual({ code: 'BRK-GEN-001' });
+    expect(backend.requestsFor('items_suggest_code')).toEqual([
+      { category_id: 4, vehicle_type: 'G' },
+    ]);
+  });
+});
+
+describe('BridgeTransport: customers, suppliers, mechanics (F10, F12, F15)', () => {
+  it('customers_search sends the query without the group when unset, and maps the list', async () => {
+    const backend = new FakeBackend().on('customers_search', () => ({
+      customers: [backendCustomer()],
+    }));
+    const rows = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>(
+      'customers_search',
+      { query: 'nim', limit: 30 },
+    );
+
+    expect(backend.requestsFor('customers_search')).toEqual([
+      { query: 'nim', limit: 30, include_inactive: false },
+    ]);
+    expect(rows[0]).toMatchObject({
+      id: 11,
+      name: 'Nimal Fernando',
+      address1: '',
+      city: 'Kandy',
+      mobile: '0771234567',
+      phone: '',
+      group: 'MECHANIC',
+      credit_days: 30,
+      balance: 0,
+      overdue: 0,
+    });
+  });
+
+  it('customers_create maps the UI fields and sends a request id with no warnings acknowledged', async () => {
+    const backend = new FakeBackend().on('customers_create', () => ({
+      customer: backendCustomer(),
+      warnings: [],
+    }));
+    const bridge = new BridgeTransport(backend, () => 'cust-req');
+    const created = await bridge.call<unknown, { code: string }>('customers_create', {
+      name: 'Nimal Fernando',
+      mobile: '0771234567',
+      group: 'MECHANIC',
+    });
+
+    expect(backend.requestsFor('customers_create')).toEqual([
+      {
+        client_request_id: 'cust-req',
+        name: 'Nimal Fernando',
+        mobile: '0771234567',
+        group: 'MECHANIC',
+        acknowledged_warnings: [],
+      },
+    ]);
+    expect(created.code).toBe('A0011');
+  });
+
+  it('customers_update sends only the fields given and returns the customer', async () => {
+    const backend = new FakeBackend().on('customers_update', () => ({
+      customer: backendCustomer({ on_hold: true }),
+      warnings: [],
+    }));
+    const res = await bridgeOver(backend).call<unknown, { on_hold: boolean }>('customers_update', {
+      id: 11,
+      name: 'Nimal Fernando',
+      on_hold: true,
+      row_version: 2,
+    });
+
+    expect(backend.requestsFor('customers_update')).toEqual([
+      { id: 11, name: 'Nimal Fernando', on_hold: true, row_version: 2, acknowledged_warnings: [] },
+    ]);
+    expect(res.on_hold).toBe(true);
+  });
+
+  it('customers_get and customers_card map the customer, with balances as the backend gives them', async () => {
+    const backend = new FakeBackend()
+      .on('customers_get', () => backendCustomer())
+      .on('customers_card', () => backendCustomerCard());
+    const bridge = bridgeOver(backend);
+    const customer = await bridge.call<unknown, { code: string }>('customers_get', { id: 11 });
+    const card = await bridge.call<unknown, Record<string, unknown>>('customers_card', { id: 11 });
+
+    expect(customer.code).toBe('A0011');
+    expect(card).toMatchObject({
+      credit_available: 488000,
+      open_total: 12000,
+      overdue_total: 0,
+      open_items: [],
+      ledger: [],
+      last_invoice: null,
+      last_receipt: null,
+    });
+  });
+
+  it('suppliers_search, suppliers_get and suppliers_card map the supplier shapes', async () => {
+    const backend = new FakeBackend()
+      .on('suppliers_search', () => ({ suppliers: [backendSupplier()] }))
+      .on('suppliers_get', () => backendSupplier())
+      .on('suppliers_card', () => backendSupplierCard());
+    const bridge = bridgeOver(backend);
+    const rows = await bridge.call<unknown, Record<string, unknown>[]>('suppliers_search', {
+      query: 'lanka',
+      limit: 200,
+    });
+    const supplier = await bridge.call<unknown, { name: string }>('suppliers_get', { id: 9 });
+    const card = await bridge.call<unknown, Record<string, unknown>>('suppliers_card', { id: 9 });
+
+    expect(backend.requestsFor('suppliers_search')).toEqual([
+      { query: 'lanka', limit: 200, include_inactive: false },
+    ]);
+    expect(rows[0]).toEqual({
+      id: 9,
+      code: 'SUP-009',
+      name: 'Lanka Spares',
+      city: 'Colombo',
+      mobile: '',
+      terms_days: 30,
+      balance: 0,
+      is_active: true,
+    });
+    expect(supplier.name).toBe('Lanka Spares');
+    expect(card).toMatchObject({
+      open_total: 0,
+      overdue_total: 0,
+      open_items: [],
+      ledger: [],
+      last_grn: null,
+      last_payment: null,
+      items_supplied: [],
+    });
+  });
+
+  it('mechanics_list maps the active mechanics and uses the commission rate', async () => {
+    const backend = new FakeBackend().on('mechanics_search', () => ({
+      mechanics: [backendMechanic()],
+    }));
+    const rows = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>(
+      'mechanics_list',
+      {},
+    );
+
+    expect(backend.requestsFor('mechanics_search')).toEqual([{ include_inactive: false }]);
+    expect(rows[0]).toEqual({
+      id: 21,
+      code: 'MEC-021',
+      name: 'Sunil Mechanic',
+      garage_name: '',
+      mobile: '',
+      commission_bp: 500,
+      is_active: true,
+    });
+  });
+
+  it('mechanics_overview loads each mechanic card for the commission figures', async () => {
+    const backend = new FakeBackend()
+      .on('mechanics_search', () => ({
+        mechanics: [backendMechanic(), backendMechanic({ id: 22, code: 'MEC-022' })],
+      }))
+      .on('mechanics_card', ({ id }) =>
+        backendMechanicCard({
+          mechanic: backendMechanic({ id, code: `MEC-0${id}` }),
+          commission_earned: 1000 * id,
+        }),
+      );
+    const rows = await bridgeOver(backend).call<unknown, Record<string, unknown>[]>(
+      'mechanics_overview',
+      {},
+    );
+
+    expect(backend.count('mechanics_card')).toBe(2);
+    expect(rows).toEqual([
+      {
+        mechanic: expect.objectContaining({ id: 21 }),
+        commission_earned: 21000,
+        commission_paid: 0,
+        balance_due: 0,
+      },
+      {
+        mechanic: expect.objectContaining({ id: 22 }),
+        commission_earned: 22000,
+        commission_paid: 0,
+        balance_due: 0,
+      },
+    ]);
+  });
+
+  it('mechanics_card maps the card, with an empty period and entries (the backend has none yet)', async () => {
+    const backend = new FakeBackend().on('mechanics_card', () =>
+      backendMechanicCard({ attributed_sales: 5000 }),
+    );
+    const card = await bridgeOver(backend).call<unknown, Record<string, unknown>>(
+      'mechanics_card',
+      { id: 21 },
+    );
+
+    expect(card).toMatchObject({
+      attributed_sales: 5000,
+      period_from: '',
+      period_to: '',
+      entries: [],
+    });
+  });
+});
+
+describe('BridgeTransport: errors and unwired commands', () => {
+  it('a backend ApiError (FORBIDDEN) reaches the screen with the same code, message and details', async () => {
+    const backend = new FakeBackend().on('users_list', () => {
+      throw backendError('FORBIDDEN', 'You do not have permission to manage users', {
+        permission: 'users.manage',
+      });
+    });
+    const err = await bridgeOver(backend)
+      .call('users_list', {})
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiFault);
+    expect(err).toMatchObject({
+      code: 'FORBIDDEN',
+      message: 'You do not have permission to manage users',
+      details: { permission: 'users.manage' },
+    });
+  });
+
+  it('a rejection that is not an ApiError becomes INTERNAL without the raw text', async () => {
+    const backend = new FakeBackend().on('company_get', () => {
+      throw new TypeError('Cannot read properties of undefined');
+    });
+    const err = await bridgeOver(backend)
+      .call('company_get', {})
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ code: 'INTERNAL' });
+    expect((err as Error).message).not.toContain('Cannot read');
+  });
+
+  it('an unwired UI command fails with NOT_IMPLEMENTED and the reason, and sends nothing to the backend', async () => {
+    const backend = new FakeBackend();
+    const err = await bridgeOver(backend)
+      .call('sales_invoice_post', {})
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({
+      code: 'NOT_IMPLEMENTED',
+      details: { command: 'sales_invoice_post' },
+    });
+    expect((err as ApiFault).message).toMatch(/sales invoicing/i);
+    expect(backend.calls).toHaveLength(0);
+  });
+
+  it('a command name the UI does not know fails with NOT_IMPLEMENTED and sends nothing', async () => {
+    const backend = new FakeBackend();
+    const err = await bridgeOver(backend)
+      .call('made_up_command', {})
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ code: 'NOT_IMPLEMENTED', details: { command: 'made_up_command' } });
+    expect(backend.calls).toHaveLength(0);
+  });
+
+  it('a backend-only command name is not reachable through the bridge (only UI names are routed)', async () => {
+    const backend = new FakeBackend();
+    const err = await bridgeOver(backend)
+      .call('users_unlock', {})
+      .catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ code: 'NOT_IMPLEMENTED' });
+    expect(backend.calls).toHaveLength(0);
+  });
+
+  it('backup and prototype-only commands are NOT_IMPLEMENTED', async () => {
+    const backend = new FakeBackend();
+    const bridge = bridgeOver(backend);
+    for (const cmd of [
+      'backup_list',
+      'backup_run',
+      'backup_verify',
+      'proto_demo_users',
+      'proto_session_get',
+      'dashboard_get',
+    ]) {
+      await expect(bridge.call(cmd, {})).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+    }
+    expect(backend.calls).toHaveLength(0);
+  });
+});
+
+describe('BridgeTransport: the session token', () => {
+  /** A fetch stub that records the requests and answers the auth and reference calls. */
+  function stubFetch() {
+    const seen: { url: string; auth: string | null }[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      seen.push({ url, auth: headers.get('authorization') });
+      const body = url.endsWith('/api/refdata_list') ? { entries: [] } : backendSession();
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return { seen, fetchMock };
+  }
+
+  it('the HTTP bridge sends the bearer token it was given, and clears it with null', async () => {
+    const { seen } = stubFetch();
+    const bridge = new HttpBridgeTransport(new HttpTransport());
+    const api = createApi(bridge);
+
+    expect(api.holdsSessionToken()).toBe(true);
+    api.setToken('tok-abc');
+    await api.auth.restoreSession();
+    api.setToken(null);
+    await api.auth.restoreSession();
+
+    expect(seen.map((s) => s.url)).toEqual(['/api/auth_session', '/api/auth_session']);
+    expect(seen[0]?.auth).toBe('Bearer tok-abc');
+    expect(seen[1]?.auth).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('setToken on the HTTP bridge drops the cached reference lists (a new session may differ)', async () => {
+    const { seen } = stubFetch();
+    const bridge = new HttpBridgeTransport(new HttpTransport());
+    await bridge.call('refdata_list', {});
+    const before = seen.filter((s) => s.url.endsWith('/api/refdata_list')).length;
+    bridge.setToken('tok-2');
+    await bridge.call('refdata_list', {});
+
+    expect(before).toBe(5);
+    expect(seen.filter((s) => s.url.endsWith('/api/refdata_list'))).toHaveLength(10);
+    vi.unstubAllGlobals();
+  });
+
+  it('the Tauri bridge holds no token, so the client reports that the session lives in Rust', () => {
+    const api = createApi(new BridgeTransport(new FakeBackend()));
+
+    expect(api.holdsSessionToken()).toBe(false);
+  });
+});

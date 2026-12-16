@@ -6,8 +6,8 @@ export interface ItemPriceChange {
   changed_at: Iso;
   changed_by: string;
   field: 'selling_price' | 'last_cost' | 'margin_bp' | string;
-  old_value: number;
-  new_value: number;
+  old_value: number | null;
+  new_value: number | null;
   source: string;
 }
 

@@ -27,6 +27,7 @@ export type ApiErrorCode =
   | 'PERIOD_CLOSED'
   | 'APPROVAL_REQUIRED'
   | 'PRINT_FAILED'
+  | 'NOT_IMPLEMENTED'
   | 'INTERNAL';
 
 export interface ApiError {

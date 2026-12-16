@@ -420,8 +420,8 @@
               <tr>
                 <td class="mono">{formatDate(h.changed_at.slice(0, 10))}</td>
                 <td>{t(`catalog.fieldName.${h.field}`)}</td>
-                <td class="num mono">{formatMoney(h.old_value)}</td>
-                <td class="num mono">{formatMoney(h.new_value)}</td>
+                <td class="num mono">{h.old_value === null ? '—' : formatMoney(h.old_value)}</td>
+                <td class="num mono">{h.new_value === null ? '—' : formatMoney(h.new_value)}</td>
               </tr>
             {:else}
               <tr><td colspan="4" class="empty">{t('catalog.none')}</td></tr>

@@ -44,7 +44,43 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
 | Integrity check | `cargo run -p sl-cli -- check --db <file>` |
 | Release archive for this OS (UI + `sl-server` + `sl-cli`, with `SHA256SUMS`) | `cargo xtask release` (`--dry-run` to preview; output in `target/release-artifacts/`) |
 
-The UI transport is chosen with `VITE_TRANSPORT`: `mock` (the default, for the prototype and Firebase preview), `http` (the dev backend) or `tauri` (the desktop app, through `invoke`). Inside the Tauri webview the transport is `tauri` even without the variable. The desktop app keeps the session in Rust, so the UI never holds a token in that mode.
+### Production transport
+
+The UI transport is chosen in `ui/src/lib/api/runtime.ts` (`selectTransport`):
+
+| Build | Transport | Reaches |
+|---|---|---|
+| Web archive (`pnpm -C ui build`, `.env.production`: `VITE_TRANSPORT=http`, `VITE_PROTOTYPE=false`) | HTTP, same origin `/api/<command>` | the real backend, through the bridge |
+| Desktop (`build:tauri`, `.env.tauri`: `tauri`) | Tauri `invoke` | the real backend in Rust, through the bridge |
+| Dev (`pnpm -C ui dev`, no `VITE_TRANSPORT`) | mock | the in-memory prototype (demo accounts, demo panel) |
+| `VITE_TRANSPORT=mock` (explicit) | mock | e.g. the Firebase preview build |
+| `VITE_TRANSPORT=http pnpm -C ui dev` | HTTP via the Vite `/api` proxy | `sl-server --dev` |
+
+Inside the Tauri webview the transport is `tauri` even without the variable. The desktop app keeps the session in Rust, so the UI never holds a token in that mode. A production build with no `VITE_TRANSPORT` uses `http`, never the mock; the mock module is left out of production bundles.
+
+**The bridge** (`ui/src/lib/api/bridge/`). Screens call `api.<area>.<method>` with the UI's names and shapes. `BridgeTransport` (Tauri) and `HttpBridgeTransport` (HTTP, keeps the bearer token) translate each UI command to the sl-contract command and DTO (`routes.ts`, `translate-admin.ts`, `translate-master.ts`). Every UI command is either mapped or listed in `UNMAPPED` with the reason; the compile-time check and `coverage.test.ts` enforce that. A command that is not wired fails with `NOT_IMPLEMENTED` and sends nothing. Names the UI sends (make, category, unit, vehicle) are resolved to ids through a cached `refdata_list`; a create or update with an unknown name fails with `VALIDATION` on that field.
+
+**Wired in this slice** (real backend, verified against `sl-server` with the seed fixture):
+
+- Session: `auth_login`, `auth_logout`, `auth_session` (restore), `auth_approve`.
+- Admin (F01, F02): users (list, create, update, deactivate, reset secret), roles (list, update), permission catalogue, company (get, update), settings (get all, update), number series (list, update), printer profiles (list). Audit search (F21).
+- Reference lists: `refdata_list` (one composed list from five backend calls).
+- Items (F04): search (with category, make and vehicle filters), get, card, create, update (with deactivate through `items_deactivate`), suggest code.
+- Customers (F10): search, get, card, create, update.
+- Suppliers (F12): search, get, card.
+- Mechanics (F15): list, overview, card.
+
+**Not wired yet** (each returns `NOT_IMPLEMENTED` with its reason in `UNMAPPED`): sales invoicing and day summary, cash-up, sales returns, quotations, receipts, cheques, GRN and purchasing, stock on hand, history and valuation, AR and AP ledgers and ageing, labels, printer set-up and templates, print preview, reports, dashboard, backup (no backend command). Balances and ledgers show 0 or empty until the ledgers land (M5), as the backend returns them.
+
+**Known gaps in the bridge** (decided, not hidden):
+
+- Warnings (duplicate mobile, credit limit and similar) come back as `VALIDATION` with `details.warnings`. The UI has no acknowledge step yet, so the save is refused with the message, not silently forced.
+- Clearing `min_price` or the preferred supplier on an item is not expressible in the backend update contract; the bridge leaves them unchanged.
+- Reactivating an item is not in the contract; `is_active: true` is ignored and the reply shows the true state.
+- Item cost fields are `null` in the backend without `items.view_cost`; the bridge reads them as 0 and `can_see_cost` is false.
+- Permission and setting descriptions arrive as keys (`description_key`); the UI shows them as given until the catalogue text exists.
+
+**Verification:** unit tests in `ui/src/lib/api/bridge/` (transport, translation, coverage and fault tests) and `ui/src/lib/api/runtime.test.ts` run in `pnpm -C ui test`. A live run of the bridge against `sl-server` with the demo seed (a throw-away script outside the repo, run with `tsx`; 47 checks: login and wrong PIN, session restore, reference data, item search and get and card, item create, update and deactivate, customer and supplier and mechanic reads, the duplicate-mobile warning, admin reads, the cashier's `FORBIDDEN`, logout) passed against the embedded build and against the disk-served UI. The browser (Playwright) check of the screens was not run in this slice.
 
 The desktop app (`storeline-desktop`) uses the same data-folder rule as `sl-server`, with one override: `STORELINE_DATA_DIR=<folder>` sets the folder (useful for a throw-away run). Its log is `logs/desktop.log.<date>` in that folder. A second launch focuses the running window and exits before it opens the database or writes a log (single instance; verified on Linux only, see §6). `sl-server` listens on `127.0.0.1:8787` and the Vite dev server proxies `/api` to it, so the two are same-origin. Data goes to `target/dev-data/` in dev builds. Release builds use `%ProgramData%\Storeline` on Windows and `$XDG_DATA_HOME/storeline` (else `~/.local/share/storeline`) on Linux, unless `--data-dir` is given. On Windows the installer grants the built-in Users group Modify rights on that folder (SEC-010, `src-tauri/windows/installer-hooks.nsh`): a file created by one Windows user is otherwise not writable by another. The grant is written by the installer and is not yet verified on a Windows PC (see §6). The server binds to `127.0.0.1` only; `--allow-lan` is the explicit opt-in for another address and runs plain HTTP until LAN mode (SEC-012) exists. Label output goes to `<data dir>/print-out` (`--print-out-dir`). Release archives and versioning: [tech-stack.md](tech-stack.md) §9 and [CONTRIBUTING.md](../../CONTRIBUTING.md).
 

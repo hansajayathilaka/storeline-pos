@@ -1,8 +1,13 @@
-import type { ApiError, ApiErrorCode, CommandName } from './types';
+import type { ApiError, ApiErrorCode } from './types';
 
-/** Architecture §5. TauriTransport and HttpTransport implement the same shape later. */
+/**
+ * Architecture §5: one call shape for every transport. `cmd` is a command name: a UI
+ * `CommandName` for the mock and the direct transports, or any backend command name
+ * when the bridge (./bridge) sends a request to the real backend. The string type is
+ * deliberate; the typed surface is `api` in ./client.
+ */
 export interface Transport {
-  call<Req, Res>(cmd: CommandName, req: Req): Promise<Res>;
+  call<Req, Res>(cmd: string, req: Req): Promise<Res>;
 }
 
 /** Transports that carry a bearer token (HttpTransport, MockTransport). Tauri keeps the session in Rust. */

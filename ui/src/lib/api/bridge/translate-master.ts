@@ -1,0 +1,380 @@
+// Pure translations for F04 (items), F10 (customers), F12 (suppliers), F15 (mechanics) and the
+// reference lists. Names the UI sends are resolved to ids by the route before these run.
+//
+// Balances: the backend returns balances as 0 until the AR/AP ledgers land (M5), and
+// `ledger`/`open_items` as empty placeholders. The translations keep that: zero and empty.
+import type { BackendRequest, BackendResponse } from './backend';
+import type { RefEntry } from '../generated/RefEntry';
+import type {
+  Customer,
+  CustomersCreateRequest,
+  CustomersUpdateRequest,
+  Item,
+  ItemsSearchRequest,
+  Mechanic,
+  RefData,
+  Supplier,
+} from '../contract/master';
+import type {
+  ItemCard,
+  ItemPriceChange,
+  ItemsCreateRequest,
+  ItemsUpdateRequest,
+} from '../contract/inventory';
+import type { CustomerCard, MechanicCard, MechanicSummary, SupplierCard } from '../contract';
+import type { EquivalentHit, ItemSearchHit } from '../contract/master';
+
+type BItem = BackendResponse<'items_get'>;
+type BItemCard = BackendResponse<'items_card'>;
+type BHit = BackendResponse<'items_search'>['hits'][number];
+type BCustomer = BackendResponse<'customers_get'>;
+type BCustomerCard = BackendResponse<'customers_card'>;
+type BSupplier = BackendResponse<'suppliers_get'>;
+type BSupplierCard = BackendResponse<'suppliers_card'>;
+type BMechanic = BackendResponse<'mechanics_get'>;
+type BMechanicCard = BackendResponse<'mechanics_card'>;
+
+/** Resolved ids for the names in an item or search request. */
+export interface ItemRefIds {
+  categoryId?: number;
+  makeId?: number;
+}
+
+export function itemFromBackend(i: BItem, unitAllowsDecimals: boolean): Item {
+  return {
+    id: i.id,
+    code: i.code,
+    part_no: i.part_no ?? '',
+    description: i.description,
+    make: i.make_name ?? '',
+    category: i.category_name ?? '',
+    unit: i.unit,
+    unit_allows_decimals: unitAllowsDecimals,
+    is_stock: i.is_stock,
+    bin_location: i.bin_location ?? '',
+    selling_price: i.selling_price,
+    min_price: i.min_price,
+    // Cost fields are null without `items.view_cost` (F04-FR-009). The UI type is not nullable;
+    // the card hides cost through `can_see_cost` (see itemCardFromBackend), so these read as 0 there.
+    last_cost: i.last_cost ?? 0,
+    margin_bp: i.margin_bp ?? 0,
+    last_supplier_discount_bp: i.last_supplier_discount_bp ?? 0,
+    reorder_level: i.reorder_level,
+    reorder_qty: i.reorder_qty,
+    preferred_supplier_id: i.preferred_supplier_id,
+    barcodes: i.barcodes,
+    fitments: i.fitments.map((f) => ({
+      brand: f.vehicle_brand_name ?? '',
+      model: f.vehicle_model_name,
+      is_universal: f.is_universal,
+    })),
+    // The backend item has no equivalent list; equivalents come from search hits (see below).
+    equivalent_ids: [],
+    is_active: i.is_active,
+    row_version: i.row_version,
+  };
+}
+
+/**
+ * A search hit. `equivalentItems` holds the full item for each equivalent id (the search row
+ * has no price or bin), fetched by the route. An equivalent with no entry is left out.
+ */
+export function searchHitFromBackend(h: BHit, equivalentItems: Map<number, BItem>): ItemSearchHit {
+  const hit: ItemSearchHit = {
+    id: h.id,
+    code: h.code,
+    description: h.description,
+    make: h.make ?? '',
+    vehicles: h.vehicles ?? '',
+    bin_location: h.bin_location ?? '',
+    on_hand: h.on_hand,
+    selling_price: h.selling_price,
+    equivalents: h.equivalents.flatMap((e): EquivalentHit[] => {
+      const full = equivalentItems.get(e.id);
+      if (!full) return [];
+      return [
+        {
+          id: e.id,
+          code: e.code,
+          description: e.description,
+          on_hand: e.on_hand,
+          selling_price: full.selling_price,
+          bin_location: full.bin_location ?? '',
+        },
+      ];
+    }),
+  };
+  if (h.last_cost !== null) hit.last_cost = h.last_cost;
+  return hit;
+}
+
+export function itemCardFromBackend(c: BItemCard, unitAllowsDecimals: boolean): ItemCard {
+  const priceHistory: ItemPriceChange[] = c.price_history.map((p) => ({
+    changed_at: p.changed_at,
+    changed_by: p.changed_by,
+    field: p.field,
+    old_value: p.old_value,
+    new_value: p.new_value,
+    source: p.source,
+  }));
+  const card: ItemCard = {
+    item: itemFromBackend(c.item, unitAllowsDecimals),
+    on_hand: c.on_hand,
+    avg_monthly_sales: 0,
+    last_purchases: [],
+    last_sales: [],
+    price_history: priceHistory,
+    // Cost is hidden without `items.view_cost`; the backend then leaves fifo_value null.
+    can_see_cost: c.fifo_value !== null,
+  };
+  if (c.fifo_value !== null) card.fifo_value = c.fifo_value;
+  return card;
+}
+
+/** `items_create`: the UI names become ids; a blank code lets the server suggest one. */
+export function itemCreateToBackend(
+  req: ItemsCreateRequest,
+  ids: { categoryId: number; makeId?: number },
+  newId: () => string,
+): BackendRequest<'items_create'> {
+  const out: BackendRequest<'items_create'> = {
+    client_request_id: newId(),
+    description: req.description,
+    category_id: ids.categoryId,
+    unit: req.unit,
+    is_stock: req.is_stock ?? true,
+    fitments: [],
+    acknowledged_warnings: [],
+  };
+  if (req.code.trim() !== '') out.code = req.code.trim();
+  if (ids.makeId !== undefined) out.make_id = ids.makeId;
+  if (req.part_no) out.part_no = req.part_no;
+  if (req.bin_location) out.bin_location = req.bin_location;
+  if (req.selling_price !== undefined) out.selling_price = req.selling_price;
+  if (req.min_price !== undefined && req.min_price !== null) out.min_price = req.min_price;
+  if (req.reorder_level !== undefined) out.reorder_level = req.reorder_level;
+  if (req.reorder_qty !== undefined) out.reorder_qty = req.reorder_qty;
+  if (req.preferred_supplier_id !== undefined && req.preferred_supplier_id !== null) {
+    out.preferred_supplier_id = req.preferred_supplier_id;
+  }
+  return out;
+}
+
+/**
+ * `items_update` (master fields and prices). A make or category name is resolved by the route.
+ * `min_price` and `preferred_supplier_id` cannot be cleared through this contract (null means
+ * "no change" here), so a null from the UI is left out. `is_active` is not part of the update
+ * request; the route sends `items_deactivate` for it.
+ */
+export function itemUpdateToBackend(
+  req: ItemsUpdateRequest,
+  ids: ItemRefIds,
+): BackendRequest<'items_update'> {
+  const out: BackendRequest<'items_update'> = {
+    id: req.id,
+    acknowledged_warnings: [],
+  };
+  if (req.code !== undefined) out.code = req.code;
+  if (req.description !== undefined) out.description = req.description;
+  if (ids.categoryId !== undefined) out.category_id = ids.categoryId;
+  if (ids.makeId !== undefined) out.make_id = ids.makeId;
+  if (req.unit !== undefined) out.unit = req.unit;
+  if (req.part_no !== undefined) out.part_no = req.part_no;
+  if (req.is_stock !== undefined) out.is_stock = req.is_stock;
+  if (req.bin_location !== undefined) out.bin_location = req.bin_location;
+  if (req.selling_price !== undefined) out.selling_price = req.selling_price;
+  if (req.min_price !== undefined && req.min_price !== null) out.min_price = req.min_price;
+  if (req.reorder_level !== undefined) out.reorder_level = req.reorder_level;
+  if (req.reorder_qty !== undefined) out.reorder_qty = req.reorder_qty;
+  if (req.preferred_supplier_id !== undefined && req.preferred_supplier_id !== null) {
+    out.preferred_supplier_id = req.preferred_supplier_id;
+  }
+  if (req.row_version !== undefined) out.row_version = req.row_version;
+  return out;
+}
+
+/**
+ * `items_search`. Names the route could not resolve (`unknownFilter`) mean no item can match,
+ * so the route answers `[]` without calling the backend. This builder assumes resolvable filters.
+ */
+export function itemsSearchToBackend(
+  req: ItemsSearchRequest,
+  ids: { categoryId?: number; makeId?: number; vehicleModelId?: number; vehicleBrandId?: number },
+): BackendRequest<'items_search'> {
+  const out: BackendRequest<'items_search'> = { include_inactive: false };
+  if (req.query.trim() !== '') out.query = req.query.trim();
+  if (req.in_stock_only !== undefined) out.in_stock_only = req.in_stock_only;
+  if (req.limit !== undefined) out.limit = req.limit;
+  if (ids.categoryId !== undefined) out.category_id = ids.categoryId;
+  if (ids.makeId !== undefined) out.make_id = ids.makeId;
+  if (ids.vehicleModelId !== undefined) out.vehicle_model_id = ids.vehicleModelId;
+  if (ids.vehicleBrandId !== undefined) out.vehicle_brand_id = ids.vehicleBrandId;
+  return out;
+}
+
+export function customerFromBackend(c: BCustomer | BCustomerCard['customer']): Customer {
+  return {
+    id: c.id,
+    code: c.code,
+    name: c.name,
+    address1: c.address1 ?? '',
+    address2: c.address2 ?? '',
+    address3: c.address3 ?? '',
+    city: c.city ?? '',
+    mobile: c.mobile ?? '',
+    phone: c.phone ?? '',
+    group: c.group,
+    credit_limit: c.credit_limit,
+    credit_days: c.credit_days ?? 0,
+    on_hold: c.on_hold,
+    balance: 0,
+    overdue: 0,
+    is_active: c.is_active,
+    row_version: c.row_version,
+  };
+}
+
+export function customerCardFromBackend(c: BCustomerCard): CustomerCard {
+  return {
+    customer: customerFromBackend(c.customer),
+    credit_available: c.credit_available,
+    open_total: c.balance,
+    overdue_total: c.overdue,
+    // The backend returns no open items or ledger rows before M5.
+    open_items: [],
+    ledger: [],
+    last_invoice: null,
+    last_receipt: null,
+  };
+}
+
+export function customerCreateToBackend(
+  req: CustomersCreateRequest,
+  newId: () => string,
+): BackendRequest<'customers_create'> {
+  const out: BackendRequest<'customers_create'> = {
+    client_request_id: newId(),
+    name: req.name,
+    acknowledged_warnings: [],
+  };
+  if (req.address1 !== undefined) out.address1 = req.address1;
+  if (req.address2 !== undefined) out.address2 = req.address2;
+  if (req.address3 !== undefined) out.address3 = req.address3;
+  if (req.city !== undefined) out.city = req.city;
+  if (req.mobile !== undefined) out.mobile = req.mobile;
+  if (req.phone !== undefined) out.phone = req.phone;
+  if (req.group !== undefined) out.group = req.group;
+  return out;
+}
+
+export function customerUpdateToBackend(
+  req: CustomersUpdateRequest,
+): BackendRequest<'customers_update'> {
+  const out: BackendRequest<'customers_update'> = { id: req.id, acknowledged_warnings: [] };
+  if (req.name !== undefined) out.name = req.name;
+  if (req.address1 !== undefined) out.address1 = req.address1;
+  if (req.address2 !== undefined) out.address2 = req.address2;
+  if (req.address3 !== undefined) out.address3 = req.address3;
+  if (req.city !== undefined) out.city = req.city;
+  if (req.mobile !== undefined) out.mobile = req.mobile;
+  if (req.phone !== undefined) out.phone = req.phone;
+  if (req.group !== undefined) out.group = req.group;
+  if (req.credit_limit !== undefined) out.credit_limit = req.credit_limit;
+  if (req.credit_days !== undefined) out.credit_days = req.credit_days;
+  if (req.on_hold !== undefined) out.on_hold = req.on_hold;
+  if (req.row_version !== undefined) out.row_version = req.row_version;
+  return out;
+}
+
+export function supplierFromBackend(s: BSupplier): Supplier {
+  return {
+    id: s.id,
+    code: s.code,
+    name: s.name,
+    city: s.city ?? '',
+    mobile: s.mobile ?? '',
+    terms_days: s.terms_days,
+    // Balances arrive with the AP ledger (M5); until then the search row carries none.
+    balance: 0,
+    is_active: s.is_active,
+  };
+}
+
+export function supplierCardFromBackend(c: BSupplierCard): SupplierCard {
+  return {
+    supplier: supplierFromBackend(c.supplier),
+    open_total: c.balance,
+    overdue_total: 0,
+    open_items: [],
+    ledger: [],
+    last_grn: null,
+    last_payment: null,
+    items_supplied: [],
+  };
+}
+
+export function mechanicFromBackend(m: BMechanic): Mechanic {
+  return {
+    id: m.id,
+    code: m.code,
+    name: m.name,
+    garage_name: m.garage_name ?? '',
+    mobile: m.mobile ?? '',
+    commission_bp: m.commission_rate_bp,
+    is_active: m.is_active,
+  };
+}
+
+/** Commission figures are 0 until sales are attributed (M4); the period and entries are not in the backend card. */
+export function mechanicCardFromBackend(c: BMechanicCard): MechanicCard {
+  return {
+    mechanic: mechanicFromBackend(c.mechanic),
+    period_from: '',
+    period_to: '',
+    attributed_sales: c.attributed_sales,
+    commission_earned: c.commission_earned,
+    commission_paid: c.commission_paid,
+    balance_due: c.balance_due,
+    entries: [],
+  };
+}
+
+export function mechanicSummaryFromCard(c: BMechanicCard): MechanicSummary {
+  return {
+    mechanic: mechanicFromBackend(c.mechanic),
+    commission_earned: c.commission_earned,
+    commission_paid: c.commission_paid,
+    balance_due: c.balance_due,
+  };
+}
+
+/** The UI `RefData` built from one list per kind (`refdata_list` returns one kind per call). */
+export function refDataFromEntries(lists: {
+  makes: RefEntry[];
+  categories: RefEntry[];
+  vehicleModels: RefEntry[];
+  banks: RefEntry[];
+  units: RefEntry[];
+}): RefData {
+  const active = (list: RefEntry[]) => list.filter((e) => e.is_active);
+  return {
+    makes: active(lists.makes).map((e) => e.name),
+    categories: active(lists.categories).map((e) => ({
+      code: e.short_code ?? e.name,
+      name: e.name,
+    })),
+    vehicle_models: active(lists.vehicleModels).map((e) => ({
+      brand: e.brand_name ?? '',
+      model: e.name,
+      kind: e.vehicle_type === 'T' ? 'THREE_WHEELER' : 'MOTORCYCLE',
+    })),
+    banks: active(lists.banks).map((e) => e.name),
+    units: active(lists.units).map((e) => ({
+      code: e.code ?? e.name,
+      name: e.name,
+      allows_decimals: e.allows_decimal ?? false,
+    })),
+  };
+}
+
+export type { BItem };

@@ -26,6 +26,8 @@ Build order for v1. Each milestone ends with working, tested software. A feature
 
 **Note (M4 status):** F06 counter sales core is built (slice 12): drafts, validate, post, void, reprint, day summary and search, with the stock, receivable and GL posting. F07, F08, F09 and F19 full layouts, and the F06 cash-up, are not built. See [F06 §10](../03-features/F06-sales-invoicing/README.md).
 
+**Note (UI wiring, slice 1):** the web archive and the desktop app now call the real backend through the bridge (`ui/src/lib/api/bridge/`); the mock is dev-only. The areas wired and the ones still on the mock path are listed in [dev-environment.md](dev-environment.md) (Production transport). Sales, GRN, cheques, labels, reports, quotations, ledgers and backup are the next UI wiring work.
+
 **Note (M0 status):** the backend is built over HTTP first (`sl-server` with the UI embedded; CI and release pipelines for Linux and Windows are in place). Slice 8 adds the Tauri shell (`storeline-desktop`), the Tauri command layer (`sl-adapter-tauri`, one command per contract command) and `TauriTransport`, so `app_status` runs over Tauri and HTTP. The Linux side is verified for the shell's logic, the IPC path, the headless start with `app_status` over the webview, and the single instance. What is still unverified (the Windows installer and its permissions, the Windows single instance, the `.deb` and NSIS builds, the GitHub gating) is listed in [dev-environment.md](dev-environment.md) §6. M0 is signed off after the first GitHub run of the `desktop` jobs and a Windows install of the NSIS installer; both are pending until the change is pushed.
 
 ## Go-live checklist (F22)

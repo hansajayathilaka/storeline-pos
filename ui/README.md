@@ -1,8 +1,10 @@
 # Storeline UI
 
 Svelte 5 (runes) + Vite + TypeScript strict. This is the Storeline production UI. The web build
-(`pnpm build`, the archive) runs on a `MockTransport` with built-in sample data until the screens move onto
-the server database (`VITE_TRANSPORT=http`). The desktop build (`pnpm build:tauri`) uses the Tauri transport.
+(`pnpm build`, the archive) calls the real backend at the same origin (`VITE_TRANSPORT=http`, through the
+bridge in `src/lib/api/bridge/`). The desktop build (`pnpm build:tauri`) uses the Tauri transport, also through the
+bridge. The in-memory mock is for development only (`pnpm dev`, or `VITE_TRANSPORT=mock`). Which commands are wired
+is listed in [docs/04-plan/dev-environment.md](../docs/04-plan/dev-environment.md) (Production transport).
 The production build (`.env.production`, `VITE_PROTOTYPE=false`) has no demo tools: no DEMO badge, no demo
 accounts on the login form, no demo panel, feedback notes or demo reset.
 

@@ -15,7 +15,8 @@ export interface CompanyProfile {
   document_footer: string;
 }
 
-export type SettingType = 'bool' | 'int' | 'pct' | 'enum' | 'text' | 'int_list';
+export type SettingType =
+  'bool' | 'int' | 'pct' | 'enum' | 'text' | 'int_list' | 'price_code_key' | 'time';
 
 export interface SettingDef {
   key: string;
@@ -24,6 +25,8 @@ export interface SettingDef {
   value: string | number | boolean | number[];
   default: string | number | boolean | number[];
   options?: string[];
+  min?: number;
+  max?: number;
   description: string;
   owner_only?: boolean;
 }
@@ -58,7 +61,8 @@ export interface NumberSeriesUpdateRequest {
 export interface PrinterProfile {
   id: number;
   name: string;
-  kind: 'DOT_MATRIX' | 'THERMAL' | 'A4';
-  columns: number;
+  kind: 'DOT_MATRIX' | 'THERMAL' | 'A4' | 'A5' | 'PDF';
+  /** Null for a printer that is not text-based (A4, A5, PDF). */
+  columns: number | null;
   is_default: boolean;
 }
