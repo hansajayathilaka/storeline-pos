@@ -32,6 +32,7 @@ pub mod print;
 pub mod purchasing;
 pub mod receivables;
 pub mod refdata;
+pub mod reports;
 pub mod returns;
 pub mod sales;
 pub mod stock;
@@ -60,6 +61,7 @@ pub mod dto {
     pub use crate::purchasing::*;
     pub use crate::receivables::*;
     pub use crate::refdata::*;
+    pub use crate::reports::*;
     pub use crate::returns::*;
     pub use crate::sales::*;
     pub use crate::stock::*;

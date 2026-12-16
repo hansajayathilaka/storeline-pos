@@ -81,6 +81,20 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
     }
   });
 
+  it('the reports and dashboard commands are mapped (slice 5), and the rest stay listed', () => {
+    for (const cmd of [
+      'report_run',
+      'report_export',
+      'report_print',
+      'report_presets_list',
+      'report_presets_save',
+      'dashboard_get',
+    ]) {
+      expect(isMapped(cmd), cmd).toBe(true);
+      expect(unmappedReason(cmd), cmd).toBeUndefined();
+    }
+  });
+
   it('the payables, label and printing commands are mapped (slice 4), and the rest stay listed', () => {
     for (const cmd of [
       'ap_ledger',
@@ -101,8 +115,6 @@ describe('bridge coverage: every UI command is either mapped or listed as not wi
       ['quotation_list', /F08/],
       ['cash_up_create', /no backend cash-up/],
       ['sales_day_summary', /day summary/],
-      ['dashboard_get', /F18 dashboard/],
-      ['report_run', /F18 reports/],
       ['backup_run', /F20 backup/],
     ] as const) {
       expect(isMapped(cmd), cmd).toBe(false);

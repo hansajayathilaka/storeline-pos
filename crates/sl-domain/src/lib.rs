@@ -29,6 +29,7 @@ pub mod pricing;
 pub mod purchasing;
 pub mod qty;
 pub mod receivables;
+pub mod reports;
 pub mod returns;
 pub mod sales;
 pub mod settings;

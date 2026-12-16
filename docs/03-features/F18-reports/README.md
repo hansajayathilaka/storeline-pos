@@ -73,7 +73,15 @@ Audit log (F21) · backup history (F20) · import report (F22) · integrity chec
 `report_presets` (id, user_id, report_id, name, filters_json).
 
 ## 6. Backend commands
-`report_run(report_id, filters, page)`, `report_export(report_id, filters, format) → file`, `report_presets_*`, `dashboard_get`. Report queries live in `sl-infra-sqlite` behind a `ReportProvider` port; formatting lives in `sl-infra-print`.
+Built in this slice (sl-contract `reports.rs`, sl-app `reports.rs`):
+
+- `report_run(report_id, filters)` returns the report as columns, rows (each with an optional drill-down), totals and filter options. The four reports served are `daily_sales_summary`, `invoice_register`, `stock_valuation` and `receivables_ageing`. Paging is not built: each run returns every row.
+- `report_export(report_id, filters, format)` returns the file: CSV as text, XLSX as base64 bytes. Totals in the file equal the screen totals.
+- `report_print(report_id, filters, kind)` returns the text layout (dot-matrix 136 columns, thermal 48) through the F19 renderer, with the report header. It is a preview: no print log row is written and nothing is sent to a printer.
+- `report_presets_list()` and `report_presets_save(client_request_id, report_id, name, filters)`: a user's presets; a duplicate name for the same report is refused.
+- `dashboard_get()` returns the owner tiles the user's permissions allow; the low-stock rule is applied in the backend.
+
+Report queries live in `sl-infra-sqlite` behind the `ReportRepo` port (`Tx::reports()`); formatting lives in `sl-app` (report tables) and `sl-infra-print` (text layouts, CSV and XLSX encoders).
 
 ## 7. Acceptance criteria
 - F18-AC-001 Sales velocity: 12 sold in range, factor 2, on hand 5 → forecast 24, suggested order 19.

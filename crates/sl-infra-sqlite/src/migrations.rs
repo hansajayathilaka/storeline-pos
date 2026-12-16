@@ -59,6 +59,7 @@ migration_set!(
     "0026_commission.sql",
     "0027_tax.sql",
     "0028_legacy_import.sql",
+    "0029_report_presets.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

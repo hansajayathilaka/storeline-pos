@@ -106,14 +106,21 @@
     }
   }
 
+  /** The bytes of a base64 file body (the XLSX export). */
+  function base64Bytes(text: string): ArrayBuffer {
+    const bin = atob(text);
+    const out = new Uint8Array(new ArrayBuffer(bin.length));
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  }
+
   async function doExport(format: 'CSV' | 'XLSX'): Promise<void> {
     const result = await vm.exportReport(format);
     if (!result) return;
-    if (result.stub || result.content === null) {
-      toasts.show(t('report.filter.exportStub'), 'info');
-      return;
-    }
-    const blob = new Blob([result.content], { type: result.mime });
+    const blob =
+      result.encoding === 'BASE64'
+        ? new Blob([base64Bytes(result.content)], { type: result.mime })
+        : new Blob([result.content], { type: result.mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

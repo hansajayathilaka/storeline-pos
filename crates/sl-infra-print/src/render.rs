@@ -2,7 +2,7 @@
 //! template and turns the raw control bytes into readable preview text.
 
 use sl_app::error::AppResult;
-use sl_app::render::{Medium, RenderFormat, RenderJob, RenderedDoc, Renderer};
+use sl_app::render::{Medium, RenderFormat, RenderJob, RenderedDoc, Renderer, ReportFileFormat};
 
 /// Turn raw ESC/P or ESC/POS bytes into readable text: control sequences become
 /// `<ESC>`, `<GS>`, `<FF>`, `<SI>`, `<DC2>` tokens, `LF` stays a newline, `CR`
@@ -97,6 +97,27 @@ impl Renderer for PrintRenderer {
                 let bytes = crate::labels::thermal::render(&req.labels, &req.layout)?;
                 Ok(text_doc(bytes, 1))
             }
+            RenderJob::ReportFile(req) => match req.format {
+                ReportFileFormat::Csv => {
+                    let text = crate::export::csv(&req.table);
+                    Ok(RenderedDoc {
+                        content: text.clone(),
+                        format: RenderFormat::Text,
+                        payloads: vec![text.into_bytes()],
+                        pages: 1,
+                    })
+                }
+                // The workbook is binary: its content is the file in base64.
+                ReportFileFormat::Xlsx => {
+                    let bytes = crate::export::xlsx(&req.table);
+                    Ok(RenderedDoc {
+                        content: crate::export::base64(&bytes),
+                        format: RenderFormat::Text,
+                        payloads: vec![bytes],
+                        pages: 1,
+                    })
+                }
+            },
             RenderJob::Document(req) => match req.medium {
                 Medium::A4 | Medium::A5 => {
                     let (pages, preview) = crate::templates::document_svg::render(req);

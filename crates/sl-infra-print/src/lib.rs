@@ -11,6 +11,7 @@
 pub mod barcode;
 pub mod escp;
 pub mod escpos;
+pub mod export;
 pub mod labels;
 pub mod render;
 pub mod sink;

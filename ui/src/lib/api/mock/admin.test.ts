@@ -171,15 +171,15 @@ describe('slice 5 reports and administration', () => {
       filters: {},
       format: 'CSV',
     });
-    expect(csv.stub).toBe(false);
+    expect(csv.encoding).toBe('TEXT');
     expect(csv.content?.split('\n')[0]).toContain('Number');
-    const xlsx = await m.call<unknown, ReportExportResult>('report_export', {
-      report_id: 'invoice_register',
-      filters: {},
-      format: 'XLSX',
-    });
-    expect(xlsx.stub).toBe(true);
-    expect(xlsx.content).toBeNull();
+    expect(
+      (
+        await rejection(
+          m.call('report_export', { report_id: 'invoice_register', filters: {}, format: 'XLSX' }),
+        )
+      ).code,
+    ).toBe('NOT_IMPLEMENTED');
   });
 
   it('f01_ac_002_settings_commands_are_forbidden_for_a_cashier', async () => {

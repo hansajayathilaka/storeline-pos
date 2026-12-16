@@ -465,6 +465,63 @@ fn ageing_into(row: &mut AgeingRow, limits: &[i64], open: i64, due_or_doc: &str,
     row.total += open;
 }
 
+/// F10-FR-041 ageing of every open customer balance as at `as_of_text` (`YYYY-MM-DD`).
+/// `today_text` is the business date: an as-of date before it re-computes the open
+/// amounts from the allocations. Shared by the ageing command and the F18 report.
+pub(crate) fn ageing_as_of(
+    tx: &dyn Tx,
+    as_of_text: &str,
+    today_text: &str,
+    basis: AgeingBasis,
+) -> AppResult<ArAgeingResponse> {
+    let as_of = stored_date("as_of", as_of_text)?;
+    let today = stored_date("today", today_text)?;
+    let limits = ageing_limits(tx)?;
+    let mut rows = Vec::new();
+    let mut totals = empty_row(0, "", "Total", limits.len());
+    for cid in tx.receivables().customers_with_entries()? {
+        let Some(c) = tx.customers().get(cid)? else {
+            continue;
+        };
+        let mut row = empty_row(c.id, &c.code, &c.name, limits.len());
+        for e in tx.receivables().customer_entries(cid)? {
+            if e.entry.business_date.as_str() > as_of_text {
+                continue;
+            }
+            let open = open_at(tx, &e, as_of_text, &today.format())?;
+            let date = match basis {
+                AgeingBasis::Due => e
+                    .entry
+                    .due_date
+                    .clone()
+                    .unwrap_or_else(|| e.entry.business_date.clone()),
+                AgeingBasis::Document => e.entry.business_date.clone(),
+            };
+            ageing_into(&mut row, &limits, open, &date, as_of);
+        }
+        if row.total == 0 && row.credits == 0 {
+            continue;
+        }
+        for (i, v) in row.columns.iter().enumerate() {
+            if totals.columns.len() <= i {
+                totals.columns.resize(i + 1, 0);
+            }
+            totals.columns[i] += v;
+        }
+        totals.credits += row.credits;
+        totals.total += row.total;
+        rows.push(row);
+    }
+    Ok(ArAgeingResponse {
+        as_of: as_of_text.to_string(),
+        basis,
+        bucket_limits: limits,
+        rows,
+        totals,
+        control_balance: tx.receivables().control_balance()?,
+    })
+}
+
 fn empty_row(customer_id: i64, code: &str, name: &str, limits: usize) -> AgeingRow {
     AgeingRow {
         customer_id,
@@ -916,54 +973,8 @@ impl App {
             Some(d) => stored_date("as_of", d)?.format(),
             None => today.format(),
         };
-        let as_of = stored_date("as_of", &as_of_text)?;
         let basis = req.basis.unwrap_or(AgeingBasis::Due);
-        self.read(|tx| {
-            let limits = ageing_limits(tx)?;
-            let mut rows = Vec::new();
-            let mut totals = empty_row(0, "", "Total", limits.len());
-            for cid in tx.receivables().customers_with_entries()? {
-                let Some(c) = tx.customers().get(cid)? else {
-                    continue;
-                };
-                let mut row = empty_row(c.id, &c.code, &c.name, limits.len());
-                for e in tx.receivables().customer_entries(cid)? {
-                    if e.entry.business_date.as_str() > as_of_text.as_str() {
-                        continue;
-                    }
-                    let open = open_at(tx, &e, &as_of_text, &today.format())?;
-                    let date = match basis {
-                        AgeingBasis::Due => e
-                            .entry
-                            .due_date
-                            .clone()
-                            .unwrap_or_else(|| e.entry.business_date.clone()),
-                        AgeingBasis::Document => e.entry.business_date.clone(),
-                    };
-                    ageing_into(&mut row, &limits, open, &date, as_of);
-                }
-                if row.total == 0 && row.credits == 0 {
-                    continue;
-                }
-                for (i, v) in row.columns.iter().enumerate() {
-                    if totals.columns.len() <= i {
-                        totals.columns.resize(i + 1, 0);
-                    }
-                    totals.columns[i] += v;
-                }
-                totals.credits += row.credits;
-                totals.total += row.total;
-                rows.push(row);
-            }
-            Ok(ArAgeingResponse {
-                as_of: as_of_text,
-                basis,
-                bucket_limits: limits,
-                rows,
-                totals,
-                control_balance: tx.receivables().control_balance()?,
-            })
-        })
+        self.read(|tx| ageing_as_of(tx, &as_of_text, &today.format(), basis))
     }
 
     /// F10-FR-042 balances per customer, with overdue amounts and the credit terms.

@@ -67,8 +67,8 @@ export interface ReportFilters {
   query?: string;
   status?: 'ALL' | 'POSTED' | 'VOID';
   category?: string;
-  make?: string;
   salesperson_user_id?: number;
+  mechanic_id?: number;
 }
 
 export interface ReportRunRequest {
@@ -87,10 +87,11 @@ export interface ReportExportResult {
   format: 'CSV' | 'XLSX';
   filename: string;
   mime: string;
-  /** Null for the XLSX prototype stub. */
-  content: string | null;
+  /** CSV is UTF-8 text; XLSX is the file's bytes in base64. */
+  encoding: 'TEXT' | 'BASE64';
+  content: string;
+  /** Data rows, not counting the header or totals. */
   row_count: number;
-  stub: boolean;
 }
 
 export interface ReportPrintRequest {

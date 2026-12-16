@@ -18,6 +18,7 @@ import * as recv from './translate-receivables';
 import * as payables from './translate-payables';
 import * as labels from './translate-labels';
 import * as printing from './translate-printing';
+import * as reports from './translate-reports';
 import type { GrnDraft } from '../contract/purchasing';
 import type { InvoiceDraft, PrintDocType, Tender } from '../contract/documents';
 import type { ReceiptTenderInput } from '../contract/receivables';
@@ -1075,6 +1076,65 @@ export const MAPPED = {
       kind,
     });
   }),
+
+  // F18 — reports and the dashboard. A run, an export and a print each read the same report, so the
+  // figures on screen, in the file and on the printout are the same (F18-AC-003). Presets are per user.
+  report_run: route('report_run', async (ctx, req) =>
+    reports.reportResultFromBackend(
+      await send(ctx.backend, 'report_run', {
+        report_id: reports.reportIdToBackend(req.report_id),
+        filters: reports.filtersToBackend(req.filters),
+      }),
+    ),
+  ),
+  report_export: route('report_export', async (ctx, req) =>
+    reports.exportFromBackend(
+      await send(ctx.backend, 'report_export', {
+        report_id: reports.reportIdToBackend(req.report_id),
+        filters: reports.filtersToBackend(req.filters),
+        format: req.format,
+      }),
+    ),
+  ),
+  report_print: route('report_print', async (ctx, req) => {
+    const kind = reports.printKindToBackend(req.kind);
+    const res = await send(ctx.backend, 'report_print', {
+      report_id: reports.reportIdToBackend(req.report_id),
+      filters: reports.filtersToBackend(req.filters),
+      kind,
+    });
+    return reports.printPreviewFromBackend(res, { reportId: req.report_id, kind });
+  }),
+  report_presets_list: route('report_presets_list', async (ctx) =>
+    reports.presetsFromBackend(await send(ctx.backend, 'report_presets_list', NONE)),
+  ),
+  report_presets_save: route('report_presets_save', async (ctx, req) =>
+    reports.presetFromBackend(
+      await send(ctx.backend, 'report_presets_save', {
+        // The UI names no request id; the bridge gives each save its own, so a retry is safe.
+        client_request_id: ctx.newId(),
+        report_id: reports.reportIdToBackend(req.report_id),
+        name: req.name,
+        filters: reports.filtersToBackend(req.filters),
+      }),
+    ),
+  ),
+  dashboard_get: route('dashboard_get', async (ctx) => {
+    const me = await session(ctx);
+    const perms = me.permissions;
+    // The recent list reads invoices through the invoice search, which needs one of these two.
+    const canSearch = perms.includes('sales.invoice.create') || perms.includes('sales.reprint');
+    const [dash, search] = await Promise.all([
+      send(ctx.backend, 'dashboard_get', NONE),
+      canSearch
+        ? send(ctx.backend, 'sales_invoice_search', { status: 'POSTED', limit: 5 })
+        : Promise.resolve({ rows: [] }),
+    ]);
+    const recent = await Promise.all(
+      search.rows.map(async (r) => sales.invoiceFromBackend(await postedInvoice(ctx, r.id))),
+    );
+    return reports.dashboardFromBackend(dash, recent, me.user.id, perms);
+  }),
 } satisfies Partial<RouteTable>;
 
 type RouteTable = { [C in ImplementedCommand]: Route<C> };
@@ -1098,12 +1158,6 @@ export const UNMAPPED = {
   quotation_get: 'F08 quotations: no backend quotation command in this build.',
   quotation_convert_to_invoice: 'F08 quotations: no backend quotation command in this build.',
   // F18 reports
-  dashboard_get: 'F18 dashboard: no backend dashboard command in this build.',
-  report_run: 'F18 reports: no backend report command in this build.',
-  report_export: 'F18 reports: no backend report command in this build.',
-  report_print: 'F18 reports: no backend report command in this build.',
-  report_presets_list: 'F18 reports: no backend report command in this build.',
-  report_presets_save: 'F18 reports: no backend report command in this build.',
   // F20 backup (the backend has no backup command yet)
   backup_list: 'F20 backup: no backend backup command in this build.',
   backup_run: 'F20 backup: no backend backup command in this build.',

@@ -100,6 +100,9 @@ export function createClient(t: CommandTransport) {
       card: bind(t, 'customers_card'),
       taxStatusSet: bind(t, 'customers_tax_status_set'),
     },
+    dashboard: {
+      get: bind(t, 'dashboard_get'),
+    },
     day: {
       book: bind(t, 'day_book'),
     },
@@ -228,6 +231,13 @@ export function createClient(t: CommandTransport) {
       delete: bind(t, 'refdata_delete'),
       merge: bind(t, 'refdata_merge'),
       usage: bind(t, 'refdata_usage'),
+    },
+    report: {
+      run: bind(t, 'report_run'),
+      export: bind(t, 'report_export'),
+      print: bind(t, 'report_print'),
+      presetsList: bind(t, 'report_presets_list'),
+      presetsSave: bind(t, 'report_presets_save'),
     },
     roles: {
       list: bind(t, 'roles_list'),

@@ -40,6 +40,7 @@ pub mod purchasing;
 pub mod receivables;
 pub mod refdata;
 pub mod render;
+pub mod reports;
 pub mod roles;
 pub mod sales;
 pub mod sales_return;

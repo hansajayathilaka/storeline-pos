@@ -52,7 +52,7 @@ export const REPORTS: ReportDef[] = [
   // Stock
   def('price_list', 'stock', ['reports.sales']),
   def('stock_balance', 'stock', ['reports.profit']),
-  def('stock_valuation', 'stock', ['reports.profit'], true),
+  def('stock_valuation', 'stock', ['stock.view', 'reports.profit'], true),
   def('reorder', 'stock', ['reports.profit']),
   def('negative_stock', 'stock', ['reports.profit']),
   def('item_stock_ledger', 'stock', ['reports.profit']),

@@ -134,6 +134,63 @@ pub enum RenderJob {
     ThermalLabels(ThermalLabelsRender),
     /// Any posted document laid out from a [`DocumentView`] (F19-FR-003..006).
     Document(DocumentRender),
+    /// A report exported as a file (F18-FR-002): CSV text or an XLSX workbook.
+    ReportFile(ReportFileRender),
+}
+
+/// The file formats of a report export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportFileFormat {
+    Csv,
+    Xlsx,
+}
+
+/// How a table cell is written to a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportTableKind {
+    Text,
+    /// Cents, written as a decimal amount with two places.
+    Money,
+    /// Thousandths, written with three places.
+    Qty,
+    /// Basis points, written as a percentage with two places.
+    Pct,
+    Int,
+    /// `YYYY-MM-DD` text.
+    Date,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportTableColumn {
+    pub header: String,
+    pub kind: ReportTableKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReportTableCell {
+    Empty,
+    Text(String),
+    Int(i64),
+}
+
+/// A report as a flat table: the header lines, the columns, the same rows and
+/// totals as the screen (F18-AC-003).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportTable {
+    /// Sheet and print title, e.g. `Daily sales summary`.
+    pub title: String,
+    /// Header lines above the table, e.g. `("Shop", "Storeline")`.
+    pub meta: Vec<(String, String)>,
+    pub columns: Vec<ReportTableColumn>,
+    pub rows: Vec<Vec<ReportTableCell>>,
+    /// One cell per column; empty when the report has no totals row.
+    pub totals: Vec<ReportTableCell>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportFileRender {
+    pub format: ReportFileFormat,
+    pub table: ReportTable,
 }
 
 /// The paper a document is laid out for (F19-FR-001).

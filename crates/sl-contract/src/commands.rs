@@ -283,6 +283,13 @@ macro_rules! for_each_command {
             (balance_sheet, BalanceSheetRequest, BalanceSheet, Session),
             (gl_account_history, AccountHistoryRequest, AccountHistory, Session),
             (day_book, DayBookRequest, DayBook, Session),
+            // F18 — reports, saved report views and the owner dashboard (F18 §6)
+            (report_run, ReportRunRequest, ReportResult, Session),
+            (report_export, ReportExportRequest, ReportExportResult, Session),
+            (report_print, ReportPrintRequest, ReportPrintResponse, Session),
+            (report_presets_list, Empty, ReportPresetsResponse, Session),
+            (report_presets_save, ReportPresetSaveRequest, ReportPreset, Session),
+            (dashboard_get, Empty, DashboardResponse, Session),
         }
     };
 }

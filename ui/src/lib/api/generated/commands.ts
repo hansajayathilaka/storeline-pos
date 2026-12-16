@@ -83,6 +83,7 @@ import type { CustomerSearchRequest } from './CustomerSearchRequest';
 import type { CustomerSearchResponse } from './CustomerSearchResponse';
 import type { CustomerUpdateRequest } from './CustomerUpdateRequest';
 import type { CustomerUpdateResponse } from './CustomerUpdateResponse';
+import type { DashboardResponse } from './DashboardResponse';
 import type { DayBook } from './DayBook';
 import type { DayBookRequest } from './DayBookRequest';
 import type { DocumentPrinterMapResponse } from './DocumentPrinterMapResponse';
@@ -209,6 +210,15 @@ import type { RefdataListResponse } from './RefdataListResponse';
 import type { RefdataMergeRequest } from './RefdataMergeRequest';
 import type { RefdataMergeResponse } from './RefdataMergeResponse';
 import type { RefdataUpdateRequest } from './RefdataUpdateRequest';
+import type { ReportExportRequest } from './ReportExportRequest';
+import type { ReportExportResult } from './ReportExportResult';
+import type { ReportPreset } from './ReportPreset';
+import type { ReportPresetSaveRequest } from './ReportPresetSaveRequest';
+import type { ReportPresetsResponse } from './ReportPresetsResponse';
+import type { ReportPrintRequest } from './ReportPrintRequest';
+import type { ReportPrintResponse } from './ReportPrintResponse';
+import type { ReportResult } from './ReportResult';
+import type { ReportRunRequest } from './ReportRunRequest';
 import type { Role } from './Role';
 import type { RoleCodeRequest } from './RoleCodeRequest';
 import type { RolesCreateRequest } from './RolesCreateRequest';
@@ -531,6 +541,12 @@ export interface Commands {
   balance_sheet: { req: BalanceSheetRequest; res: BalanceSheet; access: 'SESSION' };
   gl_account_history: { req: AccountHistoryRequest; res: AccountHistory; access: 'SESSION' };
   day_book: { req: DayBookRequest; res: DayBook; access: 'SESSION' };
+  report_run: { req: ReportRunRequest; res: ReportResult; access: 'SESSION' };
+  report_export: { req: ReportExportRequest; res: ReportExportResult; access: 'SESSION' };
+  report_print: { req: ReportPrintRequest; res: ReportPrintResponse; access: 'SESSION' };
+  report_presets_list: { req: Empty; res: ReportPresetsResponse; access: 'SESSION' };
+  report_presets_save: { req: ReportPresetSaveRequest; res: ReportPreset; access: 'SESSION' };
+  dashboard_get: { req: Empty; res: DashboardResponse; access: 'SESSION' };
 }
 
 export type CommandName = keyof Commands;
@@ -753,6 +769,12 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   balance_sheet: 'SESSION',
   gl_account_history: 'SESSION',
   day_book: 'SESSION',
+  report_run: 'SESSION',
+  report_export: 'SESSION',
+  report_print: 'SESSION',
+  report_presets_list: 'SESSION',
+  report_presets_save: 'SESSION',
+  dashboard_get: 'SESSION',
 };
 
 export const COMMAND_NAMES = Object.keys(COMMAND_ACCESS) as CommandName[];

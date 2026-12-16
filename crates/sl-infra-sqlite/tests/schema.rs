@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 28);
+        assert_eq!(migrations::schema_version(), 29);
         Ok(())
     })
     .unwrap();
@@ -110,6 +110,7 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("supplier_payments", &["id", "number", "status", "business_date", "supplier_id", "supplier_name", "method", "cash_account_id", "bank_account_id", "cheque_id", "amount", "allocated_total", "advance_amount", "ledger_entry_id", "reversal_entry_id", "notes", "journal_entry_id", "reversal_journal_entry_id", "reversal_reason", "reversed_at", "reversed_by", "client_request_id", "printed_count", "posted_at", "posted_by", "created_at", "created_by"]),
     ("supplier_bills", &["id", "number", "business_date", "due_date", "supplier_id", "supplier_name", "supplier_invoice_no", "total", "ap_entry_id", "journal_entry_id", "notes", "client_request_id", "printed_count", "created_at", "created_by"]),
     ("supplier_bill_lines", &["id", "bill_id", "line_no", "description", "gl_account_id", "amount"]),
+    ("report_presets", &["id", "user_id", "report_id", "name", "filters_json", "created_at"]),
     ("supplier_notes", &["id", "number", "kind", "business_date", "supplier_id", "supplier_name", "reason", "total", "ap_entry_id", "journal_entry_id", "client_request_id", "printed_count", "created_at", "created_by"]),
     ("supplier_note_lines", &["id", "note_id", "line_no", "owed_entry_id", "description", "gl_account_id", "amount"]),
     ("ap_allocations", &["id", "owed_entry_id", "settle_entry_id", "amount", "source_type", "source_id", "business_date", "allocated_at", "allocated_by"]),

@@ -93,6 +93,7 @@ pub trait Tx {
     fn returns(&self) -> &dyn ReturnsRepo;
     fn receivables(&self) -> &dyn ReceivablesRepo;
     fn commission(&self) -> &dyn CommissionRepo;
+    fn reports(&self) -> &dyn ReportRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -3303,4 +3304,134 @@ pub trait TaxRepo {
         from: Option<&str>,
         to: Option<&str>,
     ) -> AppResult<Vec<DocumentTaxLineRow>>;
+}
+
+// ── F18 reports and dashboard (slice 5) ───────────────────────────────────────
+
+/// One day's posted sales, in cents (F18-FR-001). `scope` limits the rows to one
+/// salesperson (the cashier's own day). Voided invoices are not counted.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DaySalesTotals {
+    pub invoice_count: i64,
+    pub net_total: i64,
+    /// Cash tenders taken, before change.
+    pub cash_tendered: i64,
+    pub change_given: i64,
+    /// Balances put on account (`on_account`).
+    pub on_account: i64,
+    pub cheques: i64,
+    pub card: i64,
+    /// Cost of the goods sold (`cost_total`, FIFO).
+    pub cost_total: i64,
+}
+
+/// One day's posted sales returns: net value, cost of the goods returned and the
+/// cash refunded (F07). `user` limits to the user who posted them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DayReturnsTotals {
+    pub net_total: i64,
+    pub cost_total: i64,
+    pub cash_refunds: i64,
+}
+
+/// One day's posted receipts (F10): money received, and the cash part.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DayReceiptsTotals {
+    pub total: i64,
+    pub cash: i64,
+}
+
+/// A register line (F18 invoice register), with the names the report shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvoiceRegisterRow {
+    pub id: i64,
+    pub number: Option<String>,
+    pub status: String,
+    pub business_date: String,
+    pub customer_name: Option<String>,
+    pub salesperson_name: String,
+    pub mechanic_name: Option<String>,
+    pub net_total: i64,
+    pub paid_total: i64,
+    pub on_account: i64,
+}
+
+/// Filters of the invoice register. `None` = not limited by it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InvoiceRegisterFilter {
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub customer_id: Option<i64>,
+    pub salesperson_user_id: Option<i64>,
+    pub mechanic_id: Option<i64>,
+    /// `POSTED` or `VOID`; `None` = both.
+    pub status: Option<String>,
+    /// Matched against the invoice number and the customer name.
+    pub query: Option<String>,
+}
+
+/// Stock on hand and reorder level of one active stock item (F18-AC-002).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReorderLevelRow {
+    pub item_id: i64,
+    /// Thousandths.
+    pub on_hand: i64,
+    /// Thousandths; `items.reorder_level`.
+    pub reorder_level: i64,
+}
+
+/// The latest backup run that finished (F20).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupStamp {
+    pub finished_at: String,
+    pub verified: bool,
+}
+
+/// A saved report view (F18-FR-005) as stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportPresetRow {
+    pub id: i64,
+    pub user_id: i64,
+    pub report_id: String,
+    pub name: String,
+    pub filters_json: String,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct NewReportPreset<'a> {
+    pub user_id: i64,
+    pub report_id: &'a str,
+    pub name: &'a str,
+    pub filters_json: &'a str,
+    pub at: &'a str,
+}
+
+/// Read-only queries for F18 reports and the dashboard, plus the preset store.
+/// Implemented by `sl-infra-sqlite`; every figure is computed in SQL, not in the adapter.
+pub trait ReportRepo {
+    /// Posted sales of one business date (`user` limits to one salesperson).
+    fn day_sales(&self, date: &str, user: Option<i64>) -> AppResult<DaySalesTotals>;
+    /// Posted sales returns of one business date.
+    fn day_returns(&self, date: &str, user: Option<i64>) -> AppResult<DayReturnsTotals>;
+    /// Posted receipts of one business date.
+    fn day_receipts(&self, date: &str, user: Option<i64>) -> AppResult<DayReceiptsTotals>;
+    fn invoice_register(
+        &self,
+        filter: &InvoiceRegisterFilter,
+    ) -> AppResult<Vec<InvoiceRegisterRow>>;
+    /// Every active stock item with its on-hand quantity and reorder level.
+    fn reorder_levels(&self) -> AppResult<Vec<ReorderLevelRow>>;
+    /// Cheques received and not yet cleared, returned or closed: (due on or before
+    /// `on_or_before`, due before `overdue_before`).
+    fn cheques_due(&self, on_or_before: &str, overdue_before: &str) -> AppResult<(i64, i64)>;
+    /// The latest backup run that finished.
+    fn last_backup(&self) -> AppResult<Option<BackupStamp>>;
+    /// Violations of every integrity check (IC-1 to IC-12).
+    fn integrity_violations(&self) -> AppResult<Vec<String>>;
+    /// Parked sales drafts and GRN drafts (`user` limits to one user).
+    fn draft_counts(&self, user: Option<i64>) -> AppResult<(i64, i64)>;
+
+    fn insert_preset(&self, p: &NewReportPreset<'_>) -> AppResult<i64>;
+    /// Every preset of one user, oldest first.
+    fn presets_of(&self, user_id: i64) -> AppResult<Vec<ReportPresetRow>>;
 }

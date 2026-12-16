@@ -918,7 +918,6 @@
   "report.filter.presetSaved": "View saved.",
   "report.filter.presetRequired": "Enter a name for the view.",
   "report.filter.exported": "Exported {name}",
-  "report.filter.exportStub": "XLSX export is not available yet.",
   "report.generated": "Run {time} by {user}",
   "report.empty": "No rows for these filters.",
   "report.rows": "{count} rows",
@@ -1351,5 +1350,8 @@
   "comments.empty": "No comments yet. Ctrl + right-click anywhere to add one.",
   "comments.resolve": "Resolve",
   "comments.reopen": "Reopen",
-  "comments.delete": "Delete"
+  "comments.delete": "Delete",
+  "report.col.credits": "Credits",
+  "report.col.unitCost": "Unit cost",
+  "report.filter.control": "Receivables control"
 }

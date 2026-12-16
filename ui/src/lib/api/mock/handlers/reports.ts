@@ -441,24 +441,17 @@ export const reportsHandlers: HandlerTable = {
     requirePermission(ctx, 'reports.export');
     const result = runReport(ctx, req.report_id, req.filters);
     if (req.format === 'XLSX') {
-      return structuredClone<ReportExportResult>({
-        report_id: req.report_id,
-        format: 'XLSX',
-        filename: `${req.report_id}.xlsx`,
-        mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        content: null,
-        row_count: result.rows.length,
-        stub: true,
-      });
+      // The XLSX file is built by the desktop backend; the prototype has no spreadsheet writer.
+      fail('NOT_IMPLEMENTED', 'XLSX export is built by the desktop backend, not the prototype.');
     }
     return structuredClone<ReportExportResult>({
       report_id: req.report_id,
       format: 'CSV',
       filename: `${req.report_id}.csv`,
       mime: 'text/csv',
+      encoding: 'TEXT',
       content: toCsv(result),
       row_count: result.rows.length,
-      stub: false,
     });
   },
 

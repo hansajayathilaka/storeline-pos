@@ -1,0 +1,372 @@
+//! F18 reports, saved report views (presets) and the owner dashboard (F18 §3–§7).
+//!
+//! A report result is a column list plus rows of cells, so one viewer shows every
+//! report. Cells are cents (money), thousandths (qty), basis points (pct) or text.
+//! The cost and profit columns are left out, not blanked, for a user without
+//! `items.view_cost` (F18-AC-004). Exports and prints show the same rows and totals
+//! as the screen (F18-AC-003).
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::print::RenderFormat;
+
+/// The reports the backend serves (F18 §4, the implemented subset).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportId {
+    /// F06/F07/F10 per-day summary: cash, credit, returns, cheques, card, receipts.
+    DailySalesSummary,
+    /// Sales invoices in a date range with the paid and on-account split.
+    InvoiceRegister,
+    /// Quantity and FIFO value of every stock item as of a date.
+    StockValuation,
+    /// Open customer balances by days past due, tied to the receivables control.
+    ReceivablesAgeing,
+}
+
+impl ReportId {
+    /// Every report this build serves, in catalogue order.
+    pub const ALL: [Self; 4] = [
+        Self::DailySalesSummary,
+        Self::InvoiceRegister,
+        Self::StockValuation,
+        Self::ReceivablesAgeing,
+    ];
+
+    /// The report with this wire name, if this build serves it.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.as_str() == s)
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DailySalesSummary => "daily_sales_summary",
+            Self::InvoiceRegister => "invoice_register",
+            Self::StockValuation => "stock_valuation",
+            Self::ReceivablesAgeing => "receivables_ageing",
+        }
+    }
+}
+
+/// Invoice status filter of the invoice register.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ReportStatusFilter {
+    All,
+    Posted,
+    Void,
+}
+
+/// The filters of a report run. Every field is optional; a report uses the ones it
+/// names and ignores the rest. Dates are `YYYY-MM-DD`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct ReportFilters {
+    /// First business date (invoice register).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from: Option<String>,
+    /// Last business date (invoice register).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to: Option<String>,
+    /// Balance or stock date (stock valuation, receivables ageing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub as_of: Option<String>,
+    /// The business day (daily sales summary).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub date: Option<String>,
+    /// A cashier whose day is shown (daily sales summary; a user with only
+    /// `reports.sales.own_day` always sees their own day).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub user_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub customer_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub salesperson_user_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub mechanic_id: Option<i64>,
+    /// Invoice number or customer name contains this text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub query: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub status: Option<ReportStatusFilter>,
+    /// Category name, matched exactly (stock valuation).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub category: Option<String>,
+}
+
+/// A report cell or total: an integer (cents, thousandths, bp or a count), text, or
+/// nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+pub enum ReportValue {
+    Int(i64),
+    Text(String),
+    Null,
+}
+
+/// How a column is formatted and aligned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum ReportColumnType {
+    Text,
+    Mono,
+    /// Cents.
+    Money,
+    /// Thousandths.
+    Qty,
+    Int,
+    /// Basis points.
+    Pct,
+    /// `YYYY-MM-DD`.
+    Date,
+    Status,
+    Label,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportColumn {
+    pub key: String,
+    /// i18n key the viewer resolves with `t()`.
+    pub label_key: String,
+    /// Plain English label for CSV, XLSX and print output.
+    pub label: String,
+    #[serde(rename = "type")]
+    pub kind: ReportColumnType,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportDrill {
+    pub screen: String,
+    pub params: BTreeMap<String, ReportValue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportRow {
+    pub key: String,
+    pub cells: BTreeMap<String, ReportValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub drill: Option<ReportDrill>,
+}
+
+/// One line of the report header: the filter label key and its value as text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportFilterSummary {
+    pub label_key: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportOption {
+    pub value: ReportValue,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportResult {
+    pub report_id: ReportId,
+    pub title_key: String,
+    /// Run time, `YYYY-MM-DDTHH:MM:SS` in the shop's time zone.
+    pub generated_at: String,
+    pub filters: Vec<ReportFilterSummary>,
+    /// Filter choices that depend on the report (users, salespeople, categories).
+    pub options: BTreeMap<String, Vec<ReportOption>>,
+    pub columns: Vec<ReportColumn>,
+    pub rows: Vec<ReportRow>,
+    /// Totals by column key. Empty when the report has no totals row.
+    pub totals: BTreeMap<String, ReportValue>,
+    /// False without `reports.export` (F18-FR-004).
+    pub can_export: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct ReportRunRequest {
+    pub report_id: ReportId,
+    pub filters: ReportFilters,
+}
+
+/// A file format for a report export (F18-FR-002).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ReportExportFormat {
+    Csv,
+    Xlsx,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct ReportExportRequest {
+    pub report_id: ReportId,
+    pub filters: ReportFilters,
+    pub format: ReportExportFormat,
+}
+
+/// How `content` is encoded: CSV is UTF-8 text, XLSX is the file's bytes in base64.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ReportContentEncoding {
+    Text,
+    Base64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportExportResult {
+    pub report_id: ReportId,
+    pub format: ReportExportFormat,
+    pub filename: String,
+    pub mime: String,
+    pub encoding: ReportContentEncoding,
+    pub content: String,
+    /// Data rows, not counting the header or totals.
+    pub row_count: i64,
+}
+
+/// A dot-matrix (ESC/P) or thermal (ESC/POS) text layout of a report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ReportPrintKind {
+    DotMatrix,
+    Thermal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct ReportPrintRequest {
+    pub report_id: ReportId,
+    pub filters: ReportFilters,
+    /// Defaults to dot-matrix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kind: Option<ReportPrintKind>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportPrintResponse {
+    pub report_id: ReportId,
+    pub format: RenderFormat,
+    /// The readable text layout (control codes shown as tokens).
+    pub content: String,
+    pub pages: i64,
+    /// Text width in characters.
+    pub width: i64,
+}
+
+/// A saved filter set of one user for one report (F18-FR-005).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportPreset {
+    pub id: i64,
+    pub user_id: i64,
+    pub report_id: ReportId,
+    pub name: String,
+    pub filters: ReportFilters,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ReportPresetsResponse {
+    /// The signed-in user's presets, every report, oldest first.
+    pub presets: Vec<ReportPreset>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct ReportPresetSaveRequest {
+    pub client_request_id: String,
+    pub report_id: ReportId,
+    pub name: String,
+    pub filters: ReportFilters,
+}
+
+/// Tile keys of the owner dashboard (F18-FR-007). Each user sees the tiles their
+/// permissions allow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DashboardTileKey {
+    SalesToday,
+    GrossProfit,
+    ReceiptsToday,
+    ChequesDue,
+    LowStock,
+    NegativeStock,
+    OverdueReceivables,
+    PayablesWeek,
+    ReceivablesTotal,
+    PayablesTotal,
+    ParkedDrafts,
+    GrnDrafts,
+    LastBackup,
+    Integrity,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DashboardTileKind {
+    /// Cents in `value`.
+    Money,
+    /// A count in `value`.
+    Count,
+    /// Text in `text`.
+    Text,
+    /// A timestamp in `text`.
+    Datetime,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DashboardTone {
+    Normal,
+    Warning,
+    Danger,
+    Good,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct DashboardTile {
+    pub key: DashboardTileKey,
+    pub kind: DashboardTileKind,
+    /// Cents for money tiles, a count for count tiles, 0 otherwise.
+    pub value: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text: Option<String>,
+    /// A second figure: the credit part of today's sales, or the overdue count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub secondary: Option<i64>,
+    pub tone: DashboardTone,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct DashboardResponse {
+    /// The business date the figures are for (`YYYY-MM-DD`).
+    pub business_date: String,
+    pub tiles: Vec<DashboardTile>,
+}

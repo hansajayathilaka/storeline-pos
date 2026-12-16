@@ -993,7 +993,6 @@ describe('BridgeTransport: errors and unwired commands', () => {
       'backup_verify',
       'proto_demo_users',
       'proto_session_get',
-      'dashboard_get',
     ]) {
       await expect(bridge.call(cmd, {})).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
     }
