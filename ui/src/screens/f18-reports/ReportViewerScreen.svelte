@@ -177,6 +177,21 @@
     void vm.run();
   }
 
+  /** A whole number: blank clears it; otherwise the value is kept at or above the field's minimum. */
+  function setNumber(field: Extract<FilterField, { kind: 'number' }>, value: string): void {
+    const n = Math.trunc(Number(value));
+    vm.setFilter(
+      field.key,
+      value.trim() === '' || !Number.isFinite(n) ? undefined : Math.max(field.min, n),
+    );
+  }
+
+  /** A yes/no switch: on sets the filter, off clears it. */
+  function setToggle(key: FilterKey, on: boolean): void {
+    vm.setFilter(key, on ? true : undefined);
+    void vm.run();
+  }
+
   /** A fixed choice: the value is kept as chosen (`''` clears it). */
   function setChoice(key: FilterKey, value: string): void {
     vm.setFilter(key, value === '' ? undefined : value);
@@ -288,6 +303,36 @@
                 <option value={choice.value}>{t(choice.labelKey)}</option>
               {/each}
             </select>
+          </label>
+        {:else if field.kind === 'number'}
+          <label>
+            <span class="th">{t(field.labelKey)}</span>
+            <input
+              class="input num"
+              type="number"
+              inputmode="numeric"
+              min={field.min}
+              step="1"
+              aria-label={t(field.labelKey)}
+              placeholder={String(field.fallback)}
+              value={vm.filters[field.key] ?? ''}
+              oninput={(e) => setNumber(field, e.currentTarget.value)}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void vm.run();
+                }
+              }}
+            />
+          </label>
+        {:else if field.kind === 'toggle'}
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={vm.filters[field.key] === true}
+              onchange={(e) => setToggle(field.key, e.currentTarget.checked)}
+            />
+            <span>{t(field.labelKey)}</span>
           </label>
         {:else if field.kind === 'text'}
           <label class="grow">
@@ -488,6 +533,15 @@
   }
   .filters label.grow {
     grid-column: span 2;
+  }
+  .filters label.check {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 2.25rem;
+  }
+  .filters input.num {
+    max-width: 7rem;
   }
   .summary {
     display: flex;

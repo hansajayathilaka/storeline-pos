@@ -7,12 +7,12 @@ use super::{SqlResultExt, SqlTx};
 use rusqlite::{Row, params};
 use sl_app::error::{AppError, AppResult};
 use sl_app::ports::{
-    BackupStamp, DayReceiptsTotals, DayReturnsTotals, DaySalesTotals, GrnLineReportRow,
-    GrnPriceChangeRow, InsuranceBillReportRow, InsuranceReportFilter, InvoiceRegisterFilter,
-    InvoiceRegisterRow, ManualPriceChangeRow, NewReportPreset, PriceOverrideRow,
-    QuotationReportFilter, QuotationReportRow, ReorderLevelRow, ReportPresetRow,
-    ReportPurchaseReturnRow, ReportRepo, ReportSalesReturnRow, SalesMovementFilter,
-    SalesMovementRow,
+    AdjustmentReportRow, BackupStamp, DayReceiptsTotals, DayReturnsTotals, DaySalesTotals,
+    GrnLineReportRow, GrnPriceChangeRow, InsuranceBillReportRow, InsuranceReportFilter,
+    InvoiceRegisterFilter, InvoiceRegisterRow, ManualPriceChangeRow, MechanicSalesRow,
+    NewReportPreset, PaymentReportRow, PriceOverrideRow, QuotationReportFilter, QuotationReportRow,
+    ReceiptReportRow, ReorderLevelRow, ReportPresetRow, ReportPurchaseReturnRow, ReportRepo,
+    ReportSalesReturnRow, SalesMovementFilter, SalesMovementRow,
 };
 
 fn register_row(r: &Row<'_>) -> rusqlite::Result<InvoiceRegisterRow> {
@@ -722,5 +722,214 @@ impl ReportRepo for SqlTx<'_> {
             .collect::<rusqlite::Result<Vec<_>>>()
             .app()?;
         Ok(rows)
+    }
+
+    // ── F18 batch B: stock, customer, supplier and mechanic reports ──
+
+    fn last_sale_dates(&self, as_of: &str) -> AppResult<Vec<(i64, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT item_id, MAX(business_date) FROM stock_movements
+                 WHERE type = 'SALE' AND business_date <= ?1
+                 GROUP BY item_id",
+            )
+            .app()?;
+        stmt.query_map(params![as_of], |r| Ok((r.get(0)?, r.get(1)?)))
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()
+    }
+
+    fn adjustment_lines(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        reason: Option<&str>,
+    ) -> AppResult<Vec<AdjustmentReportRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT a.id, a.number, a.business_date, a.reason, it.id, it.code,
+                    it.description, m.qty, m.total_cost + m.settlement_cost, l.note
+                 FROM stock_adjustment_lines l
+                 JOIN stock_adjustments a ON a.id = l.adjustment_id
+                 JOIN items it ON it.id = l.item_id
+                 JOIN stock_movements m ON m.id = l.stock_movement_id
+                 WHERE a.status = 'POSTED'
+                   AND (?1 IS NULL OR a.business_date >= ?1)
+                   AND (?2 IS NULL OR a.business_date <= ?2)
+                   AND (?3 IS NULL OR a.reason = ?3)
+                 ORDER BY a.business_date, a.id, l.line_no",
+            )
+            .app()?;
+        stmt.query_map(params![from, to, reason], |r| {
+            Ok(AdjustmentReportRow {
+                adjustment_id: r.get(0)?,
+                number: r.get(1)?,
+                business_date: r.get(2)?,
+                reason: r.get(3)?,
+                item_id: r.get(4)?,
+                item_code: r.get(5)?,
+                item_description: r.get(6)?,
+                qty: r.get(7)?,
+                value: r.get(8)?,
+                note: r.get(9)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
+    }
+
+    fn latest_posted_count(&self) -> AppResult<Option<i64>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id FROM stock_counts WHERE status = 'POSTED'
+                 ORDER BY business_date DESC, id DESC LIMIT 1",
+            )
+            .app()?;
+        stmt.query_map([], |r| r.get(0))
+            .app()?
+            .next()
+            .transpose()
+            .app()
+    }
+
+    fn posted_counts(&self) -> AppResult<Vec<(i64, Option<String>, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, number, business_date FROM stock_counts WHERE status = 'POSTED'
+                 ORDER BY business_date DESC, id DESC",
+            )
+            .app()?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()
+    }
+
+    fn receipts_between(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        customer_id: Option<i64>,
+    ) -> AppResult<Vec<ReceiptReportRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT r.id, r.number, r.status, r.business_date, r.customer_id, c.name,
+                    r.tender_total, r.allocated_total, r.advance_amount, r.settlement_discount
+                 FROM receipts r
+                 JOIN customers c ON c.id = r.customer_id
+                 WHERE (?1 IS NULL OR r.business_date >= ?1)
+                   AND (?2 IS NULL OR r.business_date <= ?2)
+                   AND (?3 IS NULL OR r.customer_id = ?3)
+                 ORDER BY r.business_date DESC, r.id DESC",
+            )
+            .app()?;
+        stmt.query_map(params![from, to, customer_id], |r| {
+            Ok(ReceiptReportRow {
+                id: r.get(0)?,
+                number: r.get(1)?,
+                status: r.get(2)?,
+                business_date: r.get(3)?,
+                customer_id: r.get(4)?,
+                customer_name: r.get(5)?,
+                tender_total: r.get(6)?,
+                allocated_total: r.get(7)?,
+                advance_amount: r.get(8)?,
+                settlement_discount: r.get(9)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
+    }
+
+    fn payments_between(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        supplier_id: Option<i64>,
+    ) -> AppResult<Vec<PaymentReportRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT p.id, p.number, p.status, p.business_date, p.supplier_id, s.name,
+                    p.method, p.amount, p.allocated_total, p.advance_amount
+                 FROM supplier_payments p
+                 JOIN suppliers s ON s.id = p.supplier_id
+                 WHERE (?1 IS NULL OR p.business_date >= ?1)
+                   AND (?2 IS NULL OR p.business_date <= ?2)
+                   AND (?3 IS NULL OR p.supplier_id = ?3)
+                 ORDER BY p.business_date DESC, p.id DESC",
+            )
+            .app()?;
+        stmt.query_map(params![from, to, supplier_id], |r| {
+            Ok(PaymentReportRow {
+                id: r.get(0)?,
+                number: r.get(1)?,
+                status: r.get(2)?,
+                business_date: r.get(3)?,
+                supplier_id: r.get(4)?,
+                supplier_name: r.get(5)?,
+                method: r.get(6)?,
+                amount: r.get(7)?,
+                allocated_total: r.get(8)?,
+                advance_amount: r.get(9)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
+    }
+
+    fn sales_by_mechanic(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<MechanicSalesRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "WITH m AS (
+                    SELECT i.mechanic_id AS mech, i.id AS inv,
+                        l.amount AS amount, COALESCE(l.cost_amount, 0) AS cost
+                    FROM sales_invoice_lines l
+                    JOIN sales_invoices i ON i.id = l.invoice_id
+                    WHERE i.status = 'POSTED'
+                      AND (?1 IS NULL OR i.business_date >= ?1)
+                      AND (?2 IS NULL OR i.business_date <= ?2)
+                    UNION ALL
+                    SELECT oi.mechanic_id, oi.id, -rl.amount, -rl.cost_amount
+                    FROM sales_return_lines rl
+                    JOIN sales_returns r ON r.id = rl.return_id
+                    JOIN sales_invoices oi ON oi.id = r.original_invoice_id
+                    WHERE r.status = 'POSTED'
+                      AND (?1 IS NULL OR r.business_date >= ?1)
+                      AND (?2 IS NULL OR r.business_date <= ?2)
+                )
+                SELECT m.mech, mk.name, COUNT(DISTINCT m.inv), SUM(m.amount), SUM(m.cost)
+                FROM m
+                LEFT JOIN mechanics mk ON mk.id = m.mech
+                GROUP BY m.mech
+                ORDER BY mk.name, m.mech",
+            )
+            .app()?;
+        stmt.query_map(params![from, to], |r| {
+            Ok(MechanicSalesRow {
+                mechanic_id: r.get(0)?,
+                mechanic_name: r.get(1)?,
+                invoices: r.get(2)?,
+                amount: r.get(3)?,
+                cost: r.get(4)?,
+            })
+        })
+        .app()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .app()
     }
 }

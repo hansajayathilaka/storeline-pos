@@ -52,7 +52,7 @@ fn field(name: &str, code: &str, message: &str) -> FieldError {
     }
 }
 
-fn stored_date(name: &str, value: &str) -> AppResult<DateYmd> {
+pub(crate) fn stored_date(name: &str, value: &str) -> AppResult<DateYmd> {
     DateYmd::parse(value).map_err(|_| AppError::invalid(name, "INVALID_DATE", "Use YYYY-MM-DD"))
 }
 
@@ -78,7 +78,7 @@ fn parse_tender(s: &str) -> AppResult<ReceiptTenderKind> {
 }
 
 /// `ageing.buckets` (F02): ascending day limits, default 30, 60, 90, 120.
-fn ageing_limits(tx: &dyn Tx) -> AppResult<Vec<i64>> {
+pub(crate) fn ageing_limits(tx: &dyn Tx) -> AppResult<Vec<i64>> {
     let overrides = tx.settings().overrides()?;
     let v = crate::settings::current_values(&overrides);
     let limits: Vec<i64> = v
@@ -425,7 +425,7 @@ pub(crate) fn receipt_row(tx: &dyn Tx, id: i64) -> AppResult<ReceiptRow> {
 
 /// Open amount of an entry as at `as_of`: current when `as_of` is today or later,
 /// otherwise the allocations dated on or before `as_of` are applied to it.
-fn open_at(tx: &dyn Tx, e: &ArOpenRow, as_of: &str, today: &str) -> AppResult<i64> {
+pub(crate) fn open_at(tx: &dyn Tx, e: &ArOpenRow, as_of: &str, today: &str) -> AppResult<i64> {
     if as_of >= today {
         return Ok(e.open_amount);
     }
@@ -1035,7 +1035,7 @@ impl App {
     }
 }
 
-fn item_of(e: &ArEntryRow, open: i64, as_of: &str) -> AppResult<ArItem> {
+pub(crate) fn item_of(e: &ArEntryRow, open: i64, as_of: &str) -> AppResult<ArItem> {
     let status = match receivables::status_of(e.amount, open) {
         OpenStatus::Open => ArItemStatus::Open,
         OpenStatus::PartlyPaid => ArItemStatus::PartlyPaid,
@@ -1064,7 +1064,7 @@ fn item_of(e: &ArEntryRow, open: i64, as_of: &str) -> AppResult<ArItem> {
 
 /// Opening balance before `from`, and the lines from `from` to `to` with the running
 /// balance. Lines are ordered by date and then by ledger id.
-fn ledger_lines(
+pub(crate) fn ledger_lines(
     tx: &dyn Tx,
     customer_id: i64,
     from: &str,

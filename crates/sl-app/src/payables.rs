@@ -53,7 +53,7 @@ fn invalid(field: &str, code: &str, message: impl Into<String>) -> AppError {
     AppError::invalid(field, code, message)
 }
 
-fn stored_date(value: &str) -> AppResult<DateYmd> {
+pub(crate) fn stored_date(value: &str) -> AppResult<DateYmd> {
     parse_date("date", value)
 }
 
@@ -79,7 +79,7 @@ fn warning(code: &str, key: &str, message: String, details: serde_json::Value) -
     }
 }
 
-fn supplier_name(tx: &dyn Tx, supplier_id: i64) -> AppResult<String> {
+pub(crate) fn supplier_name(tx: &dyn Tx, supplier_id: i64) -> AppResult<String> {
     tx.suppliers()
         .get(supplier_id)?
         .map(|s| s.name)
@@ -104,11 +104,11 @@ pub(crate) fn due_for(tx: &dyn Tx, supplier_id: i64, business_date: &str) -> App
 }
 
 /// Open amount of an item: amount − net settled (see `ports::ApEntryRow::allocated`).
-fn open_of(item: &crate::ports::ApEntryRow) -> i64 {
+pub(crate) fn open_of(item: &crate::ports::ApEntryRow) -> i64 {
     item.amount - item.allocated
 }
 
-fn item_status(amount: i64, open: i64) -> &'static str {
+pub(crate) fn item_status(amount: i64, open: i64) -> &'static str {
     if open == amount {
         "OPEN"
     } else if open == 0 {

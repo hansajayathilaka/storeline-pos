@@ -11,8 +11,9 @@ use std::collections::BTreeMap;
 
 use sl_contract::common::Empty;
 use sl_contract::permissions::{
-    CHEQUES_MANAGE, ITEMS_VIEW_COST, PAYABLES_PAYMENT, REPORTS_EXPORT, REPORTS_PROFIT,
-    REPORTS_SALES, REPORTS_SALES_OWN_DAY, SETTINGS_VIEW, STOCK_VIEW,
+    CHEQUES_MANAGE, ITEMS_VIEW_COST, PAYABLES_ADJUST, PAYABLES_PAYMENT, RECEIVABLES_ADJUST,
+    RECEIVABLES_RECEIPT, REPORTS_EXPORT, REPORTS_PROFIT, REPORTS_SALES, REPORTS_SALES_OWN_DAY,
+    SETTINGS_VIEW, STOCK_VIEW,
 };
 use sl_contract::print::RenderFormat as ContractFormat;
 use sl_contract::receivables::AgeingBasis;
@@ -29,16 +30,20 @@ use sl_domain::date::DateYmd;
 use sl_domain::reports as rules;
 use sl_domain::stock;
 
+mod customers;
+mod mechanics;
 mod purchasing;
 mod sales;
+mod stock_catalogue;
+mod suppliers;
 
 use crate::app::{App, idempotent};
 use crate::ctx::{Actor, Ctx};
 use crate::error::{AppError, AppResult};
 use crate::ledger::parse_date;
 use crate::ports::{
-    DayReceiptsTotals, DayReturnsTotals, DaySalesTotals, InvoiceRegisterFilter, NewReportPreset,
-    Tx, ValuationFilter,
+    DayReceiptsTotals, DayReturnsTotals, DaySalesTotals, InvoiceRegisterFilter, ItemSearchQuery,
+    NewReportPreset, Tx, ValuationFilter,
 };
 use crate::print::company_header;
 use crate::purchasing::{money_text, qty_text};
@@ -316,6 +321,83 @@ impl Frame<'_> {
     }
 }
 
+/// The choice list of a statement report: every customer (`label` is code and name).
+pub(super) fn customer_options(tx: &dyn Tx) -> AppResult<Vec<ReportOption>> {
+    Ok(tx
+        .customers()
+        .search("", None, false, 1_000_000)?
+        .into_iter()
+        .map(|c| ReportOption {
+            value: ReportValue::Int(c.id),
+            label: format!("{} · {}", c.code, c.name),
+        })
+        .collect())
+}
+
+/// The choice list of a mechanic statement: every active mechanic.
+pub(super) fn mechanic_options(tx: &dyn Tx) -> AppResult<Vec<ReportOption>> {
+    Ok(tx
+        .mechanics()
+        .search("", false, 1_000_000)?
+        .into_iter()
+        .map(|m| ReportOption {
+            value: ReportValue::Int(m.id),
+            label: format!("{} · {}", m.code, m.name),
+        })
+        .collect())
+}
+
+/// The choice list of the item stock ledger: every active item.
+pub(super) fn item_options(tx: &dyn Tx) -> AppResult<Vec<ReportOption>> {
+    Ok(tx
+        .items()
+        .search(&ItemSearchQuery {
+            query: None,
+            category_id: None,
+            make_id: None,
+            vehicle_model_id: None,
+            vehicle_brand_id: None,
+            in_stock_only: false,
+            include_inactive: false,
+            limit: 1_000_000,
+        })?
+        .into_iter()
+        .map(|i| ReportOption {
+            value: ReportValue::Int(i.id),
+            label: format!("{} · {}", i.code, i.description),
+        })
+        .collect())
+}
+
+/// A report that needs a choice before it can run (a customer, supplier, mechanic or
+/// item): no rows, and the choices in `choice.1` for the filter panel under `choice.0`.
+#[allow(clippy::too_many_arguments)]
+fn needs_choice(
+    actor: &Actor,
+    stamp: &Stamp,
+    today: DateYmd,
+    report: ReportId,
+    title: (&'static str, &'static str),
+    choice: (&'static str, Vec<ReportOption>),
+    cols: Vec<Col>,
+    filters: Vec<FilterLine>,
+) -> Built {
+    Frame {
+        report,
+        title_key: title.0,
+        title: title.1,
+        stamp,
+        can_export: actor.allows(REPORTS_EXPORT),
+        file_date: today.format(),
+        filters,
+        options: BTreeMap::from([(choice.0.to_string(), choice.1)]),
+        cols,
+        lines: Vec::new(),
+        totals: BTreeMap::new(),
+    }
+    .finish()
+}
+
 /// The owner dashboard tile for a count, with its tone.
 fn count_tile(
     key: DashboardTileKey,
@@ -590,6 +672,49 @@ impl App {
             | ReportId::Quotations
             | ReportId::InsuranceBills
             | ReportId::PriceOverrideLog => actor.allows(REPORTS_SALES),
+            // Stock reports read the item master and the stock ledger (F05).
+            ReportId::PriceList
+            | ReportId::StockBalance
+            | ReportId::Reorder
+            | ReportId::SalesVelocity
+            | ReportId::ItemStockLedger
+            | ReportId::NegativeStock
+            | ReportId::SlowMovingStock
+            | ReportId::StockCountVariance
+            | ReportId::StockAdjustmentsRegister => {
+                actor.allows(STOCK_VIEW) || actor.allows(REPORTS_PROFIT)
+            }
+            // Customer balances and statements are the receivables ledger (F10).
+            ReportId::CustomerList
+            | ReportId::CustomerBalances
+            | ReportId::OpenInvoices
+            | ReportId::CustomerStatement
+            | ReportId::ReceiptsRegister
+            | ReportId::OverdueFollowUp => {
+                actor.allows(RECEIVABLES_RECEIPT) || actor.allows(RECEIVABLES_ADJUST)
+            }
+            // Cheque registers are the cheque book (F11): cheques held or issued.
+            ReportId::PostdatedChequesRegister
+            | ReportId::DepositedReturnedCheques
+            | ReportId::IssuedCheques => {
+                actor.allows(CHEQUES_MANAGE)
+                    || actor.allows(RECEIVABLES_RECEIPT)
+                    || actor.allows(PAYABLES_PAYMENT)
+            }
+            // Supplier balances and statements are the payables ledger (F12).
+            ReportId::SupplierBalances
+            | ReportId::SupplierOverdue
+            | ReportId::SupplierOutstandingInvoices
+            | ReportId::SupplierAgeing
+            | ReportId::SupplierStatement
+            | ReportId::PaymentsRegister
+            | ReportId::PaymentProposal => {
+                actor.allows(PAYABLES_PAYMENT) || actor.allows(PAYABLES_ADJUST)
+            }
+            // Commission and mechanic sales are the sales reports (F15).
+            ReportId::CommissionStatement
+            | ReportId::CommissionSummary
+            | ReportId::SalesByMechanic => actor.allows(REPORTS_SALES),
         };
         if allowed {
             Ok(actor)
@@ -616,7 +741,7 @@ impl App {
                 run: run_text(&iso),
                 iso: iso.clone(),
             };
-            match report {
+            let mut built = match report {
                 ReportId::DailySalesSummary => daily_sales(tx, actor, f, today, &stamp),
                 ReportId::InvoiceRegister => invoice_register(tx, actor, f, today, &stamp),
                 ReportId::StockValuation => stock_valuation(tx, actor, f, today, &stamp),
@@ -637,9 +762,107 @@ impl App {
                 | ReportId::PurchasesByCategory
                 | ReportId::PurchaseReturns
                 | ReportId::PriceChange => purchasing::build(tx, actor, report, f, today, &stamp),
-            }
+                ReportId::PriceList
+                | ReportId::StockBalance
+                | ReportId::Reorder
+                | ReportId::SalesVelocity
+                | ReportId::ItemStockLedger
+                | ReportId::NegativeStock
+                | ReportId::SlowMovingStock
+                | ReportId::StockCountVariance
+                | ReportId::StockAdjustmentsRegister => {
+                    stock_catalogue::build(tx, actor, report, f, today, &stamp)
+                }
+                ReportId::CustomerList
+                | ReportId::CustomerBalances
+                | ReportId::OpenInvoices
+                | ReportId::CustomerStatement
+                | ReportId::ReceiptsRegister
+                | ReportId::OverdueFollowUp
+                | ReportId::PostdatedChequesRegister
+                | ReportId::DepositedReturnedCheques => {
+                    customers::build(tx, actor, report, f, today, &stamp)
+                }
+                ReportId::SupplierBalances
+                | ReportId::SupplierOverdue
+                | ReportId::SupplierOutstandingInvoices
+                | ReportId::SupplierAgeing
+                | ReportId::SupplierStatement
+                | ReportId::PaymentsRegister
+                | ReportId::PaymentProposal
+                | ReportId::IssuedCheques => suppliers::build(tx, actor, report, f, today, &stamp),
+                ReportId::CommissionStatement
+                | ReportId::CommissionSummary
+                | ReportId::SalesByMechanic => {
+                    mechanics::build(tx, actor, report, f, today, &stamp)
+                }
+            }?;
+            choice_lists(tx, report, &mut built.result.options)?;
+            Ok(built)
         })
     }
+}
+
+/// The choice lists a report's filter panel picks from (customer, supplier, mechanic,
+/// item and posted count). They are returned on every run, so a select keeps its
+/// options after a choice is made.
+fn choice_lists(
+    tx: &dyn Tx,
+    report: ReportId,
+    options: &mut BTreeMap<String, Vec<ReportOption>>,
+) -> AppResult<()> {
+    let customers = matches!(
+        report,
+        ReportId::CustomerBalances
+            | ReportId::OpenInvoices
+            | ReportId::CustomerStatement
+            | ReportId::ReceiptsRegister
+            | ReportId::PostdatedChequesRegister
+            | ReportId::DepositedReturnedCheques
+    );
+    if customers {
+        options.insert("customers".to_string(), customer_options(tx)?);
+    }
+    let suppliers = matches!(
+        report,
+        ReportId::SupplierBalances
+            | ReportId::SupplierOverdue
+            | ReportId::SupplierOutstandingInvoices
+            | ReportId::SupplierAgeing
+            | ReportId::SupplierStatement
+            | ReportId::PaymentsRegister
+            | ReportId::PaymentProposal
+            | ReportId::IssuedCheques
+            | ReportId::Reorder
+            | ReportId::SalesVelocity
+    );
+    if suppliers {
+        options.insert("suppliers".to_string(), options_of(&supplier_options(tx)?));
+    }
+    if report == ReportId::CommissionStatement {
+        options.insert("mechanics".to_string(), mechanic_options(tx)?);
+    }
+    if report == ReportId::ItemStockLedger {
+        options.insert("items".to_string(), item_options(tx)?);
+    }
+    if report == ReportId::StockCountVariance {
+        options.insert(
+            "counts".to_string(),
+            tx.reports()
+                .posted_counts()?
+                .into_iter()
+                .map(|(id, number, date)| ReportOption {
+                    value: ReportValue::Int(id),
+                    label: format!(
+                        "{} · {}",
+                        number.unwrap_or_else(|| format!("#{id}")),
+                        dmy(&date)
+                    ),
+                })
+                .collect(),
+        );
+    }
+    Ok(())
 }
 
 /// The table rows of a print: formatted cells, money totals in cents, and the other

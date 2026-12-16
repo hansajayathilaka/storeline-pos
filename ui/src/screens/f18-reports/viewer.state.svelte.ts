@@ -19,22 +19,15 @@ import { t } from '../../lib/i18n';
  */
 export function defaultFilters(reportId: ReportId, businessDate: string): ReportFilters {
   const out: ReportFilters = {};
-  if (filterFields(reportId).some((f) => f.kind === 'period')) {
-    out.from = addDays(businessDate, -30);
-    out.to = businessDate;
+  for (const field of filterFields(reportId)) {
+    if (field.kind === 'period') {
+      out.from = addDays(businessDate, -30);
+      out.to = businessDate;
+    } else if (field.kind === 'date') {
+      out[field.key] = businessDate;
+    }
   }
-  switch (reportId) {
-    case 'daily_sales_summary':
-      out.date = businessDate;
-      break;
-    case 'invoice_register':
-      out.status = 'ALL';
-      break;
-    case 'stock_valuation':
-    case 'receivables_ageing':
-      out.as_of = businessDate;
-      break;
-  }
+  if (reportId === 'invoice_register') out.status = 'ALL';
   return out;
 }
 
@@ -89,7 +82,7 @@ export class ReportViewerState {
   }
 
   /** Sets one filter field; `undefined` clears it (the report's "all" value). */
-  setFilter(key: FilterKey, value: string | number | undefined): void {
+  setFilter(key: FilterKey, value: string | number | boolean | undefined): void {
     (this.filters as Record<string, unknown>)[key] = value;
   }
 

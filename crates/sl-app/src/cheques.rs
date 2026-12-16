@@ -63,7 +63,7 @@ pub(crate) fn return_reason_text(r: ChequeReturnReason) -> &'static str {
     }
 }
 
-fn status_of(rec: &ChequeRecord) -> AppResult<ChequeStatus> {
+pub(crate) fn status_of(rec: &ChequeRecord) -> AppResult<ChequeStatus> {
     ChequeStatus::parse(&rec.status)
         .ok_or_else(|| AppError::internal(format!("unknown cheque status {}", rec.status)))
 }

@@ -75,7 +75,7 @@ Audit log (F21) · backup history (F20) · import report (F22) · integrity chec
 ## 6. Backend commands
 Built in this slice (sl-contract `reports.rs`, sl-app `reports.rs`):
 
-- `report_run(report_id, filters)` returns the report as columns, rows (each with an optional drill-down), totals and filter options. The 20 reports served are `daily_sales_summary`, `invoice_register`, `stock_valuation`, `receivables_ageing` (slice 5) and, in batch A, `sales_by_item`, `sales_by_category`, `sales_by_make`, `sales_by_customer`, `sales_by_salesperson`, `gross_profit_by_invoice`, `sales_returns`, `quotations`, `insurance_bills`, `price_override_log`, `grn_register`, `purchases_by_supplier`, `purchases_by_item`, `purchases_by_category`, `purchase_returns` and `price_change`. Batch A rules: sales figures are invoice lines less posted sales-return lines; FIFO cost comes from the stock layers; cost, profit and GP % columns and the purchase value columns are shown only with `items.view_cost`, and the gross profit report needs `reports.profit`; purchasing reports need `stock.view`. Paging is not built: each run returns every row.
+- `report_run(report_id, filters)` returns the report as columns, rows (each with an optional drill-down), totals and filter options. The 48 reports served are `daily_sales_summary`, `invoice_register`, `stock_valuation`, `receivables_ageing` (slice 5); batch A, the sales and purchasing reports `sales_by_item`, `sales_by_category`, `sales_by_make`, `sales_by_customer`, `sales_by_salesperson`, `gross_profit_by_invoice`, `sales_returns`, `quotations`, `insurance_bills`, `price_override_log`, `grn_register`, `purchases_by_supplier`, `purchases_by_item`, `purchases_by_category`, `purchase_returns` and `price_change`; and batch B, the stock reports `price_list`, `stock_balance`, `reorder`, `sales_velocity`, `item_stock_ledger`, `negative_stock`, `slow_moving_stock`, `stock_count_variance`, `stock_adjustments_register`; the customer reports `customer_list`, `customer_balances`, `open_invoices`, `customer_statement`, `receipts_register`, `overdue_follow_up`, `postdated_cheques_register`, `deposited_returned_cheques`; the supplier reports `supplier_balances`, `supplier_overdue`, `supplier_outstanding_invoices`, `supplier_ageing`, `supplier_statement`, `payments_register`, `payment_proposal`, `issued_cheques`; and the mechanic reports `commission_statement`, `commission_summary`, `sales_by_mechanic`. Batch A rules: sales figures are invoice lines less posted sales-return lines; FIFO cost comes from the stock layers; cost, profit and GP % columns and the purchase value columns are shown only with `items.view_cost`, and the gross profit report needs `reports.profit`; purchasing reports need `stock.view`. Batch B rules: stock reports need `stock.view` or `reports.profit`, and their cost and value columns need `items.view_cost`; customer ledger reports need `receivables.receipt` or `receivables.adjust`; cheque registers need `cheques.manage`, `receivables.receipt` or `payables.payment`; supplier ledger reports need `payables.payment` or `payables.adjust`; mechanic reports need `reports.sales`. A statement or item ledger run without its subject returns no rows and the choice list for the filter panel. Paging is not built: each run returns every row.
 - `report_export(report_id, filters, format)` returns the file: CSV as text, XLSX as base64 bytes. Totals in the file equal the screen totals.
 - `report_print(report_id, filters, kind)` returns the text layout (dot-matrix 136 columns, thermal 48) through the F19 renderer, with the report header. It is a preview: no print log row is written and nothing is sent to a printer.
 - `report_presets_list()` and `report_presets_save(client_request_id, report_id, name, filters)`: a user's presets; a duplicate name for the same report is refused.
@@ -84,8 +84,8 @@ Built in this slice (sl-contract `reports.rs`, sl-app `reports.rs`):
 Report queries live in `sl-infra-sqlite` behind the `ReportRepo` port (`Tx::reports()`); formatting lives in `sl-app` (report tables) and `sl-infra-print` (text layouts, CSV and XLSX encoders).
 
 ## 7. Acceptance criteria
-- F18-AC-001 Sales velocity: 12 sold in range, factor 2, on hand 5 → forecast 24, suggested order 19.
-- F18-AC-002 Reorder: an item with on hand 3 and reorder level 5 is listed; with on hand 6 it is not.
+- F18-AC-001 Sales velocity: 12 sold in range, factor 2, on hand 5 → forecast 24, suggested order 19 (test `f18_ac_001_sales_velocity_forecast_and_suggested_order`).
+- F18-AC-002 Reorder: an item with on hand 3 and reorder level 5 is listed; with on hand 6 it is not (test `f18_ac_002_reorder_lists_items_at_or_below_the_level`).
 - F18-AC-003 Every report exports to XLSX with the same totals as on screen.
 - F18-AC-004 A cashier without `items.view_cost` sees no cost or profit columns.
 - F18-AC-005 Batch A sales and purchasing reports: the group rows tie to the item total, the returns are netted, and the CSV export carries the screen totals (tests `f18_ac_003_csv_export_carries_the_screen_totals`, `f18_fr_001_sales_groups_tie_to_the_item_total`).
@@ -102,3 +102,21 @@ Built beyond the list above: the purchase returns register (the catalogue lists 
 Drill-down is limited to screens that take an id: sales by item opens the item card; gross profit by invoice and the price override log open the invoice.
 
 Still to build in F18: the stock, customer, supplier, mechanic, accounts and system reports in §4 (see the list there).
+
+## 11. Status (batch B)
+Batch B is built end to end: the stock, customer, supplier, cheque and mechanic reports listed in §4 are served by `report_run`, export and print use the same rows and totals, and the catalogue marks them available. The filter panels are in `ui/src/lib/reports/filters.ts`; the viewer draws the fields in order.
+
+Decisions taken in batch B:
+- Reorder lists only items with a reorder level above zero. Suggested order = max(0, reorder level + reorder qty − on hand).
+- Sales velocity suggested order = max(0, forecast − on hand), with the forecast = qty sold × cover factor (cover factor default 1, at least 1). Non-stock items are skipped.
+- Stock balance adds a category subtotal row per category (keyed `sub:<category>`); totals are the item rows only, so a spreadsheet SUM does not double count.
+- Slow-moving stock includes items never sold; the default is 90 days.
+- Stock count variance reads the latest posted count unless `count_id` is given; with no posted count it returns no rows.
+- Receipts and payments registers total POSTED documents only.
+- Permissions map to the existing module permissions (`stock.view`, `reports.profit`, `receivables.*`, `payables.*`, `cheques.manage`, `reports.sales`) rather than the `reports.stock`, `reports.ar` and `reports.ap` names in the earlier draft of this list.
+- The item picker is one select of all items; a LookupField picker for large catalogues is a follow-up.
+
+Tests: `crates/sl-app/tests/reports_stock_finance.rs` covers F18-AC-001 and F18-AC-002, the stock balance tie to valuation, cost gating, the item ledger, slow-moving and count variance, customer balances against the receivables control (IC-3), open invoices, the customer statement choice list, overdue follow-up, supplier balances against the payables control (IC-4), supplier ageing buckets, payment proposal, commission summary against sales by mechanic, and the permission refusals.
+
+Not built yet: the accounts reports (trial balance, profit & loss, balance sheet, account ledger, day book, cash book, bank book, bank reconciliation, monthly comparison, tax reports) and the system reports (audit log, backup history, import report, integrity check report). The catalogue keeps them unavailable.
+

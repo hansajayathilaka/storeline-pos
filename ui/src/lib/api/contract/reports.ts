@@ -7,7 +7,14 @@ import type { ReportId } from '../generated/ReportId';
 
 /** F18 §4 catalogue groups. */
 export type ReportGroup =
-  'sales' | 'stock' | 'purchasing' | 'customers' | 'suppliers' | 'accounts' | 'system';
+  | 'sales'
+  | 'stock'
+  | 'purchasing'
+  | 'customers'
+  | 'suppliers'
+  | 'mechanics'
+  | 'accounts'
+  | 'system';
 
 export type ReportColumnType =
   'text' | 'mono' | 'money' | 'qty' | 'int' | 'pct' | 'date' | 'status' | 'label';
@@ -78,6 +85,20 @@ export interface ReportFilters {
   /** Quotation or insurance bill status (`DRAFT`, `ISSUED`, `CONVERTED`, `CANCELLED`). */
   doc_status?: string;
   insurer?: string;
+  /** Bin location contains this text (price list, stock balance, reorder). */
+  bin_location?: string;
+  /** Future periods the sales velocity forecast covers (default 1). */
+  cover_factor?: number;
+  /** Sales velocity and reorder: only items that need an order. */
+  to_order_only?: boolean;
+  /** Slow-moving stock: days without a sale (default 90). */
+  days?: number;
+  /** The stock count a variance report shows (default: the latest posted count). */
+  count_id?: number;
+  /** One item (item stock ledger). */
+  item_id?: number;
+  /** Cheque state: due state for post-dated cheques, or the cheque status for registers. */
+  cheque_state?: string;
 }
 
 export interface ReportRunRequest {

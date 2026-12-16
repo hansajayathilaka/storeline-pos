@@ -48,4 +48,4 @@ Build order for v1. Each milestone ends with working, tested software. A feature
 | Q2 | Exchange return: the return value is applied only to a new invoice on account. Should a cash invoice also take the exchange value as a tender (cash, cheque, or card reference), or keep it on account? | 2026-12-16 |
 | Q3 | Customer notes CN-/DN-: schedule in the next slice, or defer to the F10 screens slice? | 2026-12-16 |
 
-**Note (F18 batch A):** the sales and purchasing catalogue reports are built and tested (see [F18](../03-features/F18-reports/README.md) §10). Remaining F18 catalogue work: stock, customer, supplier, mechanic, accounts and system reports.
+**Note (F18 batch A):** the sales and purchasing catalogue reports are built and tested (see [F18](../03-features/F18-reports/README.md) §10). **Note (F18 batch B):** the stock, customer, supplier, cheque and mechanic catalogue reports are built and tested (see [F18](../03-features/F18-reports/README.md) §11). Remaining F18 catalogue work: the accounts and system reports.

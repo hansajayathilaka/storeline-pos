@@ -35,9 +35,19 @@ export const REPORT_GROUPS: ReportGroup[] = [
   'purchasing',
   'customers',
   'suppliers',
+  'mechanics',
   'accounts',
   'system',
 ];
+
+/** Stock reports read the item master and the stock ledger (F05): stock.view or reports.profit. */
+const STOCK = ['stock.view', 'reports.profit'];
+/** Customer ledger reports (F10). */
+const CUSTOMERS = ['receivables.receipt', 'receivables.adjust'];
+/** Cheque registers (F11): the cheque book, or the receipt / payment rights that hold cheques. */
+const CHEQUES = ['cheques.manage', 'receivables.receipt', 'payables.payment'];
+/** Supplier ledger reports (F12). */
+const SUPPLIERS = ['payables.payment', 'payables.adjust'];
 
 export const REPORTS: ReportDef[] = [
   // Sales (permissions as the backend checks them, F18-FR-004)
@@ -54,30 +64,47 @@ export const REPORTS: ReportDef[] = [
   def('insurance_bills', 'sales', ['reports.sales'], true),
   def('price_override_log', 'sales', ['reports.sales'], true),
   // Stock
-  def('price_list', 'stock', ['reports.sales']),
-  def('stock_balance', 'stock', ['reports.profit']),
-  def('stock_valuation', 'stock', ['stock.view', 'reports.profit'], true),
-  def('reorder', 'stock', ['reports.profit']),
-  def('negative_stock', 'stock', ['reports.profit']),
-  def('item_stock_ledger', 'stock', ['reports.profit']),
-  // Purchasing (stock.view, F18 §4)
+  def('price_list', 'stock', STOCK, true),
+  def('stock_balance', 'stock', STOCK, true),
+  def('stock_valuation', 'stock', STOCK, true),
+  def('reorder', 'stock', STOCK, true),
+  def('sales_velocity', 'stock', STOCK, true),
+  def('item_stock_ledger', 'stock', STOCK, true),
+  def('negative_stock', 'stock', STOCK, true),
+  def('slow_moving_stock', 'stock', STOCK, true),
+  def('stock_count_variance', 'stock', STOCK, true),
+  def('stock_adjustments_register', 'stock', STOCK, true),
+  // Purchasing (stock.view, F13)
   def('grn_register', 'purchasing', ['stock.view'], true),
   def('purchases_by_supplier', 'purchasing', ['stock.view'], true),
   def('purchases_by_item', 'purchasing', ['stock.view'], true),
   def('purchases_by_category', 'purchasing', ['stock.view'], true),
   def('purchase_returns', 'purchasing', ['stock.view'], true),
   def('price_change', 'purchasing', ['stock.view'], true),
-  // Customers
-  def('customer_balances', 'customers', ['reports.sales']),
-  def('open_invoices', 'customers', ['reports.sales']),
-  def('customer_statement', 'customers', ['reports.sales']),
-  def('receivables_ageing', 'customers', ['reports.sales'], true),
-  def('receipts_register', 'customers', ['reports.sales']),
-  // Suppliers
-  def('supplier_balances', 'suppliers', ['reports.sales']),
-  def('supplier_ageing', 'suppliers', ['reports.sales']),
-  def('payments_register', 'suppliers', ['reports.sales']),
-  // Accounts
+  // Customers (F10, F11)
+  def('customer_list', 'customers', CUSTOMERS, true),
+  def('customer_balances', 'customers', CUSTOMERS, true),
+  def('open_invoices', 'customers', CUSTOMERS, true),
+  def('customer_statement', 'customers', CUSTOMERS, true),
+  def('receivables_ageing', 'customers', CUSTOMERS, true),
+  def('receipts_register', 'customers', CUSTOMERS, true),
+  def('overdue_follow_up', 'customers', CUSTOMERS, true),
+  def('postdated_cheques_register', 'customers', CHEQUES, true),
+  def('deposited_returned_cheques', 'customers', CHEQUES, true),
+  // Suppliers (F12, F11 issued cheques)
+  def('supplier_balances', 'suppliers', SUPPLIERS, true),
+  def('supplier_overdue', 'suppliers', SUPPLIERS, true),
+  def('supplier_outstanding_invoices', 'suppliers', SUPPLIERS, true),
+  def('supplier_ageing', 'suppliers', SUPPLIERS, true),
+  def('supplier_statement', 'suppliers', SUPPLIERS, true),
+  def('payments_register', 'suppliers', SUPPLIERS, true),
+  def('payment_proposal', 'suppliers', SUPPLIERS, true),
+  def('issued_cheques', 'suppliers', CHEQUES, true),
+  // Mechanics (F15)
+  def('commission_statement', 'mechanics', ['reports.sales'], true),
+  def('commission_summary', 'mechanics', ['reports.sales'], true),
+  def('sales_by_mechanic', 'mechanics', ['reports.sales'], true),
+  // Accounts (not in the batch B catalogue yet)
   def('trial_balance', 'accounts', ['reports.profit']),
   def('profit_and_loss', 'accounts', ['reports.profit']),
   def('balance_sheet', 'accounts', ['reports.profit']),

@@ -60,4 +60,34 @@ doc_status?: string,
 /**
  * Insurer name contains this text (insurance bills).
  */
-insurer?: string, };
+insurer?: string, 
+/**
+ * Bin location contains this text (price list, stock balance, reorder).
+ */
+bin_location?: string, 
+/**
+ * Future periods the sales velocity forecast covers (default 1).
+ */
+cover_factor?: number, 
+/**
+ * Sales velocity and reorder: only items that need an order.
+ */
+to_order_only?: boolean, 
+/**
+ * Slow-moving stock: days without a sale (default 90).
+ */
+days?: number, 
+/**
+ * The stock count a variance report shows (default: the latest posted count).
+ */
+count_id?: number, 
+/**
+ * One item (item stock ledger).
+ */
+item_id?: number, 
+/**
+ * Cheque state filter: due-state for post-dated cheques (`ALL`, `DUE_TODAY`,
+ * `OVERDUE`, `NEXT_7_DAYS`); held, cleared, returned, deposited or issued for the
+ * cheque registers (`ALL` = every state).
+ */
+cheque_state?: string, };

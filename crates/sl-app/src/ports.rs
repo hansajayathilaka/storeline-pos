@@ -3708,6 +3708,103 @@ pub trait ReportRepo {
         from: Option<&str>,
         to: Option<&str>,
     ) -> AppResult<Vec<ManualPriceChangeRow>>;
+
+    // ── F18 batch B: stock, customer, supplier and mechanic reports ──
+
+    /// The latest posted sale date of each item on or before `as_of` (sale movements).
+    fn last_sale_dates(&self, as_of: &str) -> AppResult<Vec<(i64, String)>>;
+    /// Posted stock adjustment lines in a period, limited to one reason when given.
+    fn adjustment_lines(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        reason: Option<&str>,
+    ) -> AppResult<Vec<AdjustmentReportRow>>;
+    /// The latest posted stock count, if any.
+    fn latest_posted_count(&self) -> AppResult<Option<i64>>;
+    /// Every posted stock count, newest first: (id, number, business date).
+    fn posted_counts(&self) -> AppResult<Vec<(i64, Option<String>, String)>>;
+    /// Receipts in a period (posted and reversed), newest first.
+    fn receipts_between(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        customer_id: Option<i64>,
+    ) -> AppResult<Vec<ReceiptReportRow>>;
+    /// Supplier payments in a period (posted and reversed), newest first.
+    fn payments_between(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        supplier_id: Option<i64>,
+    ) -> AppResult<Vec<PaymentReportRow>>;
+    /// Posted sales net of posted returns, per mechanic of the invoice, in a period.
+    fn sales_by_mechanic(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<MechanicSalesRow>>;
+}
+
+/// One posted stock adjustment line (F18 stock adjustments register).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdjustmentReportRow {
+    pub adjustment_id: i64,
+    pub number: Option<String>,
+    pub business_date: String,
+    pub reason: String,
+    pub item_id: i64,
+    pub item_code: String,
+    pub item_description: String,
+    /// Thousandths, signed (positive = gain).
+    pub qty: i64,
+    /// Cents, signed like the quantity.
+    pub value: i64,
+    pub note: Option<String>,
+}
+
+/// One receipt header (F10 receipts register).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptReportRow {
+    pub id: i64,
+    pub number: String,
+    pub status: String,
+    pub business_date: String,
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub tender_total: i64,
+    pub allocated_total: i64,
+    pub advance_amount: i64,
+    pub settlement_discount: i64,
+}
+
+/// One supplier payment header (F12 payments register).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaymentReportRow {
+    pub id: i64,
+    pub number: String,
+    pub status: String,
+    pub business_date: String,
+    pub supplier_id: i64,
+    pub supplier_name: String,
+    pub method: String,
+    pub amount: i64,
+    pub allocated_total: i64,
+    pub advance_amount: i64,
+}
+
+/// Net sales of one mechanic (F15 sales by mechanic).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MechanicSalesRow {
+    /// `None` for invoices with no mechanic.
+    pub mechanic_id: Option<i64>,
+    pub mechanic_name: Option<String>,
+    /// Invoices with at least one line in the period.
+    pub invoices: i64,
+    /// Net sales, cents (lines less posted returns).
+    pub amount: i64,
+    /// Net FIFO cost, cents.
+    pub cost: i64,
 }
 
 // ── F08 quotations and F09 insurance claim bills ─────────────────────────────

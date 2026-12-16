@@ -53,3 +53,40 @@ describe('report ids to the backend', () => {
     expect(() => reportIdToBackend('trial_balance' as ReportId)).toThrow();
   });
 });
+
+describe('batch B report filters to the backend', () => {
+  it('sends the stock, cheque and velocity filters, trimmed, and drops the off switch', () => {
+    expect(
+      filtersToBackend({
+        bin_location: '  A-3 ',
+        cover_factor: 2,
+        to_order_only: true,
+        days: 60,
+        cheque_state: 'OVERDUE',
+        item_id: 7,
+        count_id: 4,
+      }),
+    ).toEqual({
+      bin_location: 'A-3',
+      cover_factor: 2,
+      to_order_only: true,
+      days: 60,
+      cheque_state: 'OVERDUE',
+      item_id: 7,
+      count_id: 4,
+    });
+    expect(
+      filtersToBackend({ to_order_only: false, bin_location: '  ', cheque_state: '' }),
+    ).toEqual({});
+  });
+
+  it('accepts the batch B reports the backend serves', () => {
+    for (const id of [
+      'sales_velocity',
+      'postdated_cheques_register',
+      'sales_by_mechanic',
+    ] as ReportId[]) {
+      expect(reportIdToBackend(id)).toBe(id);
+    }
+  });
+});

@@ -9,29 +9,15 @@ import type { ReportId } from '../api/types';
 import { REPORTS, findReport } from './catalogue';
 import { filterFields, type FilterField } from './filters';
 
-/** The report ids `sl-contract` serves (`ReportId::ALL`). */
+/**
+ * The report ids `sl-contract` serves (`ReportId::ALL`), read from the generated union so the
+ * list cannot drift from the backend.
+ */
 const SERVED: ReportId[] = [
-  'daily_sales_summary',
-  'invoice_register',
-  'stock_valuation',
-  'receivables_ageing',
-  'sales_by_item',
-  'sales_by_category',
-  'sales_by_make',
-  'sales_by_customer',
-  'sales_by_salesperson',
-  'gross_profit_by_invoice',
-  'sales_returns',
-  'quotations',
-  'insurance_bills',
-  'price_override_log',
-  'grn_register',
-  'purchases_by_supplier',
-  'purchases_by_item',
-  'purchases_by_category',
-  'purchase_returns',
-  'price_change',
-];
+  ...readFileSync(resolve(process.cwd(), 'src/lib/api/generated/ReportId.ts'), 'utf8').matchAll(
+    /"([a-z_]+)"/g,
+  ),
+].map((m) => m[1] as ReportId);
 
 const messages = en as Record<string, string>;
 
@@ -47,10 +33,17 @@ function labelKeysOf(field: FilterField): string[] {
       return [field.labelKey, ...field.choices.map((c) => c.labelKey)];
     case 'text':
       return [field.labelKey, field.placeholderKey];
+    case 'number':
+    case 'toggle':
+      return [field.labelKey];
   }
 }
 
 describe('F18 catalogue', () => {
+  it('serves the 48 catalogue reports of F18 batch A and B', () => {
+    expect(SERVED).toHaveLength(48);
+  });
+
   it('marks available exactly the reports the backend serves', () => {
     const available = REPORTS.filter((r) => r.available)
       .map((r) => r.id)

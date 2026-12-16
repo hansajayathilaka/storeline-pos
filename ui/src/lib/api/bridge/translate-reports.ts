@@ -48,6 +48,34 @@ const TITLES: Record<ReportId, string> = {
   purchases_by_category: 'Purchases by category',
   purchase_returns: 'Purchase returns register',
   price_change: 'Price change report',
+  price_list: 'Price list',
+  stock_balance: 'Stock balance',
+  reorder: 'Reorder report',
+  sales_velocity: 'Sales velocity and order suggestion',
+  item_stock_ledger: 'Item stock ledger',
+  negative_stock: 'Negative stock exceptions',
+  slow_moving_stock: 'Slow-moving stock',
+  stock_count_variance: 'Stock count variance',
+  stock_adjustments_register: 'Stock adjustments register',
+  customer_list: 'Customer list',
+  customer_balances: 'Customer balances',
+  open_invoices: 'Open invoices',
+  customer_statement: 'Customer statement',
+  receipts_register: 'Receipts register',
+  overdue_follow_up: 'Overdue follow-up',
+  postdated_cheques_register: 'Post-dated cheques register',
+  deposited_returned_cheques: 'Deposited and returned cheques',
+  supplier_balances: 'Supplier balances',
+  supplier_overdue: 'Supplier overdue balances',
+  supplier_outstanding_invoices: 'Outstanding supplier invoices',
+  supplier_ageing: 'Supplier ageing',
+  supplier_statement: 'Supplier statement',
+  payments_register: 'Payments register',
+  payment_proposal: 'Payment proposal',
+  issued_cheques: 'Issued cheques',
+  commission_statement: 'Commission statement',
+  commission_summary: 'Commission summary',
+  sales_by_mechanic: 'Sales by mechanic',
 };
 
 /** A screen filter set as the backend filter set. Fields the backend does not take are dropped. */
@@ -70,6 +98,15 @@ export function filtersToBackend(f: ReportFilters): BFilters {
   if (f.reason !== undefined && f.reason !== '') out.reason = f.reason;
   if (f.doc_status !== undefined && f.doc_status !== '') out.doc_status = f.doc_status;
   if (f.insurer !== undefined && f.insurer.trim() !== '') out.insurer = f.insurer.trim();
+  if (f.bin_location !== undefined && f.bin_location.trim() !== '') {
+    out.bin_location = f.bin_location.trim();
+  }
+  if (f.cover_factor !== undefined) out.cover_factor = f.cover_factor;
+  if (f.to_order_only === true) out.to_order_only = true;
+  if (f.days !== undefined) out.days = f.days;
+  if (f.count_id !== undefined) out.count_id = f.count_id;
+  if (f.item_id !== undefined) out.item_id = f.item_id;
+  if (f.cheque_state !== undefined && f.cheque_state !== '') out.cheque_state = f.cheque_state;
   return out;
 }
 

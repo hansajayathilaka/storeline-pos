@@ -13,8 +13,9 @@ use ts_rs::TS;
 
 use crate::print::RenderFormat;
 
-/// The reports the backend serves (F18 §4). Every id is a catalogue entry; the
-/// sales and purchasing reports of batch A are listed after the first four.
+/// The reports the backend serves (F18 §4). Every id is a catalogue entry. The first four
+/// are the slice 5/6 reports; then the batch A sales and purchasing reports; then the
+/// batch B stock, customer, supplier and mechanic reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ReportId {
@@ -58,11 +59,67 @@ pub enum ReportId {
     PurchaseReturns,
     /// Selling price and cost changes from GRNs and manual item edits.
     PriceChange,
+    /// F18 stock: active items with selling price, make, vehicle model and bin location.
+    PriceList,
+    /// F18 stock: on hand and FIFO value by item, with category subtotals and item counts.
+    StockBalance,
+    /// F18 stock: items whose on hand is at or below the reorder level, with the suggested order.
+    Reorder,
+    /// F18 stock: qty sold and bought in a range, forecast = sold × cover factor, suggested order.
+    SalesVelocity,
+    /// F18 stock: one item's movements in a range with the running balance.
+    ItemStockLedger,
+    /// F18 stock: items with negative on hand as of a date, with the unfunded quantity.
+    NegativeStock,
+    /// F18 stock: items on hand with no sale for a number of days.
+    SlowMovingStock,
+    /// F18 stock: system and counted quantities of a stock count with the difference.
+    StockCountVariance,
+    /// F18 stock: posted stock adjustment lines in a period, with reason.
+    StockAdjustmentsRegister,
+    /// F18 customers: customer master list with group, credit terms and status.
+    CustomerList,
+    /// F18 customers: balance, overdue amount and credit limit per customer; ties to the receivables control.
+    CustomerBalances,
+    /// F18 customers: open receivable items as of a date with the open amount.
+    OpenInvoices,
+    /// F18 customers: one customer's entries in a period with opening and closing balances.
+    CustomerStatement,
+    /// F18 customers: posted and reversed receipts in a period.
+    ReceiptsRegister,
+    /// F18 customers: customers with overdue balances, with days overdue and contacts.
+    OverdueFollowUp,
+    /// F18 customers: post-dated cheques held, by due state.
+    PostdatedChequesRegister,
+    /// F18 customers: customer cheques deposited, returned or cleared.
+    DepositedReturnedCheques,
+    /// F18 suppliers: balance per supplier; ties to the payables control.
+    SupplierBalances,
+    /// F18 suppliers: suppliers with balances past due, with days overdue.
+    SupplierOverdue,
+    /// F18 suppliers: open owed items as of a date with the open amount.
+    SupplierOutstandingInvoices,
+    /// F18 suppliers: owed items by days past due, in buckets.
+    SupplierAgeing,
+    /// F18 suppliers: one supplier's items in a period with the running balance.
+    SupplierStatement,
+    /// F18 suppliers: supplier payments in a period, with allocations and status.
+    PaymentsRegister,
+    /// F18 suppliers: owed items due by a date, proposed for payment.
+    PaymentProposal,
+    /// F18 suppliers: cheques issued to suppliers by status.
+    IssuedCheques,
+    /// F18 mechanics: one mechanic's commission entries in a period (F15).
+    CommissionStatement,
+    /// F18 mechanics: sales, earned, paid and outstanding commission per mechanic (F15).
+    CommissionSummary,
+    /// F18 mechanics: net sales, cost and gross profit per mechanic.
+    SalesByMechanic,
 }
 
 impl ReportId {
     /// Every report this build serves, in catalogue order.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 48] = [
         Self::DailySalesSummary,
         Self::InvoiceRegister,
         Self::StockValuation,
@@ -83,6 +140,34 @@ impl ReportId {
         Self::PurchasesByCategory,
         Self::PurchaseReturns,
         Self::PriceChange,
+        Self::PriceList,
+        Self::StockBalance,
+        Self::Reorder,
+        Self::SalesVelocity,
+        Self::ItemStockLedger,
+        Self::NegativeStock,
+        Self::SlowMovingStock,
+        Self::StockCountVariance,
+        Self::StockAdjustmentsRegister,
+        Self::CustomerList,
+        Self::CustomerBalances,
+        Self::OpenInvoices,
+        Self::CustomerStatement,
+        Self::ReceiptsRegister,
+        Self::OverdueFollowUp,
+        Self::PostdatedChequesRegister,
+        Self::DepositedReturnedCheques,
+        Self::SupplierBalances,
+        Self::SupplierOverdue,
+        Self::SupplierOutstandingInvoices,
+        Self::SupplierAgeing,
+        Self::SupplierStatement,
+        Self::PaymentsRegister,
+        Self::PaymentProposal,
+        Self::IssuedCheques,
+        Self::CommissionStatement,
+        Self::CommissionSummary,
+        Self::SalesByMechanic,
     ];
 
     /// The report with this wire name, if this build serves it.
@@ -114,6 +199,34 @@ impl ReportId {
             Self::PurchasesByCategory => "purchases_by_category",
             Self::PurchaseReturns => "purchase_returns",
             Self::PriceChange => "price_change",
+            Self::PriceList => "price_list",
+            Self::StockBalance => "stock_balance",
+            Self::Reorder => "reorder",
+            Self::SalesVelocity => "sales_velocity",
+            Self::ItemStockLedger => "item_stock_ledger",
+            Self::NegativeStock => "negative_stock",
+            Self::SlowMovingStock => "slow_moving_stock",
+            Self::StockCountVariance => "stock_count_variance",
+            Self::StockAdjustmentsRegister => "stock_adjustments_register",
+            Self::CustomerList => "customer_list",
+            Self::CustomerBalances => "customer_balances",
+            Self::OpenInvoices => "open_invoices",
+            Self::CustomerStatement => "customer_statement",
+            Self::ReceiptsRegister => "receipts_register",
+            Self::OverdueFollowUp => "overdue_follow_up",
+            Self::PostdatedChequesRegister => "postdated_cheques_register",
+            Self::DepositedReturnedCheques => "deposited_returned_cheques",
+            Self::SupplierBalances => "supplier_balances",
+            Self::SupplierOverdue => "supplier_overdue",
+            Self::SupplierOutstandingInvoices => "supplier_outstanding_invoices",
+            Self::SupplierAgeing => "supplier_ageing",
+            Self::SupplierStatement => "supplier_statement",
+            Self::PaymentsRegister => "payments_register",
+            Self::PaymentProposal => "payment_proposal",
+            Self::IssuedCheques => "issued_cheques",
+            Self::CommissionStatement => "commission_statement",
+            Self::CommissionSummary => "commission_summary",
+            Self::SalesByMechanic => "sales_by_mechanic",
         }
     }
 }
@@ -199,6 +312,36 @@ pub struct ReportFilters {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub insurer: Option<String>,
+    /// Bin location contains this text (price list, stock balance, reorder).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bin_location: Option<String>,
+    /// Future periods the sales velocity forecast covers (default 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cover_factor: Option<i64>,
+    /// Sales velocity and reorder: only items that need an order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to_order_only: Option<bool>,
+    /// Slow-moving stock: days without a sale (default 90).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub days: Option<i64>,
+    /// The stock count a variance report shows (default: the latest posted count).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub count_id: Option<i64>,
+    /// One item (item stock ledger).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub item_id: Option<i64>,
+    /// Cheque state filter: due-state for post-dated cheques (`ALL`, `DUE_TODAY`,
+    /// `OVERDUE`, `NEXT_7_DAYS`); held, cleared, returned, deposited or issued for the
+    /// cheque registers (`ALL` = every state).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cheque_state: Option<String>,
 }
 
 /// A report cell or total: an integer (cents, thousandths, bp or a count), text, or

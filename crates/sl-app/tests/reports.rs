@@ -812,7 +812,10 @@ fn f18_report_ids_round_trip_and_unserved_reports_are_not_parsed() {
     for id in ReportId::ALL {
         assert_eq!(ReportId::parse(id.as_str()), Some(id));
     }
-    assert_eq!(ReportId::ALL.len(), 20);
-    assert_eq!(ReportId::parse("stock_balance"), None);
+    assert_eq!(ReportId::ALL.len(), 48);
+    assert_eq!(
+        ReportId::parse("stock_balance"),
+        Some(ReportId::StockBalance)
+    );
     assert_eq!(ReportId::parse("trial_balance"), None);
 }
