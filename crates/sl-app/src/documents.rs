@@ -46,6 +46,7 @@ pub(crate) fn not_found(doc: DocType) -> AppError {
         DocType::Grn => "GRN",
         DocType::PurchaseReturn => "Purchase return",
         DocType::SupplierPayment => "Supplier payment",
+        DocType::CommissionPayment => "Commission payment",
         DocType::BankDeposit => "Bank deposit",
     };
     AppError::not_found(format!("{what} not found"))
@@ -64,9 +65,9 @@ pub(crate) const fn previews_drafts(doc: DocType) -> bool {
 /// document's own screen rights).
 pub(crate) fn print_permissions(doc: DocType) -> &'static [&'static str] {
     use sl_contract::permissions::{
-        CHEQUES_MANAGE, PAYABLES_ADJUST, PAYABLES_PAYMENT, RECEIVABLES_ADJUST, RECEIVABLES_RECEIPT,
-        REPORTS_SALES, SALES_INVOICE_CREATE, SALES_REPRINT, SALES_RETURN_CREATE, STOCK_RECEIVE,
-        STOCK_VIEW,
+        CHEQUES_MANAGE, COMMISSION_PAY, PAYABLES_ADJUST, PAYABLES_PAYMENT, RECEIVABLES_ADJUST,
+        RECEIVABLES_RECEIPT, REPORTS_SALES, SALES_INVOICE_CREATE, SALES_REPRINT,
+        SALES_RETURN_CREATE, STOCK_RECEIVE, STOCK_VIEW,
     };
     match doc {
         DocType::Invoice => &[SALES_REPRINT, SALES_INVOICE_CREATE],
@@ -74,6 +75,7 @@ pub(crate) fn print_permissions(doc: DocType) -> &'static [&'static str] {
         DocType::SalesReturn => &[SALES_RETURN_CREATE, SALES_REPRINT, REPORTS_SALES],
         DocType::Grn | DocType::PurchaseReturn => &[STOCK_RECEIVE, STOCK_VIEW],
         DocType::SupplierPayment => &[PAYABLES_PAYMENT, PAYABLES_ADJUST],
+        DocType::CommissionPayment => &[COMMISSION_PAY],
         DocType::BankDeposit => &[CHEQUES_MANAGE],
     }
 }
@@ -483,6 +485,45 @@ fn receipt_tender_text(k: sl_contract::dto::ReceiptTenderKind) -> &'static str {
     }
 }
 
+/// The commission payment voucher (F15-FR-030): the entries paid, and the total.
+fn commission_document(d: &sl_contract::dto::CommissionPayment) -> DocumentView {
+    let mut view = DocumentView {
+        title: format!("PAYMENT VOUCHER {}", d.number),
+        copy_no: 1,
+        ..DocumentView::default()
+    };
+    view.meta.push(meta("Date", dmy(&d.business_date)));
+    view.meta.push(meta("Paid to", d.mechanic_name.clone()));
+    let method = match d.method {
+        sl_contract::dto::CommissionPaymentMethod::Cash => "Cash",
+        sl_contract::dto::CommissionPaymentMethod::BankTransfer => "Bank transfer",
+        sl_contract::dto::CommissionPaymentMethod::Cheque => "Cheque",
+    };
+    view.meta.push(meta("Method", method));
+    if let Some(no) = &d.cheque_no {
+        view.meta.push(meta("Cheque no", no.clone()));
+    }
+    view.columns = vec![
+        flex("DOCUMENT"),
+        col("DATE", 12, false),
+        col("COMMISSION", 14, true),
+    ];
+    view.rows = d
+        .entries
+        .iter()
+        .map(|e| {
+            vec![
+                e.doc_no.clone(),
+                dmy(&e.business_date),
+                crate::purchasing::money_text(e.amount),
+            ]
+        })
+        .collect();
+    view.totals.push(("Total paid".to_string(), d.amount));
+    view.signature_labels = vec!["Approved by".to_string(), "Received by".to_string()];
+    view
+}
+
 fn payment_document(d: &sl_contract::dto::SupplierPaymentDetail) -> DocumentView {
     let mut view = DocumentView {
         title: format!("PAYMENT VOUCHER {}", d.number),
@@ -644,6 +685,16 @@ pub(crate) fn load(
             let view = receipt_document(&d);
             Ok(plain_loaded(doc, state, d.printed_count, view))
         }
+        DocType::CommissionPayment => {
+            let row = crate::commission::payment_row(tx, doc_id)?;
+            let d = crate::commission::payment_detail(tx, &row)?;
+            Ok(plain_loaded(
+                doc,
+                receipt_state("POSTED"),
+                d.printed_count,
+                commission_document(&d),
+            ))
+        }
         DocType::SupplierPayment => {
             let row = crate::payables::payment_row(tx, doc_id)?;
             let d = crate::payables::payment_detail(tx, &row)?;
@@ -739,6 +790,7 @@ pub(crate) fn set_printed_count(
             row.printed_count = count;
             tx.payables().save_payment(&row)
         }
+        DocType::CommissionPayment => tx.commission().set_payment_printed(doc_id, count),
         DocType::BankDeposit => tx.cheques().set_deposit_printed(doc_id, count),
     }
 }
@@ -810,6 +862,10 @@ pub(crate) fn sample_loaded_for(doc: DocType) -> Loaded {
         ),
         DocType::PurchaseReturn => ("PURCHASE RETURN", Vec::new()),
         DocType::SupplierPayment => (
+            "PAYMENT VOUCHER",
+            vec!["Approved by".into(), "Received by".into()],
+        ),
+        DocType::CommissionPayment => (
             "PAYMENT VOUCHER",
             vec!["Approved by".into(), "Received by".into()],
         ),

@@ -56,5 +56,6 @@ Return entry (original invoice, customer, date, reason; grid: item, sold, alread
 - Refund method: `CASH` (SALE.TENDER.CASH credit), `ACCOUNT` (credit item on the customer ledger, F07-BR-004, F07-AC-003), `EXCHANGE` (credit item, applied later by `sales_return_apply_exchange`).
 - Approval: a return without an invoice needs `sales.return.without_invoice` or a supervisor's approval token at posting (F07-AC-004). A return older than `returns.max_days` needs the same approval.
 - Number: `SR-` series. Posting is one transaction, with stock, the journal, the ledger entry and the audit row.
-- Deferred: commission reversal (F07-FR-007, F15 not built); the dot-matrix and A5 layouts (F19); the return screens (UI slice); the exchange applies only to a new invoice on account. An exchange into a cash invoice is not supported (decision needed, see the roadmap open questions).
+- Commission reversal (F07-FR-007) is built in F15 slice 16: a posted return reverses its proportional share.
+- Deferred: the dot-matrix and A5 layouts (F19); the return screens (UI slice); the exchange applies only to a new invoice on account. An exchange into a cash invoice is not supported (decision needed, see the roadmap open questions).
 - Tests: `crates/sl-app/tests/returns.rs` (f07_ac_001..004, f07_br_001..004, f07_fr_004..008, rollback, idempotency, permissions). IC-1..IC-12 are checked after each posting test.

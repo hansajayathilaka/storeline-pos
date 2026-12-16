@@ -57,6 +57,21 @@ import type { ChequeReturnRequest } from './ChequeReturnRequest';
 import type { ChequeReturnResponse } from './ChequeReturnResponse';
 import type { ChequesSearchRequest } from './ChequesSearchRequest';
 import type { ChequesSearchResponse } from './ChequesSearchResponse';
+import type { CommissionPayable } from './CommissionPayable';
+import type { CommissionPayableRequest } from './CommissionPayableRequest';
+import type { CommissionPayment } from './CommissionPayment';
+import type { CommissionPaymentIdRequest } from './CommissionPaymentIdRequest';
+import type { CommissionPaymentPostRequest } from './CommissionPaymentPostRequest';
+import type { CommissionScheme } from './CommissionScheme';
+import type { CommissionSchemeCreateRequest } from './CommissionSchemeCreateRequest';
+import type { CommissionSchemeIdRequest } from './CommissionSchemeIdRequest';
+import type { CommissionSchemeListRequest } from './CommissionSchemeListRequest';
+import type { CommissionSchemeListResponse } from './CommissionSchemeListResponse';
+import type { CommissionSchemeUpdateRequest } from './CommissionSchemeUpdateRequest';
+import type { CommissionStatement } from './CommissionStatement';
+import type { CommissionStatementRequest } from './CommissionStatementRequest';
+import type { CommissionSummary } from './CommissionSummary';
+import type { CommissionSummaryRequest } from './CommissionSummaryRequest';
 import type { CompanyProfile } from './CompanyProfile';
 import type { CompanyUpdateRequest } from './CompanyUpdateRequest';
 import type { Customer } from './Customer';
@@ -134,6 +149,8 @@ import type { LabelsPrintRequest } from './LabelsPrintRequest';
 import type { LabelsReprintRequest } from './LabelsReprintRequest';
 import type { LoginRequest } from './LoginRequest';
 import type { Mechanic } from './Mechanic';
+import type { MechanicBulkAssignRequest } from './MechanicBulkAssignRequest';
+import type { MechanicBulkAssignResponse } from './MechanicBulkAssignResponse';
 import type { MechanicCard } from './MechanicCard';
 import type { MechanicCreateRequest } from './MechanicCreateRequest';
 import type { MechanicIdRequest } from './MechanicIdRequest';
@@ -346,6 +363,16 @@ export interface Commands {
   mechanics_update: { req: MechanicUpdateRequest; res: Mechanic; access: 'SESSION' };
   mechanics_deactivate: { req: MechanicIdRequest; res: Mechanic; access: 'SESSION' };
   mechanics_card: { req: MechanicIdRequest; res: MechanicCard; access: 'SESSION' };
+  mechanics_bulk_assign: { req: MechanicBulkAssignRequest; res: MechanicBulkAssignResponse; access: 'SESSION' };
+  commission_schemes_list: { req: CommissionSchemeListRequest; res: CommissionSchemeListResponse; access: 'SESSION' };
+  commission_schemes_get: { req: CommissionSchemeIdRequest; res: CommissionScheme; access: 'SESSION' };
+  commission_schemes_create: { req: CommissionSchemeCreateRequest; res: CommissionScheme; access: 'SESSION' };
+  commission_schemes_update: { req: CommissionSchemeUpdateRequest; res: CommissionScheme; access: 'SESSION' };
+  commission_payable: { req: CommissionPayableRequest; res: CommissionPayable; access: 'SESSION' };
+  commission_payment_post: { req: CommissionPaymentPostRequest; res: CommissionPayment; access: 'SESSION' };
+  commission_payment_print: { req: CommissionPaymentIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  commission_statement: { req: CommissionStatementRequest; res: CommissionStatement; access: 'SESSION' };
+  commission_summary: { req: CommissionSummaryRequest; res: CommissionSummary; access: 'SESSION' };
   stock_on_hand: { req: StockOnHandRequest; res: StockOnHandResponse; access: 'SESSION' };
   stock_history: { req: StockHistoryRequest; res: StockHistory; access: 'SESSION' };
   stock_valuation: { req: StockValuationRequest; res: StockValuation; access: 'SESSION' };
@@ -544,6 +571,16 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   mechanics_update: 'SESSION',
   mechanics_deactivate: 'SESSION',
   mechanics_card: 'SESSION',
+  mechanics_bulk_assign: 'SESSION',
+  commission_schemes_list: 'SESSION',
+  commission_schemes_get: 'SESSION',
+  commission_schemes_create: 'SESSION',
+  commission_schemes_update: 'SESSION',
+  commission_payable: 'SESSION',
+  commission_payment_post: 'SESSION',
+  commission_payment_print: 'SESSION',
+  commission_statement: 'SESSION',
+  commission_summary: 'SESSION',
   stock_on_hand: 'SESSION',
   stock_history: 'SESSION',
   stock_valuation: 'SESSION',

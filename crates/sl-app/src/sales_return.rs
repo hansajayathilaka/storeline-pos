@@ -1270,6 +1270,13 @@ fn post_return(
     row.updated_by = Some(actor.user_id);
     tx.returns().save_sales_return(&row)?;
 
+    // F07-FR-007 / F15-AC-002: the commission of the original invoice is reversed in proportion.
+    if let Some(invoice_id) = row.original_invoice_id {
+        crate::commission::reverse_on_return(
+            app, tx, ctx, actor, at, row.id, &number, date, invoice_id, value,
+        )?;
+    }
+
     let mut rec = app.audit_record(ctx, actor.user_id, "sales_return.posted", "sales_return");
     rec.entity_id = Some(row.id);
     rec.entity_code = Some(number.clone());

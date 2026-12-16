@@ -654,6 +654,8 @@ impl App {
             rec.entity_code = Some(row.number.clone());
             rec.summary = Some(format!("Reversed {}: {reason}", row.number));
             tx.audit().insert(&rec)?;
+            // F15-FR-024: a reversed receipt can reopen the invoices it settled.
+            crate::commission::sync_customer(tx, row.customer_id)?;
             receipt_detail(tx, &row)
         })
     }
@@ -784,6 +786,8 @@ impl App {
                     rec.entity_id = Some(req.customer_id);
                     rec.summary = Some(format!("Applied {applied_total} cents of credits"));
                     tx.audit().insert(&rec)?;
+                    // F15-FR-024: credits applied here can settle an invoice.
+                    crate::commission::sync_customer(tx, req.customer_id)?;
                     Ok(ArApplyCreditsResponse {
                         applied_total,
                         allocations: made,
@@ -1274,6 +1278,8 @@ fn post_receipt(
     ));
     tx.audit().insert(&rec)?;
 
+    // F15-FR-024: a receipt that settles an invoice makes its commission payable.
+    crate::commission::sync_customer(tx, customer.id)?;
     let row = receipt_row(tx, receipt_id)?;
     Ok(ReceiptPostResponse {
         receipt: receipt_detail(tx, &row)?,

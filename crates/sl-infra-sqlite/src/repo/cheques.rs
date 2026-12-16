@@ -103,7 +103,7 @@ impl ChequeRepo for SqlTx<'_> {
                 "INSERT INTO cheques
                     (direction, status, supplier_id, payee, bank_id, bank_account_id, branch,
                      cheque_no, cheque_date, amount, source_type, source_id, created_at, created_by)
-                 VALUES ('OUT', 'ISSUED', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'SUPPLIER_PAYMENT', ?9, ?10, ?11)",
+                 VALUES ('OUT', 'ISSUED', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?12, ?9, ?10, ?11)",
                 params![
                     c.supplier_id,
                     c.payee,
@@ -115,7 +115,8 @@ impl ChequeRepo for SqlTx<'_> {
                     c.amount,
                     c.source_id,
                     c.at,
-                    c.by
+                    c.by,
+                    c.source_type
                 ],
             )
             .app()?;

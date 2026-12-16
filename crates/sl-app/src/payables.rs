@@ -1046,7 +1046,8 @@ fn post_payment(
                 })?;
                 let cheque_date_text = cdate.format();
                 let issued = tx.cheques().insert_issued_cheque(&NewIssuedCheque {
-                    supplier_id: supplier.id,
+                    supplier_id: Some(supplier.id),
+                    source_type: "SUPPLIER_PAYMENT",
                     payee: &supplier.name,
                     bank_id,
                     bank_account_id: bank.id,

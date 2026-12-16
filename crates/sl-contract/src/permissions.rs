@@ -81,6 +81,7 @@ permissions! {
     // Mechanics (F15)
     MECHANICS_MANAGE = "mechanics.manage", "mechanics";
     COMMISSION_PAY = "commission.pay", "mechanics";
+    COMMISSION_SCHEMES = "commission.schemes", "mechanics";
     // Ledger (F16)
     GL_VOUCHER = "gl.voucher", "gl";
     GL_JOURNAL = "gl.journal", "gl";

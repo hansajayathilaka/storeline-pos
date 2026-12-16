@@ -11,6 +11,7 @@
 //! reports its output; `sales_invoice_post` runs it again (F06-BR-007) and refuses
 //! any error that an approval token has not cleared.
 use crate::app::{App, idempotent};
+use crate::commission;
 use crate::ctx::{Actor, Ctx};
 use crate::error::{AppError, AppResult};
 use crate::gl_entries::check_document_date;
@@ -1069,6 +1070,9 @@ impl App {
                 }
             }
 
+            // F15-BR-003: commission already paid blocks the void.
+            commission::guard_void(tx, inv.id)?;
+
             // Restock every stock line (F05 reversal), then reverse the sale journal.
             for line in repo.lines(inv.id)? {
                 if let Some(mv) = line.stock_movement_id {
@@ -1120,6 +1124,9 @@ impl App {
                     actor.user_id,
                 )?;
             }
+
+            // F15-FR-023: the commission of the sale is reversed.
+            commission::reverse_on_void(self, tx, ctx, &actor, &at, &inv, today)?;
 
             inv.status = "VOID".to_string();
             inv.void_reason = Some(reason.clone());
@@ -1603,6 +1610,21 @@ fn post_invoice(
     rec.entity_code = Some(number.clone());
     rec.summary = Some(format!("Posted {number}: net {net} cents"));
     tx.audit().insert(&rec)?;
+
+    // F15-FR-023/024: commission on the invoice, pending until it is settled (FULL_PAYMENT).
+    // Re-read the lines: the FIFO cost is written by `set_line_posting` above.
+    let costed_lines = repo.lines(inv.id)?;
+    commission::accrue_on_post(
+        app,
+        tx,
+        ctx,
+        actor,
+        at,
+        &inv,
+        &costed_lines,
+        net,
+        settlement.on_account.cents() == 0,
+    )?;
 
     let copies = if settlement.on_account.cents() > 0 {
         cfg.copies_credit

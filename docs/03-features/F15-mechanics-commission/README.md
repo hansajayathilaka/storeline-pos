@@ -53,8 +53,8 @@ Mechanic list / edit / card · Commission schemes · Bulk assignment · Commissi
 `commission_schemes` (id, name, type FLAT/CATEGORY/FIXED_PER_ITEM/TIERED, base SALES/GROSS_PROFIT, include_non_stock, payable_on POSTING/FULL_PAYMENT, default_rate_bp)
 `commission_rules` (scheme_id, category_id NULL, make_id NULL, item_id NULL, rate_bp, fixed_amount)
 `commission_tiers` (scheme_id, from_amount, to_amount NULL, rate_bp, fixed_amount)
-`commission_entries` (id, mechanic_id, business_date, source_type, source_id, base_amount, amount, status PENDING/PAYABLE/PAID/REVERSED, payment_id NULL)
-`commission_payments` (id, number, business_date, mechanic_id, amount, method, cash_account_id NULL, bank_account_id NULL, cheque_id NULL, setoff_customer_id NULL, status)
+`commission_entries` (id, mechanic_id, scheme_id, invoice_id, kind ACCRUAL/RETURN/VOID/REASSIGN_OUT/REASSIGN_IN, source_type SALE/SALE_RETURN/SALE_VOID/SALE_REASSIGN, source_id, doc_no, business_date, base_amount, amount, status PENDING/PAYABLE/PAID, payment_id NULL, paid_at, journal_entry_id). Reversals are new rows of a reversing kind; PAID is terminal.
+`commission_payments` (id, number CP-, business_date, mechanic_id, amount, method CASH/BANK_TRANSFER/CHEQUE, cash_account_id NULL, bank_account_id NULL, cheque_id NULL, entry_count, journal_entry_id, client_request_id UNIQUE, printed_count). Append-only.
 
 ## 7. Backend commands
 `mechanics_search/get/create/update/deactivate/card`, `commission_schemes_*`, `mechanics_bulk_assign`, `commission_payable`, `commission_payment_post/print`, `commission_statement`, `commission_summary`.
@@ -72,3 +72,12 @@ Mechanic list / edit / card · Commission schemes · Bulk assignment · Commissi
 - F15-AC-003 Credit invoice with payable at full payment → entry becomes Payable after the receipt settles the invoice.
 - F15-AC-004 Paying all payable entries for A-01 → voucher `CP-000001`; entries marked Paid.
 - F15-AC-005 A mechanic without a scheme → no commission entry.
+
+## 10. Implementation status (slice 16)
+- Built: migration `0026_commission.sql` (scheme columns, `commission_rules`, `commission_entries` with the append-only and status triggers, `commission_payments`, `cheques` source `COMMISSION_PAYMENT`, the posted-invoice rule that allows a mechanic change only while no entry is PAID, the owner-only `commission.schemes` permission, and built-in voucher layouts). The `CP-` series is seeded in `0002`. Domain rules in `sl_domain::commission`; services in `sl_app::commission`; DTOs in `sl_contract::commission`.
+- Accrual: a posted invoice with a mechanic earns the scheme commission on the net (SALES) or net less FIFO cost (GROSS_PROFIT). FULL_PAYMENT entries stay PENDING until the invoice is settled (the sync runs after receipts and credit application). Each commission row is posted to the GL at accrual (Dr 5300 / Cr 2200, party MECHANIC). Zero amounts create no entry. Commission is rounded once per invoice.
+- Returns reverse a cumulative proportional share, so the last return reverses exactly the remainder. A void reverses the whole commission and is refused once any entry is PAID (`COMMISSION_PAID`). Reassignment (single or bulk, `mechanics_bulk_assign`) is refused for an invoice with a PAID entry and skips those invoices in bulk.
+- Payments (`commission_payment_post`): select payable entries (or all), issue `CP-` numbers, pay in cash, bank transfer or cheque (a cheque is issued to the mechanic, source `COMMISSION_PAYMENT`). The GL posts Dr 2200 / Cr cash or bank. Printing a voucher uses DocType `COMMISSION_PAYMENT`.
+- Statements and summary report period earned, paid and balance due; the mechanic card shows the same figures.
+- IC-7: the commission control account (2200 with control kind COMMISSION) equals the sum of non-PAID commission entries. The check is in `sl_infra_sqlite::integrity`.
+- Deferred: TIERED schemes (refused with `TIERED_DEFERRED`; `commission_tiers` exists but is unused); set-off against the mechanic's customer account (needs a new AR document type); payment reversal (a payment is corrected by a new reversing document once it is built); all screens (commands and generated types only); a bounced sale cheque does not reverse the commission it earned (known gap, to decide with the owner).

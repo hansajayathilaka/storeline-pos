@@ -76,6 +76,17 @@ export function createClient(t: CommandTransport) {
     cheques: {
       search: bind(t, 'cheques_search'),
     },
+    commission: {
+      schemesList: bind(t, 'commission_schemes_list'),
+      schemesGet: bind(t, 'commission_schemes_get'),
+      schemesCreate: bind(t, 'commission_schemes_create'),
+      schemesUpdate: bind(t, 'commission_schemes_update'),
+      payable: bind(t, 'commission_payable'),
+      paymentPost: bind(t, 'commission_payment_post'),
+      paymentPrint: bind(t, 'commission_payment_print'),
+      statement: bind(t, 'commission_statement'),
+      summary: bind(t, 'commission_summary'),
+    },
     company: {
       get: bind(t, 'company_get'),
       update: bind(t, 'company_update'),
@@ -152,6 +163,7 @@ export function createClient(t: CommandTransport) {
       update: bind(t, 'mechanics_update'),
       deactivate: bind(t, 'mechanics_deactivate'),
       card: bind(t, 'mechanics_card'),
+      bulkAssign: bind(t, 'mechanics_bulk_assign'),
     },
     numberSeries: {
       list: bind(t, 'number_series_list'),

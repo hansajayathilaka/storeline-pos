@@ -19,18 +19,21 @@ pub enum DocType {
     PurchaseReturn,
     /// Supplier payment voucher (F12).
     SupplierPayment,
+    /// Commission payment voucher (F15-FR-030).
+    CommissionPayment,
     BankDeposit,
 }
 
 impl DocType {
     /// Every document type, in catalogue order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Invoice,
         Self::Receipt,
         Self::SalesReturn,
         Self::Grn,
         Self::PurchaseReturn,
         Self::SupplierPayment,
+        Self::CommissionPayment,
         Self::BankDeposit,
     ];
 
@@ -43,6 +46,7 @@ impl DocType {
             Self::Grn => "GRN",
             Self::PurchaseReturn => "PURCHASE_RETURN",
             Self::SupplierPayment => "SUPPLIER_PAYMENT",
+            Self::CommissionPayment => "COMMISSION_PAYMENT",
             Self::BankDeposit => "BANK_DEPOSIT",
         }
     }

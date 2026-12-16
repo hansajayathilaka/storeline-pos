@@ -5,6 +5,7 @@
 mod audit;
 mod auth;
 mod cheques;
+mod commission;
 mod company;
 mod documents;
 mod gl;
@@ -177,6 +178,9 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn receivables(&self) -> &dyn ReceivablesRepo {
+        self
+    }
+    fn commission(&self) -> &dyn sl_app::ports::CommissionRepo {
         self
     }
     fn cheques(&self) -> &dyn ChequeRepo {

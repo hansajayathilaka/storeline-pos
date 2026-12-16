@@ -17,6 +17,7 @@ pub mod audit;
 pub mod auth;
 pub mod cheques;
 pub mod commands;
+pub mod commission;
 pub mod common;
 pub mod error;
 #[cfg(feature = "export")]
@@ -45,6 +46,7 @@ pub mod dto {
     pub use crate::audit::*;
     pub use crate::auth::*;
     pub use crate::cheques::*;
+    pub use crate::commission::*;
     pub use crate::common::*;
     pub use crate::error::*;
     pub use crate::gl::*;

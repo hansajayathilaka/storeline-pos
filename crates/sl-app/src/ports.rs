@@ -91,6 +91,7 @@ pub trait Tx {
     fn sales(&self) -> &dyn SalesRepo;
     fn returns(&self) -> &dyn ReturnsRepo;
     fn receivables(&self) -> &dyn ReceivablesRepo;
+    fn commission(&self) -> &dyn CommissionRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -2620,7 +2621,10 @@ pub struct ChequeSearch {
 /// A cheque issued to a supplier (direction OUT, status ISSUED) (F11-FR-008).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewIssuedCheque<'a> {
-    pub supplier_id: i64,
+    /// The supplier paid (F12); `None` for a commission cheque (F15), whose payee is the mechanic.
+    pub supplier_id: Option<i64>,
+    /// `SUPPLIER_PAYMENT` or `COMMISSION_PAYMENT`.
+    pub source_type: &'a str,
     pub payee: &'a str,
     pub bank_id: i64,
     pub bank_account_id: i64,
@@ -2986,4 +2990,166 @@ pub trait PayablesRepo {
     fn save_note(&self, n: &SupplierNoteRow) -> AppResult<()>;
     fn insert_note_line(&self, note_id: i64, l: &NewSupplierLine<'_>) -> AppResult<i64>;
     fn note_lines(&self, note_id: i64) -> AppResult<Vec<SupplierNoteLineRow>>;
+}
+
+// ── Commission (F15) ──────────────────────────────────────────────────────────
+
+/// One `commission_schemes` row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchemeRow {
+    pub id: i64,
+    pub name: String,
+    pub scheme_type: String,
+    pub base: String,
+    pub include_non_stock: bool,
+    pub payable_on: String,
+    pub default_rate_bp: i64,
+    pub is_active: bool,
+    pub row_version: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct SchemeWrite<'a> {
+    pub name: &'a str,
+    pub scheme_type: &'a str,
+    pub base: &'a str,
+    pub include_non_stock: bool,
+    pub payable_on: &'a str,
+    pub default_rate_bp: i64,
+    pub is_active: bool,
+}
+
+/// One `commission_rules` row. Exactly one of the three ids is set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleRow {
+    pub id: i64,
+    pub scheme_id: i64,
+    pub category_id: Option<i64>,
+    pub make_id: Option<i64>,
+    pub item_id: Option<i64>,
+    pub rate_bp: i64,
+    pub fixed_amount: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuleWrite {
+    pub category_id: Option<i64>,
+    pub make_id: Option<i64>,
+    pub item_id: Option<i64>,
+    pub rate_bp: i64,
+    pub fixed_amount: i64,
+}
+
+/// One `commission_entries` row (append-only; only status and the payment and journal links move).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommissionEntryRow {
+    pub id: i64,
+    pub mechanic_id: i64,
+    pub scheme_id: i64,
+    pub invoice_id: i64,
+    pub kind: String,
+    pub source_type: String,
+    pub source_id: i64,
+    pub doc_no: String,
+    pub business_date: String,
+    pub base_amount: i64,
+    pub amount: i64,
+    pub status: String,
+    pub payment_id: Option<i64>,
+    pub paid_at: Option<String>,
+    pub journal_entry_id: Option<i64>,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewCommissionEntry<'a> {
+    pub mechanic_id: i64,
+    pub scheme_id: i64,
+    pub invoice_id: i64,
+    pub kind: &'a str,
+    pub source_type: &'a str,
+    pub source_id: i64,
+    pub doc_no: &'a str,
+    pub business_date: &'a str,
+    pub base_amount: i64,
+    pub amount: i64,
+    pub status: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// One `commission_payments` row (CP-).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaymentRow {
+    pub id: i64,
+    pub number: String,
+    pub business_date: String,
+    pub mechanic_id: i64,
+    pub amount: i64,
+    pub method: String,
+    pub cash_account_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub cheque_id: Option<i64>,
+    pub entry_count: i64,
+    pub journal_entry_id: Option<i64>,
+    pub notes: Option<String>,
+    pub client_request_id: String,
+    pub printed_count: i64,
+    pub created_at: String,
+    pub created_by: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewPayment<'a> {
+    pub number: &'a str,
+    pub business_date: &'a str,
+    pub mechanic_id: i64,
+    pub amount: i64,
+    pub method: &'a str,
+    pub cash_account_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub cheque_id: Option<i64>,
+    pub entry_count: i64,
+    pub notes: Option<&'a str>,
+    pub client_request_id: &'a str,
+    pub at: &'a str,
+    pub by: i64,
+}
+
+/// Commission schemes, rules, entries and payments (F15 §6).
+pub trait CommissionRepo {
+    fn scheme(&self, id: i64) -> AppResult<Option<SchemeRow>>;
+    fn schemes(&self, include_inactive: bool) -> AppResult<Vec<SchemeRow>>;
+    fn insert_scheme(&self, s: &SchemeWrite<'_>, at: &str, by: i64) -> AppResult<i64>;
+    fn update_scheme(&self, id: i64, s: &SchemeWrite<'_>, at: &str, by: i64) -> AppResult<()>;
+    fn rules(&self, scheme_id: i64) -> AppResult<Vec<RuleRow>>;
+    fn replace_rules(&self, scheme_id: i64, rules: &[RuleWrite]) -> AppResult<()>;
+
+    fn insert_entry(&self, e: &NewCommissionEntry<'_>) -> AppResult<i64>;
+    fn entry(&self, id: i64) -> AppResult<Option<CommissionEntryRow>>;
+    /// Every entry of an invoice, in posting order.
+    fn entries_of_invoice(&self, invoice_id: i64) -> AppResult<Vec<CommissionEntryRow>>;
+    /// Entries with a business date in `[from, to]` (both optional), in posting order.
+    fn entries_between(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> AppResult<Vec<CommissionEntryRow>>;
+    /// Payable and unpaid entries of one mechanic.
+    fn payable_entries(&self, mechanic_id: i64) -> AppResult<Vec<CommissionEntryRow>>;
+    fn set_status(&self, id: i64, status: &str) -> AppResult<()>;
+    fn mark_paid(&self, id: i64, payment_id: i64, paid_at: &str) -> AppResult<()>;
+    fn set_entry_journal(&self, id: i64, journal_entry_id: i64) -> AppResult<()>;
+    /// Invoices of a customer that still have unpaid commission (for the payable sync).
+    fn open_invoices_of_customer(&self, customer_id: i64) -> AppResult<Vec<i64>>;
+    /// Net sales value of the posted returns of an invoice, not counting one return.
+    fn posted_return_value(&self, invoice_id: i64, exclude_return_id: i64) -> AppResult<i64>;
+
+    fn insert_payment(&self, p: &NewPayment<'_>) -> AppResult<i64>;
+    fn payment(&self, id: i64) -> AppResult<Option<PaymentRow>>;
+    fn payment_by_client_request(&self, client_request_id: &str) -> AppResult<Option<i64>>;
+    fn payment_entries(&self, payment_id: i64) -> AppResult<Vec<CommissionEntryRow>>;
+    fn set_payment_journal(&self, id: i64, journal_entry_id: i64) -> AppResult<()>;
+    fn set_payment_printed(&self, id: i64, printed_count: i64) -> AppResult<()>;
 }

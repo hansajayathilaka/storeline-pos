@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 25);
+        assert_eq!(migrations::schema_version(), 26);
         Ok(())
     })
     .unwrap();
@@ -70,7 +70,11 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("customer_groups", &["id", "code", "name", "default_discount_bp"]),
     ("customers", &["id", "code", "name", "address1", "address2", "address3", "city", "contact_person", "mobile", "phone", "email", "nic_br_no", "group_id", "credit_limit", "credit_days", "on_hold", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
     ("suppliers", &["id", "code", "name", "short_name", "address1", "address2", "address3", "city", "contact_person", "mobile", "phone", "email", "terms_days", "bank_name", "bank_account_no", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
-    ("commission_schemes", &["id", "name", "type", "base", "include_non_stock", "payable_on", "default_rate_bp"]),
+    ("commission_schemes", &["id", "name", "type", "base", "include_non_stock", "payable_on", "default_rate_bp", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("commission_rules", &["id", "scheme_id", "category_id", "make_id", "item_id", "rate_bp", "fixed_amount"]),
+    ("commission_tiers", &["id", "scheme_id", "from_amount", "to_amount", "rate_bp", "fixed_amount"]),
+    ("commission_entries", &["id", "mechanic_id", "scheme_id", "invoice_id", "kind", "source_type", "source_id", "doc_no", "business_date", "base_amount", "amount", "status", "payment_id", "paid_at", "journal_entry_id", "created_at", "created_by"]),
+    ("commission_payments", &["id", "number", "business_date", "mechanic_id", "amount", "method", "cash_account_id", "bank_account_id", "cheque_id", "entry_count", "journal_entry_id", "notes", "client_request_id", "printed_count", "created_at", "created_by"]),
     ("mechanics", &["id", "code", "name", "garage_name", "area", "mobile", "nic", "scheme_id", "customer_id", "notes", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
     ("items", &["id", "code", "part_no", "description", "make_id", "category_id", "country_id", "unit", "is_stock", "bin_location", "selling_price", "min_price", "last_cost", "last_supplier_price", "last_supplier_discount_bp", "margin_bp", "preferred_supplier_id", "last_supplier_id", "reorder_level", "reorder_qty", "tax_code_id", "notes", "is_sundry", "created_at", "created_by", "updated_at", "updated_by", "row_version", "is_active"]),
     ("item_barcodes", &["id", "item_id", "barcode", "kind", "is_primary"]),
@@ -186,7 +190,7 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
         assert_eq!(
             count(conn, "SELECT count(*) FROM role_permissions"),
-            116 + 8 + 4 + 4 + 4 + 2 // F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
+            116 + 8 + 4 + 4 + 4 + 2 + 1 // F15 (0026): commission.schemes for Owner; F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
         );
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
@@ -248,6 +252,7 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("payables.adjust", "OMA"),
     ("mechanics.manage", "OMA"),
     ("commission.pay", "OMA"),
+    ("commission.schemes", "O"),
     ("gl.voucher", "OA"),
     ("gl.journal", "OA"),
     ("gl.period.close", "OA"),

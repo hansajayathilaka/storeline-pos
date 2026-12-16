@@ -15,6 +15,7 @@ pub mod app;
 pub mod audit;
 pub mod auth;
 pub mod cheques;
+pub mod commission;
 pub mod company;
 pub mod ctx;
 pub mod customers;

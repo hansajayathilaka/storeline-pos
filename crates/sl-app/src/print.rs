@@ -975,6 +975,7 @@ fn doc_noun(doc: DocType) -> &'static str {
         DocType::Grn => "GRN",
         DocType::PurchaseReturn => "purchase return",
         DocType::SupplierPayment => "payment voucher",
+        DocType::CommissionPayment => "commission payment voucher",
         DocType::BankDeposit => "bank deposit",
     }
 }

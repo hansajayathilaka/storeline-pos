@@ -51,6 +51,7 @@ Roles are configurable (F01). Seed matrix — ✔ allowed, ◐ limited (noted), 
 | `suppliers.edit` | ✔ | ✔ | | ✔ | ✔ |
 | `payables.payment` / `payables.adjust` (post supplier payments and adjustments; view supplier balances) | ✔ | ✔ | | | ✔ |
 | `mechanics.manage` / `commission.pay` | ✔ | ✔ | | | ✔ |
+| `commission.schemes` (create and edit commission schemes) | ✔ | | | | |
 | `gl.voucher` / `gl.journal` | ✔ | | | | ✔ |
 | `gl.view` (ledger, trial balance, reports, day book) | ✔ | | | | ✔ |
 | `gl.period.close` | ✔ | | | | ✔ |

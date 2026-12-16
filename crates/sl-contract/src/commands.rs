@@ -114,6 +114,17 @@ macro_rules! for_each_command {
             (mechanics_update, MechanicUpdateRequest, Mechanic, Session),
             (mechanics_deactivate, MechanicIdRequest, Mechanic, Session),
             (mechanics_card, MechanicIdRequest, MechanicCard, Session),
+            (mechanics_bulk_assign, MechanicBulkAssignRequest, MechanicBulkAssignResponse, Session),
+            // F15 — commission schemes (Owner), payables, payments, statements and summary
+            (commission_schemes_list, CommissionSchemeListRequest, CommissionSchemeListResponse, Session),
+            (commission_schemes_get, CommissionSchemeIdRequest, CommissionScheme, Session),
+            (commission_schemes_create, CommissionSchemeCreateRequest, CommissionScheme, Session),
+            (commission_schemes_update, CommissionSchemeUpdateRequest, CommissionScheme, Session),
+            (commission_payable, CommissionPayableRequest, CommissionPayable, Session),
+            (commission_payment_post, CommissionPaymentPostRequest, CommissionPayment, Session),
+            (commission_payment_print, CommissionPaymentIdRequest, DocumentTextResponse, Session),
+            (commission_statement, CommissionStatementRequest, CommissionStatement, Session),
+            (commission_summary, CommissionSummaryRequest, CommissionSummary, Session),
             // F05 — stock on hand, history, valuation, integrity
             (stock_on_hand, StockOnHandRequest, StockOnHandResponse, Session),
             (stock_history, StockHistoryRequest, StockHistory, Session),

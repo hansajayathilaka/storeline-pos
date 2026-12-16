@@ -12,6 +12,7 @@ pub mod auth;
 pub mod barcode;
 pub mod cheques;
 pub mod code;
+pub mod commission;
 pub mod date;
 pub mod fifo;
 pub mod gl;

@@ -8,7 +8,8 @@
 //! IC-6 (inventory control account = Σ stock value), IC-8 (no gaps in the number
 //! series of posted documents), and the stock-ledger checks IC-9 (balance value
 //! = FIFO value = Σ movement cents), IC-10 (consumption totals agree with the
-//! movements and layers) and IC-11 (unfunded settlement state).
+//! movements and layers), IC-11 (unfunded settlement state) and IC-7 (commission control
+//! account = Σ unpaid commission entries, F15).
 
 use crate::db::Db;
 use crate::error::Result;
@@ -50,6 +51,7 @@ pub fn violations(conn: &Connection) -> Result<Vec<String>> {
     v.extend(ic11_violations(conn)?);
     v.extend(ic6_violations(conn)?);
     v.extend(ic4_violations(conn)?);
+    v.extend(ic7_violations(conn)?);
     v.extend(ic3_violations(conn)?);
     v.extend(ic12_violations(conn)?);
     v.extend(ic8_violations(conn)?);
@@ -476,6 +478,33 @@ pub fn ic4_violations(conn: &Connection) -> Result<Vec<String>> {
     })
 }
 
+/// IC-7 (F15-BR-001, F16-BR-004): the commission payable control account (`control_kind =
+/// COMMISSION`) holds the unpaid commission: Σ `commission_entries.amount` where the status is
+/// PENDING or PAYABLE. Earned commission posts Dr expense / Cr payable, and a payment clears
+/// the payable and marks its entries PAID, so the two sides agree.
+pub fn ic7_violations(conn: &Connection) -> Result<Vec<String>> {
+    let gl: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
+         FROM journal_lines l
+         JOIN gl_accounts a ON a.id = l.account_id
+         WHERE a.control_kind = 'COMMISSION'",
+        [],
+        |r| r.get(0),
+    )?;
+    let unpaid: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(amount), 0) FROM commission_entries WHERE status <> 'PAID'",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(if gl == unpaid {
+        Vec::new()
+    } else {
+        vec![format!(
+            "IC-7: commission payable control account {gl} cents != unpaid commission {unpaid} cents"
+        )]
+    })
+}
+
 /// Number series → the document table and the statuses that hold a number.
 /// Extend this list as each posting document type lands.
 const NUMBERED_DOCUMENTS: &[(&str, &str, &str)] = &[
@@ -493,6 +522,7 @@ const NUMBERED_DOCUMENTS: &[(&str, &str, &str)] = &[
     ("DEP", "bank_deposits", "status = 'POSTED'"),
     ("SCN", "supplier_notes", "kind = 'CREDIT'"),
     ("SDN", "supplier_notes", "kind = 'DEBIT'"),
+    ("CP", "commission_payments", "1 = 1"),
 ];
 
 /// IC-8: the numbers of posted documents in each series are contiguous and end

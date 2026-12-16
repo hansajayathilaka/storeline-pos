@@ -112,6 +112,6 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 - Reprint (F06-FR-034): `printed_count` increases; copy 2 and later are marked COPY.
 - Decision: negative quantities are refused on the invoice (F06-BR-002), not treated as returns. This is recorded for owner confirmation.
 - Business date: a user without `documents.backdate` posts on today's date (F06-BR-006).
-- Tax: tax lines post 0 (F17 off). Commission (F15): not built; `mechanic_id` is stored only.
-- Deferred: cash-up (F06-FR-041, `cash_up_create/post`, `cash_ups`); commission entry (F15); tax lines (F17); dot-matrix layout (F19); the customer-facing "Balance to account" key (ui-guidelines, UI slice).
+- Tax: tax lines post 0 (F17 off). Commission (F15): built in slice 16; a posted invoice with a mechanic accrues the scheme commission.
+- Deferred: cash-up (F06-FR-041, `cash_up_create/post`, `cash_ups`); tax lines (F17); dot-matrix layout (F19); the customer-facing "Balance to account" key (ui-guidelines, UI slice).
 - Tests: `crates/sl-app/tests/sales.rs` (f06_ac_001..008, f06_br_001..007, plan_6_3_*, and the void, reprint, day summary, search, draft, permission and rollback tests). Integrity IC-1..IC-11 is checked after each posting test.
