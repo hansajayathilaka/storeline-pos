@@ -763,6 +763,7 @@ impl App {
             ReportId::TrialBalance
             | ReportId::AccountLedger
             | ReportId::DayBook
+            | ReportId::VoucherRegister
             | ReportId::CashBook
             | ReportId::BankBook
             | ReportId::BankReconciliationReport
@@ -863,6 +864,7 @@ impl App {
                 | ReportId::BalanceSheet
                 | ReportId::AccountLedger
                 | ReportId::DayBook
+                | ReportId::VoucherRegister
                 | ReportId::CashBook
                 | ReportId::BankBook
                 | ReportId::BankReconciliationReport

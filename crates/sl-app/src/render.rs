@@ -61,6 +61,35 @@ pub struct InvoiceLineView {
     pub amount: i64,
 }
 
+/// The tax block of a sales invoice (F17-FR-005). Present only when the document has tax
+/// lines or is a TAX INVOICE, so an invoice from a shop with tax off has none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TaxInvoiceView {
+    /// The number is a `TAX-` series number: the document is a TAX INVOICE.
+    pub is_tax_invoice: bool,
+    /// The shop's tax registration no. (company profile).
+    pub company_tax_no: String,
+    /// The customer's tax no., when the customer is tax-registered.
+    pub customer_tax_no: Option<String>,
+    /// The prices include tax (`tax.price_basis` INCLUSIVE when posted).
+    pub inclusive: bool,
+    /// Tax per code and rate, in code order.
+    pub summary: Vec<TaxSummaryView>,
+    /// Cents.
+    pub tax_total: i64,
+}
+
+/// One line of the tax summary: the code and rate, the taxable amount and the tax.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TaxSummaryView {
+    /// The code and rate, e.g. `VAT 18.00%`.
+    pub label: String,
+    /// Cents.
+    pub taxable: i64,
+    /// Cents.
+    pub tax: i64,
+}
+
 /// A sales invoice, as sent to the renderer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InvoiceView {
@@ -79,6 +108,8 @@ pub struct InvoiceView {
     pub net_total: i64,
     pub copy_no: i64,
     pub reprint: bool,
+    /// The tax block (F17-FR-005); `None` when the document has no tax.
+    pub tax: Option<TaxInvoiceView>,
 }
 
 /// A thermal receipt (F19-FR-005). Payments are shown as tenders; change is
@@ -99,6 +130,8 @@ pub struct ThermalReceiptView {
     pub change: i64,
     /// Copy number; above 1 the receipt is marked `COPY n` (F19-FR-008).
     pub copy_no: i64,
+    /// The tax block (F17-FR-005); `None` when the sale has no tax.
+    pub tax: Option<TaxInvoiceView>,
 }
 
 /// One tag of a dot-matrix tag sheet; coded prices are computed by the renderer

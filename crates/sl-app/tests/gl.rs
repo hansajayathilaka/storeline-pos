@@ -82,6 +82,7 @@ fn post_journal(
             business_date: date.into(),
             narration: "Test journal".into(),
             lines,
+            reversal_date: None,
         },
     )
 }

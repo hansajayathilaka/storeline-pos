@@ -71,3 +71,9 @@ Printer profiles · Document → printer mapping · Template list / editor / pre
 - A "Setting" for the drawer: the switch is the printer profile flag, not a company setting.
 - Report PDF export (F18): the backend lays out A4 reports as PDF, but the screens print reports as dot-matrix or thermal text only, so no screen reaches the PDF path yet.
 - Visual check of the printers screen at 1366x768 (the layout is built to the screen grid; it has not been viewed in a browser or in the desktop shell).
+
+## 10. Implementation status (slice 20, TAX invoice)
+
+- A sales invoice numbered `TAX-` prints with the TAX INVOICE title, both tax numbers and the tax per code on every layout (dot-matrix, thermal, A4/PDF). The `INVOICE` template family serves it: F19-FR-003's "tax invoice" is a view of the invoice, not a separate template type, so no new `DocType` or seed migration was needed. The layout rules are in [F17 §11](../F17-tax/README.md).
+- Tests: `crates/sl-app/tests/tax_invoice_print.rs` (the text of each layout, decoded from the PDF for A4).
+

@@ -46,6 +46,7 @@ pub(super) fn build(
         ReportId::BalanceSheet => balance_sheet(tx, actor, f, today, stamp),
         ReportId::AccountLedger => account_ledger(tx, actor, f, today, stamp),
         ReportId::DayBook => day_book(tx, actor, f, today, stamp),
+        ReportId::VoucherRegister => voucher_register(tx, actor, f, today, stamp),
         ReportId::CashBook => account_book(tx, actor, f, today, stamp, Book::Cash),
         ReportId::BankBook => account_book(tx, actor, f, today, stamp, Book::Bank),
         ReportId::BankReconciliationReport => bank_reconciliation(tx, actor, f, today, stamp),
@@ -919,6 +920,83 @@ fn day_book(
         cols,
         lines,
         totals,
+    }
+    .finish())
+}
+
+/// F16-FR-056 voucher register: every payment, receipt and transfer voucher dated in the
+/// period, newest first. Reversed vouchers stay in the list with their status.
+fn voucher_register(
+    tx: &dyn Tx,
+    actor: &Actor,
+    f: &ReportFilters,
+    today: DateYmd,
+    stamp: &Stamp,
+) -> AppResult<Built> {
+    let from = opt_date("from", &f.from)?;
+    let to = opt_date("to", &f.to)?;
+    check_range(from, to.unwrap_or(today))?;
+    // A negative limit is no limit in SQLite: the register is listed in full.
+    let (rows, _) = tx.gl().vouchers_between(
+        None,
+        from.map(|d| d.format()).as_deref(),
+        to.map(|d| d.format()).as_deref(),
+        -1,
+        0,
+    )?;
+    let mut total = 0i64;
+    let mut lines = Vec::with_capacity(rows.len());
+    for v in &rows {
+        if v.status == "POSTED" {
+            total = total.checked_add(v.total).ok_or_else(overflow)?;
+        }
+        let line = Line::new(v.id.to_string())
+            .put("date", text(&v.business_date))
+            .put("number", text(&v.number))
+            .put("kind", text(&v.kind))
+            .put("method", text(v.method.as_deref().unwrap_or("")))
+            .put("payee", text(v.payee.as_deref().unwrap_or("")))
+            .put("status", text(&v.status))
+            .show("status", text(&status_label(&v.status)))
+            .put("total", ReportValue::Int(v.total));
+        lines.push(line);
+    }
+    let cols = vec![
+        col("date", "report.col.date", "Date", ReportColumnType::Date),
+        col(
+            "number",
+            "report.col.number",
+            "Number",
+            ReportColumnType::Mono,
+        ),
+        col("kind", "report.col.kind", "Kind", ReportColumnType::Text),
+        col(
+            "method",
+            "report.col.method",
+            "Method",
+            ReportColumnType::Text,
+        ),
+        col("payee", "report.col.payee", "Payee", ReportColumnType::Text),
+        col(
+            "status",
+            "report.col.status",
+            "Status",
+            ReportColumnType::Status,
+        ),
+        money_col("total", "Total"),
+    ];
+    Ok(Frame {
+        report: ReportId::VoucherRegister,
+        title_key: "rep.name.voucher_register",
+        title: "Voucher register",
+        stamp,
+        can_export: actor.allows(REPORTS_EXPORT),
+        file_date: to.unwrap_or(today).format(),
+        filters: range_lines(from, to),
+        options: BTreeMap::new(),
+        cols,
+        lines,
+        totals: BTreeMap::from([("total".to_string(), ReportValue::Int(total))]),
     }
     .finish())
 }

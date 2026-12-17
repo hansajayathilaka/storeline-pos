@@ -1066,6 +1066,7 @@ pub(crate) fn sample_invoice() -> InvoiceView {
         discount: 0,
         net_total: gross,
         copy_no: 1,
+        tax: None,
         reprint: false,
     }
 }
@@ -1101,5 +1102,6 @@ pub(crate) fn sample_receipt(invoice: &InvoiceView) -> ThermalReceiptView {
         payments: vec![("CASH".to_string(), invoice.net_total)],
         change: 0,
         copy_no: 1,
+        tax: None,
     }
 }

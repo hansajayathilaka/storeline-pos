@@ -438,6 +438,35 @@ pub struct GlJournalPostRequest {
     pub business_date: String,
     pub narration: String,
     pub lines: Vec<JournalLineInput>,
+    /// Reverse the entry automatically on this date (F16-FR-023, optional). Must be after
+    /// `business_date`; the reversing entry is dated on this day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reversal_date: Option<String>,
+}
+
+/// The automatic reversal set on a journal entry (F16-FR-023).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ScheduledReversal {
+    pub reversal_date: String,
+    /// `PENDING`, `DONE` or `CANCELLED`.
+    pub status: String,
+    /// The reversing entry, once `DONE`.
+    pub reversal_entry_id: Option<i64>,
+}
+
+/// `gl_journal_reversals_run`: settles every scheduled reversal due on or before today
+/// (F16-FR-023). Idempotent: a settled reversal is never reversed again.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct JournalReversalsRunResponse {
+    /// Entries reversed by this run.
+    pub reversed: i64,
+    /// Due entries left PENDING because their date falls in a closed period.
+    pub blocked: i64,
+    /// Scheduled reversals cancelled because the entry was reversed by hand.
+    pub cancelled: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -481,6 +510,10 @@ pub struct JournalEntry {
     /// Σ debit of the entry (equal to Σ credit).
     pub total: i64,
     pub lines: Vec<JournalLine>,
+    /// The automatic reversal set on this entry, if any (F16-FR-023).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub scheduled_reversal: Option<ScheduledReversal>,
 }
 
 // ── Fiscal periods (F16-FR-040/041) ─────────────────────────────────────────

@@ -981,6 +981,7 @@ fn f18_fr_002_every_accounts_and_system_report_runs_exports_and_prints() {
         ReportId::BalanceSheet,
         ReportId::AccountLedger,
         ReportId::DayBook,
+        ReportId::VoucherRegister,
         ReportId::CashBook,
         ReportId::BankBook,
         ReportId::BankReconciliationReport,
@@ -1081,9 +1082,33 @@ fn f18_report_ids_for_accounts_and_system_round_trip() {
         "backup_history",
         "import_report",
         "integrity_check_report",
+        "voucher_register",
     ] {
         let id = ReportId::parse(name).unwrap_or_else(|| panic!("{name} is not served"));
         assert_eq!(id.as_str(), name);
     }
-    assert_eq!(ReportId::ALL.len(), 65);
+    assert_eq!(ReportId::ALL.len(), 66);
+}
+
+/// F16-FR-056: the voucher register is a report, so it exports to CSV and XLSX with the screen
+/// totals. The fixture posts two payments: 250.00 in cash and 500.00 by cheque.
+#[test]
+fn f16_fr_056_voucher_register_lists_vouchers_and_exports_the_screen_total() {
+    let b = books();
+    let f = &b.f;
+    let r = run(&f.owner, f, ReportId::VoucherRegister, period());
+    assert_eq!(r.rows.len(), 2);
+    assert_eq!(total(&r, "total"), 75_000);
+    let csv =
+        f.t.app
+            .report_export(
+                &f.owner,
+                ReportExportRequest {
+                    report_id: ReportId::VoucherRegister,
+                    filters: period(),
+                    format: ReportExportFormat::Csv,
+                },
+            )
+            .unwrap();
+    assert_eq!(csv.row_count, 2);
 }

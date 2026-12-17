@@ -327,6 +327,7 @@ fn f16_fr_023_day_book_filters_the_journal_register_by_source() {
                     journal_line(account_id(&t, "6200"), 40_000, 0),
                     journal_line(account_id(&t, "2400"), 0, 40_000),
                 ],
+                reversal_date: None,
             },
         )
         .unwrap();

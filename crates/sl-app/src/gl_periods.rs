@@ -155,6 +155,10 @@ impl App {
         let actor = self.authorize(ctx, Some(GL_PERIOD_CLOSE))?;
         let at = self.now_iso();
         self.write(|tx| {
+            // Automatic journal reversals due by now post first, so they are in the checks
+            // below (F16-FR-023).
+            let today = self.clock.now().colombo_date();
+            self.settle_due_reversals(ctx, actor.user_id, tx, today, &at)?;
             let period = tx
                 .gl()
                 .period(req.period_id)?

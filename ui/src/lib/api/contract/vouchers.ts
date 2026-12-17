@@ -15,5 +15,7 @@ export type { JournalLine } from '../generated/JournalLine';
 export type { JournalLineInput } from '../generated/JournalLineInput';
 export type { GlJournalPostRequest } from '../generated/GlJournalPostRequest';
 export type { GlJournalReverseRequest } from '../generated/GlJournalReverseRequest';
+export type { ScheduledReversal } from '../generated/ScheduledReversal';
+export type { JournalReversalsRunResponse } from '../generated/JournalReversalsRunResponse';
 export type { DayBook } from '../generated/DayBook';
 export type { DayBookRequest } from '../generated/DayBookRequest';

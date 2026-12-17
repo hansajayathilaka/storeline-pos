@@ -111,6 +111,7 @@ fn post(
             business_date: date.into(),
             narration: "Year-close test".into(),
             lines,
+            reversal_date: None,
         },
     )
 }

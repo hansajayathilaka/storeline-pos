@@ -106,6 +106,7 @@ fn journal(f: &Fx) -> sl_contract::dto::JournalEntry {
                         party_id: None,
                     },
                 ],
+                reversal_date: None,
             },
         )
         .unwrap()

@@ -320,6 +320,7 @@ macro_rules! for_each_command {
             (gl_voucher_get, GlVoucherGetRequest, GlVoucher, Session),
             (gl_journal_post, GlJournalPostRequest, JournalEntry, Session),
             (gl_journal_reverse, GlJournalReverseRequest, JournalEntry, Session),
+            (gl_journal_reversals_run, Empty, JournalReversalsRunResponse, Session),
             (gl_voucher_print, GlVoucherIdRequest, DocumentTextResponse, Session),
             (gl_journal_print, GlJournalIdRequest, DocumentTextResponse, Session),
             // F16 — fiscal periods

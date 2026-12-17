@@ -60,7 +60,7 @@ Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 - Reports: `tax_report_output`, `tax_report_input`, `tax_report_summary` (GL_VIEW), grouped by code and rate.
 - Tests: `crates/sl-app/tests/tax.rs` (F17-AC-001..003, F17-BR-001..003, F17-FR-006 for GRN input tax and purchase-return reversal).
 - **Settlement (F17 §8, slice 19):** `tax_settle` clears every TAX control account to zero as of the business date and posts one journal entry (`JE-`, source `TAX_SETTLEMENT`, idempotent on `client_request_id`). If output tax exceeds input tax, the difference is paid from a cash or bank account (`cash_account_id` or `bank_account_id`, required only for a non-zero difference); if input exceeds output, it is received into that account. A later settlement carries only tax posted since the last one. Refused with `NOTHING_TO_SETTLE` when every TAX account is already zero. The F17 §8 wording said "voucher"; the system journal form was chosen so the settlement is not a manual voucher. Tests: `crates/sl-app/tests/tax.rs` (`f17_s8_*`).
-- Deferred: the TAX invoice print layout (title and tax numbers on the document template); the item and party screens for tax codes and status; XLSX/CSV export of tax reports (FR-007); rollback tests for tax posting (refusals happen before any write).
+- Deferred: the item and party screens for tax codes and status (the commands exist; see §11); rollback tests for tax posting (refusals happen before any write). The TAX invoice print layout is built in slice 20 (§11); the tax reports export to CSV and XLSX through `report_export` (FR-007).
 
 ## Turnover levy (slice 18)
 
@@ -70,4 +70,14 @@ Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 - **Report:** `turnover_levy` (F18, GL view) needs both from and to dates; it shows each levy code with its rate, turnover and levy.
 - **Tests:** `crates/sl-app/tests/tax.rs` (`f17_fr_002_turnover_levy_*`, `f17_fr_002_levy_rate_applies_from_its_effective_date`); `crates/sl-domain/src/tax.rs` (`f17_fr_002_turnover_levy_*`).
 - **Screens:** the Tax codes screen creates `TURNOVER_LEVY` codes and rates; the levy is not netted in the settlement.
+
+## 11. TAX invoice layout and export (slice 20)
+
+- **Layout (F17-FR-005).** A sales invoice whose number is a `TAX-` number prints as **TAX INVOICE**, on the dot-matrix, thermal and A4 layouts (and the PDF of A4). The invoice template family is the same as before: the tax block is part of the invoice view, so no new template type is needed (F19 §10). The block shows the shop's tax registration no. (company profile), the customer's tax no. when the customer is REGISTERED, and the tax per code and rate (`VAT 18.00%`: taxable and tax) with the tax total: "TAX" before the net total when prices exclude tax, "INCLUDED TAX" after it when they include it (the price basis of the posted lines).
+- **Tax off (F17-AC-001).** The block exists only when the invoice has tax lines or a `TAX-` number. A shop with tax off never writes either, so its invoices print no tax element. A TAX invoice printed after tax is switched off keeps its block (posted documents keep their tax, F17-BR-003). A void invoice nets to zero and shows no summary lines.
+- **Plain invoice with tax on.** An INV- invoice with tax lines prints the tax summary and the shop's tax number, but not the TAX INVOICE title, and no customer tax no.
+- **Code:** `sl_app::documents::tax_block` builds the view from `document_tax_lines` (`SALE`), the company profile and the customer; `sl_infra_print` renders it in `dm_invoice.rs` and `thermal_receipt.rs`, and the A4/PDF path renders the same block through the generic document layout (meta, totals, notes).
+- **Tests:** `crates/sl-app/tests/tax_invoice_print.rs` (`f17_fr_005_*`, `f17_ac_001_with_tax_off_*`): the dot-matrix, thermal and PDF text of a TAX invoice; tax off prints no tax element; a plain invoice with tax shows the summary only.
+- **Exports (F17-FR-007):** tax output, input, summary and turnover levy run and export to CSV and XLSX through `report_export` (F18-AC-003).
+- **Not built:** the item default tax code and party tax status screens (the backend commands `items_*` and `customers_tax_status_set` / `suppliers_tax_status_set` exist; the screens do not offer them yet). Until then, a registered customer and an item tax code are set through the API.
 

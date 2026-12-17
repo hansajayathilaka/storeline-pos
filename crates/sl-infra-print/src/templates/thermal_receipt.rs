@@ -40,12 +40,32 @@ pub fn render(
     }
     p.align(0);
     p.line(&rule(width));
+    if let Some(tax) = &receipt.tax {
+        if tax.is_tax_invoice {
+            p.bold(true);
+            p.line(&center("TAX INVOICE", width));
+            p.bold(false);
+        }
+        if !tax.company_tax_no.is_empty() {
+            p.line(&center(
+                &format!("Tax reg no: {}", tax.company_tax_no),
+                width,
+            ));
+        }
+    }
 
     p.line(&format!("Invoice : {}", receipt.number));
     p.line(&format!("Date    : {}  {}", receipt.date, receipt.time));
     p.line(&format!("Cashier : {}", receipt.cashier));
     if !receipt.customer_name.is_empty() {
         p.line(&format!("Customer: {}", receipt.customer_name));
+    }
+    if let Some(no) = receipt
+        .tax
+        .as_ref()
+        .and_then(|t| t.customer_tax_no.as_deref())
+    {
+        p.line(&format!("Tax no  : {no}"));
     }
     p.line(&rule(width));
     if receipt.copy_no > 1 {
@@ -74,6 +94,24 @@ pub fn render(
         pad_right("TOTAL", width.saturating_sub(16)),
         pad_left(&format_money(receipt.net_total), 16)
     ));
+    if let Some(tax) = &receipt.tax {
+        for s in &tax.summary {
+            p.line(&format!(
+                "{}{}",
+                pad_right(
+                    &format!("{} on {}", s.label, format_money(s.taxable)),
+                    width.saturating_sub(16)
+                ),
+                pad_left(&format_money(s.tax), 16)
+            ));
+        }
+        if tax.inclusive && tax.tax_total != 0 {
+            p.line(&center(
+                &format!("Prices include tax {}", format_money(tax.tax_total)),
+                width,
+            ));
+        }
+    }
     p.bold(true);
     for (kind, amount) in &receipt.payments {
         p.line(&format!(
@@ -122,6 +160,7 @@ mod tests {
             payments: vec![("CASH".into(), 0)],
             change: 0,
             copy_no: 1,
+            tax: None,
         }
     }
 

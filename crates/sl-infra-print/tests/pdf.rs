@@ -122,6 +122,7 @@ fn f19_fr_011_cash_sale_receipt_pulses_drawer_once_when_requested() {
         payments: vec![("CASH".into(), 0)],
         change: 0,
         copy_no: 1,
+        tax: None,
     };
     let kicked = PrintRenderer
         .render(&RenderJob::ThermalReceipt(ThermalReceiptRender {

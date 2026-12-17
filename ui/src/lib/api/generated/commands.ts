@@ -182,6 +182,7 @@ import type { ItemSuggestCodeResponse } from './ItemSuggestCodeResponse';
 import type { ItemUpdateRequest } from './ItemUpdateRequest';
 import type { ItemUpdateResponse } from './ItemUpdateResponse';
 import type { JournalEntry } from './JournalEntry';
+import type { JournalReversalsRunResponse } from './JournalReversalsRunResponse';
 import type { LabelJob } from './LabelJob';
 import type { LabelPreviewResponse } from './LabelPreviewResponse';
 import type { LabelPrintResponse } from './LabelPrintResponse';
@@ -663,6 +664,7 @@ export interface Commands {
   gl_voucher_get: { req: GlVoucherGetRequest; res: GlVoucher; access: 'SESSION' };
   gl_journal_post: { req: GlJournalPostRequest; res: JournalEntry; access: 'SESSION' };
   gl_journal_reverse: { req: GlJournalReverseRequest; res: JournalEntry; access: 'SESSION' };
+  gl_journal_reversals_run: { req: Empty; res: JournalReversalsRunResponse; access: 'SESSION' };
   gl_voucher_print: { req: GlVoucherIdRequest; res: DocumentTextResponse; access: 'SESSION' };
   gl_journal_print: { req: GlJournalIdRequest; res: DocumentTextResponse; access: 'SESSION' };
   periods_list: { req: Empty; res: PeriodsListResponse; access: 'SESSION' };
@@ -957,6 +959,7 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   gl_voucher_get: 'SESSION',
   gl_journal_post: 'SESSION',
   gl_journal_reverse: 'SESSION',
+  gl_journal_reversals_run: 'SESSION',
   gl_voucher_print: 'SESSION',
   gl_journal_print: 'SESSION',
   periods_list: 'SESSION',

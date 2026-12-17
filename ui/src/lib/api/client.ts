@@ -178,6 +178,8 @@ export function createApi(tr: Transport) {
       post: (req: CommandMap['gl_journal_post']['req']) => invoke(tr, 'gl_journal_post', req),
       reverse: (req: CommandMap['gl_journal_reverse']['req']) =>
         invoke(tr, 'gl_journal_reverse', req),
+      /** Settles the automatic reversals due by today (F16-FR-023). */
+      runReversals: () => invoke(tr, 'gl_journal_reversals_run', none),
     },
     /** F17 tax: settings, enablement, tax codes and rates, the tax reports and the settlement voucher. */
     tax: {

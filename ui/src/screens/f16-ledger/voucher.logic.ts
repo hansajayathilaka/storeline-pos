@@ -197,6 +197,9 @@ export interface JournalDraft {
   date: string;
   narration: string;
   lines: JournalLineDraft[];
+  /** Reverse the journal automatically on `reversalDate` (F16-FR-023, optional). */
+  autoReverse: boolean;
+  reversalDate: string;
 }
 
 export function emptyJournalDraft(date: string): JournalDraft {
@@ -204,6 +207,8 @@ export function emptyJournalDraft(date: string): JournalDraft {
     date,
     narration: '',
     lines: [blankJournalLine(), blankJournalLine()],
+    autoReverse: false,
+    reversalDate: '',
   };
 }
 
@@ -243,7 +248,21 @@ export function checkJournal(d: JournalDraft): string | null {
     if (l.partyType !== '' && l.partyId.trim() === '') return 'voucher.error.partyId';
   }
   if (!journalTotals(used).balanced) return 'voucher.error.unbalanced';
+  if (d.autoReverse) {
+    if (!isYmd(d.reversalDate)) return 'journal.error.reversalDate';
+    // ISO dates compare as text: the reversal must come after the journal (F16-FR-023).
+    if (d.reversalDate <= d.date) return 'journal.error.reversalAfter';
+  }
   return null;
+}
+
+/** The i18n key of a register row's automatic reversal state (F16-FR-023). */
+export function autoReverseKey(
+  status: string,
+): 'journal.auto.PENDING' | 'journal.auto.DONE' | 'journal.auto.CANCELLED' {
+  if (status === 'DONE') return 'journal.auto.DONE';
+  if (status === 'CANCELLED') return 'journal.auto.CANCELLED';
+  return 'journal.auto.PENDING';
 }
 
 /** The `gl_journal_post` request for a checked journal (lines with no amount are left out). */
@@ -263,6 +282,7 @@ export function journalRequest(d: JournalDraft, clientRequestId: string): GlJour
     client_request_id: clientRequestId,
     business_date: d.date,
     narration: d.narration.trim(),
+    ...(d.autoReverse ? { reversal_date: d.reversalDate } : {}),
     lines,
   };
 }

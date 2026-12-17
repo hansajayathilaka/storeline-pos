@@ -50,6 +50,7 @@ fn invoice(lines: Vec<InvoiceLineView>) -> InvoiceView {
         discount: 0,
         net_total: gross,
         copy_no: 1,
+        tax: None,
         reprint: false,
         lines,
     }
@@ -131,6 +132,7 @@ fn f19_fr_005_thermal_receipt_48_cols() {
         payments: vec![("CASH".into(), inv.net_total)],
         change: 0,
         copy_no: 1,
+        tax: None,
     };
     let job = RenderJob::ThermalReceipt(ThermalReceiptRender {
         header: company(),

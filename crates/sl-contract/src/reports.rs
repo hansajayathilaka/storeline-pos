@@ -126,6 +126,9 @@ pub enum ReportId {
     AccountLedger,
     /// F16 day book: every journal line in a period, in entry order (F16-FR-054).
     DayBook,
+    /// F16 voucher register: every payment, receipt and transfer voucher in a period,
+    /// for export (F16-FR-056).
+    VoucherRegister,
     /// F16 cash book: one cash account's receipts, payments and running balance (F16-FR-030).
     CashBook,
     /// F16 bank book: one bank account's receipts, payments and running balance (F16-FR-030).
@@ -154,7 +157,7 @@ pub enum ReportId {
 
 impl ReportId {
     /// Every report this build serves, in catalogue order.
-    pub const ALL: [Self; 65] = [
+    pub const ALL: [Self; 66] = [
         Self::DailySalesSummary,
         Self::InvoiceRegister,
         Self::StockValuation,
@@ -208,6 +211,7 @@ impl ReportId {
         Self::BalanceSheet,
         Self::AccountLedger,
         Self::DayBook,
+        Self::VoucherRegister,
         Self::CashBook,
         Self::BankBook,
         Self::BankReconciliationReport,
@@ -284,6 +288,7 @@ impl ReportId {
             Self::BalanceSheet => "balance_sheet",
             Self::AccountLedger => "account_ledger",
             Self::DayBook => "day_book",
+            Self::VoucherRegister => "voucher_register",
             Self::CashBook => "cash_book",
             Self::BankBook => "bank_book",
             Self::BankReconciliationReport => "bank_reconciliation_report",

@@ -12,7 +12,7 @@ use sl_app::ports::{
     AccountFields, AccountRow, AccountSums, BankAccountFields, BankAccountRow, BankLineRow,
     CashAccountRow, EntryRow, FiscalYearRow, GlRepo, LedgerRow, LineRow, NewAccount, NewEntry,
     NewLine, NewPeriod, NewRec, NewVoucher, PeriodRow, PostingMapRow, RecFinish, RecItemRow,
-    RecRow, VoucherLineRow, VoucherRow,
+    RecRow, ScheduledReversalRow, VoucherLineRow, VoucherRow,
 };
 
 const ACCOUNT_SELECT: &str = "SELECT a.id, a.code, a.name, a.type, a.sub_type, a.parent_id,
@@ -59,6 +59,22 @@ fn period_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<PeriodRow> {
 
 const ENTRY_SELECT: &str = "SELECT id, number, business_date, period_id, source_type, source_id,
         narration, status, reversal_of_id, created_by, created_at FROM journal_entries";
+
+fn scheduled_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ScheduledReversalRow> {
+    Ok(ScheduledReversalRow {
+        id: r.get(0)?,
+        entry_id: r.get(1)?,
+        reversal_date: r.get(2)?,
+        status: r.get(3)?,
+        reversal_entry_id: r.get(4)?,
+        scheduled_by: r.get(5)?,
+        scheduled_at: r.get(6)?,
+        settled_at: r.get(7)?,
+    })
+}
+
+const SCHEDULED_SELECT: &str = "SELECT id, entry_id, reversal_date, status, reversal_entry_id,
+        scheduled_by, scheduled_at, settled_at FROM journal_scheduled_reversals";
 
 fn entry_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<EntryRow> {
     Ok(EntryRow {
@@ -484,6 +500,63 @@ impl GlRepo for SqlTx<'_> {
             )
             .app()?;
         one_row(n, "Posted entry")
+    }
+
+    fn insert_scheduled_reversal(
+        &self,
+        entry_id: i64,
+        reversal_date: &str,
+        at: &str,
+        by: i64,
+    ) -> AppResult<i64> {
+        self.conn
+            .execute(
+                "INSERT INTO journal_scheduled_reversals
+                    (entry_id, reversal_date, status, scheduled_by, scheduled_at)
+                 VALUES (?1, ?2, 'PENDING', ?3, ?4)",
+                params![entry_id, reversal_date, by, at],
+            )
+            .app()?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    fn scheduled_reversal_of(&self, entry_id: i64) -> AppResult<Option<ScheduledReversalRow>> {
+        opt(self.conn.query_row(
+            &format!("{SCHEDULED_SELECT} WHERE entry_id = ?1"),
+            [entry_id],
+            scheduled_row,
+        ))
+    }
+
+    fn due_scheduled_reversals(&self, as_of: &str) -> AppResult<Vec<ScheduledReversalRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "{SCHEDULED_SELECT} WHERE status = 'PENDING' AND reversal_date <= ?1
+                 ORDER BY reversal_date, id"
+            ))
+            .app()?;
+        let rows = stmt.query_map([as_of], scheduled_row).app()?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().app()
+    }
+
+    fn settle_scheduled_reversal(
+        &self,
+        id: i64,
+        status: &str,
+        reversal_entry_id: Option<i64>,
+        at: &str,
+    ) -> AppResult<()> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE journal_scheduled_reversals
+                 SET status = ?2, reversal_entry_id = ?3, settled_at = ?4
+                 WHERE id = ?1 AND status = 'PENDING'",
+                params![id, status, reversal_entry_id, at],
+            )
+            .app()?;
+        one_row(n, "Pending scheduled reversal")
     }
 
     fn entry(&self, id: i64) -> AppResult<Option<EntryRow>> {

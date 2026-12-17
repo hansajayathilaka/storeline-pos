@@ -121,6 +121,7 @@ Accountant (vouchers, reconciliation, period close), Owner (year close, statemen
 - F16-BR-008 A bank account has at most one draft reconciliation. A new statement date must be after the last finished statement date of the account, and it cannot be in the future. A finished or cancelled reconciliation is never changed.
 - F16-BR-009 A fiscal year locks only when every one of its periods is closed. A locked year and its periods never change: no period is re-opened and nothing is posted into it.
 - F16-BR-010 The year-end closing entry is dated on the last day of its fiscal year and is the only posting allowed into a closed period. It is refused unless the year is still open and every earlier fiscal year is locked.
+- F16-BR-013 A journal with an automatic reversal date (F16-FR-023) is reversed once, on or after that date, by a reversing entry dated on that day. The date must come after the journal date. A date in a closed period waits, PENDING, until the period is re-opened. A journal reversed by hand first is cancelled, not reversed twice.
 
 ## 7. Screens
 Chart of accounts · Posting map · Bank & cash accounts · Payment voucher (PV-) · Receipt voucher (RV-) · Transfer · General journal (JV-) · Cash/bank book · Bank reconciliation · Periods · Year-end close · Financial reports · Recurring vouchers · Voucher and journal print.
@@ -138,6 +139,7 @@ Chart of accounts · Posting map · Bank & cash accounts · Payment voucher (PV-
 `fiscal_years` (id, name, start_date, end_date, status OPEN/LOCKED) · `gl_periods` (id, fiscal_year_id, period_no, start_date, end_date, status, closed_by, closed_at)
 `journal_entries` (id, number — `JE-` automatic / `JV-` manual, business_date, period_id, source_type, source_id, narration, status POSTED/REVERSED, reversal_of_id, created_by, created_at)
 `journal_lines` (id, entry_id, line_no, account_id, debit, credit, description, party_type CUSTOMER/SUPPLIER/MECHANIC/NULL, party_id, bank_reconciliation_id NULL, cleared_date NULL)
+`journal_scheduled_reversals` (id, entry_id UNIQUE, reversal_date, status PENDING/DONE/CANCELLED, reversal_entry_id NULL, scheduled_by, scheduled_at, settled_at) — migration `0042_journal_scheduled_reversals.sql`; see §15.
 `posting_map` (event_key, qualifier NULL, account_id)
 `bank_accounts` (id, bank_id, branch, account_no, gl_account_id, next_cheque_no, is_active) · `cash_accounts` (id, name, gl_account_id)
 `gl_vouchers` (id, number, kind PAYMENT/RECEIPT/TRANSFER/JOURNAL, business_date, cash_account_id NULL, bank_account_id NULL, payee, total, journal_entry_id) · `gl_voucher_lines` (voucher_id, account_id, description, amount)
@@ -147,7 +149,7 @@ Migration `0034_year_close.sql` replaces the two insert guards on `journal_entri
 Migration `0033_bank_reconciliation.sql` rebuilds `bank_reconciliations` with the lifecycle columns and CHECKs (a finished row needs its finish fields, a non-zero difference needs a reason), a partial unique index for one draft per bank account, and triggers: a reconciliation cannot be deleted, its identity fields cannot change, items change only while the reconciliation is a draft, and a journal line is cleared only by a draft of its own bank GL account (`journal_lines_recon_once`, `journal_lines_recon_pair`, `journal_lines_recon_link`). It also grants `gl.bank.reconcile` to Owner, Manager and Accountant.
 
 ## 9. Backend commands
-`gl_accounts_*`, `posting_map_get/update/validate`, `bank_accounts_*`, `cash_accounts_*`, `gl_voucher_post/reverse/print`, `gl_journal_post/reverse`, `cash_book(account, from, to)`, `bank_book(account, from, to)`, `bank_rec_list/start/get/toggle/add_adjustment/finish/cancel/report`, `periods_list/setup/close/reopen`, `year_close_preview(fiscal_year_id)` (checklist, warnings and the closing amounts; writes nothing), `year_close(client_request_id, fiscal_year_id, acknowledged_warnings)`, `trial_balance`, `profit_and_loss`, `balance_sheet`, `gl_account_history`, `day_book`.
+`gl_accounts_*`, `posting_map_get/update/validate`, `bank_accounts_*`, `cash_accounts_*`, `gl_voucher_post/reverse/print`, `gl_journal_post` (optional `reversal_date`), `gl_journal_reverse`, `gl_journal_reversals_run`, `cash_book(account, from, to)`, `bank_book(account, from, to)`, `bank_rec_list/start/get/toggle/add_adjustment/finish/cancel/report`, `periods_list/setup/close/reopen`, `year_close_preview(fiscal_year_id)` (checklist, warnings and the closing amounts; writes nothing), `year_close(client_request_id, fiscal_year_id, acknowledged_warnings)`, `trial_balance`, `profit_and_loss`, `balance_sheet`, `gl_account_history`, `day_book`.
 
 ## 10. Acceptance criteria
 - F16-AC-001 After any mix of 1,000 generated documents, trial balance debits = credits and all control-account checks hold.
@@ -185,8 +187,8 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 - Year-end close: done in slice 17, see §12.
 - Bank statement import and auto-match (F16-FR-033, Could): the reconciliation is manual.
 - Dashboard tile: the cash and bank total is done in slice 17 (§12). Uncleared cheques are shown as the count of uncleared bank lines, not as a separate tile.
-- Voucher and journal printing is built (slice 18, §14). Manual vouchers and journal entries print from their screens (F9). CSV or Excel export is not built.
-- Automatic reversal on a chosen date for a journal entry (F16-FR-023, optional): the screen has no reversal date and there is no scheduler. Reverse by hand instead.
+- Voucher and journal printing is built (slice 18, §14). Manual vouchers and journal entries print from their screens (F9). CSV and Excel export: see §15.
+- Automatic reversal on a chosen date (F16-FR-023, optional): built in slice 20, see §15.
 - Monthly comparison in reports (F16-FR-055); recurring journal templates (C). Recurring voucher templates are built (slice 18, §14).
 - Failure-injection rollback tests (`FailAfter` in the testkit is not built yet). Rollback is covered by refusals that happen before any write.
 
@@ -228,3 +230,14 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 - **Voucher and journal printing (F16-FR-020, F16-FR-023):** `gl_voucher_print` and `gl_journal_print` print through the F19 pipeline with the `GL_VOUCHER` and `GL_JOURNAL` document types (dot-matrix and A4 built-in templates, migration `0040_voucher_print_templates.sql`). The print needs `gl.view`. A voucher or journal is not updated by printing; its copies are counted from the print log, so a copy number is never lost.
 - **Tests:** `crates/sl-app/tests/recurring.rs` (`f16_br_011_*`, `f16_br_012_*`, `f16_fr_024_*`), `crates/sl-app/tests/print_vouchers.rs` (`f16_fr_020_*`, `f16_fr_023_*`), `crates/sl-domain/src/recurring.rs` (`f16_fr_024_*`, `f16_br_011_*`); UI `ui/src/screens/f16-ledger/recurring.logic.test.ts`.
 - **Still not built:** recurring journal templates (F16-FR-024 covers vouchers only); a scheduler; a closed-period refusal test for posting a recurring draft.
+
+## 15. Final gaps before E2E (slice 20)
+
+- **Automatic reversal (F16-FR-023, F16-BR-013).** `gl_journal_post` takes an optional `reversal_date` (after the journal date, else `REVERSAL_DATE_NOT_AFTER`). The journal and its schedule are written in one transaction (`journal_scheduled_reversals`, migration `0042`, PENDING). The schedule is settled once: DONE with the reversing entry (`reversal_entry_id`, dated on the chosen day, through the same reversal path as a manual reversal and with the scheduling user as the reversing user), or CANCELLED when the journal was reversed by hand first. Triggers refuse a changed journal or date, a settled row being changed and any delete.
+- **When due entries are settled (deterministic, no background scheduler):** `gl_journal_reversals_run` (needs `gl.journal`; the Journal screen calls it when it opens), and `periods_close` (before its checks, so due reversals are in the period's figures). Each run returns `reversed`, `blocked` (a date in a closed period, left PENDING until the period is re-opened) and `cancelled`. A run is idempotent: a DONE row is never reversed again. Each reversal writes audit `gl_journal.auto_reversed`; the schedule writes `gl_journal.reversal_scheduled`. No run happens at login (the login path does no background work), so due reversals settle at the next Journal screen visit or period close.
+- **Journal screen:** "Reverse automatically on" checkbox and reversal date (required and after the date when checked); the register shows each entry's automatic reversal as "On dd-mm-yyyy", "Reversed dd-mm-yyyy" or "Cancelled".
+- **Exports (F16-FR-056):** the voucher register is now a report (`voucher_register`, GL view, date range, totals of POSTED vouchers), exported to CSV and XLSX with the screen totals like every other report. The day book exports the journal lines (F16-FR-054); the trial balance, ledger, books and tax reports export as before.
+- **Tests:** `crates/sl-app/tests/journal_reversal.rs` (`f16_fr_023_*`: due on its date and idempotent, date guard, manual reversal cancels, closed period blocks until re-opened, period close settles due reversals, the register shows the schedule); `crates/sl-app/tests/reports_accounts_system.rs` (`f16_fr_056_voucher_register_*`); UI `voucher.logic.test.ts` (`f16_fr_023_*`).
+- **Live check:** see [dev-environment.md](../../04-plan/dev-environment.md) (slice 20).
+- **Not built:** the item and party tax fields in their screens (F17 §10); recurring journal templates (F16-FR-024 covers vouchers only); the scheduler and login-time settlement; bank statement import; monthly comparison in the register.
+

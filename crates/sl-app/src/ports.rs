@@ -1508,6 +1508,20 @@ pub struct EntryRow {
     pub created_at: String,
 }
 
+/// A scheduled automatic reversal of a manual journal entry (F16-FR-023, migration 0042).
+#[derive(Debug, Clone)]
+pub struct ScheduledReversalRow {
+    pub id: i64,
+    pub entry_id: i64,
+    pub reversal_date: String,
+    /// `PENDING`, `DONE` (reversed on the date) or `CANCELLED` (reversed by hand first).
+    pub status: String,
+    pub reversal_entry_id: Option<i64>,
+    pub scheduled_by: i64,
+    pub scheduled_at: String,
+    pub settled_at: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct NewLine<'a> {
     pub entry_id: i64,
@@ -1775,6 +1789,26 @@ pub trait GlRepo {
     fn insert_line(&self, line: &NewLine<'_>) -> AppResult<i64>;
     /// The one allowed change to a posted entry: POSTED → REVERSED.
     fn mark_entry_reversed(&self, id: i64) -> AppResult<()>;
+    /// Schedule the automatic reversal of a journal entry (F16-FR-023), PENDING.
+    fn insert_scheduled_reversal(
+        &self,
+        entry_id: i64,
+        reversal_date: &str,
+        at: &str,
+        by: i64,
+    ) -> AppResult<i64>;
+    /// The scheduled reversal of an entry, if one was set.
+    fn scheduled_reversal_of(&self, entry_id: i64) -> AppResult<Option<ScheduledReversalRow>>;
+    /// PENDING reversals dated on or before `as_of`, earliest first.
+    fn due_scheduled_reversals(&self, as_of: &str) -> AppResult<Vec<ScheduledReversalRow>>;
+    /// Settle a PENDING reversal: DONE with its reversing entry, or CANCELLED.
+    fn settle_scheduled_reversal(
+        &self,
+        id: i64,
+        status: &str,
+        reversal_entry_id: Option<i64>,
+        at: &str,
+    ) -> AppResult<()>;
     fn entry(&self, id: i64) -> AppResult<Option<EntryRow>>;
     fn entry_lines(&self, entry_id: i64) -> AppResult<Vec<LineRow>>;
     /// Entries dated in `[from, to]` (either bound optional), oldest first, and

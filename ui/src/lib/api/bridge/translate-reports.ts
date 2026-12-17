@@ -81,6 +81,7 @@ const TITLES: Record<ReportId, string> = {
   balance_sheet: 'Balance sheet',
   account_ledger: 'Account ledger',
   day_book: 'Day book',
+  voucher_register: 'Voucher register',
   cash_book: 'Cash book',
   bank_book: 'Bank book',
   bank_reconciliation_report: 'Bank reconciliation',

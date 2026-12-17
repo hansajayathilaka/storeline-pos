@@ -64,7 +64,7 @@ Supplier balances · overdue balances · outstanding invoices · ageing · suppl
 Commission statement · commission summary · sales by mechanic.
 
 ### Accounts (F16, F17)
-Trial balance · profit & loss · balance sheet · account ledger · day book · cash book · bank book · bank reconciliation report · monthly comparison · tax reports.
+Trial balance · profit & loss · balance sheet · account ledger · day book · voucher register · cash book · bank book · bank reconciliation report · monthly comparison · tax reports.
 
 ### System
 Audit log (F21) · backup history (F20) · import report (F22) · integrity check report.
@@ -146,3 +146,9 @@ Decisions taken in batch C:
 Tests: `crates/sl-app/tests/reports_accounts_system.rs` (17 tests, including the F16 tie-outs and F17, F20, F21 and F22 read models, the permission refusals, the cost gate and the export and print totals); `crates/sl-domain/src/reports.rs` (F18-BR-001 to F18-BR-003 unit tests); `crates/sl-app/tests/reports.rs` (the report id round trip, 64 ids). UI: `ui/src/lib/reports/catalogue.test.ts` (F18-AC-009: the 16 entries, their group and permission; every title and label is translated), `ui/src/lib/reports/filters.test.ts` (F18-AC-010: the filter panels, the first-month and comparison defaults), `ui/src/lib/api/bridge/BridgeReports.test.ts` (the account, comparison, statement and audit filters reach the backend).
 
 Live check: the accounts and system reports were driven over HTTP against `sl-server` on a fresh demo database (see [dev-environment.md](../../04-plan/dev-environment.md)). A FOUND stock adjustment of two items and a bank account were created first, so the ledgers and statements are not all zero. 71 checks passed: all 16 reports run as the owner and export (CSV row count = screen rows) and print; the trial balance and the balance sheet balance on the live figures; the account, cash and bank choice lists return with no rows until an account is picked; the cashier and storekeeper are refused the accounts and integrity reports they lack; the storekeeper runs the backup history. `sl-cli check` passed. The browser (Playwright) check of the screens and the 1366×768 layout was not run.
+
+## 13. Status (slice 20)
+
+- The voucher register (`voucher_register`, F16-FR-056) is served: every payment, receipt and transfer voucher dated in the period, newest first, with the posted total. It needs `gl.view`. Its export has the same rows and total as the screen. The served reports are now 66.
+- Tests: `crates/sl-app/tests/reports_accounts_system.rs` (`f16_fr_056_voucher_register_lists_vouchers_and_exports_the_screen_total`; the export loop covers it); `ui/src/lib/reports/catalogue.test.ts`.
+

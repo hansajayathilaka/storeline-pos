@@ -13,6 +13,7 @@ import type {
   GlVouchersListRequest,
   GlVouchersListResponse,
   JournalEntry,
+  JournalReversalsRunResponse,
 } from './vouchers';
 import type {
   TaxCode,
@@ -431,6 +432,7 @@ export const COMMAND_NAMES = [
   'gl_vouchers_list',
   'gl_journal_post',
   'gl_journal_reverse',
+  'gl_journal_reversals_run',
   'day_book',
   // F17 — tax settings, codes and rates, tax reports and the settlement voucher (F17 §7, §8)
   'tax_settings_get',
@@ -615,6 +617,7 @@ export interface CommandMap {
   gl_vouchers_list: { req: GlVouchersListRequest; res: GlVouchersListResponse };
   gl_journal_post: { req: GlJournalPostRequest; res: JournalEntry };
   gl_journal_reverse: { req: GlJournalReverseRequest; res: JournalEntry };
+  gl_journal_reversals_run: { req: Record<string, never>; res: JournalReversalsRunResponse };
   day_book: { req: DayBookRequest; res: DayBook };
   tax_settings_get: { req: Record<string, never>; res: TaxSettingsView };
   tax_settings_update: { req: TaxSettingsUpdateRequest; res: TaxSettingsView };

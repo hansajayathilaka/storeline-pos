@@ -111,6 +111,7 @@ export const REPORTS: ReportDef[] = [
   def('balance_sheet', 'accounts', ['reports.profit'], true),
   def('account_ledger', 'accounts', ['gl.view'], true),
   def('day_book', 'accounts', ['gl.view'], true),
+  def('voucher_register', 'accounts', ['gl.view'], true),
   def('cash_book', 'accounts', ['gl.view'], true),
   def('bank_book', 'accounts', ['gl.view'], true),
   def('bank_reconciliation_report', 'accounts', ['gl.view'], true),

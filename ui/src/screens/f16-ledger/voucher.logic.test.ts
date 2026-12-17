@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GlAccount } from '../../lib/api/types';
 import {
+  autoReverseKey,
   canReverse,
   checkJournal,
   checkVoucher,
@@ -163,6 +164,8 @@ describe('F16-FR-023 general journal', () => {
     date: DATE,
     narration: 'Accrued electricity',
     lines,
+    autoReverse: false,
+    reversalDate: '',
     ...over,
   });
 
@@ -212,6 +215,35 @@ describe('F16-FR-023 general journal', () => {
     const d = journal([line('62', 100, null), line('24', null, 100), line('', null, null)]);
     expect(journalRequest(d, 'x').lines).toHaveLength(2);
     expect(emptyJournalDraft(DATE).lines).toHaveLength(2);
+  });
+
+  it('f16_fr_023_automatic_reversal_is_sent_only_when_chosen_and_dated_after_the_journal', () => {
+    const lines = [line('62', 40_000, null), line('24', null, 40_000)];
+    const plain = journal(lines);
+    expect(journalRequest(plain, 'x')).not.toHaveProperty('reversal_date');
+
+    const auto = journal(lines, { autoReverse: true, reversalDate: '2026-12-31' });
+    expect(checkJournal(auto)).toBeNull();
+    expect(journalRequest(auto, 'x')).toMatchObject({ reversal_date: '2026-12-31' });
+  });
+
+  it('f16_fr_023_automatic_reversal_needs_a_date_after_the_journal_date', () => {
+    const lines = [line('62', 40_000, null), line('24', null, 40_000)];
+    expect(checkJournal(journal(lines, { autoReverse: true, reversalDate: '' }))).toBe(
+      'journal.error.reversalDate',
+    );
+    expect(checkJournal(journal(lines, { autoReverse: true, reversalDate: DATE }))).toBe(
+      'journal.error.reversalAfter',
+    );
+    expect(checkJournal(journal(lines, { autoReverse: true, reversalDate: '2026-12-01' }))).toBe(
+      'journal.error.reversalAfter',
+    );
+  });
+
+  it('f16_fr_023_the_register_maps_each_automatic_reversal_state_to_its_label', () => {
+    expect(autoReverseKey('PENDING')).toBe('journal.auto.PENDING');
+    expect(autoReverseKey('DONE')).toBe('journal.auto.DONE');
+    expect(autoReverseKey('CANCELLED')).toBe('journal.auto.CANCELLED');
   });
 });
 

@@ -24,6 +24,7 @@
   import {
     blankJournalLine,
     canReverse,
+    autoReverseKey,
     checkJournal,
     emptyJournalDraft,
     journalRequest,
@@ -63,8 +64,21 @@
 
   onMount(() => {
     void loadAccounts();
-    void load();
+    void startUp();
   });
+
+  /** Automatic reversals due by today are posted first, then the register is read (F16-FR-023). */
+  async function startUp(): Promise<void> {
+    if (canJournal) {
+      try {
+        const res = await api.journals.runReversals();
+        if (res.reversed > 0) notice = t('journal.autoReversed', { count: res.reversed });
+      } catch (e) {
+        error = failure(e);
+      }
+    }
+    await load();
+  }
 
   async function loadAccounts(): Promise<void> {
     try {
@@ -259,6 +273,25 @@
         data-testid="journal-narration"
       />
     </label>
+    <label class="check">
+      <input
+        type="checkbox"
+        bind:checked={draft.autoReverse}
+        disabled={!canJournal}
+        data-testid="journal-auto-reverse"
+      />
+      {t('journal.autoReverse')}
+    </label>
+    {#if draft.autoReverse}
+      <DateInput
+        label={t('journal.autoReverse.date')}
+        value={draft.reversalDate}
+        businessDate={today}
+        disabled={!canJournal}
+        onchange={(v) => (draft.reversalDate = v)}
+      />
+      <p class="hint wide">{t('journal.autoReverse.hint')}</p>
+    {/if}
   </div>
 
   <table class="lines" aria-label={t('journal.lines')}>
@@ -369,6 +402,7 @@
           <th>{t('voucher.narration')}</th>
           <th class="num">{t('voucher.col.total')}</th>
           <th>{t('voucher.col.status')}</th>
+          <th>{t('journal.col.autoReverse')}</th>
         </tr>
       </thead>
       <tbody>
@@ -381,9 +415,16 @@
             <td>
               {row.status === 'POSTED' ? t('voucher.status.posted') : t('voucher.status.reversed')}
             </td>
+            <td data-testid="journal-auto-status">
+              {#if row.scheduled_reversal}
+                {t(autoReverseKey(row.scheduled_reversal.status), {
+                  date: formatDate(row.scheduled_reversal.reversal_date),
+                })}
+              {/if}
+            </td>
           </tr>
         {:else}
-          <tr><td colspan="5" class="empty">{t('journal.register.empty')}</td></tr>
+          <tr><td colspan="6" class="empty">{t('journal.register.empty')}</td></tr>
         {/each}
       </tbody>
     </table>

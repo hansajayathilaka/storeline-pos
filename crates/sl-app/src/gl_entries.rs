@@ -21,6 +21,7 @@ use crate::number_series::allocate_number;
 use crate::ports::{EntryRow, NewIssuedCheque, NewVoucher, Tx, VoucherRow};
 use serde_json::json;
 use sl_contract::ErrorCode;
+use sl_contract::dto::{Empty, JournalReversalsRunResponse, ScheduledReversal};
 use sl_contract::dto::{
     GlJournalPostRequest, GlJournalReverseRequest, GlVoucher, GlVoucherGetRequest, GlVoucherLine,
     GlVoucherPostRequest, GlVoucherReverseRequest, GlVouchersListRequest, GlVouchersListResponse,
@@ -129,6 +130,14 @@ pub(crate) fn journal_dto(tx: &dyn Tx, e: &EntryRow) -> AppResult<JournalEntry> 
         created_at: e.created_at.clone(),
         total,
         lines: lines.iter().map(journal_line_dto).collect(),
+        scheduled_reversal: tx
+            .gl()
+            .scheduled_reversal_of(e.id)?
+            .map(|s| ScheduledReversal {
+                reversal_date: s.reversal_date,
+                status: s.status,
+                reversal_entry_id: s.reversal_entry_id,
+            }),
     })
 }
 
@@ -868,6 +877,20 @@ impl App {
                 &at,
                 || {
                     let narration = require_text("narration", &req.narration, "Narration")?;
+                    let reversal = match req.reversal_date.as_deref() {
+                        Some(text) => {
+                            let on = parse_date("reversal_date", text)?;
+                            if on.format() <= date.format() {
+                                return Err(AppError::invalid(
+                                    "reversal_date",
+                                    "REVERSAL_DATE_NOT_AFTER",
+                                    "The automatic reversal must be dated after the journal",
+                                ));
+                            }
+                            Some(on)
+                        }
+                        None => None,
+                    };
                     if req.lines.len() < 2 {
                         return Err(gl_error(gl::GlError::TooFewLines));
                     }
@@ -963,6 +986,24 @@ impl App {
                         d.to_json()
                     };
                     tx.audit().insert(&rec)?;
+                    if let Some(on) = reversal {
+                        tx.gl().insert_scheduled_reversal(
+                            posted.entry_id,
+                            &on.format(),
+                            &at,
+                            actor.user_id,
+                        )?;
+                        let mut sched = self.audit_record(
+                            ctx,
+                            actor.user_id,
+                            "gl_journal.reversal_scheduled",
+                            "journal_entry",
+                        );
+                        sched.entity_id = Some(posted.entry_id);
+                        sched.entity_code = Some(posted.number.clone());
+                        sched.summary = Some(format!("Automatic reversal on {}", on.format()));
+                        tx.audit().insert(&sched)?;
+                    }
                     let entry = tx
                         .gl()
                         .entry(posted.entry_id)?
@@ -1006,6 +1047,12 @@ impl App {
             let period = period_for_date(tx, date, &at, actor.user_id)?;
             require_open(&period)?;
             let posted = reverse_entry(tx, &entry, date, &reason, actor.user_id, &at)?;
+            if let Some(sched) = tx.gl().scheduled_reversal_of(entry.id)?
+                && sched.status == "PENDING"
+            {
+                tx.gl()
+                    .settle_scheduled_reversal(sched.id, "CANCELLED", None, &at)?;
+            }
             let mut rec =
                 self.audit_record(ctx, actor.user_id, "gl_journal.reversed", "journal_entry");
             rec.entity_id = Some(entry.id);
@@ -1018,6 +1065,68 @@ impl App {
                 .ok_or_else(|| AppError::internal("reversal vanished"))?;
             journal_dto(tx, &reversal)
         })
+    }
+}
+
+impl App {
+    /// `gl_journal_reversals_run` (F16-FR-023): settles every automatic reversal due on or
+    /// before today. Idempotent: a settled reversal is never reversed again.
+    pub fn gl_journal_reversals_run(
+        &self,
+        ctx: &Ctx,
+        _req: Empty,
+    ) -> AppResult<JournalReversalsRunResponse> {
+        let actor = self.authorize(ctx, Some(GL_JOURNAL))?;
+        let at = self.now_iso();
+        let as_of = today(self);
+        self.write(|tx| self.settle_due_reversals(ctx, actor.user_id, tx, as_of, &at))
+    }
+
+    /// Settles the automatic reversals due on or before `as_of` (F16-FR-023), inside the
+    /// caller's transaction. Each due entry is reversed on its own date through the same
+    /// path as a manual reversal, with the scheduler as the reversing user. An entry that
+    /// was already reversed by hand is cancelled instead. A date in a closed period stays
+    /// PENDING and is counted as blocked, so a later run (after the period is re-opened)
+    /// still reverses it. Called by `gl_journal_reversals_run` and before period close.
+    pub(crate) fn settle_due_reversals(
+        &self,
+        ctx: &Ctx,
+        actor_id: i64,
+        tx: &dyn Tx,
+        as_of: DateYmd,
+        at: &str,
+    ) -> AppResult<JournalReversalsRunResponse> {
+        let mut run = JournalReversalsRunResponse::default();
+        for row in tx.gl().due_scheduled_reversals(&as_of.format())? {
+            let entry = tx
+                .gl()
+                .entry(row.entry_id)?
+                .ok_or_else(|| AppError::internal("scheduled journal entry vanished"))?;
+            if entry.status != "POSTED" {
+                tx.gl()
+                    .settle_scheduled_reversal(row.id, "CANCELLED", None, at)?;
+                run.cancelled += 1;
+                continue;
+            }
+            let on = parse_date("reversal_date", &row.reversal_date)?;
+            let period = period_for_date(tx, on, at, row.scheduled_by)?;
+            if require_open(&period).is_err() {
+                run.blocked += 1;
+                continue;
+            }
+            let reason = format!("Automatic reversal of {}", entry.number);
+            let posted = reverse_entry(tx, &entry, on, &reason, row.scheduled_by, at)?;
+            tx.gl()
+                .settle_scheduled_reversal(row.id, "DONE", Some(posted.entry_id), at)?;
+            let mut rec =
+                self.audit_record(ctx, actor_id, "gl_journal.auto_reversed", "journal_entry");
+            rec.entity_id = Some(entry.id);
+            rec.entity_code = Some(entry.number.clone());
+            rec.summary = Some(format!("Reversed by {} on {}", posted.number, on.format()));
+            tx.audit().insert(&rec)?;
+            run.reversed += 1;
+        }
+        Ok(run)
     }
 }
 

@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 41);
+        assert_eq!(migrations::schema_version(), 42);
         Ok(())
     })
     .unwrap();
@@ -132,6 +132,7 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("gl_periods", &["id", "fiscal_year_id", "period_no", "start_date", "end_date", "status", "closed_by", "closed_at", "reopened_by", "reopened_at", "reopen_reason", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("journal_entries", &["id", "number", "business_date", "period_id", "source_type", "source_id", "narration", "status", "reversal_of_id", "created_by", "created_at"]),
     ("journal_lines", &["id", "entry_id", "line_no", "account_id", "debit", "credit", "description", "party_type", "party_id", "bank_reconciliation_id", "cleared_date"]),
+    ("journal_scheduled_reversals", &["id", "entry_id", "reversal_date", "status", "reversal_entry_id", "scheduled_by", "scheduled_at", "settled_at"]),
     ("posting_map", &["id", "event_key", "qualifier", "account_id", "updated_at", "updated_by"]),
     ("gl_vouchers", &["id", "number", "kind", "method", "business_date", "cash_account_id", "bank_account_id", "to_cash_account_id", "to_bank_account_id", "cheque_no", "payee", "narration", "total", "status", "journal_entry_id", "created_at", "created_by"]),
     ("gl_voucher_lines", &["voucher_id", "line_no", "account_id", "description", "amount"]),

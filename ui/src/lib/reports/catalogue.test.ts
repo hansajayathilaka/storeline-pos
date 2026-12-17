@@ -43,8 +43,8 @@ function labelKeysOf(field: FilterField): string[] {
 }
 
 describe('F18 catalogue', () => {
-  it('serves the 65 catalogue reports of F18 batches A, B and C and the turnover levy', () => {
-    expect(SERVED).toHaveLength(65);
+  it('serves the 66 catalogue reports of F18 batches A, B and C, the turnover levy and the voucher register', () => {
+    expect(SERVED).toHaveLength(66);
   });
 
   it('marks available exactly the reports the backend serves', () => {
@@ -106,6 +106,7 @@ describe('F18 catalogue', () => {
       ['balance_sheet', 'accounts', ['reports.profit']],
       ['account_ledger', 'accounts', ['gl.view']],
       ['day_book', 'accounts', ['gl.view']],
+      ['voucher_register', 'accounts', ['gl.view']],
       ['cash_book', 'accounts', ['gl.view']],
       ['bank_book', 'accounts', ['gl.view']],
       ['bank_reconciliation_report', 'accounts', ['gl.view']],

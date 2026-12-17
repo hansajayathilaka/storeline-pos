@@ -1366,6 +1366,9 @@ export const MAPPED = {
   gl_journal_post: route('gl_journal_post', (ctx, req) =>
     send(ctx.backend, 'gl_journal_post', req),
   ),
+  gl_journal_reversals_run: route('gl_journal_reversals_run', (ctx, req) =>
+    send(ctx.backend, 'gl_journal_reversals_run', req),
+  ),
   gl_journal_reverse: route('gl_journal_reverse', (ctx, req) =>
     send(ctx.backend, 'gl_journal_reverse', req),
   ),

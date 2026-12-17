@@ -7,11 +7,15 @@
 
 use crate::error::{AppError, AppResult};
 use crate::ports::Tx;
-use crate::render::{DocColumn, DocumentView, InvoiceLineView, InvoiceView, ThermalReceiptView};
+use crate::render::{
+    DocColumn, DocumentView, InvoiceLineView, InvoiceView, TaxInvoiceView, TaxSummaryView,
+    ThermalReceiptView,
+};
 use sl_contract::dto::{
     DocType, InsuranceBillStatus, QuotationStatus, SalesInvoiceStatus, SalesTenderKind,
 };
 use sl_domain::date::DateYmd;
+use std::collections::BTreeMap;
 
 /// Whether a document is counted: a counted print increments `printed_count` and
 /// is a copy the shop keeps records of (F19-FR-008).
@@ -136,8 +140,75 @@ fn meta(label: &str, value: impl Into<String>) -> (String, String) {
     (label.to_string(), value.into())
 }
 
+/// The tax block of a sales invoice (F17-FR-005). It is `None` when the invoice has no tax
+/// lines and is not a TAX INVOICE, so a shop with tax off prints no tax elements
+/// (F17-AC-001). Voided invoices net to zero, and their empty groups are left out.
+fn tax_block(
+    tx: &dyn Tx,
+    d: &sl_contract::dto::SalesInvoiceDetail,
+) -> AppResult<Option<TaxInvoiceView>> {
+    let rows = tx.tax().document_lines("SALE", d.id)?;
+    let is_tax_invoice = d.number.as_deref().is_some_and(|n| n.starts_with("TAX-"));
+    if rows.is_empty() && !is_tax_invoice {
+        return Ok(None);
+    }
+    let codes: BTreeMap<i64, String> = tx
+        .tax()
+        .codes(true)?
+        .into_iter()
+        .map(|c| (c.id, c.code))
+        .collect();
+    let mut groups: BTreeMap<(i64, i64), (i64, i64)> = BTreeMap::new();
+    for r in &rows {
+        let g = groups.entry((r.tax_code_id, r.rate_bp)).or_insert((0, 0));
+        g.0 += r.taxable;
+        g.1 += r.tax;
+    }
+    let summary: Vec<TaxSummaryView> = groups
+        .into_iter()
+        .filter(|(_, (taxable, tax))| *taxable != 0 || *tax != 0)
+        .map(|((code_id, rate_bp), (taxable, tax))| TaxSummaryView {
+            label: format!(
+                "{} {}",
+                codes.get(&code_id).map_or("TAX", String::as_str),
+                rate_text(rate_bp)
+            ),
+            taxable,
+            tax,
+        })
+        .collect();
+    let tax_total: i64 = summary.iter().map(|s| s.tax).sum();
+    let inclusive = rows.first().is_some_and(|r| r.price_basis == "INCLUSIVE");
+    let company = tx.company().get()?.unwrap_or_default();
+    let customer_tax_no = match d.customer_id {
+        Some(cid) => tx
+            .customers()
+            .get(cid)?
+            .filter(|c| c.tax_status == "REGISTERED")
+            .and_then(|c| c.tax_no)
+            .filter(|n| !n.trim().is_empty()),
+        None => None,
+    };
+    Ok(Some(TaxInvoiceView {
+        is_tax_invoice,
+        company_tax_no: company.tax_registration_no,
+        customer_tax_no,
+        inclusive,
+        summary,
+        tax_total,
+    }))
+}
+
+/// A rate in basis points as text, e.g. `18.00%`.
+fn rate_text(rate_bp: i64) -> String {
+    format!("{}.{:02}%", rate_bp / 100, rate_bp % 100)
+}
+
 /// The dot-matrix invoice view from a sales invoice detail.
-fn invoice_views(d: &sl_contract::dto::SalesInvoiceDetail) -> (InvoiceView, ThermalReceiptView) {
+fn invoice_views(
+    d: &sl_contract::dto::SalesInvoiceDetail,
+    tax: Option<&TaxInvoiceView>,
+) -> (InvoiceView, ThermalReceiptView) {
     let number = d.number.clone().unwrap_or_default();
     let customer = d
         .customer_name
@@ -159,9 +230,14 @@ fn invoice_views(d: &sl_contract::dto::SalesInvoiceDetail) -> (InvoiceView, Ther
     let discount = d.line_discount_total + d.invoice_discount;
     let date = dmy(&d.business_date);
     let time = time_of(d.posted_at.as_deref());
+    let title = if tax.is_some_and(|t| t.is_tax_invoice) {
+        "TAX INVOICE"
+    } else {
+        "INVOICE"
+    };
     let invoice = InvoiceView {
         number: number.clone(),
-        title: "INVOICE".to_string(),
+        title: title.to_string(),
         customer_name: customer.clone(),
         customer_address: d.customer_address.clone().unwrap_or_default(),
         cashier: d.salesperson_name.clone(),
@@ -173,6 +249,7 @@ fn invoice_views(d: &sl_contract::dto::SalesInvoiceDetail) -> (InvoiceView, Ther
         net_total: d.net_total,
         copy_no: 1,
         reprint: false,
+        tax: tax.cloned(),
     };
     let receipt = ThermalReceiptView {
         number,
@@ -195,6 +272,7 @@ fn invoice_views(d: &sl_contract::dto::SalesInvoiceDetail) -> (InvoiceView, Ther
             .collect(),
         change: d.change_given,
         copy_no: 1,
+        tax: tax.cloned(),
     };
     (invoice, receipt)
 }
@@ -208,9 +286,17 @@ fn tender_text(k: SalesTenderKind) -> &'static str {
     }
 }
 
-fn invoice_document(d: &sl_contract::dto::SalesInvoiceDetail) -> DocumentView {
+fn invoice_document(
+    d: &sl_contract::dto::SalesInvoiceDetail,
+    tax: Option<&TaxInvoiceView>,
+) -> DocumentView {
+    let heading = if tax.is_some_and(|t| t.is_tax_invoice) {
+        "TAX INVOICE"
+    } else {
+        "INVOICE"
+    };
     let mut view = DocumentView {
-        title: titled("INVOICE", d.number.as_deref(), "(draft)"),
+        title: titled(heading, d.number.as_deref(), "(draft)"),
         status_marker: match d.status {
             SalesInvoiceStatus::Void => Some("*** VOID ***".to_string()),
             SalesInvoiceStatus::Draft => Some("DRAFT".to_string()),
@@ -243,6 +329,14 @@ fn invoice_document(d: &sl_contract::dto::SalesInvoiceDetail) -> DocumentView {
     if let Some(addr) = d.customer_address.as_deref().filter(|a| !a.is_empty()) {
         view.meta.push(meta("Address", addr.to_string()));
     }
+    if let Some(t) = tax {
+        if !t.company_tax_no.trim().is_empty() {
+            view.meta.push(meta("Tax reg no", t.company_tax_no.clone()));
+        }
+        if let Some(no) = &t.customer_tax_no {
+            view.meta.push(meta("Customer tax no", no.clone()));
+        }
+    }
     view.rows = d
         .lines
         .iter()
@@ -264,7 +358,27 @@ fn invoice_document(d: &sl_contract::dto::SalesInvoiceDetail) -> DocumentView {
     if d.rounding != 0 {
         view.totals.push(("Rounding".to_string(), d.rounding));
     }
+    // Tax added to the prices sits before the net; tax already inside them is shown after it.
+    let tax_total = tax.map_or(0, |t| t.tax_total);
+    let inclusive = tax.is_some_and(|t| t.inclusive);
+    if tax.is_some() && !inclusive {
+        view.totals.push(("Tax".to_string(), tax_total));
+    }
     view.totals.push(("Net total".to_string(), d.net_total));
+    if tax.is_some() && inclusive {
+        view.totals.push(("Included tax".to_string(), tax_total));
+    }
+    if let Some(t) = tax.filter(|t| !t.summary.is_empty()) {
+        view.notes.push("Tax summary".to_string());
+        for s in &t.summary {
+            view.notes.push(format!(
+                "{}: taxable {} tax {}",
+                s.label,
+                crate::purchasing::money_text(s.taxable),
+                crate::purchasing::money_text(s.tax)
+            ));
+        }
+    }
     if d.on_account > 0 {
         view.notes.push(format!(
             "On account: {}",
@@ -634,13 +748,14 @@ pub(crate) fn load(
                 SalesInvoiceStatus::Posted => DocState::Counted,
                 SalesInvoiceStatus::Void => DocState::Uncounted,
             };
-            let (invoice, receipt) = invoice_views(&d);
+            let tax = tax_block(tx, &d)?;
+            let (invoice, receipt) = invoice_views(&d, tax.as_ref());
             Ok(Loaded {
                 doc,
                 state,
                 printed_count: row.printed_count,
                 credit: d.on_account > 0,
-                view: invoice_document(&d),
+                view: invoice_document(&d, tax.as_ref()),
                 invoice: Some(invoice),
                 receipt: Some(receipt),
             })

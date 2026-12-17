@@ -497,6 +497,7 @@ export const REPORT_FILTERS: Partial<Record<ReportId, FilterField[]>> = {
   balance_sheet: [AS_OF],
   account_ledger: [ACCOUNT, PERIOD],
   day_book: [PERIOD],
+  voucher_register: [PERIOD],
   cash_book: [CASH_ACCOUNT, PERIOD],
   bank_book: [BANK_ACCOUNT, PERIOD],
   bank_reconciliation_report: [BANK_ACCOUNT, AS_OF, STATEMENT_BALANCE],

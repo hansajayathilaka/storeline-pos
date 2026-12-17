@@ -154,6 +154,7 @@ export function createClient(t: CommandTransport) {
       voucherGet: bind(t, 'gl_voucher_get'),
       journalPost: bind(t, 'gl_journal_post'),
       journalReverse: bind(t, 'gl_journal_reverse'),
+      journalReversalsRun: bind(t, 'gl_journal_reversals_run'),
       voucherPrint: bind(t, 'gl_voucher_print'),
       journalPrint: bind(t, 'gl_journal_print'),
       accountHistory: bind(t, 'gl_account_history'),
