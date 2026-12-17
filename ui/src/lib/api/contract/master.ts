@@ -6,6 +6,9 @@ export interface Fitment {
   is_universal: boolean;
 }
 
+/** F17-FR-004: a registered party carries its tax number; the other statuses carry none. */
+export type TaxStatus = 'REGISTERED' | 'UNREGISTERED' | 'EXEMPT';
+
 export interface Item {
   id: number;
   code: string;
@@ -25,6 +28,8 @@ export interface Item {
   reorder_level: Milli;
   reorder_qty: Milli;
   preferred_supplier_id: number | null;
+  /** Default tax code (F17-FR-004); null when none is set. */
+  tax_code_id: number | null;
   barcodes: string[];
   fitments: Fitment[];
   equivalent_ids: number[];
@@ -107,6 +112,8 @@ export interface Customer {
   overdue: Cents;
   is_active: boolean;
   row_version: number;
+  tax_status: TaxStatus;
+  tax_no: string;
 }
 
 export interface CustomersSearchRequest {
@@ -124,6 +131,8 @@ export interface Supplier {
   terms_days: number;
   balance: Cents;
   is_active: boolean;
+  tax_status: TaxStatus;
+  tax_no: string;
 }
 
 export interface SuppliersSearchRequest {
@@ -153,6 +162,8 @@ export interface CustomersUpdateRequest {
   credit_limit?: Cents;
   credit_days?: number;
   on_hold?: boolean;
+  tax_status?: TaxStatus;
+  tax_no?: string;
   row_version?: number;
 }
 
@@ -166,6 +177,8 @@ export interface CustomersCreateRequest {
   mobile?: string;
   phone?: string;
   group?: CustomerGroup;
+  tax_status?: TaxStatus;
+  tax_no?: string;
 }
 
 /** F15-FR-001; the prototype picker only needs code, name and garage. */

@@ -60,7 +60,7 @@ Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 - Reports: `tax_report_output`, `tax_report_input`, `tax_report_summary` (GL_VIEW), grouped by code and rate.
 - Tests: `crates/sl-app/tests/tax.rs` (F17-AC-001..003, F17-BR-001..003, F17-FR-006 for GRN input tax and purchase-return reversal).
 - **Settlement (F17 §8, slice 19):** `tax_settle` clears every TAX control account to zero as of the business date and posts one journal entry (`JE-`, source `TAX_SETTLEMENT`, idempotent on `client_request_id`). If output tax exceeds input tax, the difference is paid from a cash or bank account (`cash_account_id` or `bank_account_id`, required only for a non-zero difference); if input exceeds output, it is received into that account. A later settlement carries only tax posted since the last one. Refused with `NOTHING_TO_SETTLE` when every TAX account is already zero. The F17 §8 wording said "voucher"; the system journal form was chosen so the settlement is not a manual voucher. Tests: `crates/sl-app/tests/tax.rs` (`f17_s8_*`).
-- Deferred: the item and party screens for tax codes and status (the commands exist; see §11); rollback tests for tax posting (refusals happen before any write). The TAX invoice print layout is built in slice 20 (§11); the tax reports export to CSV and XLSX through `report_export` (FR-007).
+- Deferred: rollback tests for tax posting (refusals happen before any write). The TAX invoice print layout is built in slice 20 (§11); the tax reports export to CSV and XLSX through `report_export` (FR-007). The item and party tax fields are built in slice 21 (§12).
 
 ## Turnover levy (slice 18)
 
@@ -79,5 +79,21 @@ Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 - **Code:** `sl_app::documents::tax_block` builds the view from `document_tax_lines` (`SALE`), the company profile and the customer; `sl_infra_print` renders it in `dm_invoice.rs` and `thermal_receipt.rs`, and the A4/PDF path renders the same block through the generic document layout (meta, totals, notes).
 - **Tests:** `crates/sl-app/tests/tax_invoice_print.rs` (`f17_fr_005_*`, `f17_ac_001_with_tax_off_*`): the dot-matrix, thermal and PDF text of a TAX invoice; tax off prints no tax element; a plain invoice with tax shows the summary only.
 - **Exports (F17-FR-007):** tax output, input, summary and turnover levy run and export to CSV and XLSX through `report_export` (F18-AC-003).
-- **Not built:** the item default tax code and party tax status screens (the backend commands `items_*` and `customers_tax_status_set` / `suppliers_tax_status_set` exist; the screens do not offer them yet). Until then, a registered customer and an item tax code are set through the API.
+- **Not built:** the gaps of the item and party tax fields are listed in §12.
+
+## 12. Item and party tax fields (slice 21, F17-FR-004)
+
+- **Status:** built. The item default tax code, and the customer and supplier tax status (REGISTERED with a tax no., UNREGISTERED or EXEMPT), are set from the item and party screens and through the API. No migration: the columns come from `0027_tax.sql`.
+- **Shown only while tax is on** (F17-FR-001). The screens read `tax_settings_get` and `tax_codes_list`; a user without `settings.view`, or tax off, sees none of these fields.
+- **Backend.** `customers_create`/`customers_update` and `suppliers_create`/`suppliers_update` take optional `tax_status` and `tax_no`. On create an omitted status is UNREGISTERED; on update an omitted status and number leave the stored values. A registered party needs its tax number (`VALIDATION`, field `tax_no`). The other statuses store no number, so a number given with UNREGISTERED or EXEMPT is dropped (the earlier code kept it). The write is in the same transaction as the audit row, whose diff records `tax_status` and `tax_no`. A refused write changes nothing. `items_create`/`items_update` take `tax_code_id`; an unknown or inactive code is refused (`VALIDATION`).
+- **Item screens.** The item card (General tab) and the item create dialog show "Default tax code": the active line codes (STANDARD, ZERO_RATED, EXEMPT, OUT_OF_SCOPE). The item's current code stays listed if it is inactive. A new item starts with the first active STANDARD code. The card sends the code only when it changes, because `items_update` refuses an inactive code on any change to the item.
+- **Party screens.** The customer card edit dialog and the customer quick-create on the invoice screen show tax status and tax no. The customer card header shows the status (and the number when registered). The supplier card header shows the status; **Alt+T** opens the supplier tax status dialog (`suppliers_tax_status_set`, which needs `suppliers.edit`).
+- **Code.** Pure rules and the tax-field gate in `ui/src/lib/tax/` (`partyTax.ts`, `taxFields.svelte.ts`); the shared field pair in `ui/src/lib/tax/PartyTaxFields.svelte`; the supplier dialog in `ui/src/screens/f12-suppliers/SupplierTaxDialog.svelte`. Service rules in `sl_app::tax` (`party_tax`, `party_tax_change`, `check_item_code`).
+- **Tests.** `crates/sl-app/tests/party_tax.rs` (`f17_fr_004_*`, 12 tests: validation, persistence, clearing, audit, the cashier's refusal, item code set and refused when inactive, tax still off); `ui/src/lib/tax/partyTax.test.ts` (rules and the gate, 10 tests); `ui/src/lib/api/bridge/BridgePartyTax.test.ts` (translation and the bridge routes, 10 tests). The live check is in [dev-environment](../../04-plan/dev-environment.md) (slice 21).
+- **Gaps.**
+  - An item's default tax code cannot be cleared: `items_update` treats an absent code as no change. Choose EXEMPT or OUT_OF_SCOPE for an item that carries no tax.
+  - There is no supplier create screen and no full supplier edit screen; the tax status is set from the supplier card dialog only.
+  - The item list does not show the tax code column.
+  - The browser (Playwright) check of these screens at 1366×768 was not run.
+  - The UI bundle budget: see the dev-environment note for slice 21 and architecture §5.
 

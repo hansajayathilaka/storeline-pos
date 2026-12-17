@@ -461,6 +461,7 @@ export function buildItems(supplierCount: number, openingDate: string): SeedItem
       reorder_level: isStock ? randInt(rng, 2, 8) * 1000 : 0,
       reorder_qty: isStock ? randInt(rng, 4, 12) * 1000 : 0,
       preferred_supplier_id: isStock ? randInt(rng, 1, supplierCount) : null,
+      tax_code_id: null,
       barcodes: [],
       fitments: s.fits,
       equivalent_ids: [],

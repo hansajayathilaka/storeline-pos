@@ -14,6 +14,7 @@ import type {
   Mechanic,
   RefData,
   Supplier,
+  TaxStatus,
 } from '../contract/master';
 import type {
   ItemCard,
@@ -77,6 +78,7 @@ export function itemFromBackend(i: BItem, unitAllowsDecimals: boolean): Item {
     reorder_level: i.reorder_level,
     reorder_qty: i.reorder_qty,
     preferred_supplier_id: i.preferred_supplier_id,
+    tax_code_id: i.tax_code_id ?? null,
     barcodes: i.barcodes,
     fitments: i.fitments.map((f) => ({
       brand: f.vehicle_brand_name ?? '',
@@ -172,6 +174,9 @@ export function itemCreateToBackend(
   if (req.preferred_supplier_id !== undefined && req.preferred_supplier_id !== null) {
     out.preferred_supplier_id = req.preferred_supplier_id;
   }
+  if (req.tax_code_id !== undefined && req.tax_code_id !== null) {
+    out.tax_code_id = req.tax_code_id;
+  }
   return out;
 }
 
@@ -203,6 +208,9 @@ export function itemUpdateToBackend(
   if (req.reorder_qty !== undefined) out.reorder_qty = req.reorder_qty;
   if (req.preferred_supplier_id !== undefined && req.preferred_supplier_id !== null) {
     out.preferred_supplier_id = req.preferred_supplier_id;
+  }
+  if (req.tax_code_id !== undefined && req.tax_code_id !== null) {
+    out.tax_code_id = req.tax_code_id;
   }
   if (req.row_version !== undefined) out.row_version = req.row_version;
   return out;
@@ -246,7 +254,17 @@ export function customerFromBackend(c: BCustomer | BCustomerCard['customer']): C
     overdue: 0,
     is_active: c.is_active,
     row_version: c.row_version,
+    tax_status: taxStatusFrom(c.tax_status),
+    tax_no: c.tax_no ?? '',
   };
+}
+
+/**
+ * The backend's tax status as the UI type (F17-FR-004). An unknown value reads as unregistered, the
+ * default the backend stores for a party with no status.
+ */
+export function taxStatusFrom(status: string): TaxStatus {
+  return status === 'REGISTERED' || status === 'EXEMPT' ? status : 'UNREGISTERED';
 }
 
 /** A card item as the screen reads it (F10-FR-004, F12-FR-002). */
@@ -323,6 +341,8 @@ export function customerCreateToBackend(
   if (req.mobile !== undefined) out.mobile = req.mobile;
   if (req.phone !== undefined) out.phone = req.phone;
   if (req.group !== undefined) out.group = req.group;
+  if (req.tax_status !== undefined) out.tax_status = req.tax_status;
+  if (req.tax_no !== undefined) out.tax_no = req.tax_no;
   return out;
 }
 
@@ -341,6 +361,8 @@ export function customerUpdateToBackend(
   if (req.credit_limit !== undefined) out.credit_limit = req.credit_limit;
   if (req.credit_days !== undefined) out.credit_days = req.credit_days;
   if (req.on_hold !== undefined) out.on_hold = req.on_hold;
+  if (req.tax_status !== undefined) out.tax_status = req.tax_status;
+  if (req.tax_no !== undefined) out.tax_no = req.tax_no;
   if (req.row_version !== undefined) out.row_version = req.row_version;
   return out;
 }
@@ -356,6 +378,8 @@ export function supplierFromBackend(s: BSupplier): Supplier {
     // Balances arrive with the AP ledger (M5); until then the search row carries none.
     balance: 0,
     is_active: s.is_active,
+    tax_status: taxStatusFrom(s.tax_status),
+    tax_no: s.tax_no ?? '',
   };
 }
 

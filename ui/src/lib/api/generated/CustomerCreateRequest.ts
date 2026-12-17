@@ -5,4 +5,13 @@ import type { CustomerGroup } from "./CustomerGroup";
  * `customers_create` (F10-FR-001). `code` may be empty: the server derives the
  * next code from the name (`A0001` style).
  */
-export type CustomerCreateRequest = { client_request_id: string, code?: string, name: string, address1?: string, address2?: string, address3?: string, city?: string, contact_person?: string, mobile?: string, phone?: string, email?: string, nic_br_no?: string, group?: CustomerGroup, credit_limit?: number, credit_days?: number, on_hold?: boolean, notes?: string, acknowledged_warnings: Array<string>, };
+export type CustomerCreateRequest = { client_request_id: string, code?: string, name: string, address1?: string, address2?: string, address3?: string, city?: string, contact_person?: string, mobile?: string, phone?: string, email?: string, nic_br_no?: string, group?: CustomerGroup, credit_limit?: number, credit_days?: number, on_hold?: boolean, notes?: string, 
+/**
+ * Tax status, `REGISTERED`, `UNREGISTERED` or `EXEMPT` (F17-FR-004). Omitted: unchanged
+ * on update, `UNREGISTERED` on create.
+ */
+tax_status?: string, 
+/**
+ * Tax registration no.; required when the status is `REGISTERED` (F17-FR-004).
+ */
+tax_no?: string, acknowledged_warnings: Array<string>, };

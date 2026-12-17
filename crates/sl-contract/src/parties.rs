@@ -128,6 +128,15 @@ pub struct CustomerCreateRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub notes: Option<String>,
+    /// Tax status, `REGISTERED`, `UNREGISTERED` or `EXEMPT` (F17-FR-004). Omitted: unchanged
+    /// on update, `UNREGISTERED` on create.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_status: Option<String>,
+    /// Tax registration no.; required when the status is `REGISTERED` (F17-FR-004).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_no: Option<String>,
     #[serde(default)]
     pub acknowledged_warnings: Vec<String>,
 }
@@ -194,6 +203,15 @@ pub struct CustomerUpdateRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub row_version: Option<i64>,
+    /// Tax status, `REGISTERED`, `UNREGISTERED` or `EXEMPT` (F17-FR-004). Omitted: unchanged
+    /// on update, `UNREGISTERED` on create.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_status: Option<String>,
+    /// Tax registration no.; required when the status is `REGISTERED` (F17-FR-004).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_no: Option<String>,
     #[serde(default)]
     pub acknowledged_warnings: Vec<String>,
 }
@@ -395,6 +413,15 @@ pub struct SupplierCreateRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub notes: Option<String>,
+    /// Tax status, `REGISTERED`, `UNREGISTERED` or `EXEMPT` (F17-FR-004). Omitted: unchanged
+    /// on update, `UNREGISTERED` on create.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_status: Option<String>,
+    /// Tax registration no.; required when the status is `REGISTERED` (F17-FR-004).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_no: Option<String>,
     #[serde(default)]
     pub acknowledged_warnings: Vec<String>,
 }
@@ -406,7 +433,7 @@ pub struct SupplierCreateResponse {
     pub warnings: Vec<Warning>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct SupplierUpdateRequest {
     pub id: i64,
@@ -458,6 +485,15 @@ pub struct SupplierUpdateRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub row_version: Option<i64>,
+    /// Tax status, `REGISTERED`, `UNREGISTERED` or `EXEMPT` (F17-FR-004). Omitted: unchanged
+    /// on update, `UNREGISTERED` on create.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_status: Option<String>,
+    /// Tax registration no.; required when the status is `REGISTERED` (F17-FR-004).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tax_no: Option<String>,
     #[serde(default)]
     pub acknowledged_warnings: Vec<String>,
 }

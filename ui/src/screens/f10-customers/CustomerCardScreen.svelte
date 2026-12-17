@@ -6,11 +6,15 @@
     CustomerGroup,
     ReceiptKind,
     ReceiptValidateResult,
+    TaxStatus,
   } from '../../lib/api/types';
   import { formatDate, formatMoney } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
+  import { partyTaxNoToSend, partyTaxProblem } from '../../lib/tax/partyTax';
+  import PartyTaxFields from '../../lib/tax/PartyTaxFields.svelte';
+  import { taxFields } from '../../lib/tax/taxFields.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
@@ -54,8 +58,13 @@
   let editLimit = $state(0);
   let editDays = $state(0);
   let editHold = $state(false);
+  let editTaxStatus = $state<TaxStatus>('UNREGISTERED');
+  let editTaxNo = $state('');
 
-  onMount(() => void vm.load());
+  onMount(() => {
+    void vm.load();
+    void taxFields.load();
+  });
 
   $effect(() =>
     keys.mount(
@@ -141,6 +150,8 @@
     editLimit = c.credit_limit;
     editDays = c.credit_days;
     editHold = c.on_hold;
+    editTaxStatus = c.tax_status;
+    editTaxNo = c.tax_no;
     editError = '';
     editOpen = true;
   }
@@ -148,6 +159,12 @@
   async function saveEdit(): Promise<void> {
     if (editName.trim() === '') {
       editError = t('customer.createNameRequired');
+      return;
+    }
+    // F17-FR-004: only checked and sent while tax is on (F17-FR-001).
+    const taxProblem = taxFields.enabled ? partyTaxProblem(editTaxStatus, editTaxNo) : null;
+    if (taxProblem) {
+      editError = t(taxProblem);
       return;
     }
     const error = await vm.update({
@@ -161,6 +178,9 @@
       credit_limit: editLimit,
       credit_days: editDays,
       on_hold: editHold,
+      ...(taxFields.enabled
+        ? { tax_status: editTaxStatus, tax_no: partyTaxNoToSend(editTaxStatus, editTaxNo) }
+        : {}),
       row_version: card?.customer.row_version,
     });
     if (error) {
@@ -197,6 +217,12 @@
         {#if card}
           {t(`group.${card.customer.group}`)} · {card.customer.city}
           {#if card.customer.on_hold}<span class="pill hold">{t('card.onHold')}</span>{/if}
+          {#if taxFields.enabled}
+            · {t(
+              `tax.status.${card.customer.tax_status}`,
+            )}{#if card.customer.tax_status === 'REGISTERED'}
+              <span class="mono">{card.customer.tax_no}</span>{/if}
+          {/if}
         {/if}
       </p>
     </div>
@@ -576,6 +602,9 @@
           <span class="th">{t('card.creditDays')}</span>
           <input class="input num" type="number" min="0" bind:value={editDays} />
         </label>
+        {#if taxFields.enabled}
+          <PartyTaxFields bind:status={editTaxStatus} bind:taxNo={editTaxNo} />
+        {/if}
         <label class="check">
           <input type="checkbox" bind:checked={editHold} />
           <span>{t('card.onHold')}</span>

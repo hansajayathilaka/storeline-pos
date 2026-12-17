@@ -64,6 +64,8 @@ export function buildCustomers(): Customer[] {
       overdue: overdue * 100,
       is_active: true,
       row_version: 1,
+      tax_status: 'UNREGISTERED',
+      tax_no: '',
     };
   });
 }
@@ -98,5 +100,7 @@ export function buildSuppliers(): Supplier[] {
     terms_days: terms,
     balance: balance * 100,
     is_active: true,
+    tax_status: 'UNREGISTERED',
+    tax_no: '',
   }));
 }

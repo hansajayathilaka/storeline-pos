@@ -1,5 +1,12 @@
 import { onHandMap } from '../db';
-import type { Customer, CustomerGroup, EquivalentHit, Item, Supplier } from '../../types';
+import type {
+  Customer,
+  CustomerGroup,
+  EquivalentHit,
+  Item,
+  Supplier,
+  TaxStatus,
+} from '../../types';
 import { allWordsPrefix } from '../../../util/text';
 import { rankItem } from '../rules/search';
 import { vehiclesOf } from '../seed/items';
@@ -34,6 +41,24 @@ function nextCustomerCode(customers: Customer[], name: string): string {
     if (c.code.startsWith(letter)) max = Math.max(max, Number(c.code.slice(1)) || 0);
   }
   return `${letter}${String(max + 1).padStart(4, '0')}`;
+}
+
+/**
+ * F17-FR-004 as the backend checks it: a registered party needs its tax number, and a party that is
+ * not registered carries none.
+ */
+export function mockPartyTax(
+  status: string,
+  taxNo: string,
+): { tax_status: TaxStatus; tax_no: string } {
+  if (status !== 'REGISTERED' && status !== 'UNREGISTERED' && status !== 'EXEMPT') {
+    fail('VALIDATION', 'Choose registered, unregistered or exempt.', { field: 'tax_status' });
+  }
+  const no = taxNo.trim();
+  if (status === 'REGISTERED' && no === '') {
+    fail('VALIDATION', 'A registered party needs its tax number.', { field: 'tax_no' });
+  }
+  return { tax_status: status, tax_no: status === 'REGISTERED' ? no : '' };
 }
 
 export const masterHandlers: HandlerTable = {
@@ -147,6 +172,7 @@ export const masterHandlers: HandlerTable = {
       overdue: 0,
       is_active: true,
       row_version: 1,
+      ...mockPartyTax(req.tax_status ?? 'UNREGISTERED', req.tax_no ?? ''),
     };
     ctx.db.customers.push(customer);
     return structuredClone(customer);
@@ -161,7 +187,18 @@ export const masterHandlers: HandlerTable = {
     if (req.row_version !== undefined && req.row_version !== c.row_version) {
       fail('CONFLICT', 'This customer was changed by someone else. Reload and try again.');
     }
+    const tax =
+      req.tax_status !== undefined || req.tax_no !== undefined
+        ? mockPartyTax(
+            req.tax_status ?? c.tax_status,
+            req.tax_no ?? (req.tax_status !== undefined ? '' : c.tax_no),
+          )
+        : null;
     c.name = name;
+    if (tax) {
+      c.tax_status = tax.tax_status;
+      c.tax_no = tax.tax_no;
+    }
     if (req.address1 !== undefined) c.address1 = req.address1.trim();
     if (req.address2 !== undefined) c.address2 = req.address2.trim();
     if (req.address3 !== undefined) c.address3 = req.address3.trim();

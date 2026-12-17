@@ -6,6 +6,8 @@
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
+  import { lineTaxCodeChoices } from '../../lib/tax/partyTax';
+  import { taxFields } from '../../lib/tax/taxFields.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
   import QtyInput from '../../lib/components/QtyInput.svelte';
@@ -46,6 +48,7 @@
   let fReorder = $state(0);
   let fReorderQty = $state(0);
   let fSupplier = $state<number | null>(null);
+  let fTaxCode = $state<number | null>(null);
 
   onMount(() => {
     void Promise.all([
@@ -57,6 +60,7 @@
         .search({ query: '', limit: 200 })
         .then((s) => (suppliers = s))
         .catch(() => (suppliers = [])),
+      taxFields.load(),
       vm.load(),
     ]).then(() => {
       if (vm.card) {
@@ -94,6 +98,7 @@
     fReorder = i.reorder_level;
     fReorderQty = i.reorder_qty;
     fSupplier = i.preferred_supplier_id;
+    fTaxCode = i.tax_code_id ?? null;
   }
 
   async function save(): Promise<void> {
@@ -118,6 +123,8 @@
       reorder_level: fReorder,
       reorder_qty: fReorderQty,
       preferred_supplier_id: fSupplier,
+      // Sent only when changed: items_update refuses an inactive code on any change to the item.
+      tax_code_id: fTaxCode !== card.item.tax_code_id ? (fTaxCode ?? undefined) : undefined,
       is_active: fActive,
       row_version: card.item.row_version,
     });
@@ -209,6 +216,19 @@
                   </option>{/each}
               </select>
             </label>
+            {#if taxFields.enabled}
+              <label>
+                <span class="th">{t('tax.item.defaultCode')}</span>
+                <select class="input" bind:value={fTaxCode} disabled={!canEdit}>
+                  {#if fTaxCode === null}<option value={null}>—</option>{/if}
+                  {#each lineTaxCodeChoices(taxFields.codes, fTaxCode) as c (c.id)}<option
+                      value={c.id}
+                    >
+                      {c.code} · {c.name}{c.is_active ? '' : ` (${t('catalog.inactive')})`}
+                    </option>{/each}
+                </select>
+              </label>
+            {/if}
             <label>
               <span class="th">{t('catalog.bin')}</span>
               <input class="input mono" bind:value={fBin} disabled={!canEdit || !fStock} />

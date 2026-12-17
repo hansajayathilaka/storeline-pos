@@ -336,6 +336,9 @@ export function createApi(tr: Transport) {
       search: (req: CommandMap['suppliers_search']['req']) => invoke(tr, 'suppliers_search', req),
       get: (id: number) => invoke(tr, 'suppliers_get', { id }),
       card: (id: number) => invoke(tr, 'suppliers_card', { id }),
+      /** F17-FR-004: the supplier's tax status and tax number. Needs suppliers.edit. */
+      setTaxStatus: (req: CommandMap['suppliers_tax_status_set']['req']) =>
+        invoke(tr, 'suppliers_tax_status_set', req),
     },
     ap: {
       ledger: (req: CommandMap['ap_ledger']['req']) => invoke(tr, 'ap_ledger', req),

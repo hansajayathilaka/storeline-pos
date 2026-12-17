@@ -740,6 +740,8 @@ fn post_grn(f: &Fx, key: &str, item: i64, price: i64) -> i64 {
                     bank_name: None,
                     bank_account_no: None,
                     notes: None,
+                    tax_status: None,
+                    tax_no: None,
                     acknowledged_warnings: vec![],
                 },
             )

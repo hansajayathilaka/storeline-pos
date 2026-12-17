@@ -1,5 +1,6 @@
 import type { PrintLogRow, TemplateSaveRequest } from './p1';
 import type { GlJournalIdRequest } from '../generated/GlJournalIdRequest';
+import type { PartyTaxStatusRequest } from '../generated/PartyTaxStatusRequest';
 import type { GlVoucherIdRequest } from '../generated/GlVoucherIdRequest';
 import type {
   DayBook,
@@ -370,6 +371,7 @@ export const COMMAND_NAMES = [
   'suppliers_search',
   'suppliers_get',
   'suppliers_card',
+  'suppliers_tax_status_set',
   'ap_ledger',
   // F13
   'grn_new_draft',
@@ -563,6 +565,7 @@ export interface CommandMap {
   suppliers_search: { req: SuppliersSearchRequest; res: Supplier[] };
   suppliers_get: { req: { id: number }; res: Supplier };
   suppliers_card: { req: { id: number }; res: SupplierCard };
+  suppliers_tax_status_set: { req: PartyTaxStatusRequest; res: Supplier };
   ap_ledger: { req: ApLedgerRequest; res: ApEntry[] };
   grn_new_draft: { req: GrnNewDraftRequest; res: GrnDraft };
   grn_save_draft: { req: GrnSaveDraftRequest; res: SavedGrnDraft };

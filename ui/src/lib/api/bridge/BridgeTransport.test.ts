@@ -873,6 +873,8 @@ describe('BridgeTransport: customers, suppliers, mechanics (F10, F12, F15)', () 
       terms_days: 30,
       balance: 0,
       is_active: true,
+      tax_status: 'UNREGISTERED',
+      tax_no: '',
     });
     expect(supplier.name).toBe('Lanka Spares');
     expect(card).toMatchObject({

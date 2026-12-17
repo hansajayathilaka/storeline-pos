@@ -6,12 +6,14 @@
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
+  import { taxFields } from '../../lib/tax/taxFields.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import { supplierCardKeys } from './card.keys';
   import SupplierNoteDialog from './SupplierNoteDialog.svelte';
+  import SupplierTaxDialog from './SupplierTaxDialog.svelte';
   import { SupplierCardState } from './card.state.svelte';
 
   let { tab }: ScreenProps = $props();
@@ -21,8 +23,13 @@
   const card = $derived(vm.card);
   const canNote = $derived(session.can('payables.adjust'));
   let noteOpen = $state(false);
+  const canTax = $derived(session.can('suppliers.edit'));
+  let taxOpen = $state(false);
 
-  onMount(() => void vm.load());
+  onMount(() => {
+    void vm.load();
+    void taxFields.load();
+  });
 
   $effect(() =>
     keys.mount(
@@ -30,6 +37,7 @@
       supplierCardKeys({
         refresh: () => void vm.load(),
         note: () => openNote(),
+        taxStatus: () => openTax(),
         print: () => toasts.show(t('catalog.printLater'), 'info'),
       }),
     ),
@@ -41,6 +49,24 @@
       return;
     }
     noteOpen = true;
+  }
+
+  function openTax(): void {
+    if (!canTax) {
+      toasts.show(t('menu.noAccess'), 'warning');
+      return;
+    }
+    if (!taxFields.enabled) {
+      toasts.show(t('tax.party.taxOff'), 'info');
+      return;
+    }
+    taxOpen = true;
+  }
+
+  function taxSaved(): void {
+    taxOpen = false;
+    toasts.show(t('tax.party.saved'), 'success');
+    void vm.load();
   }
 
   function notePosted(number: string): void {
@@ -77,10 +103,19 @@
           {card.supplier.city} · {t('sup.terms')}
           {card.supplier.terms_days}
           {t('sup.days')} · <span class="mono">{card.supplier.mobile}</span>
+          {#if taxFields.enabled}
+            · {t(
+              `tax.status.${card.supplier.tax_status}`,
+            )}{#if card.supplier.tax_status === 'REGISTERED'}
+              <span class="mono">{card.supplier.tax_no}</span>{/if}
+          {/if}
         {/if}
       </p>
     </div>
     <div class="actions">
+      {#if canTax && taxFields.enabled}
+        <button class="btn" onclick={openTax}>{t('tax.party.open')} <kbd>Alt+T</kbd></button>
+      {/if}
       {#if canNote}
         <button class="btn" onclick={openNote}>{t('sup.note.open')} <kbd>Alt+N</kbd></button>
       {/if}
@@ -235,6 +270,14 @@
     openItems={card.open_items}
     onclose={() => (noteOpen = false)}
     onposted={(note) => notePosted(note.number)}
+  />
+{/if}
+
+{#if taxOpen && card}
+  <SupplierTaxDialog
+    supplier={card.supplier}
+    onclose={() => (taxOpen = false)}
+    onsaved={() => taxSaved()}
   />
 {/if}
 

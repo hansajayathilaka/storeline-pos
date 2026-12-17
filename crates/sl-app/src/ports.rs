@@ -689,6 +689,8 @@ pub struct CustomerPatch {
     pub on_hold: Option<bool>,
     pub notes: Option<String>,
     pub is_active: Option<bool>,
+    /// Tax status and tax number, both set together (F17-FR-004).
+    pub tax: Option<(String, Option<String>)>,
 }
 
 pub trait CustomerRepo {
@@ -761,6 +763,8 @@ pub struct SupplierPatch {
     pub bank_account_no: Option<String>,
     pub notes: Option<String>,
     pub is_active: Option<bool>,
+    /// Tax status and tax number, both set together (F17-FR-004).
+    pub tax: Option<(String, Option<String>)>,
 }
 
 pub trait SupplierRepo {

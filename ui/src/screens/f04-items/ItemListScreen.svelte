@@ -7,6 +7,8 @@
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
+  import { defaultLineTaxCode, lineTaxCodeChoices } from '../../lib/tax/partyTax';
+  import { taxFields } from '../../lib/tax/taxFields.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
@@ -35,11 +37,13 @@
   let newStock = $state(true);
   let newPrice = $state(0);
   let newReorder = $state(0);
+  let newTaxCode = $state<number | null>(null);
 
   const COLUMN_ORDER: ItemColumn[] = ['make', 'vehicles', 'bin', 'on_hand', 'price', 'cost'];
 
   onMount(() => {
     void list.run();
+    void taxFields.load();
     void api.refdata
       .list()
       .then((r) => (refdata = r))
@@ -95,6 +99,7 @@
     newStock = true;
     newPrice = 0;
     newReorder = 0;
+    newTaxCode = defaultLineTaxCode(taxFields.codes);
     createError = '';
     createOpen = true;
   }
@@ -117,6 +122,7 @@
         is_stock: newStock,
         selling_price: newPrice,
         reorder_level: newReorder,
+        tax_code_id: newTaxCode ?? undefined,
       });
       createOpen = false;
       toasts.show(t('catalog.created', { code: item.code }), 'success');
@@ -320,6 +326,18 @@
           <input type="checkbox" bind:checked={newStock} />
           <span>{t('catalog.isStock')}</span>
         </label>
+        {#if taxFields.enabled}
+          <label>
+            <span class="th">{t('tax.item.defaultCode')}</span>
+            <select class="input" bind:value={newTaxCode}>
+              {#each lineTaxCodeChoices(taxFields.codes, newTaxCode) as c (c.id)}<option
+                  value={c.id}
+                >
+                  {c.code} · {c.name}
+                </option>{/each}
+            </select>
+          </label>
+        {/if}
         <label>
           <span class="th">{t('catalog.col.price')}</span>
           <MoneyInput

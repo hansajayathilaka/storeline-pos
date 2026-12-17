@@ -907,7 +907,11 @@ pub(crate) fn party_tax(
         .map(str::trim)
         .filter(|t| !t.is_empty())
         .map(str::to_string);
-    if status == "REGISTERED" && no.is_none() {
+    if status != "REGISTERED" {
+        // Only a registered party has a tax number (F17-FR-004).
+        return Ok((status, None));
+    }
+    if no.is_none() {
         return Err(AppError::invalid(
             "tax_no",
             "REQUIRED",
@@ -915,6 +919,27 @@ pub(crate) fn party_tax(
         ));
     }
     Ok((status, no))
+}
+
+/// The tax status and number a partial update leaves a party with (F17-FR-004). `None`
+/// when the request names neither (the stored values stand). A request that names a
+/// status uses the tax number it names (none clears it); a request that names only a
+/// number keeps the stored status. Validated by [`party_tax`].
+pub(crate) fn party_tax_change(
+    current_status: &str,
+    current_no: Option<&str>,
+    status: Option<&str>,
+    tax_no: Option<&str>,
+) -> AppResult<Option<(&'static str, Option<String>)>> {
+    if status.is_none() && tax_no.is_none() {
+        return Ok(None);
+    }
+    let next_status = status.unwrap_or(current_status);
+    let next_no = match (status, tax_no) {
+        (Some(_), n) => n,
+        (None, n) => n.or(current_no),
+    };
+    party_tax(next_status, next_no).map(Some)
 }
 
 /// An item's default tax code must exist and be active (F17-FR-004).

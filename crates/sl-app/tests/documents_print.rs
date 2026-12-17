@@ -140,6 +140,8 @@ fn fx() -> Fx {
                 bank_name: None,
                 bank_account_no: None,
                 notes: None,
+                tax_status: None,
+                tax_no: None,
                 acknowledged_warnings: vec![],
             },
         )
@@ -298,6 +300,8 @@ fn posted_credit_invoice(f: &Fx, key: &str, item: i64) -> i64 {
                     on_hold: None,
                     notes: None,
                     acknowledged_warnings: vec![],
+                    tax_status: None,
+                    tax_no: None,
                 },
             )
             .unwrap()

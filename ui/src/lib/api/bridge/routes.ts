@@ -645,6 +645,9 @@ export const MAPPED = {
   suppliers_get: route('suppliers_get', async (ctx, req) =>
     master.supplierFromBackend(await send(ctx.backend, 'suppliers_get', { id: req.id })),
   ),
+  suppliers_tax_status_set: route('suppliers_tax_status_set', async (ctx, req) =>
+    master.supplierFromBackend(await send(ctx.backend, 'suppliers_tax_status_set', req)),
+  ),
   suppliers_card: route('suppliers_card', async (ctx, req) => {
     // The card's payables come from the backend payables reads (F12): open items, ledger, ageing
     // (overdue), and the supplier's posted GRNs (the rows that open a GRN link to them).

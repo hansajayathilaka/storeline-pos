@@ -200,6 +200,10 @@ impl App {
                         warnings.push(dup_mobile(other));
                     }
                     require_acknowledged(&warnings, &req.acknowledged_warnings)?;
+                    let (tax_status, tax_no) = crate::tax::party_tax(
+                        req.tax_status.as_deref().unwrap_or("UNREGISTERED"),
+                        req.tax_no.as_deref(),
+                    )?;
 
                     let row = CustomerRow {
                         id: 0,
@@ -221,13 +225,14 @@ impl App {
                         notes: req.notes.clone(),
                         is_active: true,
                         row_version: 1,
-                        tax_status: "UNREGISTERED".to_string(),
-                        tax_no: None,
+                        tax_status: tax_status.to_string(),
+                        tax_no: tax_no.clone(),
                     };
                     let id = tx.customers().insert(&row, &at, actor.user_id)?;
                     let mut diff = Diff::default();
                     diff.set("code", &row.code);
                     diff.set("name", &row.name);
+                    diff.set("tax_status", &row.tax_status);
                     let mut rec =
                         self.audit_record(ctx, actor.user_id, "customer.created", "customer");
                     rec.entity_id = Some(id);
@@ -275,6 +280,12 @@ impl App {
                 warnings.push(dup_mobile(other));
             }
             require_acknowledged(&warnings, &req.acknowledged_warnings)?;
+            let tax = crate::tax::party_tax_change(
+                &before.tax_status,
+                before.tax_no.as_deref(),
+                req.tax_status.as_deref(),
+                req.tax_no.as_deref(),
+            )?;
 
             let patch = CustomerPatch {
                 name: req.name.clone(),
@@ -293,6 +304,7 @@ impl App {
                 on_hold: req.on_hold,
                 notes: req.notes.clone(),
                 is_active: req.is_active,
+                tax: tax.map(|(status, no)| (status.to_string(), no)),
             };
             tx.customers().update(req.id, &patch, &at, actor.user_id)?;
             let after = tx
@@ -308,6 +320,8 @@ impl App {
             diff.field("credit_limit", &before.credit_limit, &after.credit_limit);
             diff.field("on_hold", &before.on_hold, &after.on_hold);
             diff.field("is_active", &before.is_active, &after.is_active);
+            diff.field("tax_status", &before.tax_status, &after.tax_status);
+            diff.field("tax_no", &before.tax_no, &after.tax_no);
             if !diff.is_empty() {
                 let mut rec = self.audit_record(ctx, actor.user_id, "customer.updated", "customer");
                 rec.entity_id = Some(req.id);

@@ -12,6 +12,7 @@ import { apLedgerFor, openApItemsFor } from '../rules/ap';
 import { nextId } from '../rules/ar';
 import { writeAudit } from './audit';
 import { fail, requirePermission, type HandlerTable } from './context';
+import { mockPartyTax } from './master';
 import { nextSeriesNumber } from './receivables';
 
 const SUPPLIER_PERMS = ['suppliers.edit', 'stock.receive', 'payables.payment'];
@@ -21,6 +22,16 @@ export const payablesHandlers: HandlerTable = {
     requirePermission(ctx, ...SUPPLIER_PERMS);
     const supplier = ctx.db.suppliers.find((s) => s.id === req.id);
     if (!supplier) fail('NOT_FOUND', 'That supplier no longer exists.');
+    return structuredClone(supplier);
+  },
+
+  suppliers_tax_status_set(ctx, req) {
+    requirePermission(ctx, 'suppliers.edit');
+    const supplier = ctx.db.suppliers.find((s) => s.id === req.id);
+    if (!supplier) fail('NOT_FOUND', 'That supplier no longer exists.');
+    const tax = mockPartyTax(req.tax_status, req.tax_no ?? '');
+    supplier.tax_status = tax.tax_status;
+    supplier.tax_no = tax.tax_no;
     return structuredClone(supplier);
   },
 

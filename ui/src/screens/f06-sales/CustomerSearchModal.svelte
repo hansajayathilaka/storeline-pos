@@ -2,9 +2,12 @@
   import { onMount, tick, untrack } from 'svelte';
   import { api } from '../../lib/api/client';
   import { isApiError } from '../../lib/api/transport';
-  import type { Customer } from '../../lib/api/types';
+  import type { Customer, TaxStatus } from '../../lib/api/types';
   import { formatMoney } from '../../lib/format';
   import { t } from '../../lib/i18n';
+  import { partyTaxNoToSend, partyTaxProblem } from '../../lib/tax/partyTax';
+  import PartyTaxFields from '../../lib/tax/PartyTaxFields.svelte';
+  import { taxFields } from '../../lib/tax/taxFields.svelte';
   import Modal from '../../lib/components/Modal.svelte';
 
   interface Props {
@@ -24,6 +27,8 @@
   let name = $state('');
   let address = $state('');
   let mobile = $state('');
+  let taxStatus = $state<TaxStatus>('UNREGISTERED');
+  let taxNo = $state('');
   let createError = $state('');
   let busy = $state(false);
   let listEl: HTMLElement | undefined = $state();
@@ -93,7 +98,10 @@
     name = query.trim();
     address = '';
     mobile = '';
+    taxStatus = 'UNREGISTERED';
+    taxNo = '';
     createError = '';
+    void taxFields.load();
     await tick();
     nameEl?.focus();
   }
@@ -105,6 +113,12 @@
       nameEl?.focus();
       return;
     }
+    // F17-FR-004: the tax fields are checked and sent only while tax is on (F17-FR-001).
+    const taxProblem = taxFields.enabled ? partyTaxProblem(taxStatus, taxNo) : null;
+    if (taxProblem) {
+      createError = t(taxProblem);
+      return;
+    }
     busy = true;
     createError = '';
     try {
@@ -112,6 +126,9 @@
         name: name.trim(),
         address1: address.trim(),
         mobile: mobile.trim(),
+        ...(taxFields.enabled
+          ? { tax_status: taxStatus, tax_no: partyTaxNoToSend(taxStatus, taxNo) }
+          : {}),
       });
       onpick(c);
       onclose();
@@ -188,6 +205,9 @@
           <span class="th">{t('customer.mobile')}</span>
           <input class="input mono" bind:value={mobile} inputmode="tel" />
         </label>
+        {#if taxFields.enabled}
+          <PartyTaxFields bind:status={taxStatus} bind:taxNo />
+        {/if}
         <p class="error" role="alert">{createError}</p>
         <div class="actions">
           <button class="btn" onclick={() => (creating = false)}>{t('common.cancel')}</button>

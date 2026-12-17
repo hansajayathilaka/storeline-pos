@@ -55,6 +55,8 @@ export interface ItemsWriteFields {
   reorder_level?: Milli;
   reorder_qty?: Milli;
   preferred_supplier_id?: number | null;
+  /** Default tax code (F17-FR-004); not sent when null. */
+  tax_code_id?: number | null;
   is_active?: boolean;
 }
 

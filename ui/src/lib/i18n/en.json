@@ -2628,5 +2628,18 @@
   "tax.reports.taxable": "Taxable",
   "tax.reports.tax": "Tax",
   "tax.reports.total": "Total",
-  "tax.reports.empty": "No tax in this period."
+  "tax.reports.empty": "No tax in this period.",
+  "legend.taxStatus": "Tax status",
+  "tax.item.defaultCode": "Default tax code",
+  "tax.party.status": "Tax status",
+  "tax.party.taxNo": "Tax number",
+  "tax.party.taxNoRequired": "A registered party needs its tax number.",
+  "tax.party.dialogTitle": "Tax status",
+  "tax.party.open": "Tax status",
+  "tax.party.saved": "Tax status saved.",
+  "tax.party.saveFailed": "Could not save the tax status.",
+  "tax.party.taxOff": "Tax is off. Turn it on under Settings › Tax to set a tax status.",
+  "tax.status.REGISTERED": "Registered",
+  "tax.status.UNREGISTERED": "Unregistered",
+  "tax.status.EXEMPT": "Exempt"
 }

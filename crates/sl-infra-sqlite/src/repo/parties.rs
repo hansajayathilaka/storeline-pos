@@ -150,9 +150,9 @@ impl CustomerRepo for SqlTx<'_> {
                 "INSERT INTO customers (code, name, address1, address2, address3, city,
                                         contact_person, mobile, phone, email, nic_br_no,
                                         group_id, credit_limit, credit_days, on_hold, notes,
-                                        created_at, created_by)
+                                        created_at, created_by, tax_status, tax_no)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                         ?17, ?18)",
+                         ?17, ?18, ?19, ?20)",
                 params![
                     c.code,
                     c.name,
@@ -171,7 +171,9 @@ impl CustomerRepo for SqlTx<'_> {
                     c.on_hold,
                     c.notes,
                     at,
-                    by
+                    by,
+                    c.tax_status,
+                    c.tax_no
                 ],
             )
             .app()?;
@@ -214,6 +216,10 @@ impl CustomerRepo for SqlTx<'_> {
         if let Some(g) = patch.group.clone() {
             let gid = group_id(self.conn, &g)?;
             sets.push(format!("group_id = {}", bind(gid.into())));
+        }
+        if let Some((status, no)) = patch.tax.clone() {
+            sets.push(format!("tax_status = {}", bind(status.into())));
+            sets.push(format!("tax_no = {}", bind(no.into())));
         }
         if sets.is_empty() {
             return Ok(());
@@ -378,8 +384,10 @@ impl SupplierRepo for SqlTx<'_> {
             .execute(
                 "INSERT INTO suppliers (code, name, short_name, address1, address2, address3,
                                         city, contact_person, mobile, phone, email, terms_days,
-                                        bank_name, bank_account_no, notes, created_at, created_by)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                                        bank_name, bank_account_no, notes, created_at, created_by,
+                                        tax_status, tax_no)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+                         ?18, ?19)",
                 params![
                     s.code,
                     s.name,
@@ -397,7 +405,9 @@ impl SupplierRepo for SqlTx<'_> {
                     s.bank_account_no,
                     s.notes,
                     at,
-                    by
+                    by,
+                    s.tax_status,
+                    s.tax_no
                 ],
             )
             .app()?;
@@ -434,6 +444,10 @@ impl SupplierRepo for SqlTx<'_> {
         field!("notes", patch.notes.clone());
         if let Some(v) = patch.is_active {
             sets.push(format!("is_active = {}", bind(v.into())));
+        }
+        if let Some((status, no)) = patch.tax.clone() {
+            sets.push(format!("tax_status = {}", bind(status.into())));
+            sets.push(format!("tax_no = {}", bind(no.into())));
         }
         if sets.is_empty() {
             return Ok(());

@@ -42,6 +42,7 @@ function applyWrite(ctx: Ctx, item: Item, req: ItemsCreateRequest): void {
     req.preferred_supplier_id !== undefined
       ? req.preferred_supplier_id
       : item.preferred_supplier_id;
+  if (req.tax_code_id !== undefined && req.tax_code_id !== null) item.tax_code_id = req.tax_code_id;
   item.is_active = req.is_active ?? item.is_active;
   if (!item.is_stock) item.bin_location = '';
   item.margin_bp = item.last_cost > 0 ? marginBpOf(item.last_cost, item.selling_price) : 0;
@@ -155,6 +156,7 @@ export const itemHandlers: HandlerTable = {
       reorder_level: 0,
       reorder_qty: 0,
       preferred_supplier_id: null,
+      tax_code_id: req.tax_code_id ?? null,
       barcodes: [],
       fitments: [],
       equivalent_ids: [],

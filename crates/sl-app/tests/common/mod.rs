@@ -211,6 +211,8 @@ pub fn supplier(f: &Fx) -> i64 {
                 bank_name: None,
                 bank_account_no: None,
                 notes: None,
+                tax_status: None,
+                tax_no: None,
                 acknowledged_warnings: vec![],
             },
         )
@@ -242,6 +244,8 @@ pub fn account_customer(f: &Fx, code: &str, limit: i64) -> i64 {
                 credit_days: Some(30),
                 on_hold: None,
                 notes: None,
+                tax_status: None,
+                tax_no: None,
                 acknowledged_warnings: vec![],
             },
         )

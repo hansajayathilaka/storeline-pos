@@ -661,6 +661,8 @@ fn purchase_supplier(f: &Fx) -> i64 {
                 bank_name: None,
                 bank_account_no: None,
                 notes: None,
+                tax_status: None,
+                tax_no: None,
                 acknowledged_warnings: vec![],
             },
         )
