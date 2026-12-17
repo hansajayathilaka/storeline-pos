@@ -58,7 +58,11 @@ test.describe('after a sale: returns, receipts, day end, invoice search', () => 
     await expect(activeTab(page)).toHaveText(/Sales returns/);
     await page.getByRole('button', { name: /New return/ }).click();
     await page.getByRole('textbox', { name: 'Pick the original invoice' }).fill(invoice);
-    await page.keyboard.press('Enter');
+    // Wait for the async invoice lookup to return the row before choosing it. Pressing Enter immediately
+    // can race the search on a slow runner and leave the picker empty.
+    const option = page.getByRole('option', { name: new RegExp(invoice) });
+    await expect(option).toBeVisible();
+    await option.click();
     const qty = page.getByLabel(new RegExp(`Return quantity|Quantity for ${ITEM}`)).first();
     await expect(qty).toBeVisible();
     await qty.fill('1');
