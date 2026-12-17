@@ -26,11 +26,15 @@ pub enum DocType {
     Quotation,
     /// Insurance claim bill, titled INSURANCE CLAIM BILL (F09-FR-005).
     InsuranceBill,
+    /// Cash or bank voucher posted through the GL (F16-FR-024 / F16 vouchers).
+    GlVoucher,
+    /// Manual journal entry (F16). Prints the entry's debit and credit lines.
+    GlJournal,
 }
 
 impl DocType {
     /// Every document type, in catalogue order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Invoice,
         Self::Receipt,
         Self::SalesReturn,
@@ -41,6 +45,8 @@ impl DocType {
         Self::BankDeposit,
         Self::Quotation,
         Self::InsuranceBill,
+        Self::GlVoucher,
+        Self::GlJournal,
     ];
 
     #[must_use]
@@ -56,6 +62,8 @@ impl DocType {
             Self::BankDeposit => "BANK_DEPOSIT",
             Self::Quotation => "QUOTATION",
             Self::InsuranceBill => "INSURANCE_BILL",
+            Self::GlVoucher => "GL_VOUCHER",
+            Self::GlJournal => "GL_JOURNAL",
         }
     }
 

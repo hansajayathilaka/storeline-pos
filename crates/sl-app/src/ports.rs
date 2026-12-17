@@ -89,6 +89,7 @@ pub trait Tx {
     fn cheques(&self) -> &dyn ChequeRepo;
     fn payables(&self) -> &dyn PayablesRepo;
     fn tax(&self) -> &dyn TaxRepo;
+    fn recurring(&self) -> &dyn RecurringRepo;
     fn sales(&self) -> &dyn SalesRepo;
     fn returns(&self) -> &dyn ReturnsRepo;
     fn receivables(&self) -> &dyn ReceivablesRepo;
@@ -4499,4 +4500,111 @@ pub trait DbMaintenance: Send + Sync {
     /// and SQLite `integrity_check`. Each problem starts with its check name. Changes
     /// nothing.
     fn integrity_problems(&self) -> AppResult<Vec<String>>;
+}
+
+// ── F16-FR-024 recurring voucher templates (slice 18) ─────────────────────────
+
+/// A recurring voucher template row (`recurring_voucher_templates`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecurringTemplateRow {
+    pub id: i64,
+    pub code: String,
+    pub name: String,
+    pub kind: String,
+    pub method: String,
+    pub cash_account_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub payee: Option<String>,
+    pub day_of_month: i64,
+    pub start_period: String,
+    pub end_period: Option<String>,
+    pub is_active: bool,
+    pub row_version: i64,
+}
+
+/// The fields of a template to insert or update.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecurringTemplateWrite<'a> {
+    pub code: &'a str,
+    pub name: &'a str,
+    pub kind: &'a str,
+    pub method: &'a str,
+    pub cash_account_id: Option<i64>,
+    pub bank_account_id: Option<i64>,
+    pub payee: Option<&'a str>,
+    pub day_of_month: i64,
+    pub start_period: &'a str,
+    pub end_period: Option<&'a str>,
+    pub is_active: bool,
+}
+
+/// One line of a template, with its account's code and name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecurringLineRow {
+    pub line_no: i64,
+    pub account_id: i64,
+    pub account_code: String,
+    pub account_name: String,
+    pub description: Option<String>,
+    pub amount: i64,
+}
+
+/// One line to store (`line_no` is its position).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecurringLineWrite<'a> {
+    pub account_id: i64,
+    pub description: Option<&'a str>,
+    pub amount: i64,
+}
+
+/// A due month of a template: a draft, posted voucher or skipped month.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecurringInstanceRow {
+    pub id: i64,
+    pub template_id: i64,
+    pub template_code: String,
+    pub template_name: String,
+    pub period: String,
+    pub due_date: String,
+    pub status: String,
+    pub gl_voucher_id: Option<i64>,
+    pub voucher_number: Option<String>,
+    pub skip_reason: Option<String>,
+    pub decided_at: Option<String>,
+}
+
+/// Recurring voucher templates, their lines and their due months (F16-FR-024).
+pub trait RecurringRepo {
+    fn templates(&self) -> AppResult<Vec<RecurringTemplateRow>>;
+    fn template(&self, id: i64) -> AppResult<Option<RecurringTemplateRow>>;
+    fn template_by_code(&self, code: &str) -> AppResult<Option<RecurringTemplateRow>>;
+    fn insert_template(&self, t: &RecurringTemplateWrite<'_>, at: &str, by: i64) -> AppResult<i64>;
+    fn update_template(
+        &self,
+        id: i64,
+        t: &RecurringTemplateWrite<'_>,
+        at: &str,
+        by: i64,
+    ) -> AppResult<()>;
+    /// Replaces the lines of a template (positions are `line_no`).
+    fn replace_lines(&self, template_id: i64, lines: &[RecurringLineWrite<'_>]) -> AppResult<()>;
+    fn lines(&self, template_id: i64) -> AppResult<Vec<RecurringLineRow>>;
+    /// Inserts a draft for the period unless one exists; `true` when it inserted one.
+    fn insert_instance_if_absent(
+        &self,
+        template_id: i64,
+        period: &str,
+        due_date: &str,
+        at: &str,
+        by: i64,
+    ) -> AppResult<bool>;
+    fn instance(&self, id: i64) -> AppResult<Option<RecurringInstanceRow>>;
+    /// Due months, filtered by status and template when given, newest due date first.
+    fn instances(
+        &self,
+        status: Option<&str>,
+        template_id: Option<i64>,
+    ) -> AppResult<Vec<RecurringInstanceRow>>;
+    fn mark_instance_posted(&self, id: i64, voucher_id: i64, at: &str, by: i64) -> AppResult<()>;
+    fn mark_instance_skipped(&self, id: i64, reason: &str, at: &str, by: i64) -> AppResult<()>;
 }

@@ -43,6 +43,9 @@ export function defaultFilters(reportId: ReportId, businessDate: string): Report
   return out;
 }
 
+/** The row counts a page can show (F18-FR-001). */
+export const PAGE_SIZES = [50, 100, 200, 500] as const;
+
 export class ReportViewerState {
   filters = $state<ReportFilters>({});
   result = $state.raw<ReportResult | null>(null);
@@ -52,6 +55,9 @@ export class ReportViewerState {
   error = $state('');
   cursor = $state(0);
   preview = $state.raw<PrintPreviewResult | null>(null);
+  /** The page on screen (1-based) and its size (F18-FR-001). Export and print take every row. */
+  page = $state(1);
+  pageSize = $state<number>(PAGE_SIZES[1]);
 
   readonly reportId: ReportId;
 
@@ -82,7 +88,12 @@ export class ReportViewerState {
     this.loading = true;
     this.error = '';
     try {
-      this.result = await api.reports.run({ report_id: this.reportId, filters: this.filters });
+      this.result = await api.reports.run({
+        report_id: this.reportId,
+        filters: this.filters,
+        page: this.page,
+        page_size: this.pageSize,
+      });
       this.cursor = Math.min(this.cursor, Math.max(0, this.result.rows.length - 1));
       this.persist();
     } catch (e) {
@@ -96,6 +107,26 @@ export class ReportViewerState {
   /** Sets one filter field; `undefined` clears it (the report's "all" value). */
   setFilter(key: FilterKey, value: string | number | boolean | undefined): void {
     (this.filters as Record<string, unknown>)[key] = value;
+    this.page = 1;
+  }
+
+  /** Pages in the report at the current page size (at least one, even when empty). */
+  get pageCount(): number {
+    const total = this.result?.total_rows ?? this.result?.rows.length ?? 0;
+    return Math.max(1, Math.ceil(total / this.pageSize));
+  }
+
+  /** Shows another page of the same filters (clamped to the pages there are). */
+  setPage(page: number): void {
+    this.page = Math.max(1, Math.min(this.pageCount, Math.floor(page)));
+    void this.run();
+  }
+
+  /** Changes the rows per page and returns to the first page. */
+  setPageSize(size: number): void {
+    this.pageSize = size;
+    this.page = 1;
+    void this.run();
   }
 
   setCursor(index: number): void {
@@ -145,6 +176,7 @@ export class ReportViewerState {
     const preset = this.presets.find((p) => p.id === id);
     if (!preset) return;
     this.filters = { ...defaultFilters(this.reportId, this.businessDate), ...preset.filters };
+    this.page = 1;
     void this.run();
   }
 

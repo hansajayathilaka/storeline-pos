@@ -152,6 +152,8 @@ export function createClient(t: CommandTransport) {
       voucherReverse: bind(t, 'gl_voucher_reverse'),
       journalPost: bind(t, 'gl_journal_post'),
       journalReverse: bind(t, 'gl_journal_reverse'),
+      voucherPrint: bind(t, 'gl_voucher_print'),
+      journalPrint: bind(t, 'gl_journal_print'),
       accountHistory: bind(t, 'gl_account_history'),
     },
     grn: {
@@ -284,6 +286,15 @@ export function createClient(t: CommandTransport) {
       get: bind(t, 'receipt_get'),
       print: bind(t, 'receipt_print'),
       reverse: bind(t, 'receipt_reverse'),
+    },
+    recurring: {
+      templatesList: bind(t, 'recurring_templates_list'),
+      templateCreate: bind(t, 'recurring_template_create'),
+      templateUpdate: bind(t, 'recurring_template_update'),
+      generate: bind(t, 'recurring_generate'),
+      instancesList: bind(t, 'recurring_instances_list'),
+      instancePost: bind(t, 'recurring_instance_post'),
+      instanceSkip: bind(t, 'recurring_instance_skip'),
     },
     refdata: {
       list: bind(t, 'refdata_list'),

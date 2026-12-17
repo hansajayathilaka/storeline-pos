@@ -25,6 +25,9 @@ pub enum TaxKind {
     ZeroRated,
     Exempt,
     OutOfScope,
+    /// A levy on period turnover, not on lines (F17-FR-002). It carries rates like a
+    /// standard code, but it is never used as a line's tax code.
+    TurnoverLevy,
 }
 
 impl TaxKind {
@@ -36,6 +39,7 @@ impl TaxKind {
             Self::ZeroRated => "ZERO_RATED",
             Self::Exempt => "EXEMPT",
             Self::OutOfScope => "OUT_OF_SCOPE",
+            Self::TurnoverLevy => "TURNOVER_LEVY",
         }
     }
 
@@ -46,6 +50,7 @@ impl TaxKind {
             "ZERO_RATED" => Some(Self::ZeroRated),
             "EXEMPT" => Some(Self::Exempt),
             "OUT_OF_SCOPE" => Some(Self::OutOfScope),
+            "TURNOVER_LEVY" => Some(Self::TurnoverLevy),
             _ => None,
         }
     }
@@ -55,6 +60,19 @@ impl TaxKind {
     #[must_use]
     pub const fn carries_tax(self) -> bool {
         matches!(self, Self::Standard)
+    }
+
+    /// Whether a code of this kind takes effective-dated rates. Standard codes rate the
+    /// lines; a turnover levy rates the period turnover (F17-FR-002).
+    #[must_use]
+    pub const fn takes_rate(self) -> bool {
+        matches!(self, Self::Standard | Self::TurnoverLevy)
+    }
+
+    /// Whether a line may use this code. A turnover levy is never a line's tax.
+    #[must_use]
+    pub const fn usable_on_lines(self) -> bool {
+        !matches!(self, Self::TurnoverLevy)
     }
 }
 
@@ -135,6 +153,21 @@ pub fn line_tax(
         taxable,
         tax: Money(tax),
     })
+}
+
+/// F17-FR-002 turnover levy on a period's turnover: `turnover × rate`, rounded half-up
+/// to cents. The rate is basis points (`tax_rates.rate_bp`).
+pub fn turnover_levy(turnover: Money, rate_bp: i64) -> Result<Money, TaxError> {
+    if !(0..=FULL_BP).contains(&rate_bp) {
+        return Err(TaxError::RateOutOfRange);
+    }
+    let levy = div_round_half_away(
+        i128::from(turnover.cents()) * i128::from(rate_bp),
+        i128::from(FULL_BP),
+    );
+    i64::try_from(levy)
+        .map(Money)
+        .map_err(|_| TaxError::Overflow)
 }
 
 /// F17-FR-008: the rate in force on `date` (ISO `yyyy-mm-dd`). `rates` holds
@@ -234,7 +267,12 @@ mod tests {
 
     #[test]
     fn f17_fr_002_zero_exempt_and_out_of_scope_carry_no_tax() {
-        for kind in [TaxKind::ZeroRated, TaxKind::Exempt, TaxKind::OutOfScope] {
+        for kind in [
+            TaxKind::ZeroRated,
+            TaxKind::Exempt,
+            TaxKind::OutOfScope,
+            TaxKind::TurnoverLevy,
+        ] {
             let t = line_tax(c(50_000), 1_800, kind, PriceBasis::Exclusive).unwrap();
             assert_eq!(t.tax, Money::ZERO, "{kind:?}");
             assert_eq!(t.taxable, c(50_000));
@@ -298,6 +336,7 @@ mod tests {
             TaxKind::ZeroRated,
             TaxKind::Exempt,
             TaxKind::OutOfScope,
+            TaxKind::TurnoverLevy,
         ] {
             assert_eq!(TaxKind::parse(k.as_str()), Some(k));
         }
@@ -305,5 +344,33 @@ mod tests {
             assert_eq!(PriceBasis::parse(b.as_str()), Some(b));
         }
         assert_eq!(TaxKind::parse("nope"), None);
+    }
+
+    /// F17-FR-002: a turnover levy kind carries rates but no line tax and is never a line code.
+    #[test]
+    fn f17_fr_002_turnover_levy_is_turnover_times_rate_rounded() {
+        // 1,000,000.00 turnover at 0.5 % levy → 5,000.00; half a cent rounds up.
+        assert_eq!(turnover_levy(c(100_000_000), 50).unwrap(), c(500_000));
+        assert_eq!(turnover_levy(c(1), 5_000).unwrap(), c(1));
+        assert_eq!(turnover_levy(c(0), 500).unwrap(), Money::ZERO);
+        assert!(turnover_levy(c(100), -1).is_err());
+        assert!(turnover_levy(c(100), FULL_BP + 1).is_err());
+    }
+
+    #[test]
+    fn f17_fr_002_turnover_levy_takes_rates_but_no_line_tax() {
+        assert!(TaxKind::TurnoverLevy.takes_rate());
+        assert!(!TaxKind::TurnoverLevy.usable_on_lines());
+        assert!(!TaxKind::TurnoverLevy.carries_tax());
+        let t = line_tax(
+            c(50_000),
+            1_800,
+            TaxKind::TurnoverLevy,
+            PriceBasis::Exclusive,
+        )
+        .unwrap();
+        assert_eq!(t.tax, Money::ZERO);
+        assert!(TaxKind::Standard.usable_on_lines());
+        assert!(!TaxKind::Exempt.takes_rate());
     }
 }

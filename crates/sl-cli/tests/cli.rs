@@ -48,7 +48,7 @@ fn seed_twice_then_check_backup_and_rebuild() {
 
     assert!(ok(&["check", "--db", path(&db)]).contains("check: ok"));
     assert!(ok(&["fts-rebuild", "--db", path(&db)]).contains("121 items"));
-    assert!(ok(&["migrate", "--db", path(&db), "--status"]).contains("schema version 37"));
+    assert!(ok(&["migrate", "--db", path(&db), "--status"]).contains("schema version 40"));
 
     let out = dir.path().join("backups");
     ok(&["backup", "--db", path(&db), "--out", path(&out)]);

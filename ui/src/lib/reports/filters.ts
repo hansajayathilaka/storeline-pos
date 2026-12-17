@@ -504,6 +504,7 @@ export const REPORT_FILTERS: Partial<Record<ReportId, FilterField[]>> = {
   tax_output: [PERIOD],
   tax_input: [PERIOD],
   tax_summary: [PERIOD],
+  turnover_levy: [PERIOD],
   // System (F21 audit, F20 backups, F22 import, integrity checks)
   audit_log: [
     PERIOD,

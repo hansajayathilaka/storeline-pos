@@ -1014,6 +1014,8 @@ fn doc_noun(doc: DocType) -> &'static str {
         DocType::BankDeposit => "bank deposit",
         DocType::Quotation => "quotation",
         DocType::InsuranceBill => "insurance claim bill",
+        DocType::GlVoucher => "voucher",
+        DocType::GlJournal => "journal entry",
     }
 }
 

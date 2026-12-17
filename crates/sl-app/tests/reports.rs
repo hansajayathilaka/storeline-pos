@@ -67,6 +67,8 @@ fn run(ctx: &Ctx, f: &Fx, report: ReportId, filters: ReportFilters) -> ReportRes
             ReportRunRequest {
                 report_id: report,
                 filters,
+                page: None,
+                page_size: None,
             },
         )
         .unwrap()
@@ -240,6 +242,8 @@ fn f18_fr_004_reports_need_their_permission_and_exports_need_export() {
                     ReportRunRequest {
                         report_id: report,
                         filters: ReportFilters::default(),
+                        page: None,
+                        page_size: None,
                     },
                 )
                 .unwrap_err();
@@ -592,6 +596,8 @@ fn f18_ac_002_invoice_register_filters_and_voids() {
                         to: Some("2026-12-01".into()),
                         ..Default::default()
                     },
+                    page: None,
+                    page_size: None,
                 },
             )
             .unwrap_err();
@@ -811,7 +817,7 @@ fn f18_report_ids_round_trip_and_unknown_reports_are_not_parsed() {
     for id in ReportId::ALL {
         assert_eq!(ReportId::parse(id.as_str()), Some(id));
     }
-    assert_eq!(ReportId::ALL.len(), 64);
+    assert_eq!(ReportId::ALL.len(), 65);
     assert_eq!(
         ReportId::parse("stock_balance"),
         Some(ReportId::StockBalance)

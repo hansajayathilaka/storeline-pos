@@ -154,6 +154,7 @@ function dailySales(ctx: Ctx, filters: ReportFilters): ReportResult {
     // A daily summary is a list of measures; summing every measure double-counts the day.
     totals: {},
     can_export: ctx.permissions.includes('reports.export'),
+    total_rows: rows.length,
   };
 }
 
@@ -229,6 +230,7 @@ function invoiceRegister(ctx: Ctx, filters: ReportFilters): ReportResult {
       on_account: invoices.reduce((a, i) => a + i.totals.on_account, 0),
     },
     can_export: ctx.permissions.includes('reports.export'),
+    total_rows: invoices.length,
   };
 }
 
@@ -280,6 +282,7 @@ function stockValuation(ctx: Ctx, filters: ReportFilters): ReportResult {
       ...(seeCost ? { value: rows.reduce((a, r) => a + Number(r.cells['value'] ?? 0), 0) } : {}),
     },
     can_export: ctx.permissions.includes('reports.export'),
+    total_rows: rows.length,
   };
 }
 
@@ -315,6 +318,7 @@ function receivablesAgeing(ctx: Ctx, filters: ReportFilters): ReportResult {
     rows,
     totals: { ...ageing.totals, total: ageing.grand_total },
     can_export: ctx.permissions.includes('reports.export'),
+    total_rows: rows.length,
   };
 }
 

@@ -148,11 +148,13 @@ pub enum ReportId {
     ImportReport,
     /// Integrity checks IC-1 to IC-12: every violation found, or an OK result (F20-FR-008).
     IntegrityCheckReport,
+    /// Turnover levy by levy code for a period: turnover, rate in force and levy (F17-FR-007).
+    TurnoverLevy,
 }
 
 impl ReportId {
     /// Every report this build serves, in catalogue order.
-    pub const ALL: [Self; 64] = [
+    pub const ALL: [Self; 65] = [
         Self::DailySalesSummary,
         Self::InvoiceRegister,
         Self::StockValuation,
@@ -217,6 +219,7 @@ impl ReportId {
         Self::BackupHistory,
         Self::ImportReport,
         Self::IntegrityCheckReport,
+        Self::TurnoverLevy,
     ];
 
     /// The report with this wire name, if this build serves it.
@@ -292,6 +295,7 @@ impl ReportId {
             Self::BackupHistory => "backup_history",
             Self::ImportReport => "import_report",
             Self::IntegrityCheckReport => "integrity_check_report",
+            Self::TurnoverLevy => "turnover_levy",
         }
     }
 }
@@ -528,6 +532,16 @@ pub struct ReportResult {
     pub totals: BTreeMap<String, ReportValue>,
     /// False without `reports.export` (F18-FR-004).
     pub can_export: bool,
+    /// Rows in the whole report, before paging.
+    pub total_rows: i64,
+    /// The page of `rows` (1-based). Absent when every row is returned (F18-FR-001).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub page: Option<u32>,
+    /// The page size of `rows`. Absent when every row is returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub page_size: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -535,6 +549,15 @@ pub struct ReportResult {
 pub struct ReportRunRequest {
     pub report_id: ReportId,
     pub filters: ReportFilters,
+    /// 1-based page of the on-screen rows (F18-FR-001). Omitted with `page_size`: every row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub page: Option<u32>,
+    /// Rows per page, 1 to 500 (default 100 when `page` is given). Totals always cover
+    /// the whole report; export and print always write every row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub page_size: Option<u32>,
 }
 
 /// A file format for a report export (F18-FR-002).

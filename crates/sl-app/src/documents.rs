@@ -52,6 +52,8 @@ pub(crate) fn not_found(doc: DocType) -> AppError {
         DocType::BankDeposit => "Bank deposit",
         DocType::Quotation => "Quotation",
         DocType::InsuranceBill => "Insurance claim bill",
+        DocType::GlVoucher => "Voucher",
+        DocType::GlJournal => "Journal entry",
     };
     AppError::not_found(format!("{what} not found"))
 }
@@ -69,9 +71,10 @@ pub(crate) const fn previews_drafts(doc: DocType) -> bool {
 /// document's own screen rights).
 pub(crate) fn print_permissions(doc: DocType) -> &'static [&'static str] {
     use sl_contract::permissions::{
-        CHEQUES_MANAGE, COMMISSION_PAY, PAYABLES_ADJUST, PAYABLES_PAYMENT, RECEIVABLES_ADJUST,
-        RECEIVABLES_RECEIPT, REPORTS_SALES, SALES_INSURANCE_BILL_ALL, SALES_INVOICE_CREATE,
-        SALES_QUOTATION_ALL, SALES_REPRINT, SALES_RETURN_CREATE, STOCK_RECEIVE, STOCK_VIEW,
+        CHEQUES_MANAGE, COMMISSION_PAY, GL_VIEW, PAYABLES_ADJUST, PAYABLES_PAYMENT,
+        RECEIVABLES_ADJUST, RECEIVABLES_RECEIPT, REPORTS_SALES, SALES_INSURANCE_BILL_ALL,
+        SALES_INVOICE_CREATE, SALES_QUOTATION_ALL, SALES_REPRINT, SALES_RETURN_CREATE,
+        STOCK_RECEIVE, STOCK_VIEW,
     };
     match doc {
         DocType::Invoice => &[SALES_REPRINT, SALES_INVOICE_CREATE],
@@ -83,6 +86,7 @@ pub(crate) fn print_permissions(doc: DocType) -> &'static [&'static str] {
         DocType::BankDeposit => &[CHEQUES_MANAGE],
         DocType::Quotation => &[SALES_QUOTATION_ALL],
         DocType::InsuranceBill => &[SALES_INSURANCE_BILL_ALL],
+        DocType::GlVoucher | DocType::GlJournal => &[GL_VIEW],
     }
 }
 
@@ -750,6 +754,22 @@ pub(crate) fn load(
                 insurance_document(&d),
             ))
         }
+        DocType::GlVoucher => {
+            let row = tx.gl().voucher(doc_id)?.ok_or_else(|| not_found(doc))?;
+            let d = crate::gl_entries::voucher_dto(tx, &row)?;
+            let state = receipt_state(&d.status);
+            let copies = gl_printed_copies(tx, doc, doc_id)?;
+            let view = gl_voucher_document(&d);
+            Ok(plain_loaded(doc, state, copies, view))
+        }
+        DocType::GlJournal => {
+            let row = tx.gl().entry(doc_id)?.ok_or_else(|| not_found(doc))?;
+            let d = crate::gl_entries::journal_dto(tx, &row)?;
+            let state = receipt_state(&d.status);
+            let copies = gl_printed_copies(tx, doc, doc_id)?;
+            let view = gl_journal_document(&d);
+            Ok(plain_loaded(doc, state, copies, view))
+        }
         DocType::BankDeposit => {
             let row = crate::cheques::deposit_row(tx, doc_id)?;
             let detail = crate::cheques::deposit_detail(tx, &row, today, Vec::new())?;
@@ -765,6 +785,123 @@ pub(crate) fn load(
             let view = deposit_document(&row, &cheques);
             Ok(plain_loaded(doc, state, row.printed_count, view))
         }
+    }
+}
+
+/// Copies already printed for a GL document, from the print log (the highest
+/// successful copy number; GL rows themselves are never updated).
+fn gl_printed_copies(tx: &dyn Tx, doc: DocType, doc_id: i64) -> AppResult<i64> {
+    let logs = tx.print_log().list(Some(doc.as_str()), Some(doc_id), 500)?;
+    Ok(logs
+        .iter()
+        .filter(|l| l.status == "OK")
+        .map(|l| l.copy_no)
+        .max()
+        .unwrap_or(0))
+}
+
+/// Cash or bank voucher: the paid-from/to account, the lines and the total.
+fn gl_voucher_document(d: &sl_contract::gl::GlVoucher) -> DocumentView {
+    let kind = match d.kind.as_str() {
+        "PAYMENT" => "PAYMENT",
+        "RECEIPT" => "RECEIPT",
+        _ => "TRANSFER",
+    };
+    let mut view = DocumentView {
+        title: format!("{kind} VOUCHER {}", d.number),
+        status_marker: (d.status == "REVERSED").then(|| "*** REVERSED ***".to_string()),
+        copy_no: 1,
+        ..DocumentView::default()
+    };
+    view.meta.push(meta("Date", dmy(&d.business_date)));
+    if let Some(method) = &d.method {
+        view.meta.push(meta("Method", method.clone()));
+    }
+    if let Some(no) = &d.cheque_no {
+        view.meta.push(meta("Cheque no", no.clone()));
+    }
+    if let Some(payee) = &d.payee {
+        view.meta.push(meta("Payee", payee.clone()));
+    }
+    if let Some(entry) = &d.journal_entry_number {
+        view.meta.push(meta("Journal", entry.clone()));
+    }
+    view.columns = vec![
+        col("CODE", 10, false),
+        flex("ACCOUNT"),
+        flex("DESCRIPTION"),
+        col("AMOUNT", 14, true),
+    ];
+    view.rows = d
+        .lines
+        .iter()
+        .map(|l| {
+            vec![
+                l.account_code.clone(),
+                l.account_name.clone(),
+                l.description.clone().unwrap_or_default(),
+                crate::purchasing::money_text(l.amount),
+            ]
+        })
+        .collect();
+    view.totals.push(("Total".to_string(), d.total));
+    if !d.narration.is_empty() {
+        view.notes.push(d.narration.clone());
+    }
+    view.signature_labels = vec!["Prepared by".to_string(), "Received by".to_string()];
+    view
+}
+
+/// Journal entry: every line with its debit and credit, and the totals.
+fn gl_journal_document(d: &sl_contract::gl::JournalEntry) -> DocumentView {
+    let mut view = DocumentView {
+        title: format!("JOURNAL ENTRY {}", d.number),
+        status_marker: (d.status == "REVERSED").then(|| "*** REVERSED ***".to_string()),
+        copy_no: 1,
+        ..DocumentView::default()
+    };
+    view.meta.push(meta("Date", dmy(&d.business_date)));
+    if !d.narration.is_empty() {
+        view.meta.push(meta("Narration", d.narration.clone()));
+    }
+    view.columns = vec![
+        col("CODE", 10, false),
+        flex("ACCOUNT"),
+        flex("DESCRIPTION"),
+        col("DEBIT", 14, true),
+        col("CREDIT", 14, true),
+    ];
+    view.rows = d
+        .lines
+        .iter()
+        .map(|l| {
+            vec![
+                l.account_code.clone(),
+                l.account_name.clone(),
+                l.description.clone().unwrap_or_default(),
+                money_or_blank(l.debit),
+                money_or_blank(l.credit),
+            ]
+        })
+        .collect();
+    let credit_total: i64 = d.lines.iter().map(|l| l.credit).sum();
+    view.totals.push(("Debit total".to_string(), d.total));
+    view.totals.push(("Credit total".to_string(), credit_total));
+    if !d.source_type.is_empty() {
+        view.notes.push(format!("Source: {}", d.source_type));
+    }
+    if let Some(id) = d.reversal_of_id {
+        view.notes.push(format!("Reversal of entry {id}"));
+    }
+    view.signature_labels = vec!["Prepared by".to_string(), "Approved by".to_string()];
+    view
+}
+
+fn money_or_blank(cents: i64) -> String {
+    if cents == 0 {
+        String::new()
+    } else {
+        crate::purchasing::money_text(cents)
     }
 }
 
@@ -849,6 +986,9 @@ pub(crate) fn set_printed_count(
             row.printed_count = count;
             tx.insurance().save_bill(&row)
         }
+        // Posted GL rows are append-only, so their copy count lives in the
+        // print log (one OK row per copy); nothing is written to the document.
+        DocType::GlVoucher | DocType::GlJournal => Ok(()),
     }
 }
 
@@ -935,6 +1075,11 @@ pub(crate) fn sample_loaded_for(doc: DocType) -> Loaded {
         DocType::InsuranceBill => (
             "INSURANCE CLAIM BILL",
             vec!["Prepared by".into(), "Claimant".into()],
+        ),
+        DocType::GlVoucher => ("VOUCHER", vec!["Prepared by".into(), "Received by".into()]),
+        DocType::GlJournal => (
+            "JOURNAL ENTRY",
+            vec!["Prepared by".into(), "Approved by".into()],
         ),
     };
     let view = DocumentView {

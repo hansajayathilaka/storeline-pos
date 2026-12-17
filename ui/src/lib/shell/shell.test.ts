@@ -30,6 +30,7 @@ describe('menu by role (F01-AC-002, plan §3)', () => {
       'accounts.books',
       'accounts.bank_rec',
       'accounts.periods',
+      'accounts.recurring',
     ]);
   });
   it('storekeeper gets purchasing and suppliers but no reports', () => {

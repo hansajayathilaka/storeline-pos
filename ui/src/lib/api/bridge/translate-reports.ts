@@ -88,6 +88,7 @@ const TITLES: Record<ReportId, string> = {
   tax_output: 'Tax output',
   tax_input: 'Tax input',
   tax_summary: 'Tax summary',
+  turnover_levy: 'Turnover levy',
   audit_log: 'Audit log',
   backup_history: 'Backup history',
   import_report: 'Import report',
@@ -185,6 +186,9 @@ export function reportResultFromBackend(res: BResult): ReportResult {
     })),
     totals,
     can_export: res.can_export,
+    total_rows: res.total_rows,
+    ...(res.page !== undefined ? { page: res.page } : {}),
+    ...(res.page_size !== undefined ? { page_size: res.page_size } : {}),
   };
 }
 

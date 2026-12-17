@@ -5,6 +5,8 @@ export interface ReportViewerKeyActions {
   first: () => void;
   last: () => void;
   open: () => void;
+  prevPage: () => void;
+  nextPage: () => void;
   run: () => void;
   print: () => void;
   exportCsv: () => void;
@@ -18,6 +20,8 @@ export function reportViewerKeys(a: ReportViewerKeyActions): BindingSpec[] {
     { keys: 'home', handler: a.first },
     { keys: 'end', handler: a.last },
     { keys: 'enter', handler: a.open, legend: 'legend.open' },
+    { keys: 'pageup', handler: a.prevPage, legend: 'legend.prevPage' },
+    { keys: 'pagedown', handler: a.nextPage, legend: 'legend.nextPage' },
     { keys: 'f5', handler: a.run, legend: 'legend.runReport' },
     { keys: 'f8', handler: a.print, legend: 'legend.print' },
     { keys: 'alt+e', handler: a.exportCsv, legend: 'legend.export' },

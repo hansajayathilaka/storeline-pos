@@ -63,6 +63,11 @@ export interface ReportResult {
   totals: Record<string, ReportCell>;
   /** False without the report-export permission (F18-FR-004). */
   can_export: boolean;
+  /** Rows in the whole report, before paging (F18-FR-001). */
+  total_rows: number;
+  /** The page of `rows` (1-based) and its size; absent when every row is returned. */
+  page?: number;
+  page_size?: number;
 }
 
 export interface ReportFilters {
@@ -115,6 +120,9 @@ export interface ReportFilters {
 export interface ReportRunRequest {
   report_id: ReportId;
   filters: ReportFilters;
+  /** 1-based page of the rows; with no paging fields every row comes back (F18-FR-001). */
+  page?: number;
+  page_size?: number;
 }
 
 export interface ReportExportRequest {

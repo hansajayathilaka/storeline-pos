@@ -43,8 +43,8 @@ function labelKeysOf(field: FilterField): string[] {
 }
 
 describe('F18 catalogue', () => {
-  it('serves the 64 catalogue reports of F18 batches A, B and C', () => {
-    expect(SERVED).toHaveLength(64);
+  it('serves the 65 catalogue reports of F18 batches A, B and C and the turnover levy', () => {
+    expect(SERVED).toHaveLength(65);
   });
 
   it('marks available exactly the reports the backend serves', () => {

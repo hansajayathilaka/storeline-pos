@@ -16,6 +16,7 @@ use sl_contract::dto::{
     SalesReturnPostRequest, SalesReturnSaveDraftRequest, TaxCodeCreateRequest, TaxCodesListRequest,
     TaxEnableRequest, TaxRateAddRequest, TaxReportRequest, TaxSettingsUpdateRequest,
 };
+use sl_contract::reports::{ReportFilters, ReportId, ReportRunRequest, ReportValue};
 use sl_testkit::TestApp;
 use sl_testkit::assert_integrity;
 
@@ -991,4 +992,187 @@ fn f17_br_003_repeated_taxed_post_with_same_request_writes_tax_lines_once() {
     assert_eq!(tax_lines(&f.t, id).len(), 1);
     assert_eq!(gl_credit(&f.t, "2100"), 18_000);
     assert_integrity(&f.t.db).unwrap();
+}
+
+// ---- F17-FR-002/007: turnover levy -------------------------------------------------
+
+/// Creates the turnover levy code `LEVY` at 0.5 % from 2026-01-01.
+fn levy_code(f: &Fx) -> i64 {
+    let code =
+        f.t.app
+            .tax_codes_create(
+                &f.owner,
+                TaxCodeCreateRequest {
+                    client_request_id: "levy-code".into(),
+                    code: "LEVY".into(),
+                    name: "Turnover levy".into(),
+                    kind: "TURNOVER_LEVY".into(),
+                    output_account_id: None,
+                    input_account_id: None,
+                    recoverable: false,
+                },
+            )
+            .unwrap();
+    f.t.app
+        .tax_rates_add(
+            &f.owner,
+            TaxRateAddRequest {
+                client_request_id: "levy-rate".into(),
+                tax_code_id: code.id,
+                effective_from: "2026-01-01".into(),
+                rate_bp: 50,
+            },
+        )
+        .unwrap();
+    code.id
+}
+
+fn levy_filters() -> ReportFilters {
+    ReportFilters {
+        from: Some("2000-01-01".into()),
+        to: Some("2099-12-31".into()),
+        ..Default::default()
+    }
+}
+
+/// F17-FR-002: the levy is turnover × rate on the period's sales revenue (tax excluded), not a
+/// line tax. The sale carries only its VAT line; the levy shows on the turnover report and
+/// in the summary beside, not netted against, the net payable.
+#[test]
+fn f17_fr_002_turnover_levy_is_charged_on_period_turnover_not_on_lines() {
+    let f = fx();
+    enable_tax(&f, None);
+    levy_code(&f);
+    let sale = sell(
+        &f,
+        &f.cashier,
+        "levy-sale",
+        None,
+        vec![line(f.stock, 1_000, 118_000)],
+        vec![cash(118_000)],
+    );
+    let lines = tax_lines(&f.t, sale.invoice.id);
+    assert_eq!(lines.len(), 1, "one VAT line only: {lines:?}");
+    assert_eq!(lines[0].1, 18_000);
+
+    // Turnover is the sale's taxable 1,000.00, so 0.5 % is 5.00.
+    let report =
+        f.t.app
+            .report_run(
+                &f.owner,
+                ReportRunRequest {
+                    report_id: ReportId::TurnoverLevy,
+                    filters: levy_filters(),
+                    page: None,
+                    page_size: None,
+                },
+            )
+            .unwrap();
+    assert_eq!(report.rows.len(), 1);
+    assert_eq!(report.totals.get("levy"), Some(&ReportValue::Int(500)));
+    assert_eq!(
+        report.rows[0].cells.get("turnover"),
+        Some(&ReportValue::Int(100_000))
+    );
+
+    let summary =
+        f.t.app
+            .tax_report_summary(
+                &f.owner,
+                TaxReportRequest {
+                    from: Some("2000-01-01".into()),
+                    to: Some("2099-12-31".into()),
+                },
+            )
+            .unwrap();
+    assert_eq!(summary.turnover_levy, 500);
+    assert_eq!(summary.net_payable, 18_000, "the levy is not netted");
+
+    // With no period the summary carries no levy, and the report has no rows.
+    let open_ended =
+        f.t.app
+            .tax_report_summary(&f.owner, TaxReportRequest::default())
+            .unwrap();
+    assert_eq!(open_ended.turnover_levy, 0);
+    assert_integrity(&f.t.db).unwrap();
+}
+
+/// F17-FR-002: a levy code takes rates, but its turnover does not depend on the sale's
+/// lines, and the report needs a period; a rate change applies from its date only.
+#[test]
+fn f17_fr_002_levy_rate_applies_from_its_effective_date() {
+    let f = fx();
+    enable_tax(&f, None);
+    let code = levy_code(&f);
+    sell(
+        &f,
+        &f.cashier,
+        "levy-rate-sale",
+        None,
+        vec![line(f.stock, 1_000, 118_000)],
+        vec![cash(118_000)],
+    );
+    f.t.app
+        .tax_rates_add(
+            &f.owner,
+            TaxRateAddRequest {
+                client_request_id: "levy-rate-2".into(),
+                tax_code_id: code,
+                effective_from: "2099-06-01".into(),
+                rate_bp: 100,
+            },
+        )
+        .unwrap();
+    // Period end before the new rate: the old 0.5 % applies.
+    let before =
+        f.t.app
+            .tax_report_summary(
+                &f.owner,
+                TaxReportRequest {
+                    from: Some("2000-01-01".into()),
+                    to: Some("2099-05-31".into()),
+                },
+            )
+            .unwrap();
+    assert_eq!(before.turnover_levy, 500);
+    // Period end on or after the new rate: 1 % applies.
+    let after =
+        f.t.app
+            .tax_report_summary(
+                &f.owner,
+                TaxReportRequest {
+                    from: Some("2000-01-01".into()),
+                    to: Some("2099-12-31".into()),
+                },
+            )
+            .unwrap();
+    assert_eq!(after.turnover_levy, 1_000);
+}
+
+/// F17-FR-002: a turnover levy kind is refused on a document as a line's tax; it is also
+/// refused by the rate guard for kinds that carry no rate.
+#[test]
+fn f17_fr_002_turnover_levy_is_not_a_line_code_and_exempt_takes_no_rate() {
+    let f = fx();
+    let levy = levy_code(&f);
+    let exempt = f.t.sql(|c| {
+        c.query_row("SELECT id FROM tax_codes WHERE code = 'EXEMPT'", [], |r| {
+            r.get::<_, i64>(0)
+        })
+    });
+    let err =
+        f.t.app
+            .tax_rates_add(
+                &f.owner,
+                TaxRateAddRequest {
+                    client_request_id: "exempt-rate".into(),
+                    tax_code_id: exempt,
+                    effective_from: "2026-01-01".into(),
+                    rate_bp: 100,
+                },
+            )
+            .unwrap_err();
+    assert_err_code(&err, ErrorCode::Validation);
+    assert!(levy > 0);
+    assert!(sl_domain::tax::TaxKind::parse("TURNOVER_LEVY").is_some_and(|k| !k.usable_on_lines()));
 }

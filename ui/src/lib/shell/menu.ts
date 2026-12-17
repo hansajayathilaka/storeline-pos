@@ -281,6 +281,14 @@ export const MODULES: MenuModule[] = [
         phase: 'P1',
         keywords: ['period', 'close', 'year end', 'year-end', 'fiscal', 'lock'],
       },
+      {
+        screen: 'accounts.recurring',
+        titleKey: 'menu.accounts.recurring',
+        permission: ['gl.view', 'gl.voucher', 'gl.accounts.manage'],
+        slice: 18,
+        phase: 'P1',
+        keywords: ['recurring', 'rent', 'salary', 'monthly', 'template'],
+      },
     ],
   },
   {

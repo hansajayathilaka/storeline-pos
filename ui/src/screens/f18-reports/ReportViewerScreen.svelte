@@ -22,7 +22,7 @@
   import { findReport } from '../../lib/reports/catalogue';
   import { filterFields, type FilterKey, type FilterField } from '../../lib/reports/filters';
   import { reportViewerKeys } from './viewer.keys';
-  import { ReportViewerState } from './viewer.state.svelte';
+  import { PAGE_SIZES, ReportViewerState } from './viewer.state.svelte';
 
   let { tab }: ScreenProps = $props();
   const params = untrack(() => tab.params);
@@ -63,6 +63,8 @@
           void focusRow();
         },
         open: () => openRow(vm.result?.rows[vm.cursor]),
+        prevPage: () => vm.setPage(vm.page - 1),
+        nextPage: () => vm.setPage(vm.page + 1),
         run: () => void vm.run(),
         print: () => void vm.print(),
         exportCsv: () => void doExport('CSV'),
@@ -211,7 +213,7 @@
               time: formatTimestamp(vm.result.generated_at),
               user: session.user?.full_name ?? '',
             })}
-            · {t('report.rows', { count: vm.result.rows.length })}
+            · {t('report.rows', { count: vm.result.total_rows })}
           </p>
         {/if}
       </div>
@@ -482,6 +484,43 @@
           {/if}
         </table>
       </div>
+      {#if vm.result.total_rows > 0}
+        <nav class="pager" aria-label={t('report.pager')}>
+          <button
+            class="btn"
+            disabled={vm.loading || vm.page <= 1}
+            onclick={() => vm.setPage(vm.page - 1)}
+          >
+            ‹ {t('report.prevPage')} <kbd>PgUp</kbd>
+          </button>
+          <span class="muted">
+            {t('report.pageOf', {
+              page: vm.page,
+              pages: vm.pageCount,
+              total: vm.result.total_rows,
+            })}
+          </span>
+          <button
+            class="btn"
+            disabled={vm.loading || vm.page >= vm.pageCount}
+            onclick={() => vm.setPage(vm.page + 1)}
+          >
+            {t('report.nextPage')} › <kbd>PgDn</kbd>
+          </button>
+          <label class="pager-size">
+            {t('report.pageSize')}
+            <select
+              value={vm.pageSize}
+              disabled={vm.loading}
+              onchange={(e) => vm.setPageSize(Number((e.currentTarget as HTMLSelectElement).value))}
+            >
+              {#each PAGE_SIZES as size (size)}
+                <option value={size}>{size}</option>
+              {/each}
+            </select>
+          </label>
+        </nav>
+      {/if}
     {:else if vm.loading}
       <p class="muted loading">{t('common.loading')}</p>
     {/if}

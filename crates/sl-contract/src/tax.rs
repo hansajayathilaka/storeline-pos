@@ -68,7 +68,7 @@ pub struct TaxCode {
     pub id: i64,
     pub code: String,
     pub name: String,
-    /// `STANDARD`, `ZERO_RATED`, `EXEMPT` or `OUT_OF_SCOPE`.
+    /// `STANDARD`, `ZERO_RATED`, `EXEMPT`, `OUT_OF_SCOPE` or `TURNOVER_LEVY` (F17-FR-002).
     pub kind: String,
     #[ts(optional)]
     pub output_account_id: Option<i64>,
@@ -216,4 +216,8 @@ pub struct TaxSummary {
     pub non_recoverable_input_tax: i64,
     /// Output tax less recoverable input tax (negative when a refund is due).
     pub net_payable: i64,
+    /// Turnover levy for the period (F17-FR-002), reported beside the net payable and
+    /// not netted against it. Zero unless both `from` and `to` are given.
+    #[serde(default)]
+    pub turnover_levy: i64,
 }

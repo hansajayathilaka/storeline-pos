@@ -6,7 +6,7 @@ import type { TaxRate } from "./TaxRate";
  */
 export type TaxCode = { id: number, code: string, name: string, 
 /**
- * `STANDARD`, `ZERO_RATED`, `EXEMPT` or `OUT_OF_SCOPE`.
+ * `STANDARD`, `ZERO_RATED`, `EXEMPT`, `OUT_OF_SCOPE` or `TURNOVER_LEVY` (F17-FR-002).
  */
 kind: string, output_account_id?: number, input_account_id?: number, recoverable: boolean, is_active: boolean, 
 /**

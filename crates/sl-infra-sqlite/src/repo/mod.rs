@@ -18,6 +18,7 @@ mod payables;
 mod purchasing;
 mod quotations;
 mod receivables;
+mod recurring;
 mod refdata;
 mod reports;
 mod returns;
@@ -197,6 +198,9 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn tax(&self) -> &dyn TaxRepo {
+        self
+    }
+    fn recurring(&self) -> &dyn sl_app::ports::RecurringRepo {
         self
     }
     fn reports(&self) -> &dyn ReportRepo {

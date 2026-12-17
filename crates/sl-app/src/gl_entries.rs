@@ -845,3 +845,23 @@ impl App {
         })
     }
 }
+
+impl App {
+    /// F19 `gl_voucher_print`: a posted cash or bank voucher, printed from its GL rows.
+    pub fn gl_voucher_print(
+        &self,
+        ctx: &Ctx,
+        req: sl_contract::dto::GlVoucherIdRequest,
+    ) -> AppResult<sl_contract::dto::DocumentTextResponse> {
+        self.document_text_print(ctx, sl_contract::dto::DocType::GlVoucher, req.voucher_id)
+    }
+
+    /// F19 `gl_journal_print`: a journal entry with its debit and credit lines.
+    pub fn gl_journal_print(
+        &self,
+        ctx: &Ctx,
+        req: sl_contract::dto::GlJournalIdRequest,
+    ) -> AppResult<sl_contract::dto::DocumentTextResponse> {
+        self.document_text_print(ctx, sl_contract::dto::DocType::GlJournal, req.entry_id)
+    }
+}

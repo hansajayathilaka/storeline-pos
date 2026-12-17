@@ -2,4 +2,13 @@
 import type { ReportFilters } from "./ReportFilters";
 import type { ReportId } from "./ReportId";
 
-export type ReportRunRequest = { report_id: ReportId, filters: ReportFilters, };
+export type ReportRunRequest = { report_id: ReportId, filters: ReportFilters, 
+/**
+ * 1-based page of the on-screen rows (F18-FR-001). Omitted with `page_size`: every row.
+ */
+page?: number, 
+/**
+ * Rows per page, 1 to 500 (default 100 when `page` is given). Totals always cover
+ * the whole report; export and print always write every row.
+ */
+page_size?: number, };

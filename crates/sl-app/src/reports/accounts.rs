@@ -25,7 +25,7 @@ use crate::gl_reports::{
 use crate::ledger::parse_date;
 use crate::ports::{AccountRow, Tx};
 use crate::purchasing::money_text;
-use crate::tax::report_of;
+use crate::tax::{levy_total, report_of};
 
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -53,6 +53,7 @@ pub(super) fn build(
         ReportId::TaxOutput => tax_report(tx, actor, f, today, stamp, "OUTPUT"),
         ReportId::TaxInput => tax_report(tx, actor, f, today, stamp, "INPUT"),
         ReportId::TaxSummary => tax_summary(tx, actor, f, today, stamp),
+        ReportId::TurnoverLevy => turnover_levy_report(tx, actor, f, today, stamp),
         _ => Err(AppError::internal("not an accounts report")),
     }
 }
@@ -1400,6 +1401,7 @@ fn tax_summary(
     let from_text = from.map(|d| d.format());
     let to_text = to.map(|d| d.format());
     let output = report_of(tx, "OUTPUT", from_text.clone(), to_text.clone())?.tax_total;
+    let levy = levy_total(tx, from_text.as_deref(), to_text.as_deref())?;
     let input = report_of(tx, "INPUT", from_text, to_text)?;
     let recoverable = checked_sum(
         input
@@ -1426,6 +1428,11 @@ fn tax_summary(
             non_recoverable,
         ),
         ("report.metric.netPayable", "Net payable", net),
+        (
+            "report.metric.turnoverLevy",
+            "Turnover levy (not netted)",
+            levy,
+        ),
     ];
     let lines = measures
         .iter()
@@ -1456,6 +1463,64 @@ fn tax_summary(
         ],
         lines,
         totals: BTreeMap::new(),
+    }
+    .finish())
+}
+
+/// F17-FR-002/007 turnover levy: each active turnover levy code with the rate in force on
+/// the period end, the period turnover it is charged on and the levy. Both dates are
+/// needed; without them the report has no rows. The total is the levy only, since the
+/// turnover is the same base for every code.
+fn turnover_levy_report(
+    tx: &dyn Tx,
+    actor: &Actor,
+    f: &ReportFilters,
+    today: DateYmd,
+    stamp: &Stamp,
+) -> AppResult<Built> {
+    let from = opt_date("from", &f.from)?;
+    let to = opt_date("to", &f.to)?;
+    check_range(from, to.unwrap_or(today))?;
+    let (_turnover, levy_lines) = match (from, to) {
+        (Some(from), Some(to)) => crate::tax::turnover_levy(tx, from, to)?,
+        _ => (0, Vec::new()),
+    };
+    let mut levy_total_value = 0i64;
+    let lines = levy_lines
+        .iter()
+        .map(|l| {
+            levy_total_value += l.levy;
+            Line::new(format!("levy:{}", l.tax_code_id))
+                .put("code", text(&l.code))
+                .put("name", text(&l.name))
+                .put("rate", ReportValue::Int(l.rate_bp))
+                .put("turnover", ReportValue::Int(l.turnover))
+                .put("levy", ReportValue::Int(l.levy))
+        })
+        .collect();
+    Ok(Frame {
+        report: ReportId::TurnoverLevy,
+        title_key: "rep.name.turnover_levy",
+        title: "Turnover levy",
+        stamp,
+        can_export: actor.allows(REPORTS_EXPORT),
+        file_date: to.unwrap_or(today).format(),
+        filters: range_lines(from, to),
+        options: BTreeMap::new(),
+        cols: vec![
+            col(
+                "code",
+                "report.col.taxCode",
+                "Levy code",
+                ReportColumnType::Mono,
+            ),
+            col("name", "report.col.name", "Name", ReportColumnType::Text),
+            col("rate", "report.col.rate", "Rate %", ReportColumnType::Pct),
+            money_col("turnover", "Turnover"),
+            money_col("levy", "Levy"),
+        ],
+        lines,
+        totals: BTreeMap::from([("levy".to_string(), ReportValue::Int(levy_total_value))]),
     }
     .finish())
 }

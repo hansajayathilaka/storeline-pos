@@ -59,6 +59,11 @@ registerScreens([
     load: () => import('./f16-ledger/PeriodsScreen.svelte'),
   },
   {
+    id: 'accounts.recurring',
+    titleKey: 'recurring.title',
+    load: () => import('./f16-ledger/RecurringScreen.svelte'),
+  },
+  {
     id: 'sales.invoice.new',
     titleKey: 'screen.invoice',
     multiInstance: true,

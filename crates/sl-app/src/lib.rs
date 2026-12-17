@@ -46,6 +46,7 @@ pub mod purchase_return;
 pub mod purchasing;
 pub mod quotations;
 pub mod receivables;
+pub mod recurring;
 pub mod refdata;
 pub mod render;
 pub mod reports;

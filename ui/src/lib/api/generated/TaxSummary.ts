@@ -11,4 +11,9 @@ non_recoverable_input_tax: number,
 /**
  * Output tax less recoverable input tax (negative when a refund is due).
  */
-net_payable: number, };
+net_payable: number, 
+/**
+ * Turnover levy for the period (F17-FR-002), reported beside the net payable and
+ * not netted against it. Zero unless both `from` and `to` are given.
+ */
+turnover_levy: number, };

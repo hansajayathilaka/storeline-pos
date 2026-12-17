@@ -118,6 +118,7 @@ export const REPORTS: ReportDef[] = [
   def('tax_output', 'accounts', ['gl.view'], true),
   def('tax_input', 'accounts', ['gl.view'], true),
   def('tax_summary', 'accounts', ['gl.view'], true),
+  def('turnover_levy', 'accounts', ['gl.view'], true),
   // System: audit (audit.view), backups (backup.run), import and integrity (settings.view)
   def('audit_log', 'system', ['audit.view'], true),
   def('backup_history', 'system', ['backup.run'], true),

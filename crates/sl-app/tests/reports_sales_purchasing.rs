@@ -130,6 +130,8 @@ fn run(ctx: &Ctx, f: &Fx, report: ReportId, filters: ReportFilters) -> ReportRes
             ReportRunRequest {
                 report_id: report,
                 filters,
+                page: None,
+                page_size: None,
             },
         )
         .unwrap()
@@ -346,6 +348,8 @@ fn f18_fr_004_gross_profit_report_needs_the_profit_permission() {
                 ReportRunRequest {
                     report_id: ReportId::GrossProfitByInvoice,
                     filters: period(),
+                    page: None,
+                    page_size: None,
                 },
             )
             .unwrap_err();

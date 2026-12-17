@@ -27,6 +27,7 @@ type BReport = BackendResponse<'report_run'>;
 
 function backendReport(over: Partial<BReport> = {}): BReport {
   return {
+    total_rows: 0,
     report_id: 'invoice_register',
     title_key: 'rep.name.invoice_register',
     generated_at: '2026-12-16T09:30:00',

@@ -68,6 +68,9 @@ migration_set!(
     "0035_commission_tiers_setoff.sql",
     "0036_customer_notes_write_off.sql",
     "0037_label_template_default.sql",
+    "0038_turnover_levy.sql",
+    "0039_recurring_vouchers.sql",
+    "0040_voucher_print_templates.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

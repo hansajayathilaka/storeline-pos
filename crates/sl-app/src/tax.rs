@@ -111,6 +111,9 @@ pub(crate) fn plan_line(
     }
     let kind = TaxKind::parse(&code.kind)
         .ok_or_else(|| AppError::internal("unknown tax kind in tax_codes"))?;
+    if !kind.usable_on_lines() {
+        return Ok(Err("TAX_CODE_LEVY"));
+    }
     let rate_bp = if kind.carries_tax() {
         let rates = tx.tax().rates(code.id)?;
         let pairs: Vec<(&str, i64)> = rates.iter().map(|(d, r)| (d.as_str(), *r)).collect();
@@ -138,6 +141,7 @@ pub(crate) fn problem_text(problem: TaxProblem) -> &'static str {
             "The item has no tax code. Set one (EXEMPT or OUT_OF_SCOPE if it carries no tax)"
         }
         "TAX_CODE_INACTIVE" => "The item's tax code is inactive",
+        "TAX_CODE_LEVY" => "A turnover levy code is not a line tax; choose a line tax code",
         "TAX_RATE_MISSING" => "No tax rate is in force on this date for the item's tax code",
         _ => "The line's tax cannot be worked out",
     }
@@ -284,6 +288,7 @@ pub(crate) fn enable_problems(tx: &dyn Tx, effective_from: &str) -> AppResult<Ve
                 vat.output_account_id,
                 "output_account",
                 "LIABILITY",
+                true,
                 &mut errors,
             )?;
             account_problem(
@@ -291,6 +296,7 @@ pub(crate) fn enable_problems(tx: &dyn Tx, effective_from: &str) -> AppResult<Ve
                 vat.input_account_id,
                 "input_account",
                 "ASSET",
+                true,
                 &mut errors,
             )?;
             let rates = tx.tax().rates(vat.id)?;
@@ -335,10 +341,13 @@ fn account_problem(
     id: Option<i64>,
     field: &str,
     expected_type: &str,
+    required: bool,
     errors: &mut Vec<FieldError>,
 ) -> AppResult<()> {
     let Some(id) = id else {
-        errors.push(problem(field, "TAX_ACCOUNT_MISSING", "Map the tax account"));
+        if required {
+            errors.push(problem(field, "TAX_ACCOUNT_MISSING", "Map the tax account"));
+        }
         return Ok(());
     };
     match tx.gl().account(id)? {
@@ -415,10 +424,32 @@ fn code_dto(tx: &dyn Tx, row: TaxCodeRow) -> AppResult<TaxCode> {
 }
 
 /// Validate the accounts of a code (F17-FR-002): output is a tax liability, input a tax asset.
-fn validate_accounts(tx: &dyn Tx, output: Option<i64>, input: Option<i64>) -> AppResult<()> {
+/// Only a standard code posts tax, so only it must map them; a turnover levy, zero-rated,
+/// exempt or out-of-scope code may leave them empty (a given account is still checked).
+fn validate_accounts(
+    tx: &dyn Tx,
+    kind: &str,
+    output: Option<i64>,
+    input: Option<i64>,
+) -> AppResult<()> {
+    let required = TaxKind::parse(kind) == Some(TaxKind::Standard);
     let mut errors = Vec::new();
-    account_problem(tx, output, "output_account_id", "LIABILITY", &mut errors)?;
-    account_problem(tx, input, "input_account_id", "ASSET", &mut errors)?;
+    account_problem(
+        tx,
+        output,
+        "output_account_id",
+        "LIABILITY",
+        required,
+        &mut errors,
+    )?;
+    account_problem(
+        tx,
+        input,
+        "input_account_id",
+        "ASSET",
+        required,
+        &mut errors,
+    )?;
     if errors.is_empty() {
         Ok(())
     } else {
@@ -655,7 +686,7 @@ impl App {
                             "A tax code with this code already exists",
                         ));
                     }
-                    validate_accounts(tx, req.output_account_id, req.input_account_id)?;
+                    validate_accounts(tx, &kind, req.output_account_id, req.input_account_id)?;
                     let id = tx.tax().insert_code(
                         &TaxCodeWrite {
                             code: &code,
@@ -697,7 +728,7 @@ impl App {
                 .tax()
                 .code(req.id)?
                 .ok_or_else(|| AppError::not_found("Tax code not found"))?;
-            validate_accounts(tx, req.output_account_id, req.input_account_id)?;
+            validate_accounts(tx, &row.kind, req.output_account_id, req.input_account_id)?;
             tx.tax().update_code(
                 row.id,
                 &TaxCodeWrite {
@@ -785,7 +816,7 @@ impl App {
                         .ok_or_else(|| AppError::not_found("Tax code not found"))?;
                     let kind = TaxKind::parse(&row.kind)
                         .ok_or_else(|| AppError::internal("unknown tax kind"))?;
-                    if !kind.carries_tax() {
+                    if !kind.takes_rate() {
                         return Err(AppError::invalid(
                             "tax_code_id",
                             "NO_RATE",
@@ -840,6 +871,7 @@ impl App {
                 .map(|l| l.tax_total)
                 .sum();
             let non_recoverable = input.tax_total - recoverable;
+            let turnover_levy = levy_total(tx, from.as_deref(), to.as_deref())?;
             Ok(TaxSummary {
                 from: from.clone(),
                 to: to.clone(),
@@ -847,6 +879,7 @@ impl App {
                 recoverable_input_tax: recoverable,
                 non_recoverable_input_tax: non_recoverable,
                 net_payable: output - recoverable,
+                turnover_levy,
             })
         })
     }
@@ -895,4 +928,66 @@ pub(crate) fn check_item_code(tx: &dyn Tx, id: Option<i64>) -> AppResult<()> {
             "Choose an active tax code",
         )),
     }
+}
+
+/// One line of the turnover levy report (F17-FR-002): a levy code, the rate in force on
+/// the period end, the period turnover it is charged on and the levy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LevyLine {
+    pub tax_code_id: i64,
+    pub code: String,
+    pub name: String,
+    pub rate_bp: i64,
+    pub turnover: i64,
+    pub levy: i64,
+}
+
+/// The period turnover and the levy of every active turnover levy code (F17-FR-002).
+///
+/// Turnover is the ledger's sales revenue (REVENUE sub-type, net of returns): sales
+/// tax posts to the tax payable account, so revenue excludes tax. Each levy code is
+/// charged at the rate in force on `to`; a code with no rate in force on that day is
+/// left out. No line carries a levy.
+pub(crate) fn turnover_levy(
+    tx: &dyn Tx,
+    from: DateYmd,
+    to: DateYmd,
+) -> AppResult<(i64, Vec<LevyLine>)> {
+    let turnover = crate::gl_reports::profit_and_loss_in(tx, from, to, None)?
+        .revenue
+        .total;
+    let mut lines = Vec::new();
+    for code in tx.tax().codes(false)? {
+        if TaxKind::parse(&code.kind) != Some(TaxKind::TurnoverLevy) {
+            continue;
+        }
+        let rates = tx.tax().rates(code.id)?;
+        let pairs: Vec<(&str, i64)> = rates.iter().map(|(d, r)| (d.as_str(), *r)).collect();
+        let Some(rate_bp) = tax::rate_on(&pairs, &to.format()) else {
+            continue;
+        };
+        let levy = tax::turnover_levy(Money(turnover), rate_bp)
+            .map_err(|_| AppError::internal("turnover levy rate out of range"))?;
+        lines.push(LevyLine {
+            tax_code_id: code.id,
+            code: code.code.clone(),
+            name: code.name.clone(),
+            rate_bp,
+            turnover,
+            levy: levy.cents(),
+        });
+    }
+    Ok((turnover, lines))
+}
+
+/// The total turnover levy of a period given as optional text dates. It is zero unless
+/// both ends are given: a levy is charged on a period, not on all time.
+pub(crate) fn levy_total(tx: &dyn Tx, from: Option<&str>, to: Option<&str>) -> AppResult<i64> {
+    let (Some(from), Some(to)) = (from, to) else {
+        return Ok(0);
+    };
+    let from = date_field("from", from)?;
+    let to = date_field("to", to)?;
+    let (_, lines) = turnover_levy(tx, from, to)?;
+    Ok(lines.iter().map(|l| l.levy).sum())
 }

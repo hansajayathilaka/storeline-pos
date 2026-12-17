@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 37);
+        assert_eq!(migrations::schema_version(), 40);
         Ok(())
     })
     .unwrap();
@@ -125,6 +125,9 @@ const SPEC_COLUMNS: &[(&str, &[&str])] = &[
     ("bank_accounts", &["id", "name", "bank_id", "branch", "account_no", "gl_account_id", "next_cheque_no", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("bank_reconciliations", &["id", "bank_account_id", "statement_date", "statement_balance", "book_balance", "status", "expected_balance", "difference", "difference_reason", "cleared_count", "finished_at", "finished_by", "cancelled_at", "cancelled_by", "created_at", "created_by"]),
     ("bank_reconciliation_items", &["reconciliation_id", "journal_line_id", "cleared"]),
+    ("recurring_voucher_templates", &["id", "code", "name", "kind", "method", "cash_account_id", "bank_account_id", "payee", "day_of_month", "start_period", "end_period", "is_active", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
+    ("recurring_voucher_lines", &["id", "template_id", "line_no", "account_id", "description", "amount"]),
+    ("recurring_voucher_instances", &["id", "template_id", "period", "due_date", "status", "gl_voucher_id", "skip_reason", "created_at", "created_by", "decided_at", "decided_by"]),
     ("fiscal_years", &["id", "name", "start_date", "end_date", "status", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("gl_periods", &["id", "fiscal_year_id", "period_no", "start_date", "end_date", "status", "closed_by", "closed_at", "reopened_by", "reopened_at", "reopen_reason", "created_at", "created_by", "updated_at", "updated_by", "row_version"]),
     ("journal_entries", &["id", "number", "business_date", "period_id", "source_type", "source_id", "narration", "status", "reversal_of_id", "created_by", "created_at"]),

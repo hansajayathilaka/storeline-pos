@@ -33,6 +33,7 @@ pub mod purchasing;
 pub mod qty;
 pub mod quotations;
 pub mod receivables;
+pub mod recurring;
 pub mod reports;
 pub mod returns;
 pub mod sales;

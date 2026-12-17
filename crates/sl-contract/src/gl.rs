@@ -867,6 +867,20 @@ pub struct BankRecStartRequest {
     pub statement_balance: i64,
 }
 
+/// `gl_voucher_print`: a posted cash or bank voucher (F19 document).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct GlVoucherIdRequest {
+    pub voucher_id: i64,
+}
+
+/// `gl_journal_print`: a journal entry (F19 document).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct GlJournalIdRequest {
+    pub entry_id: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct BankRecIdRequest {

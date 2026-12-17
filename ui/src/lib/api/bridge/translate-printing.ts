@@ -33,6 +33,8 @@ const BACKEND_DOC: Partial<Record<PrintDocType, DocType>> = {
 const TITLES: Partial<Record<PrintDocType, string>> = {
   SALES_INVOICE: 'Sales invoice',
   GRN: 'Goods received note',
+  GL_VOUCHER: 'Voucher',
+  GL_JOURNAL: 'Journal entry',
 };
 
 /** A backend document type name as the screens name it. */
@@ -212,5 +214,27 @@ export function printPreviewFromBackend(
     columns: lines.reduce((widest, l) => Math.max(widest, l.length), 0),
     lines,
     pdf_base64: null,
+  };
+}
+
+/**
+ * A posted GL document (F16 voucher or journal entry, F19 `gl_voucher_print` / `gl_journal_print`):
+ * the backend renders plain text, one copy per print, so the preview shows its lines as they are.
+ */
+export function glTextPreview(
+  doc: { content: string; copy_no: number },
+  input: { docType: 'GL_VOUCHER' | 'GL_JOURNAL'; docId: number; docNo: string; kind: PrintKind },
+): PrintPreviewResult {
+  const lines = doc.content.replace(/\r?\n$/, '').split('\n');
+  return {
+    doc_type: input.docType,
+    doc_id: input.docId,
+    doc_no: input.docNo,
+    kind: input.kind,
+    columns: lines.reduce((widest, l) => Math.max(widest, l.length), 0),
+    title: TITLES[input.docType] ?? input.docType,
+    copy_label: doc.copy_no > 1 ? `Copy ${doc.copy_no}` : null,
+    lines,
+    prototype: false,
   };
 }

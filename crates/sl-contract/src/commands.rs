@@ -316,6 +316,8 @@ macro_rules! for_each_command {
             (gl_voucher_reverse, GlVoucherReverseRequest, GlVoucher, Session),
             (gl_journal_post, GlJournalPostRequest, JournalEntry, Session),
             (gl_journal_reverse, GlJournalReverseRequest, JournalEntry, Session),
+            (gl_voucher_print, GlVoucherIdRequest, DocumentTextResponse, Session),
+            (gl_journal_print, GlJournalIdRequest, DocumentTextResponse, Session),
             // F16 — fiscal periods
             (periods_list, Empty, PeriodsListResponse, Session),
             (periods_setup, PeriodsSetupRequest, FiscalYear, Session),
@@ -341,6 +343,14 @@ macro_rules! for_each_command {
             (bank_rec_finish, BankRecFinishRequest, BankReconciliationDetail, Session),
             (bank_rec_cancel, BankRecIdRequest, BankReconciliationDetail, Session),
             (bank_rec_report, BankRecIdRequest, BankReconciliationDetail, Session),
+            // F16 — recurring voucher templates and due months (F16-FR-024)
+            (recurring_templates_list, Empty, RecurringTemplatesResponse, Session),
+            (recurring_template_create, RecurringTemplateCreateRequest, RecurringTemplate, Session),
+            (recurring_template_update, RecurringTemplateUpdateRequest, RecurringTemplate, Session),
+            (recurring_generate, RecurringGenerateRequest, RecurringGenerateResponse, Session),
+            (recurring_instances_list, RecurringInstancesRequest, RecurringInstancesResponse, Session),
+            (recurring_instance_post, RecurringPostRequest, RecurringInstance, Session),
+            (recurring_instance_skip, RecurringSkipRequest, RecurringInstance, Session),
             // F18 — reports, saved report views and the owner dashboard (F18 §6)
             (report_run, ReportRunRequest, ReportResult, Session),
             (report_export, ReportExportRequest, ReportExportResult, Session),

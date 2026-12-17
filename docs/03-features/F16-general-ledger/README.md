@@ -178,8 +178,8 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 - Bank statement import and auto-match (F16-FR-033, Could): the reconciliation is manual.
 - Cheques issued by a voucher have no F11 cheque row (pre-existing gap); their clearing is only through the reconciliation tick. Supplier and commission payment cheques are cleared through the F11 link, which has no test yet.
 - Dashboard tile: the cash and bank total is done in slice 17 (§12). Uncleared cheques are shown as the count of uncleared bank lines, not as a separate tile.
-- Voucher and journal printing (`gl_voucher_print`) and CSV or Excel export.
-- Monthly comparison in reports (F16-FR-055), recurring journal templates (C).
+- Voucher and journal printing is built (slice 18, §14). A posted recurring voucher prints from the Recurring vouchers screen (F9, preview then print); a journal entry prints through the API only, since there is no journal entry screen yet. CSV or Excel export is not built.
+- Monthly comparison in reports (F16-FR-055); recurring journal templates (C). Recurring voucher templates are built (slice 18, §14).
 - Failure-injection rollback tests (`FailAfter` in the testkit is not built yet). Rollback is covered by refusals that happen before any write.
 
 ### Owner decisions needed
@@ -207,5 +207,16 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 - **Screen:** Accounts → Periods and year-end. Lists the fiscal years and their periods; F7 closes the selected period (with acknowledgement of warnings), F8 re-opens it with a reason (Owner), F6 creates a fiscal year, F10 opens the year-end wizard. The wizard shows the checklist, the net result, the drawings moved and the warnings; the close is enabled only when every check passes, every warning is acknowledged and the year name is typed.
 - **Dashboard (F16-FR-031, partial):** the cash and bank tile shows the total balance of all cash and bank GL accounts, with the number of bank lines not yet cleared as the second figure. Balances per account are in the cash and bank books.
 - **Decisions taken in slice 17:** the closing entry is dated on the last day (not the first day of the next year), so the year-end balances of income and expense are zero; the year closes only after every earlier year is locked; the next year is created automatically. Owner to confirm.
-- **Deferred:** bank statement CSV import and auto-match (F16-FR-033, Could); recurring journal templates (F16-FR-024, Could); voucher and journal printing; CSV and Excel export (F16-FR-056); monthly comparison (F16-FR-055).
+- **Deferred:** bank statement CSV import and auto-match (F16-FR-033, Could); recurring journal templates (F16-FR-024, Could); CSV and Excel export (F16-FR-056); monthly comparison (F16-FR-055). Voucher printing was deferred here and is built in slice 18.
 - **Tests:** `crates/sl-app/tests/year_close.rs` (`f16_ac_004_*`, `f16_fr_041_*`, `f16_fr_042_*`), `crates/sl-domain/src/gl.rs` (`f16_fr_042_*`), `crates/sl-app/tests/gl.rs` (`f16_fr_031_*`); UI `ui/src/screens/f16-ledger/periods.logic.test.ts` and `ui/src/lib/api/bridge/BridgeLedger.test.ts`.
+
+## 14. Recurring vouchers and voucher printing (slice 18)
+
+- **Recurring voucher templates (F16-FR-024, partial):** a template is a PAYMENT or RECEIPT voucher with a code, a name, a paid-from or paid-to account (cash, or a bank account for bank transfer), a payee, a due day of the month (1–28) and a start and optional end period. Its lines are the same as a manual voucher's (account, description, amount above zero). Migration `0039_recurring_vouchers.sql`.
+- **Generation (F16-BR-011):** `recurring_generate` (as of a date, not in the future) creates one DRAFT instance per active template per due month, idempotent on the template and period. Nothing is posted by generation. It runs on request (screen F5); there is no scheduler.
+- **Posting and skipping (F16-BR-012):** `recurring_instance_post` posts a draft through the manual voucher path (same rules, same `document_date` checks; a past due date needs `documents.backdate`). It is idempotent per instance and creates one dated voucher. `recurring_instance_skip` needs a reason of 3–200 characters and is final.
+- **Rights:** templates are maintained with `gl.accounts.manage` (Owner); generating, posting and skipping need `gl.voucher`; viewing needs `gl.view`.
+- **Screen:** Accounts → Recurring vouchers. The template list, the due-month list (defaults to DRAFT), F4 edit, F6 new, F5 generate, F7 post, F8 skip, F9 print the voucher of a posted month (the F19 preview, each print logged).
+- **Voucher and journal printing (F16-FR-020, F16-FR-023):** `gl_voucher_print` and `gl_journal_print` print through the F19 pipeline with the `GL_VOUCHER` and `GL_JOURNAL` document types (dot-matrix and A4 built-in templates, migration `0040_voucher_print_templates.sql`). The print needs `gl.view`. A voucher or journal is not updated by printing; its copies are counted from the print log, so a copy number is never lost.
+- **Tests:** `crates/sl-app/tests/recurring.rs` (`f16_br_011_*`, `f16_br_012_*`, `f16_fr_024_*`), `crates/sl-app/tests/print_vouchers.rs` (`f16_fr_020_*`, `f16_fr_023_*`), `crates/sl-domain/src/recurring.rs` (`f16_fr_024_*`, `f16_br_011_*`); UI `ui/src/screens/f16-ledger/recurring.logic.test.ts`.
+- **Still not built:** recurring journal templates (F16-FR-024 covers vouchers only); a scheduler; a closed-period refusal test for posting a recurring draft; a manual voucher screen and a journal entry screen (their print is API only: `gl_voucher_print` and `gl_journal_print`).

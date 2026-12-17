@@ -1259,6 +1259,23 @@ export const MAPPED = {
       }
     }
   }),
+  gl_voucher_print: route('gl_voucher_print', async (ctx, req) =>
+    printing.glTextPreview(
+      await send(ctx.backend, 'gl_voucher_print', { voucher_id: req.voucher_id }),
+      {
+        docType: 'GL_VOUCHER',
+        docId: req.voucher_id,
+        docNo: `#${req.voucher_id}`,
+        kind: 'DOT_MATRIX',
+      },
+    ),
+  ),
+  gl_journal_print: route('gl_journal_print', async (ctx, req) =>
+    printing.glTextPreview(
+      await send(ctx.backend, 'gl_journal_print', { entry_id: req.entry_id }),
+      { docType: 'GL_JOURNAL', docId: req.entry_id, docNo: `#${req.entry_id}`, kind: 'DOT_MATRIX' },
+    ),
+  ),
   gl_accounts_list: route('gl_accounts_list', (ctx, req) =>
     send(ctx.backend, 'gl_accounts_list', req),
   ),
@@ -1314,6 +1331,27 @@ export const MAPPED = {
   ),
   bank_rec_report: route('bank_rec_report', (ctx, req) =>
     send(ctx.backend, 'bank_rec_report', req),
+  ),
+  recurring_templates_list: route('recurring_templates_list', (ctx) =>
+    send(ctx.backend, 'recurring_templates_list', NONE),
+  ),
+  recurring_template_create: route('recurring_template_create', (ctx, req) =>
+    send(ctx.backend, 'recurring_template_create', req),
+  ),
+  recurring_template_update: route('recurring_template_update', (ctx, req) =>
+    send(ctx.backend, 'recurring_template_update', req),
+  ),
+  recurring_generate: route('recurring_generate', (ctx, req) =>
+    send(ctx.backend, 'recurring_generate', req),
+  ),
+  recurring_instances_list: route('recurring_instances_list', (ctx, req) =>
+    send(ctx.backend, 'recurring_instances_list', req),
+  ),
+  recurring_instance_post: route('recurring_instance_post', (ctx, req) =>
+    send(ctx.backend, 'recurring_instance_post', req),
+  ),
+  recurring_instance_skip: route('recurring_instance_skip', (ctx, req) =>
+    send(ctx.backend, 'recurring_instance_skip', req),
   ),
   // F16 fiscal periods and year-end close (F16-FR-040..042)
   periods_list: route('periods_list', (ctx, req) => send(ctx.backend, 'periods_list', req)),
@@ -1615,6 +1653,8 @@ export const MAPPED = {
       await send(ctx.backend, 'report_run', {
         report_id: reports.reportIdToBackend(req.report_id),
         filters: reports.filtersToBackend(req.filters),
+        page: req.page,
+        page_size: req.page_size,
       }),
     ),
   ),

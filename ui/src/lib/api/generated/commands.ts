@@ -134,10 +134,12 @@ import type { GlAccountCreateRequest } from './GlAccountCreateRequest';
 import type { GlAccountUpdateRequest } from './GlAccountUpdateRequest';
 import type { GlAccountsListRequest } from './GlAccountsListRequest';
 import type { GlAccountsListResponse } from './GlAccountsListResponse';
+import type { GlJournalIdRequest } from './GlJournalIdRequest';
 import type { GlJournalPostRequest } from './GlJournalPostRequest';
 import type { GlJournalReverseRequest } from './GlJournalReverseRequest';
 import type { GlPeriod } from './GlPeriod';
 import type { GlVoucher } from './GlVoucher';
+import type { GlVoucherIdRequest } from './GlVoucherIdRequest';
 import type { GlVoucherPostRequest } from './GlVoucherPostRequest';
 import type { GlVoucherReverseRequest } from './GlVoucherReverseRequest';
 import type { GrnCalculateLineRequest } from './GrnCalculateLineRequest';
@@ -262,6 +264,17 @@ import type { ReceiptReverseRequest } from './ReceiptReverseRequest';
 import type { ReceiptValidateResponse } from './ReceiptValidateResponse';
 import type { RecoverOwnerRequest } from './RecoverOwnerRequest';
 import type { RecoverOwnerResponse } from './RecoverOwnerResponse';
+import type { RecurringGenerateRequest } from './RecurringGenerateRequest';
+import type { RecurringGenerateResponse } from './RecurringGenerateResponse';
+import type { RecurringInstance } from './RecurringInstance';
+import type { RecurringInstancesRequest } from './RecurringInstancesRequest';
+import type { RecurringInstancesResponse } from './RecurringInstancesResponse';
+import type { RecurringPostRequest } from './RecurringPostRequest';
+import type { RecurringSkipRequest } from './RecurringSkipRequest';
+import type { RecurringTemplate } from './RecurringTemplate';
+import type { RecurringTemplateCreateRequest } from './RecurringTemplateCreateRequest';
+import type { RecurringTemplateUpdateRequest } from './RecurringTemplateUpdateRequest';
+import type { RecurringTemplatesResponse } from './RecurringTemplatesResponse';
 import type { RefEntry } from './RefEntry';
 import type { RefUsage } from './RefUsage';
 import type { RefdataCreateRequest } from './RefdataCreateRequest';
@@ -640,6 +653,8 @@ export interface Commands {
   gl_voucher_reverse: { req: GlVoucherReverseRequest; res: GlVoucher; access: 'SESSION' };
   gl_journal_post: { req: GlJournalPostRequest; res: JournalEntry; access: 'SESSION' };
   gl_journal_reverse: { req: GlJournalReverseRequest; res: JournalEntry; access: 'SESSION' };
+  gl_voucher_print: { req: GlVoucherIdRequest; res: DocumentTextResponse; access: 'SESSION' };
+  gl_journal_print: { req: GlJournalIdRequest; res: DocumentTextResponse; access: 'SESSION' };
   periods_list: { req: Empty; res: PeriodsListResponse; access: 'SESSION' };
   periods_setup: { req: PeriodsSetupRequest; res: FiscalYear; access: 'SESSION' };
   periods_close: { req: PeriodCloseRequest; res: PeriodCloseResponse; access: 'SESSION' };
@@ -661,6 +676,13 @@ export interface Commands {
   bank_rec_finish: { req: BankRecFinishRequest; res: BankReconciliationDetail; access: 'SESSION' };
   bank_rec_cancel: { req: BankRecIdRequest; res: BankReconciliationDetail; access: 'SESSION' };
   bank_rec_report: { req: BankRecIdRequest; res: BankReconciliationDetail; access: 'SESSION' };
+  recurring_templates_list: { req: Empty; res: RecurringTemplatesResponse; access: 'SESSION' };
+  recurring_template_create: { req: RecurringTemplateCreateRequest; res: RecurringTemplate; access: 'SESSION' };
+  recurring_template_update: { req: RecurringTemplateUpdateRequest; res: RecurringTemplate; access: 'SESSION' };
+  recurring_generate: { req: RecurringGenerateRequest; res: RecurringGenerateResponse; access: 'SESSION' };
+  recurring_instances_list: { req: RecurringInstancesRequest; res: RecurringInstancesResponse; access: 'SESSION' };
+  recurring_instance_post: { req: RecurringPostRequest; res: RecurringInstance; access: 'SESSION' };
+  recurring_instance_skip: { req: RecurringSkipRequest; res: RecurringInstance; access: 'SESSION' };
   report_run: { req: ReportRunRequest; res: ReportResult; access: 'SESSION' };
   report_export: { req: ReportExportRequest; res: ReportExportResult; access: 'SESSION' };
   report_print: { req: ReportPrintRequest; res: ReportPrintResponse; access: 'SESSION' };
@@ -921,6 +943,8 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   gl_voucher_reverse: 'SESSION',
   gl_journal_post: 'SESSION',
   gl_journal_reverse: 'SESSION',
+  gl_voucher_print: 'SESSION',
+  gl_journal_print: 'SESSION',
   periods_list: 'SESSION',
   periods_setup: 'SESSION',
   periods_close: 'SESSION',
@@ -942,6 +966,13 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   bank_rec_finish: 'SESSION',
   bank_rec_cancel: 'SESSION',
   bank_rec_report: 'SESSION',
+  recurring_templates_list: 'SESSION',
+  recurring_template_create: 'SESSION',
+  recurring_template_update: 'SESSION',
+  recurring_generate: 'SESSION',
+  recurring_instances_list: 'SESSION',
+  recurring_instance_post: 'SESSION',
+  recurring_instance_skip: 'SESSION',
   report_run: 'SESSION',
   report_export: 'SESSION',
   report_print: 'SESSION',

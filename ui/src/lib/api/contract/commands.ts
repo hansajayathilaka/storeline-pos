@@ -1,4 +1,6 @@
 import type { PrintLogRow, TemplateSaveRequest } from './p1';
+import type { GlJournalIdRequest } from '../generated/GlJournalIdRequest';
+import type { GlVoucherIdRequest } from '../generated/GlVoucherIdRequest';
 
 /** The print log filter: a document type or one document, newest first (F19-FR-009). */
 export interface PrintLogListFilter {
@@ -240,6 +242,19 @@ import type {
   GlAccountsListRequest,
   GlAccountsListResponse,
 } from './ledger';
+import type {
+  RecurringGenerateRequest,
+  RecurringGenerateResponse,
+  RecurringInstance,
+  RecurringInstancesRequest,
+  RecurringInstancesResponse,
+  RecurringPostRequest,
+  RecurringSkipRequest,
+  RecurringTemplate,
+  RecurringTemplateCreateRequest,
+  RecurringTemplatesResponse,
+  RecurringTemplateUpdateRequest,
+} from './recurring';
 
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
 export const COMMAND_NAMES = [
@@ -350,6 +365,9 @@ export const COMMAND_NAMES = [
   'bank_accounts_list',
   // The chart of accounts: the GL account a note line posts to (F10-FR-030, F12-FR-031).
   'gl_accounts_list',
+  // F19 vouchers and journal entries as printed text (F16-FR-020, F19)
+  'gl_voucher_print',
+  'gl_journal_print',
   // F16 — bank and cash accounts, the books and the bank reconciliation (F16-FR-003, FR-030, FR-032)
   'bank_refs_list',
   'bank_accounts_create',
@@ -367,6 +385,13 @@ export const COMMAND_NAMES = [
   'bank_rec_finish',
   'bank_rec_cancel',
   'bank_rec_report',
+  'recurring_templates_list',
+  'recurring_template_create',
+  'recurring_template_update',
+  'recurring_generate',
+  'recurring_instances_list',
+  'recurring_instance_post',
+  'recurring_instance_skip',
   // F16 — fiscal periods and year-end close (F16-FR-040..042)
   'periods_list',
   'periods_setup',
@@ -504,6 +529,8 @@ export interface CommandMap {
   cheque_action: { req: ChequeActionRequest; res: Cheque };
   bank_accounts_list: { req: BankAccountsListRequest; res: BankAccount[] };
   gl_accounts_list: { req: GlAccountsListRequest; res: GlAccountsListResponse };
+  gl_voucher_print: { req: GlVoucherIdRequest; res: PrintPreviewResult };
+  gl_journal_print: { req: GlJournalIdRequest; res: PrintPreviewResult };
   bank_refs_list: { req: Record<string, never>; res: BankRef[] };
   bank_accounts_create: { req: BankAccountCreateRequest; res: BankAccount };
   bank_accounts_update: { req: BankAccountUpdateRequest; res: BankAccount };
@@ -520,6 +547,13 @@ export interface CommandMap {
   bank_rec_finish: { req: BankRecFinishRequest; res: BankReconciliationDetail };
   bank_rec_cancel: { req: BankRecIdRequest; res: BankReconciliationDetail };
   bank_rec_report: { req: BankRecIdRequest; res: BankReconciliationDetail };
+  recurring_templates_list: { req: Record<string, never>; res: RecurringTemplatesResponse };
+  recurring_template_create: { req: RecurringTemplateCreateRequest; res: RecurringTemplate };
+  recurring_template_update: { req: RecurringTemplateUpdateRequest; res: RecurringTemplate };
+  recurring_generate: { req: RecurringGenerateRequest; res: RecurringGenerateResponse };
+  recurring_instances_list: { req: RecurringInstancesRequest; res: RecurringInstancesResponse };
+  recurring_instance_post: { req: RecurringPostRequest; res: RecurringInstance };
+  recurring_instance_skip: { req: RecurringSkipRequest; res: RecurringInstance };
   periods_list: { req: Record<string, never>; res: PeriodsListResponse };
   periods_setup: { req: PeriodsSetupRequest; res: FiscalYear };
   periods_close: { req: PeriodCloseRequest; res: PeriodCloseResponse };

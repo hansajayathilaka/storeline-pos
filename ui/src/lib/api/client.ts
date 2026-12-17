@@ -118,6 +118,11 @@ export function createApi(tr: Transport) {
     /** The chart of accounts (F16), for the account a note line posts to. */
     gl: {
       accounts: (req: CommandMap['gl_accounts_list']['req']) => invoke(tr, 'gl_accounts_list', req),
+      /** F19: a posted voucher or journal entry as a print preview (its copy is logged). */
+      printVoucher: (req: CommandMap['gl_voucher_print']['req']) =>
+        invoke(tr, 'gl_voucher_print', req),
+      printJournal: (req: CommandMap['gl_journal_print']['req']) =>
+        invoke(tr, 'gl_journal_print', req),
     },
     cashAccounts: {
       list: (req: CommandMap['cash_accounts_list']['req']) => invoke(tr, 'cash_accounts_list', req),
@@ -142,6 +147,22 @@ export function createApi(tr: Transport) {
       finish: (req: CommandMap['bank_rec_finish']['req']) => invoke(tr, 'bank_rec_finish', req),
       cancel: (req: CommandMap['bank_rec_cancel']['req']) => invoke(tr, 'bank_rec_cancel', req),
       report: (req: CommandMap['bank_rec_report']['req']) => invoke(tr, 'bank_rec_report', req),
+    },
+    /** F16-FR-024 recurring voucher templates: the Owner maintains them; drafts are generated and posted. */
+    recurring: {
+      templates: () => invoke(tr, 'recurring_templates_list', none),
+      create: (req: CommandMap['recurring_template_create']['req']) =>
+        invoke(tr, 'recurring_template_create', req),
+      update: (req: CommandMap['recurring_template_update']['req']) =>
+        invoke(tr, 'recurring_template_update', req),
+      generate: (req: CommandMap['recurring_generate']['req']) =>
+        invoke(tr, 'recurring_generate', req),
+      instances: (req: CommandMap['recurring_instances_list']['req']) =>
+        invoke(tr, 'recurring_instances_list', req),
+      post: (req: CommandMap['recurring_instance_post']['req']) =>
+        invoke(tr, 'recurring_instance_post', req),
+      skip: (req: CommandMap['recurring_instance_skip']['req']) =>
+        invoke(tr, 'recurring_instance_skip', req),
     },
     /** F16-FR-040..042 fiscal years, periods and the year-end close. Owner-only steps are checked in Rust. */
     periods: {

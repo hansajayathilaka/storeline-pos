@@ -22,4 +22,16 @@ totals: { [key in string]: ReportValue },
 /**
  * False without `reports.export` (F18-FR-004).
  */
-can_export: boolean, };
+can_export: boolean, 
+/**
+ * Rows in the whole report, before paging.
+ */
+total_rows: number, 
+/**
+ * The page of `rows` (1-based). Absent when every row is returned (F18-FR-001).
+ */
+page?: number, 
+/**
+ * The page size of `rows`. Absent when every row is returned.
+ */
+page_size?: number, };

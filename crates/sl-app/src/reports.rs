@@ -244,6 +244,7 @@ impl Frame<'_> {
                 drill: l.drill.clone(),
             })
             .collect();
+        let total_rows = i64::try_from(rows.len()).unwrap_or(i64::MAX);
         let result = ReportResult {
             report_id: self.report,
             title_key: self.title_key.to_string(),
@@ -261,6 +262,9 @@ impl Frame<'_> {
             rows,
             totals: self.totals.clone(),
             can_export: self.can_export,
+            total_rows,
+            page: None,
+            page_size: None,
         };
 
         let mut meta = vec![
@@ -497,9 +501,13 @@ impl App {
     /// F18 `report_run`: the screen result for a report and its filters.
     pub fn report_run(&self, ctx: &Ctx, req: ReportRunRequest) -> AppResult<ReportResult> {
         let actor = self.authorize_report(ctx, req.report_id)?;
-        Ok(self
+        let mut result = self
             .build_report(&actor, req.report_id, &req.filters)?
-            .result)
+            .result;
+        if req.page.is_some() || req.page_size.is_some() {
+            apply_page(&mut result, req.page, req.page_size)?;
+        }
+        Ok(result)
     }
 
     /// F18-FR-002 `report_export`: the report as CSV or XLSX, with the screen's rows
@@ -761,7 +769,8 @@ impl App {
             | ReportId::MonthlyComparison
             | ReportId::TaxOutput
             | ReportId::TaxInput
-            | ReportId::TaxSummary => actor.allows(GL_VIEW),
+            | ReportId::TaxSummary
+            | ReportId::TurnoverLevy => actor.allows(GL_VIEW),
             ReportId::ProfitAndLoss | ReportId::BalanceSheet => actor.allows(REPORTS_PROFIT),
             // The audit log is the F21 viewer; backup history the F20 backup right; the
             // import and integrity reports the settings view (Owner, as the dashboard tile).
@@ -860,7 +869,8 @@ impl App {
                 | ReportId::MonthlyComparison
                 | ReportId::TaxOutput
                 | ReportId::TaxInput
-                | ReportId::TaxSummary => accounts::build(tx, actor, report, f, today, &stamp),
+                | ReportId::TaxSummary
+                | ReportId::TurnoverLevy => accounts::build(tx, actor, report, f, today, &stamp),
                 ReportId::AuditLog
                 | ReportId::BackupHistory
                 | ReportId::ImportReport
@@ -1846,6 +1856,39 @@ fn dashboard(tx: &dyn Tx, actor: &Actor, today: DateYmd) -> AppResult<DashboardR
         business_date: date,
         tiles,
     })
+}
+
+/// Rows per page when a page is asked for without a size (F18-FR-001).
+const DEFAULT_PAGE_SIZE: u32 = 100;
+/// The largest page the screen can ask for.
+const MAX_PAGE_SIZE: u32 = 500;
+
+/// Keep one page of a report's rows (F18-FR-001). Totals and the row count stay those of
+/// the whole report. Pages start at 1; a page past the end has no rows.
+fn apply_page(result: &mut ReportResult, page: Option<u32>, size: Option<u32>) -> AppResult<()> {
+    let page = page.unwrap_or(1);
+    let size = size.unwrap_or(DEFAULT_PAGE_SIZE);
+    if page == 0 {
+        return Err(AppError::invalid("page", "RANGE", "Pages start at 1"));
+    }
+    if !(1..=MAX_PAGE_SIZE).contains(&size) {
+        return Err(AppError::invalid(
+            "page_size",
+            "RANGE",
+            "Choose 1 to 500 rows a page",
+        ));
+    }
+    let size_us = size as usize;
+    let start = (page as usize - 1).saturating_mul(size_us);
+    result.rows.truncate(start.saturating_add(size_us));
+    if start >= result.rows.len() {
+        result.rows.clear();
+    } else {
+        result.rows.drain(..start);
+    }
+    result.page = Some(page);
+    result.page_size = Some(size);
+    Ok(())
 }
 
 #[cfg(test)]

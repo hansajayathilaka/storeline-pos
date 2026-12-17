@@ -33,6 +33,8 @@ fn run(ctx: &Ctx, f: &Fx, report: ReportId, filters: ReportFilters) -> ReportRes
             ReportRunRequest {
                 report_id: report,
                 filters,
+                page: None,
+                page_size: None,
             },
         )
         .unwrap()
@@ -45,6 +47,8 @@ fn run_err(ctx: &Ctx, f: &Fx, report: ReportId, filters: ReportFilters) -> sl_ap
             ReportRunRequest {
                 report_id: report,
                 filters,
+                page: None,
+                page_size: None,
             },
         )
         .unwrap_err()

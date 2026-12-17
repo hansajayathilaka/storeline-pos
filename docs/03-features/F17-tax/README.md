@@ -54,4 +54,14 @@ Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 - `tax_enable` validates the company tax number, the VAT code and its accounts, a rate in force and an open period. `tax_disable` leaves posted documents unchanged.
 - Reports: `tax_report_output`, `tax_report_input`, `tax_report_summary` (GL_VIEW), grouped by code and rate.
 - Tests: `crates/sl-app/tests/tax.rs` (F17-AC-001..003, F17-BR-001..003, F17-FR-006 for GRN input tax and purchase-return reversal).
-- Deferred: the TAX invoice print layout (title and tax numbers on the document template); the item and party screens for tax codes and status; the tax settings and reports screens; XLSX/CSV export; the tax settlement voucher; the turnover levy kind. Rollback and idempotency tests for tax posting are not yet written.
+- Deferred: the TAX invoice print layout (title and tax numbers on the document template); the item and party screens for tax codes and status; the tax settings and reports screens; XLSX/CSV export; the tax settlement voucher. Rollback and idempotency tests for tax posting are not yet written.
+
+## Turnover levy (slice 18)
+
+- **Kind:** `TURNOVER_LEVY` is a tax code kind (migration `0038_turnover_levy.sql`, which rebuilds `tax_codes` with the widened CHECK and keeps the foreign keys intact). It takes rates with effective dates, like a Standard code.
+- **Calculation:** levy = period turnover × rate, rounded half away from zero to the cent (`turnover_levy` in `sl-domain`). Turnover is the net REVENUE of the ledger for the period (sales less returns, tax excluded). The rate in force on the period's end date applies; a code with no rate in force contributes nothing.
+- **Not on lines:** a levy code is refused on a document line (`TAX_CODE_LEVY`), carries no line tax and needs no tax accounts. It appears in `tax_summary` as "Turnover levy (not netted)" and is not netted against output or input tax.
+- **Report:** `turnover_levy` (F18, GL view) needs both from and to dates; it shows each levy code with its rate, turnover and levy.
+- **Tests:** `crates/sl-app/tests/tax.rs` (`f17_fr_002_turnover_levy_*`, `f17_fr_002_levy_rate_applies_from_its_effective_date`); `crates/sl-domain/src/tax.rs` (`f17_fr_002_turnover_levy_*`).
+- **Still not built:** the tax settings and code screens (the levy is created through the API); the tax settlement voucher.
+
