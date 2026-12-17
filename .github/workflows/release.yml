@@ -385,6 +385,9 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+          # Only the release payloads (archives and installers). Test reports and logs from
+          # other CI jobs, such as e2e-real-report, must not be uploaded to the release.
+          pattern: storeline-*
 
       - name: Say which installers are missing
         if: needs.desktop.result != 'success'
