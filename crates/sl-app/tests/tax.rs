@@ -15,6 +15,7 @@ use sl_contract::dto::{
     ReturnRefundMethod, SalesPostRequest, SalesReturnFromInvoiceRequest, SalesReturnLineInput,
     SalesReturnPostRequest, SalesReturnSaveDraftRequest, TaxCodeCreateRequest, TaxCodesListRequest,
     TaxEnableRequest, TaxRateAddRequest, TaxReportRequest, TaxSettingsUpdateRequest,
+    TaxSettleRequest, TaxSettlementPreviewRequest,
 };
 use sl_contract::reports::{ReportFilters, ReportId, ReportRunRequest, ReportValue};
 use sl_testkit::TestApp;
@@ -1175,4 +1176,177 @@ fn f17_fr_002_turnover_levy_is_not_a_line_code_and_exempt_takes_no_rate() {
     assert_err_code(&err, ErrorCode::Validation);
     assert!(levy > 0);
     assert!(sl_domain::tax::TaxKind::parse("TURNOVER_LEVY").is_some_and(|k| !k.usable_on_lines()));
+}
+
+// ── Tax settlement (F17 §8): Dr Tax payable, Cr Input tax, difference through cash or bank ──
+
+fn counter_cash(f: &Fx) -> i64 {
+    f.t.sql(|c| {
+        c.query_row(
+            "SELECT id FROM cash_accounts WHERE name = 'Counter'",
+            [],
+            |r| r.get(0),
+        )
+    })
+}
+
+fn settle_request(key: &str, cash_account_id: Option<i64>) -> TaxSettleRequest {
+    TaxSettleRequest {
+        client_request_id: key.into(),
+        business_date: None,
+        cash_account_id,
+        bank_account_id: None,
+        narration: None,
+    }
+}
+
+fn journal_count(t: &TestApp) -> i64 {
+    t.sql(|c| c.query_row("SELECT COUNT(*) FROM journal_entries", [], |r| r.get(0)))
+}
+
+#[test]
+fn f17_s8_settlement_clears_output_tax_and_pays_the_difference_from_cash() {
+    let f = fx();
+    enable_tax(&f, None);
+    sell(
+        &f,
+        &f.cashier,
+        "settle-sale",
+        None,
+        vec![line(f.stock, 1_000, 118_000)],
+        vec![cash(118_000)],
+    );
+    assert_eq!(gl_credit(&f.t, "2100"), 18_000);
+
+    let before = journal_count(&f.t);
+    let preview =
+        f.t.app
+            .tax_settlement_preview(&f.owner, TaxSettlementPreviewRequest::default())
+            .unwrap();
+    assert_eq!(preview.output_payable, 18_000);
+    assert_eq!(preview.input_recoverable, 0);
+    assert_eq!(preview.difference, 18_000);
+    assert_eq!(journal_count(&f.t), before, "the preview writes nothing");
+
+    let entry =
+        f.t.app
+            .tax_settle(&f.owner, settle_request("settle-1", Some(counter_cash(&f))))
+            .unwrap();
+    assert_eq!(entry.source_type, "TAX_SETTLEMENT");
+    assert!(entry.number.starts_with("JE-"));
+    assert_eq!(entry.total, 18_000);
+    assert_eq!(journal_count(&f.t), before + 1);
+
+    // Dr 2100 Tax payable 180.00, Cr the Counter cash 180.00; the tax payable is now clear.
+    assert_eq!(gl_credit(&f.t, "2100"), 0);
+    let lines: Vec<(String, i64, i64)> = entry
+        .lines
+        .iter()
+        .map(|l| (l.account_code.clone(), l.debit, l.credit))
+        .collect();
+    assert!(
+        lines.contains(&("2100".to_string(), 18_000, 0)),
+        "{lines:?}"
+    );
+    let cash_code: String = f.t.sql(|c| {
+        c.query_row(
+            "SELECT a.code FROM cash_accounts c JOIN gl_accounts a ON a.id = c.gl_account_id WHERE c.name = 'Counter'",
+            [],
+            |r| r.get(0),
+        )
+    });
+    assert!(lines.contains(&(cash_code, 0, 18_000)), "{lines:?}");
+    assert_integrity(&f.t.db).unwrap();
+}
+
+#[test]
+fn f17_s8_settlement_is_refused_when_the_tax_accounts_are_already_clear() {
+    let f = fx();
+    enable_tax(&f, None);
+    let before = journal_count(&f.t);
+    let err =
+        f.t.app
+            .tax_settle(
+                &f.owner,
+                settle_request("settle-empty", Some(counter_cash(&f))),
+            )
+            .unwrap_err();
+    assert_err_code(&err, ErrorCode::Conflict);
+    assert_eq!(
+        journal_count(&f.t),
+        before,
+        "a refused settlement writes nothing"
+    );
+}
+
+#[test]
+fn f17_s8_settlement_needs_a_cash_or_bank_account_only_for_a_difference() {
+    let f = fx();
+    enable_tax(&f, None);
+    sell(
+        &f,
+        &f.cashier,
+        "settle-needs-account",
+        None,
+        vec![line(f.stock, 1_000, 118_000)],
+        vec![cash(118_000)],
+    );
+    let err =
+        f.t.app
+            .tax_settle(&f.owner, settle_request("settle-no-account", None))
+            .unwrap_err();
+    assert_err_code(&err, ErrorCode::Validation);
+    assert_eq!(gl_credit(&f.t, "2100"), 18_000, "nothing was settled");
+}
+
+#[test]
+fn f17_s8_settlement_replay_returns_the_same_entry_and_later_settlements_carry_only_new_tax() {
+    let f = fx();
+    enable_tax(&f, None);
+    sell(
+        &f,
+        &f.cashier,
+        "settle-a",
+        None,
+        vec![line(f.stock, 1_000, 118_000)],
+        vec![cash(118_000)],
+    );
+    let before = journal_count(&f.t);
+    let first =
+        f.t.app
+            .tax_settle(
+                &f.owner,
+                settle_request("settle-replay", Some(counter_cash(&f))),
+            )
+            .unwrap();
+    let replay =
+        f.t.app
+            .tax_settle(
+                &f.owner,
+                settle_request("settle-replay", Some(counter_cash(&f))),
+            )
+            .unwrap();
+    assert_eq!(first.id, replay.id, "same request id, same entry");
+    assert_eq!(
+        journal_count(&f.t),
+        before + 1,
+        "the replay posts nothing new"
+    );
+
+    // A second sale is the only tax the next settlement clears.
+    sell(
+        &f,
+        &f.cashier,
+        "settle-b",
+        None,
+        vec![line(f.stock, 1_000, 59_000)],
+        vec![cash(59_000)],
+    );
+    let second =
+        f.t.app
+            .tax_settle(&f.owner, settle_request("settle-2", Some(counter_cash(&f))))
+            .unwrap();
+    assert_eq!(second.total, 9_000);
+    assert_eq!(gl_credit(&f.t, "2100"), 0);
+    assert_integrity(&f.t.db).unwrap();
 }

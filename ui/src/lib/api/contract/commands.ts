@@ -1,6 +1,38 @@
 import type { PrintLogRow, TemplateSaveRequest } from './p1';
 import type { GlJournalIdRequest } from '../generated/GlJournalIdRequest';
 import type { GlVoucherIdRequest } from '../generated/GlVoucherIdRequest';
+import type {
+  DayBook,
+  DayBookRequest,
+  GlJournalPostRequest,
+  GlJournalReverseRequest,
+  GlVoucher,
+  GlVoucherGetRequest,
+  GlVoucherPostRequest,
+  GlVoucherReverseRequest,
+  GlVouchersListRequest,
+  GlVouchersListResponse,
+  JournalEntry,
+} from './vouchers';
+import type {
+  TaxCode,
+  TaxCodeCreateRequest,
+  TaxCodeIdRequest,
+  TaxCodeUpdateRequest,
+  TaxCodesListRequest,
+  TaxCodesResponse,
+  TaxEnableRequest,
+  TaxEnableResponse,
+  TaxRateAddRequest,
+  TaxReport,
+  TaxReportRequest,
+  TaxSettingsUpdateRequest,
+  TaxSettingsView,
+  TaxSettlementPreview,
+  TaxSettlementPreviewRequest,
+  TaxSettleRequest,
+  TaxSummary,
+} from './tax';
 
 /** The print log filter: a document type or one document, newest first (F19-FR-009). */
 export interface PrintLogListFilter {
@@ -392,6 +424,29 @@ export const COMMAND_NAMES = [
   'recurring_instances_list',
   'recurring_instance_post',
   'recurring_instance_skip',
+  // F16 — manual vouchers (PV, RV, transfers) and the general journal (F16-FR-020..023)
+  'gl_voucher_post',
+  'gl_voucher_reverse',
+  'gl_voucher_get',
+  'gl_vouchers_list',
+  'gl_journal_post',
+  'gl_journal_reverse',
+  'day_book',
+  // F17 — tax settings, codes and rates, tax reports and the settlement voucher (F17 §7, §8)
+  'tax_settings_get',
+  'tax_settings_update',
+  'tax_enable',
+  'tax_disable',
+  'tax_codes_list',
+  'tax_codes_create',
+  'tax_codes_update',
+  'tax_codes_deactivate',
+  'tax_rates_add',
+  'tax_report_output',
+  'tax_report_input',
+  'tax_report_summary',
+  'tax_settlement_preview',
+  'tax_settle',
   // F16 — fiscal periods and year-end close (F16-FR-040..042)
   'periods_list',
   'periods_setup',
@@ -554,6 +609,27 @@ export interface CommandMap {
   recurring_instances_list: { req: RecurringInstancesRequest; res: RecurringInstancesResponse };
   recurring_instance_post: { req: RecurringPostRequest; res: RecurringInstance };
   recurring_instance_skip: { req: RecurringSkipRequest; res: RecurringInstance };
+  gl_voucher_post: { req: GlVoucherPostRequest; res: GlVoucher };
+  gl_voucher_reverse: { req: GlVoucherReverseRequest; res: GlVoucher };
+  gl_voucher_get: { req: GlVoucherGetRequest; res: GlVoucher };
+  gl_vouchers_list: { req: GlVouchersListRequest; res: GlVouchersListResponse };
+  gl_journal_post: { req: GlJournalPostRequest; res: JournalEntry };
+  gl_journal_reverse: { req: GlJournalReverseRequest; res: JournalEntry };
+  day_book: { req: DayBookRequest; res: DayBook };
+  tax_settings_get: { req: Record<string, never>; res: TaxSettingsView };
+  tax_settings_update: { req: TaxSettingsUpdateRequest; res: TaxSettingsView };
+  tax_enable: { req: TaxEnableRequest; res: TaxEnableResponse };
+  tax_disable: { req: Record<string, never>; res: TaxSettingsView };
+  tax_codes_list: { req: TaxCodesListRequest; res: TaxCodesResponse };
+  tax_codes_create: { req: TaxCodeCreateRequest; res: TaxCode };
+  tax_codes_update: { req: TaxCodeUpdateRequest; res: TaxCode };
+  tax_codes_deactivate: { req: TaxCodeIdRequest; res: TaxCode };
+  tax_rates_add: { req: TaxRateAddRequest; res: TaxCode };
+  tax_report_output: { req: TaxReportRequest; res: TaxReport };
+  tax_report_input: { req: TaxReportRequest; res: TaxReport };
+  tax_report_summary: { req: TaxReportRequest; res: TaxSummary };
+  tax_settlement_preview: { req: TaxSettlementPreviewRequest; res: TaxSettlementPreview };
+  tax_settle: { req: TaxSettleRequest; res: JournalEntry };
   periods_list: { req: Record<string, never>; res: PeriodsListResponse };
   periods_setup: { req: PeriodsSetupRequest; res: FiscalYear };
   periods_close: { req: PeriodCloseRequest; res: PeriodCloseResponse };

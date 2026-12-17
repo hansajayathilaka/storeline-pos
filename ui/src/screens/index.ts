@@ -64,6 +64,41 @@ registerScreens([
     load: () => import('./f16-ledger/RecurringScreen.svelte'),
   },
   {
+    id: 'accounts.payment',
+    titleKey: 'voucher.payment.title',
+    load: () => import('./f16-ledger/PaymentScreen.svelte'),
+  },
+  {
+    id: 'accounts.receipt',
+    titleKey: 'voucher.receipt.title',
+    load: () => import('./f16-ledger/ReceiptScreen.svelte'),
+  },
+  {
+    id: 'accounts.transfer',
+    titleKey: 'voucher.transfer.title',
+    load: () => import('./f16-ledger/TransferScreen.svelte'),
+  },
+  {
+    id: 'accounts.journal',
+    titleKey: 'journal.title',
+    load: () => import('./f16-ledger/JournalScreen.svelte'),
+  },
+  {
+    id: 'settings.tax',
+    titleKey: 'tax.settings.title',
+    load: () => import('./f17-tax/TaxSettingsScreen.svelte'),
+  },
+  {
+    id: 'settings.taxCodes',
+    titleKey: 'tax.codes.title',
+    load: () => import('./f17-tax/TaxCodesScreen.svelte'),
+  },
+  {
+    id: 'reports.tax',
+    titleKey: 'tax.reports.title',
+    load: () => import('./f17-tax/TaxReportsScreen.svelte'),
+  },
+  {
     id: 'sales.invoice.new',
     titleKey: 'screen.invoice',
     multiInstance: true,

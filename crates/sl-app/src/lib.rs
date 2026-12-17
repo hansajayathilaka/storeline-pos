@@ -61,6 +61,7 @@ pub mod stock_query;
 pub mod stock_reports;
 pub mod suppliers;
 pub mod tax;
+mod tax_settle;
 pub mod users;
 
 pub use app::{App, AppDeps, SYSTEM_USER_ID};

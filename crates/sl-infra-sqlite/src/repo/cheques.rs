@@ -123,6 +123,19 @@ impl ChequeRepo for SqlTx<'_> {
         Ok(self.conn.last_insert_rowid())
     }
 
+    fn cheque_for_source(
+        &self,
+        source_type: &str,
+        source_id: i64,
+    ) -> AppResult<Option<(i64, String)>> {
+        opt(self.conn.query_row(
+            "SELECT id, status FROM cheques WHERE source_type = ?1 AND source_id = ?2
+             ORDER BY id LIMIT 1",
+            params![source_type, source_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        ))
+    }
+
     fn cheque_record(&self, id: i64) -> AppResult<Option<ChequeRecord>> {
         opt(self.conn.query_row(
             &format!("{CHEQUE_RECORD_SELECT} WHERE c.id = ?1"),

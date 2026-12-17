@@ -224,8 +224,10 @@ fn books() -> Books {
                 BankAccountCreateRequest {
                     client_request_id: "bank-1".into(),
                     name: "Commercial Bank – Main".into(),
-                    bank_id: None,
-                    branch: None,
+                    bank_id: Some(
+                        f.t.sql(|c| c.query_row("SELECT MIN(id) FROM banks", [], |r| r.get(0))),
+                    ),
+                    branch: Some("Colombo".into()),
                     account_no: "100-200-300".into(),
                     next_cheque_no: Some(1001),
                 },

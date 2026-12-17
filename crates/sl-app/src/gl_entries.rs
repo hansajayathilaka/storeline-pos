@@ -18,14 +18,15 @@ use crate::ledger::{
     post_entry, require_open, reverse_entry,
 };
 use crate::number_series::allocate_number;
-use crate::ports::{EntryRow, NewVoucher, Tx, VoucherRow};
+use crate::ports::{EntryRow, NewIssuedCheque, NewVoucher, Tx, VoucherRow};
 use serde_json::json;
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
-    GlJournalPostRequest, GlJournalReverseRequest, GlVoucher, GlVoucherLine, GlVoucherPostRequest,
-    GlVoucherReverseRequest, JournalEntry, JournalLine,
+    GlJournalPostRequest, GlJournalReverseRequest, GlVoucher, GlVoucherGetRequest, GlVoucherLine,
+    GlVoucherPostRequest, GlVoucherReverseRequest, GlVouchersListRequest, GlVouchersListResponse,
+    JournalEntry, JournalLine,
 };
-use sl_contract::permissions::{DOCUMENTS_BACKDATE, GL_JOURNAL, GL_VOUCHER};
+use sl_contract::permissions::{DOCUMENTS_BACKDATE, GL_JOURNAL, GL_VIEW, GL_VOUCHER};
 use sl_domain::date::{DateYmd, check_not_future};
 use sl_domain::gl::{self, Amounts, PaymentMethod, PostingFlags};
 use sl_domain::money::Money;
@@ -42,7 +43,7 @@ struct LineIssue {
 
 /// The cash or bank side of a voucher.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Side {
+pub(crate) enum Side {
     Cash(i64),
     Bank(i64),
 }
@@ -57,7 +58,11 @@ impl Side {
 }
 
 /// `cash` xor `bank`; `Ok(None)` when neither is given.
-fn side_of(cash: Option<i64>, bank: Option<i64>, field: &str) -> AppResult<Option<Side>> {
+pub(crate) fn side_of(
+    cash: Option<i64>,
+    bank: Option<i64>,
+    field: &str,
+) -> AppResult<Option<Side>> {
     match (cash, bank) {
         (Some(_), Some(_)) => Err(AppError::invalid(
             field,
@@ -70,7 +75,7 @@ fn side_of(cash: Option<i64>, bank: Option<i64>, field: &str) -> AppResult<Optio
     }
 }
 
-fn required_side(cash: Option<i64>, bank: Option<i64>, field: &str) -> AppResult<Side> {
+pub(crate) fn required_side(cash: Option<i64>, bank: Option<i64>, field: &str) -> AppResult<Side> {
     side_of(cash, bank, field)?
         .ok_or_else(|| AppError::invalid(field, "REQUIRED", "Choose a cash or bank account"))
 }
@@ -167,7 +172,7 @@ pub(crate) fn voucher_dto(tx: &dyn Tx, v: &VoucherRow) -> AppResult<GlVoucher> {
 }
 
 /// The GL account of a cash or bank account, which must be active.
-fn side_account(tx: &dyn Tx, side: Side) -> AppResult<i64> {
+pub(crate) fn side_account(tx: &dyn Tx, side: Side) -> AppResult<i64> {
     match side {
         Side::Cash(id) => {
             let c = tx.gl().cash_account(id)?.ok_or_else(|| {
@@ -209,6 +214,69 @@ pub(crate) fn resolve_date(app: &App, field: &str, value: Option<&str>) -> AppRe
 /// defaults to today, is never in the future, and a date before today needs
 /// `documents.backdate`. Used when a draft is saved and again when it is posted,
 /// so a draft cannot carry a date its poster may not use.
+/// The cheque a payment voucher writes, planned before anything is written.
+struct ChequePlan {
+    no: String,
+    bank_fk: i64,
+    bank_account_id: i64,
+    branch: String,
+}
+
+/// Reversing a cheque voucher cancels its F11 cheque. A cheque that is already cleared,
+/// deposited or cancelled cannot be reversed here (it is handled in the cheque register).
+fn cancel_voucher_cheque(
+    tx: &dyn Tx,
+    voucher: &VoucherRow,
+    date: &DateYmd,
+    reason: &str,
+    at: &str,
+    by: i64,
+) -> AppResult<()> {
+    let Some((cheque_id, status)) = tx
+        .cheques()
+        .cheque_for_source("VOUCHER_PAYMENT", voucher.id)?
+    else {
+        return Ok(());
+    };
+    if status != "ISSUED" {
+        return Err(AppError::conflict(format!(
+            "The cheque of voucher {} is already {}; it cannot be reversed here",
+            voucher.number,
+            status.to_lowercase()
+        ))
+        .with_details(json!({ "reason": "CHEQUE_NOT_ISSUED" })));
+    }
+    let date_text = date.format();
+    tx.cheques()
+        .set_cheque_state(&crate::ports::ChequeStateUpdate {
+            id: cheque_id,
+            status: "CANCELLED",
+            deposit_id: None,
+            bank_account_id: None,
+            cleared_date: None,
+            return_reason: None,
+            charges: None,
+            at,
+            by,
+        })?;
+    tx.cheques()
+        .insert_cheque_event(&crate::ports::NewChequeEvent {
+            cheque_id,
+            event: "CANCELLED",
+            business_date: &date_text,
+            at,
+            by,
+            deposit_id: None,
+            journal_entry_id: None,
+            ar_entry_id: None,
+            return_reason: None,
+            charges: 0,
+            recovered: None,
+            reason: Some(reason),
+        })?;
+    Ok(())
+}
+
 pub(crate) fn document_date(
     app: &App,
     actor: &Actor,
@@ -412,13 +480,16 @@ impl App {
         }
         let total = checked_total(lines.iter().map(|(_, a, _)| *a))?;
 
-        let cheque_no = if method == PaymentMethod::Cheque {
-            let Side::Bank(bank_id) = side else {
+        // A cheque payment takes the bank's next cheque number and writes an F11 issued cheque
+        // (source VOUCHER_PAYMENT) in this transaction (F16-FR-020). Every refusal comes before
+        // the bank's next number moves.
+        let cheque_plan = if method == PaymentMethod::Cheque {
+            let Side::Bank(bank_row_id) = side else {
                 return Err(AppError::internal("cheque without a bank account"));
             };
             let bank = tx
                 .gl()
-                .bank_account(bank_id)?
+                .bank_account(bank_row_id)?
                 .ok_or_else(|| AppError::internal("bank account vanished"))?;
             let next = bank.next_cheque_no.ok_or_else(|| {
                 AppError::invalid(
@@ -427,6 +498,22 @@ impl App {
                     "Set the next cheque number on this bank account first",
                 )
             })?;
+            let bank_fk = bank.bank_id.ok_or_else(|| {
+                AppError::invalid("bank_account_id", "NO_BANK", "The bank account has no bank")
+            })?;
+            let branch = bank
+                .branch
+                .as_deref()
+                .map(str::trim)
+                .filter(|b| !b.is_empty())
+                .map(str::to_string)
+                .ok_or_else(|| {
+                    AppError::invalid(
+                        "bank_account_id",
+                        "NO_BRANCH",
+                        "Set the branch of this bank account first (the cheque needs it)",
+                    )
+                })?;
             tx.gl().update_bank_account(
                 bank.id,
                 &crate::ports::BankAccountFields {
@@ -440,10 +527,16 @@ impl App {
                 at,
                 actor.user_id,
             )?;
-            Some(next.to_string())
+            Some(ChequePlan {
+                no: next.to_string(),
+                bank_fk,
+                bank_account_id: bank.id,
+                branch,
+            })
         } else {
             None
         };
+        let cheque_no = cheque_plan.as_ref().map(|p| p.no.clone());
 
         let series = if is_payment { "PV" } else { "RV" };
         let number = allocate_number(tx, series, date.to_time().year())?;
@@ -518,6 +611,22 @@ impl App {
             },
         )?;
         tx.gl().link_voucher_entry(voucher_id, posted.entry_id)?;
+        if let Some(plan) = cheque_plan {
+            tx.cheques().insert_issued_cheque(&NewIssuedCheque {
+                supplier_id: None,
+                source_type: "VOUCHER_PAYMENT",
+                payee: payee.unwrap_or_default(),
+                bank_id: plan.bank_fk,
+                bank_account_id: plan.bank_account_id,
+                branch: &plan.branch,
+                cheque_no: &plan.no,
+                cheque_date: &date.format(),
+                amount: total,
+                source_id: Some(voucher_id),
+                at,
+                by: actor.user_id,
+            })?;
+        }
         tx.gl()
             .voucher(voucher_id)?
             .ok_or_else(|| AppError::internal("voucher vanished"))
@@ -625,6 +734,69 @@ impl App {
             .ok_or_else(|| AppError::internal("voucher vanished"))
     }
 
+    /// One voucher with its lines (`gl_voucher_get`, F16-FR-020..022).
+    pub fn gl_voucher_get(&self, ctx: &Ctx, req: GlVoucherGetRequest) -> AppResult<GlVoucher> {
+        self.authorize(ctx, Some(GL_VIEW))?;
+        self.read(|tx| {
+            let voucher = tx
+                .gl()
+                .voucher(req.voucher_id)?
+                .ok_or_else(|| AppError::not_found("Voucher not found"))?;
+            voucher_dto(tx, &voucher)
+        })
+    }
+
+    /// Vouchers, newest first, optionally of one kind and within a date range
+    /// (`gl_vouchers_list`, F16-FR-020..022).
+    pub fn gl_vouchers_list(
+        &self,
+        ctx: &Ctx,
+        req: GlVouchersListRequest,
+    ) -> AppResult<GlVouchersListResponse> {
+        self.authorize(ctx, Some(GL_VIEW))?;
+        let kind = match req.kind.as_deref().map(|k| k.trim().to_uppercase()) {
+            None => None,
+            Some(k) if k.is_empty() => None,
+            Some(k) if matches!(k.as_str(), "PAYMENT" | "RECEIPT" | "TRANSFER") => Some(k),
+            Some(_) => {
+                return Err(AppError::invalid(
+                    "kind",
+                    "INVALID_KIND",
+                    "Kind must be PAYMENT, RECEIPT or TRANSFER",
+                ));
+            }
+        };
+        let from = req
+            .from_date
+            .as_deref()
+            .map(|d| parse_date("from_date", d))
+            .transpose()?;
+        let to = req
+            .to_date
+            .as_deref()
+            .map(|d| parse_date("to_date", d))
+            .transpose()?;
+        let limit = req.limit.unwrap_or(50).clamp(1, 200);
+        let offset = req.offset.unwrap_or(0).max(0);
+        self.read(|tx| {
+            let (rows, total_count) = tx.gl().vouchers_between(
+                kind.as_deref(),
+                from.map(|f| f.format()).as_deref(),
+                to.map(|t| t.format()).as_deref(),
+                limit,
+                offset,
+            )?;
+            let mut vouchers = Vec::with_capacity(rows.len());
+            for v in &rows {
+                vouchers.push(voucher_dto(tx, v)?);
+            }
+            Ok(GlVouchersListResponse {
+                vouchers,
+                total_count,
+            })
+        })
+    }
+
     /// Reverse a posted voucher: the entry is reversed and the voucher is marked
     /// REVERSED (F16-BR-003).
     pub fn gl_voucher_reverse(
@@ -663,6 +835,9 @@ impl App {
                 .ok_or_else(|| AppError::internal("voucher entry vanished"))?;
             let period = period_for_date(tx, date, &at, actor.user_id)?;
             require_open(&period)?;
+            if voucher.method.as_deref() == Some("CHEQUE") {
+                cancel_voucher_cheque(tx, &voucher, &date, &reason, &at, actor.user_id)?;
+            }
             reverse_entry(tx, &entry, date, &reason, actor.user_id, &at)?;
             tx.gl().mark_voucher_reversed(voucher.id)?;
             let mut rec =

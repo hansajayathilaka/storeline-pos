@@ -525,6 +525,7 @@ impl GlRepo for SqlTx<'_> {
         &self,
         from: Option<&str>,
         to: Option<&str>,
+        source_type: Option<&str>,
         limit: i64,
         offset: i64,
     ) -> AppResult<(Vec<EntryRow>, i64)> {
@@ -532,8 +533,9 @@ impl GlRepo for SqlTx<'_> {
             .conn
             .query_row(
                 "SELECT COUNT(*) FROM journal_entries
-                 WHERE (?1 IS NULL OR business_date >= ?1) AND (?2 IS NULL OR business_date <= ?2)",
-                params![from, to],
+                 WHERE (?1 IS NULL OR business_date >= ?1) AND (?2 IS NULL OR business_date <= ?2)
+                   AND (?3 IS NULL OR source_type = ?3)",
+                params![from, to, source_type],
                 |r| r.get(0),
             )
             .app()?;
@@ -542,11 +544,45 @@ impl GlRepo for SqlTx<'_> {
             .prepare(&format!(
                 "{ENTRY_SELECT}
                  WHERE (?1 IS NULL OR business_date >= ?1) AND (?2 IS NULL OR business_date <= ?2)
-                 ORDER BY business_date, id LIMIT ?3 OFFSET ?4"
+                   AND (?3 IS NULL OR source_type = ?3)
+                 ORDER BY business_date, id LIMIT ?4 OFFSET ?5"
             ))
             .app()?;
         let rows = stmt
-            .query_map(params![from, to, limit, offset], entry_row)
+            .query_map(params![from, to, source_type, limit, offset], entry_row)
+            .app()?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .app()?;
+        Ok((rows, total))
+    }
+
+    fn vouchers_between(
+        &self,
+        kind: Option<&str>,
+        from: Option<&str>,
+        to: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> AppResult<(Vec<VoucherRow>, i64)> {
+        let filter = "(?1 IS NULL OR kind = ?1) AND (?2 IS NULL OR business_date >= ?2)
+                      AND (?3 IS NULL OR business_date <= ?3)";
+        let total: i64 = self
+            .conn
+            .query_row(
+                &format!("SELECT COUNT(*) FROM gl_vouchers WHERE {filter}"),
+                params![kind, from, to],
+                |r| r.get(0),
+            )
+            .app()?;
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "{VOUCHER_SELECT} WHERE {filter}
+                 ORDER BY business_date DESC, id DESC LIMIT ?4 OFFSET ?5"
+            ))
+            .app()?;
+        let rows = stmt
+            .query_map(params![kind, from, to, limit, offset], voucher_row)
             .app()?
             .collect::<rusqlite::Result<Vec<_>>>()
             .app()?;

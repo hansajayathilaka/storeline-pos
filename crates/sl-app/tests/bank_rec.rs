@@ -63,8 +63,10 @@ fn new_bank(f: &Fx, key: &str) -> BankAccount {
             BankAccountCreateRequest {
                 client_request_id: format!("bank-{key}"),
                 name: format!("Bank {key}"),
-                bank_id: None,
-                branch: None,
+                bank_id: Some(
+                    f.t.sql(|c| c.query_row("SELECT MIN(id) FROM banks", [], |r| r.get(0))),
+                ),
+                branch: Some("Colombo".into()),
                 account_no: format!("ACC-{key}"),
                 next_cheque_no: Some(1001),
             },

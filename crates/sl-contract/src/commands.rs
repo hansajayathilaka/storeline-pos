@@ -151,6 +151,8 @@ macro_rules! for_each_command {
             (tax_report_output, TaxReportRequest, TaxReport, Session),
             (tax_report_input, TaxReportRequest, TaxReport, Session),
             (tax_report_summary, TaxReportRequest, TaxSummary, Session),
+            (tax_settlement_preview, TaxSettlementPreviewRequest, TaxSettlementPreview, Session),
+            (tax_settle, TaxSettleRequest, JournalEntry, Session),
             (customers_tax_status_set, PartyTaxStatusRequest, Customer, Session),
             (suppliers_tax_status_set, PartyTaxStatusRequest, Supplier, Session),
             // F05 — stock on hand, history, valuation, integrity
@@ -314,6 +316,8 @@ macro_rules! for_each_command {
             // F16 — manual vouchers and the general journal
             (gl_voucher_post, GlVoucherPostRequest, GlVoucher, Session),
             (gl_voucher_reverse, GlVoucherReverseRequest, GlVoucher, Session),
+            (gl_vouchers_list, GlVouchersListRequest, GlVouchersListResponse, Session),
+            (gl_voucher_get, GlVoucherGetRequest, GlVoucher, Session),
             (gl_journal_post, GlJournalPostRequest, JournalEntry, Session),
             (gl_journal_reverse, GlJournalReverseRequest, JournalEntry, Session),
             (gl_voucher_print, GlVoucherIdRequest, DocumentTextResponse, Session),

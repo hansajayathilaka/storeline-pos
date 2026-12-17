@@ -1783,9 +1783,19 @@ pub trait GlRepo {
         &self,
         from: Option<&str>,
         to: Option<&str>,
+        source_type: Option<&str>,
         limit: i64,
         offset: i64,
     ) -> AppResult<(Vec<EntryRow>, i64)>;
+    /// Vouchers of `kind` (either optional) dated in `[from, to]`, newest first, and the total.
+    fn vouchers_between(
+        &self,
+        kind: Option<&str>,
+        from: Option<&str>,
+        to: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> AppResult<(Vec<VoucherRow>, i64)>;
     /// Σ debit and Σ credit per account for entries dated in `[from, to]`.
     fn account_sums(&self, from: Option<&str>, to: Option<&str>) -> AppResult<Vec<AccountSums>>;
     /// As `account_sums`, but leaves out the year-end closing entries (source `YEAR_CLOSE`),
@@ -3039,6 +3049,13 @@ pub struct BankDepositPosting<'a> {
 pub trait ChequeRepo {
     fn insert_issued_cheque(&self, c: &NewIssuedCheque<'_>) -> AppResult<i64>;
     fn cheque_record(&self, id: i64) -> AppResult<Option<ChequeRecord>>;
+    /// The cheque written for a source document (for example a payment voucher, F16-FR-020):
+    /// `(cheque id, status)`.
+    fn cheque_for_source(
+        &self,
+        source_type: &str,
+        source_id: i64,
+    ) -> AppResult<Option<(i64, String)>>;
     fn search_cheques(&self, q: &ChequeSearch) -> AppResult<Vec<ChequeRecord>>;
     fn set_cheque_state(&self, u: &ChequeStateUpdate<'_>) -> AppResult<()>;
     /// Links a cheque to the bank reconciliation that cleared it (F16-FR-032).

@@ -14,3 +14,5 @@ export * from './backup';
 export * from './insurance';
 export * from './commands';
 export * from './ledger';
+export * from './vouchers';
+export * from './tax';

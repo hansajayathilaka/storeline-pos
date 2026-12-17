@@ -25,21 +25,26 @@ Owner (enable and configure), Accountant (tax reports), Cashier (no extra steps)
 - F17-BR-003 The tax treatment of a posted document never changes.
 
 ## 5. Screens
-Tax settings · Tax codes & rates · Tax reports.
+Tax settings (Settings › Tax, `settings.tax`) · Tax codes & rates (Settings › Tax codes, `settings.taxCodes`) · Tax reports (Reports › Tax, `reports.tax`).
+
+- **Settings:** enabled toggle, price basis, invoice mode and effective date. F5 validates the change without saving (`tax_enable` with `validate_only`); F7 turns tax on and F8 turns it off, both behind a confirmation. F9 opens the settlement dialog; F10 opens the F18 report viewer.
+- **Codes & rates:** list (inactive codes optional), create, edit, deactivate, and add a rate with an effective date (percent entered, stored as basis points). Kinds: STANDARD, ZERO_RATED, EXEMPT and TURNOVER_LEVY (the rate field is hidden for EXEMPT).
+- **Reports:** output, input and summary for a date range; F10 opens the F18 viewer.
+- **Tests:** `ui/src/screens/f17-tax/tax.logic.test.ts`, `ui/src/lib/api/bridge/BridgeVouchers.test.ts` (F17 tax block).
 
 ## 6. Data
 `tax_codes` (id, code, name, kind, output_account_id, input_account_id, recoverable) · `tax_rates` (tax_code_id, rate_bp, effective_from) · `document_tax_lines` (doc_type, doc_id, tax_code_id, taxable_amount, tax_amount).
 Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 
 ## 7. Backend commands
-`tax_settings_get/update`, `tax_codes_*`, `tax_report_output/input/summary(period)`, `tax_enable(validate_only)`.
+`tax_settings_get/update`, `tax_codes_*`, `tax_rates_add`, `tax_report_output/input/summary(period)`, `tax_enable(validate_only)`, `tax_disable`, `tax_settlement_preview`, `tax_settle`.
 
 ## 8. Accounting entries
 | Event | Debit | Credit |
 |---|---|---|
 | Sale with tax | Cash / AR | Sales; Tax payable |
 | Purchase with recoverable tax | Inventory; Input tax | Accounts payable |
-| Tax settlement (voucher) | Tax payable | Input tax; Bank |
+| Tax settlement (`tax_settle`, JE-, source `TAX_SETTLEMENT`) | Tax payable (output tax) | Input tax (recoverable); Cash or Bank for the difference |
 
 ## 9. Acceptance criteria
 - F17-AC-001 With tax off, the invoice screen and print have no tax elements and the ledger has no tax lines.
@@ -54,7 +59,8 @@ Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 - `tax_enable` validates the company tax number, the VAT code and its accounts, a rate in force and an open period. `tax_disable` leaves posted documents unchanged.
 - Reports: `tax_report_output`, `tax_report_input`, `tax_report_summary` (GL_VIEW), grouped by code and rate.
 - Tests: `crates/sl-app/tests/tax.rs` (F17-AC-001..003, F17-BR-001..003, F17-FR-006 for GRN input tax and purchase-return reversal).
-- Deferred: the TAX invoice print layout (title and tax numbers on the document template); the item and party screens for tax codes and status; the tax settings and reports screens; XLSX/CSV export; the tax settlement voucher. Rollback and idempotency tests for tax posting are not yet written.
+- **Settlement (F17 §8, slice 19):** `tax_settle` clears every TAX control account to zero as of the business date and posts one journal entry (`JE-`, source `TAX_SETTLEMENT`, idempotent on `client_request_id`). If output tax exceeds input tax, the difference is paid from a cash or bank account (`cash_account_id` or `bank_account_id`, required only for a non-zero difference); if input exceeds output, it is received into that account. A later settlement carries only tax posted since the last one. Refused with `NOTHING_TO_SETTLE` when every TAX account is already zero. The F17 §8 wording said "voucher"; the system journal form was chosen so the settlement is not a manual voucher. Tests: `crates/sl-app/tests/tax.rs` (`f17_s8_*`).
+- Deferred: the TAX invoice print layout (title and tax numbers on the document template); the item and party screens for tax codes and status; XLSX/CSV export of tax reports (FR-007); rollback tests for tax posting (refusals happen before any write).
 
 ## Turnover levy (slice 18)
 
@@ -63,5 +69,5 @@ Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 - **Not on lines:** a levy code is refused on a document line (`TAX_CODE_LEVY`), carries no line tax and needs no tax accounts. It appears in `tax_summary` as "Turnover levy (not netted)" and is not netted against output or input tax.
 - **Report:** `turnover_levy` (F18, GL view) needs both from and to dates; it shows each levy code with its rate, turnover and levy.
 - **Tests:** `crates/sl-app/tests/tax.rs` (`f17_fr_002_turnover_levy_*`, `f17_fr_002_levy_rate_applies_from_its_effective_date`); `crates/sl-domain/src/tax.rs` (`f17_fr_002_turnover_levy_*`).
-- **Still not built:** the tax settings and code screens (the levy is created through the API); the tax settlement voucher.
+- **Screens:** the Tax codes screen creates `TURNOVER_LEVY` codes and rates; the levy is not netted in the settlement.
 

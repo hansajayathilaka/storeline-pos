@@ -164,6 +164,46 @@ export function createApi(tr: Transport) {
       skip: (req: CommandMap['recurring_instance_skip']['req']) =>
         invoke(tr, 'recurring_instance_skip', req),
     },
+    /** F16-FR-020..022 payment, receipt and transfer vouchers (PV-, RV-, DEP-). Writes are checked in Rust. */
+    vouchers: {
+      list: (req: CommandMap['gl_vouchers_list']['req']) => invoke(tr, 'gl_vouchers_list', req),
+      get: (req: CommandMap['gl_voucher_get']['req']) => invoke(tr, 'gl_voucher_get', req),
+      post: (req: CommandMap['gl_voucher_post']['req']) => invoke(tr, 'gl_voucher_post', req),
+      reverse: (req: CommandMap['gl_voucher_reverse']['req']) =>
+        invoke(tr, 'gl_voucher_reverse', req),
+    },
+    /** F16-FR-023 general journal (JV-) and the journal register (F16-FR-054). */
+    journals: {
+      register: (req: CommandMap['day_book']['req']) => invoke(tr, 'day_book', req),
+      post: (req: CommandMap['gl_journal_post']['req']) => invoke(tr, 'gl_journal_post', req),
+      reverse: (req: CommandMap['gl_journal_reverse']['req']) =>
+        invoke(tr, 'gl_journal_reverse', req),
+    },
+    /** F17 tax: settings, enablement, tax codes and rates, the tax reports and the settlement voucher. */
+    tax: {
+      settings: () => invoke(tr, 'tax_settings_get', none),
+      updateSettings: (req: CommandMap['tax_settings_update']['req']) =>
+        invoke(tr, 'tax_settings_update', req),
+      enable: (req: CommandMap['tax_enable']['req']) => invoke(tr, 'tax_enable', req),
+      disable: () => invoke(tr, 'tax_disable', none),
+      codes: (req: CommandMap['tax_codes_list']['req']) => invoke(tr, 'tax_codes_list', req),
+      createCode: (req: CommandMap['tax_codes_create']['req']) =>
+        invoke(tr, 'tax_codes_create', req),
+      updateCode: (req: CommandMap['tax_codes_update']['req']) =>
+        invoke(tr, 'tax_codes_update', req),
+      deactivateCode: (req: CommandMap['tax_codes_deactivate']['req']) =>
+        invoke(tr, 'tax_codes_deactivate', req),
+      addRate: (req: CommandMap['tax_rates_add']['req']) => invoke(tr, 'tax_rates_add', req),
+      reportOutput: (req: CommandMap['tax_report_output']['req']) =>
+        invoke(tr, 'tax_report_output', req),
+      reportInput: (req: CommandMap['tax_report_input']['req']) =>
+        invoke(tr, 'tax_report_input', req),
+      reportSummary: (req: CommandMap['tax_report_summary']['req']) =>
+        invoke(tr, 'tax_report_summary', req),
+      settlementPreview: (req: CommandMap['tax_settlement_preview']['req']) =>
+        invoke(tr, 'tax_settlement_preview', req),
+      settle: (req: CommandMap['tax_settle']['req']) => invoke(tr, 'tax_settle', req),
+    },
     /** F16-FR-040..042 fiscal years, periods and the year-end close. Owner-only steps are checked in Rust. */
     periods: {
       list: (req: CommandMap['periods_list']['req']) => invoke(tr, 'periods_list', req),

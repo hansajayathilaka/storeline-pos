@@ -21,6 +21,14 @@ const NAMESPACES = [...new Set(Object.keys(messages).map((k) => k.split('.')[0])
 /** Backend approval action ids that look like keys. They name a permission, not a UI string. */
 const APPROVAL_ACTIONS = new Set(['cheques.deposit.early']);
 
+/** Setting keys (the F02 catalogue, `tax.enabled` and the F17 tax settings). They name a setting, not a UI string. */
+const SETTING_KEYS = new Set([
+  'tax.enabled',
+  'tax.price_basis',
+  'tax.invoice_mode',
+  'tax.effective_from',
+]);
+
 describe('i18n', () => {
   it('t() replaces {params} and leaves unknown keys visible', () => {
     expect(t('tabs.close', { title: 'Items' })).toBe('Close Items');
@@ -34,12 +42,12 @@ describe('i18n', () => {
       const text = readFileSync(file, 'utf8');
       for (const m of text.matchAll(literal)) {
         const key = m[1] ?? '';
-        if (!(key in messages) && !APPROVAL_ACTIONS.has(key))
+        if (!(key in messages) && !APPROVAL_ACTIONS.has(key) && !SETTING_KEYS.has(key))
           missing.add(`${key}  (${file.replace(SRC, 'src')})`);
       }
       for (const m of text.matchAll(/\bt\(\s*['"]([A-Za-z0-9_.]+)['"]/g)) {
         const key = m[1] ?? '';
-        if (!(key in messages) && !APPROVAL_ACTIONS.has(key))
+        if (!(key in messages) && !APPROVAL_ACTIONS.has(key) && !SETTING_KEYS.has(key))
           missing.add(`${key}  (${file.replace(SRC, 'src')})`);
       }
     }

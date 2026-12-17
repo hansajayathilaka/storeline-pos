@@ -347,6 +347,35 @@ pub struct GlVoucherReverseRequest {
     pub business_date: Option<String>,
 }
 
+/// `gl_vouchers_list` (F16-FR-020..022): posted and reversed vouchers, newest first by date.
+/// `kind` narrows to `PAYMENT`, `RECEIPT` or `TRANSFER`; both dates are optional.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct GlVouchersListRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub limit: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub offset: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct GlVouchersListResponse {
+    pub vouchers: Vec<GlVoucher>,
+    pub total_count: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct GlVoucherLine {
@@ -743,6 +772,10 @@ pub struct DayBookRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub from_date: Option<String>,
+    /// Only entries of this source (`JOURNAL` for the manual journal, `VOUCHER`, `TAX_SETTLEMENT`…).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub source_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub to_date: Option<String>,
@@ -871,6 +904,13 @@ pub struct BankRecStartRequest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct GlVoucherIdRequest {
+    pub voucher_id: i64,
+}
+
+/// `gl_voucher_get`: one voucher with its lines (F16-FR-020..022).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct GlVoucherGetRequest {
     pub voucher_id: i64,
 }
 

@@ -71,6 +71,7 @@ migration_set!(
     "0038_turnover_levy.sql",
     "0039_recurring_vouchers.sql",
     "0040_voucher_print_templates.sql",
+    "0041_voucher_cheques.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

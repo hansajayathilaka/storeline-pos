@@ -1353,6 +1353,53 @@ export const MAPPED = {
   recurring_instance_skip: route('recurring_instance_skip', (ctx, req) =>
     send(ctx.backend, 'recurring_instance_skip', req),
   ),
+  gl_voucher_post: route('gl_voucher_post', (ctx, req) =>
+    send(ctx.backend, 'gl_voucher_post', req),
+  ),
+  gl_voucher_reverse: route('gl_voucher_reverse', (ctx, req) =>
+    send(ctx.backend, 'gl_voucher_reverse', req),
+  ),
+  gl_voucher_get: route('gl_voucher_get', (ctx, req) => send(ctx.backend, 'gl_voucher_get', req)),
+  gl_vouchers_list: route('gl_vouchers_list', (ctx, req) =>
+    send(ctx.backend, 'gl_vouchers_list', req),
+  ),
+  gl_journal_post: route('gl_journal_post', (ctx, req) =>
+    send(ctx.backend, 'gl_journal_post', req),
+  ),
+  gl_journal_reverse: route('gl_journal_reverse', (ctx, req) =>
+    send(ctx.backend, 'gl_journal_reverse', req),
+  ),
+  day_book: route('day_book', (ctx, req) => send(ctx.backend, 'day_book', req)),
+  tax_settings_update: route('tax_settings_update', (ctx, req) =>
+    send(ctx.backend, 'tax_settings_update', req),
+  ),
+  tax_codes_list: route('tax_codes_list', (ctx, req) => send(ctx.backend, 'tax_codes_list', req)),
+  tax_codes_create: route('tax_codes_create', (ctx, req) =>
+    send(ctx.backend, 'tax_codes_create', req),
+  ),
+  tax_codes_update: route('tax_codes_update', (ctx, req) =>
+    send(ctx.backend, 'tax_codes_update', req),
+  ),
+  tax_codes_deactivate: route('tax_codes_deactivate', (ctx, req) =>
+    send(ctx.backend, 'tax_codes_deactivate', req),
+  ),
+  tax_rates_add: route('tax_rates_add', (ctx, req) => send(ctx.backend, 'tax_rates_add', req)),
+  tax_report_output: route('tax_report_output', (ctx, req) =>
+    send(ctx.backend, 'tax_report_output', req),
+  ),
+  tax_report_input: route('tax_report_input', (ctx, req) =>
+    send(ctx.backend, 'tax_report_input', req),
+  ),
+  tax_report_summary: route('tax_report_summary', (ctx, req) =>
+    send(ctx.backend, 'tax_report_summary', req),
+  ),
+  tax_settlement_preview: route('tax_settlement_preview', (ctx, req) =>
+    send(ctx.backend, 'tax_settlement_preview', req),
+  ),
+  tax_settle: route('tax_settle', (ctx, req) => send(ctx.backend, 'tax_settle', req)),
+  tax_enable: route('tax_enable', (ctx, req) => send(ctx.backend, 'tax_enable', req)),
+  tax_settings_get: route('tax_settings_get', (ctx) => send(ctx.backend, 'tax_settings_get', NONE)),
+  tax_disable: route('tax_disable', (ctx) => send(ctx.backend, 'tax_disable', NONE)),
   // F16 fiscal periods and year-end close (F16-FR-040..042)
   periods_list: route('periods_list', (ctx, req) => send(ctx.backend, 'periods_list', req)),
   periods_setup: route('periods_setup', (ctx, req) => send(ctx.backend, 'periods_setup', req)),

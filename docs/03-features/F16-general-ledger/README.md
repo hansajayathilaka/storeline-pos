@@ -123,7 +123,15 @@ Accountant (vouchers, reconciliation, period close), Owner (year close, statemen
 - F16-BR-010 The year-end closing entry is dated on the last day of its fiscal year and is the only posting allowed into a closed period. It is refused unless the year is still open and every earlier fiscal year is locked.
 
 ## 7. Screens
-Chart of accounts · Posting map · Bank & cash accounts · Payment / receipt voucher · Transfer · General journal · Cash/bank book · Bank reconciliation · Periods · Year-end close · Financial reports.
+Chart of accounts · Posting map · Bank & cash accounts · Payment voucher (PV-) · Receipt voucher (RV-) · Transfer · General journal (JV-) · Cash/bank book · Bank reconciliation · Periods · Year-end close · Financial reports · Recurring vouchers · Voucher and journal print.
+
+## 7a. Manual voucher screens (slice 19)
+
+- **Screens:** Accounts › Payment, Receipt, Transfer and General journal (`accounts.payment`, `accounts.receipt`, `accounts.transfer`, `accounts.journal`). Payment and receipt share `VoucherScreen` (F6 new, F3 add line, F4 remove line, F7 post, F8 reverse, F9 print, Alt+↑/↓ move through the register). Permissions: `gl.voucher` for posting and reversing, `gl.view` for the register and print. Registers come from `gl_vouchers_list` (kind filter, date range).
+- **Transfer:** cash to bank, bank to cash, or bank to bank. Numbered from the `DEP-` series (owner decision 1). The same account on both sides is refused with `SAME_ACCOUNT` (checked in Rust; the screen also checks it before sending).
+- **General journal:** debit and credit grid with a balance indicator; posting is refused until debits equal credits. Party type and id are optional fields. Reversal and print use the journal endpoints.
+- **Cheque link (F16-FR-020):** a payment voucher paid by CHEQUE writes an issued cheque to the F11 register (`source_type` `VOUCHER_PAYMENT`, migration `0041_voucher_cheques.sql`). Reversing it cancels that cheque while it is still ISSUED; a cleared cheque refuses the reversal with `CONFLICT` (`CHEQUE_NOT_ISSUED`). A cheque needs a cheque number, a bank master and a branch on the bank account, else the voucher is refused before any write (`NO_CHEQUE_NUMBER`, `NO_BANK`, `NO_BRANCH`).
+- **Tests:** `crates/sl-app/tests/voucher_cheques.rs` (`f16_fr_020_*`), `crates/sl-app/tests/gl.rs`; `f16_fr_023_day_book_filters_the_journal_register_by_source`; UI `ui/src/lib/api/bridge/BridgeVouchers.test.ts`, `ui/src/screens/f16-ledger/voucher.logic.test.ts`.
 
 ## 8. Data
 `gl_accounts` (id, code UNIQUE, name, type, sub_type, parent_id, is_control, control_kind AR/AP/INVENTORY/COMMISSION/TAX/NULL, is_cash, is_bank, allow_manual, is_active)
@@ -176,9 +184,9 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 
 - Year-end close: done in slice 17, see §12.
 - Bank statement import and auto-match (F16-FR-033, Could): the reconciliation is manual.
-- Cheques issued by a voucher have no F11 cheque row (pre-existing gap); their clearing is only through the reconciliation tick. Supplier and commission payment cheques are cleared through the F11 link, which has no test yet.
 - Dashboard tile: the cash and bank total is done in slice 17 (§12). Uncleared cheques are shown as the count of uncleared bank lines, not as a separate tile.
-- Voucher and journal printing is built (slice 18, §14). A posted recurring voucher prints from the Recurring vouchers screen (F9, preview then print); a journal entry prints through the API only, since there is no journal entry screen yet. CSV or Excel export is not built.
+- Voucher and journal printing is built (slice 18, §14). Manual vouchers and journal entries print from their screens (F9). CSV or Excel export is not built.
+- Automatic reversal on a chosen date for a journal entry (F16-FR-023, optional): the screen has no reversal date and there is no scheduler. Reverse by hand instead.
 - Monthly comparison in reports (F16-FR-055); recurring journal templates (C). Recurring voucher templates are built (slice 18, §14).
 - Failure-injection rollback tests (`FailAfter` in the testkit is not built yet). Rollback is covered by refusals that happen before any write.
 
@@ -219,4 +227,4 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 - **Screen:** Accounts → Recurring vouchers. The template list, the due-month list (defaults to DRAFT), F4 edit, F6 new, F5 generate, F7 post, F8 skip, F9 print the voucher of a posted month (the F19 preview, each print logged).
 - **Voucher and journal printing (F16-FR-020, F16-FR-023):** `gl_voucher_print` and `gl_journal_print` print through the F19 pipeline with the `GL_VOUCHER` and `GL_JOURNAL` document types (dot-matrix and A4 built-in templates, migration `0040_voucher_print_templates.sql`). The print needs `gl.view`. A voucher or journal is not updated by printing; its copies are counted from the print log, so a copy number is never lost.
 - **Tests:** `crates/sl-app/tests/recurring.rs` (`f16_br_011_*`, `f16_br_012_*`, `f16_fr_024_*`), `crates/sl-app/tests/print_vouchers.rs` (`f16_fr_020_*`, `f16_fr_023_*`), `crates/sl-domain/src/recurring.rs` (`f16_fr_024_*`, `f16_br_011_*`); UI `ui/src/screens/f16-ledger/recurring.logic.test.ts`.
-- **Still not built:** recurring journal templates (F16-FR-024 covers vouchers only); a scheduler; a closed-period refusal test for posting a recurring draft; a manual voucher screen and a journal entry screen (their print is API only: `gl_voucher_print` and `gl_journal_print`).
+- **Still not built:** recurring journal templates (F16-FR-024 covers vouchers only); a scheduler; a closed-period refusal test for posting a recurring draft.

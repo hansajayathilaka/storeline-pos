@@ -582,8 +582,10 @@ fn f16_fr_042_unacknowledged_bank_warning_blocks_the_close_until_acknowledged() 
             BankAccountCreateRequest {
                 client_request_id: "bank-yc".into(),
                 name: "Commercial Bank – Main".into(),
-                bank_id: None,
-                branch: None,
+                bank_id: Some(
+                    t.sql(|c| c.query_row("SELECT MIN(id) FROM banks", [], |r| r.get(0))),
+                ),
+                branch: Some("Colombo".into()),
                 account_no: "100-200-300".into(),
                 next_cheque_no: Some(1001),
             },

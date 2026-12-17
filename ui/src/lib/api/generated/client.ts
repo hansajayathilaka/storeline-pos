@@ -150,6 +150,8 @@ export function createClient(t: CommandTransport) {
       accountsUpdate: bind(t, 'gl_accounts_update'),
       voucherPost: bind(t, 'gl_voucher_post'),
       voucherReverse: bind(t, 'gl_voucher_reverse'),
+      vouchersList: bind(t, 'gl_vouchers_list'),
+      voucherGet: bind(t, 'gl_voucher_get'),
       journalPost: bind(t, 'gl_journal_post'),
       journalReverse: bind(t, 'gl_journal_reverse'),
       voucherPrint: bind(t, 'gl_voucher_print'),
@@ -393,6 +395,8 @@ export function createClient(t: CommandTransport) {
       reportOutput: bind(t, 'tax_report_output'),
       reportInput: bind(t, 'tax_report_input'),
       reportSummary: bind(t, 'tax_report_summary'),
+      settlementPreview: bind(t, 'tax_settlement_preview'),
+      settle: bind(t, 'tax_settle'),
     },
     trial: {
       balance: bind(t, 'trial_balance'),

@@ -139,9 +139,12 @@ import type { GlJournalPostRequest } from './GlJournalPostRequest';
 import type { GlJournalReverseRequest } from './GlJournalReverseRequest';
 import type { GlPeriod } from './GlPeriod';
 import type { GlVoucher } from './GlVoucher';
+import type { GlVoucherGetRequest } from './GlVoucherGetRequest';
 import type { GlVoucherIdRequest } from './GlVoucherIdRequest';
 import type { GlVoucherPostRequest } from './GlVoucherPostRequest';
 import type { GlVoucherReverseRequest } from './GlVoucherReverseRequest';
+import type { GlVouchersListRequest } from './GlVouchersListRequest';
+import type { GlVouchersListResponse } from './GlVouchersListResponse';
 import type { GrnCalculateLineRequest } from './GrnCalculateLineRequest';
 import type { GrnCalculateLineResponse } from './GrnCalculateLineResponse';
 import type { GrnDetail } from './GrnDetail';
@@ -385,6 +388,9 @@ import type { TaxReport } from './TaxReport';
 import type { TaxReportRequest } from './TaxReportRequest';
 import type { TaxSettingsUpdateRequest } from './TaxSettingsUpdateRequest';
 import type { TaxSettingsView } from './TaxSettingsView';
+import type { TaxSettleRequest } from './TaxSettleRequest';
+import type { TaxSettlementPreview } from './TaxSettlementPreview';
+import type { TaxSettlementPreviewRequest } from './TaxSettlementPreviewRequest';
 import type { TaxSummary } from './TaxSummary';
 import type { TrialBalance } from './TrialBalance';
 import type { TrialBalanceRequest } from './TrialBalanceRequest';
@@ -502,6 +508,8 @@ export interface Commands {
   tax_report_output: { req: TaxReportRequest; res: TaxReport; access: 'SESSION' };
   tax_report_input: { req: TaxReportRequest; res: TaxReport; access: 'SESSION' };
   tax_report_summary: { req: TaxReportRequest; res: TaxSummary; access: 'SESSION' };
+  tax_settlement_preview: { req: TaxSettlementPreviewRequest; res: TaxSettlementPreview; access: 'SESSION' };
+  tax_settle: { req: TaxSettleRequest; res: JournalEntry; access: 'SESSION' };
   customers_tax_status_set: { req: PartyTaxStatusRequest; res: Customer; access: 'SESSION' };
   suppliers_tax_status_set: { req: PartyTaxStatusRequest; res: Supplier; access: 'SESSION' };
   stock_on_hand: { req: StockOnHandRequest; res: StockOnHandResponse; access: 'SESSION' };
@@ -651,6 +659,8 @@ export interface Commands {
   cash_accounts_update: { req: CashAccountUpdateRequest; res: CashAccount; access: 'SESSION' };
   gl_voucher_post: { req: GlVoucherPostRequest; res: GlVoucher; access: 'SESSION' };
   gl_voucher_reverse: { req: GlVoucherReverseRequest; res: GlVoucher; access: 'SESSION' };
+  gl_vouchers_list: { req: GlVouchersListRequest; res: GlVouchersListResponse; access: 'SESSION' };
+  gl_voucher_get: { req: GlVoucherGetRequest; res: GlVoucher; access: 'SESSION' };
   gl_journal_post: { req: GlJournalPostRequest; res: JournalEntry; access: 'SESSION' };
   gl_journal_reverse: { req: GlJournalReverseRequest; res: JournalEntry; access: 'SESSION' };
   gl_voucher_print: { req: GlVoucherIdRequest; res: DocumentTextResponse; access: 'SESSION' };
@@ -792,6 +802,8 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   tax_report_output: 'SESSION',
   tax_report_input: 'SESSION',
   tax_report_summary: 'SESSION',
+  tax_settlement_preview: 'SESSION',
+  tax_settle: 'SESSION',
   customers_tax_status_set: 'SESSION',
   suppliers_tax_status_set: 'SESSION',
   stock_on_hand: 'SESSION',
@@ -941,6 +953,8 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   cash_accounts_update: 'SESSION',
   gl_voucher_post: 'SESSION',
   gl_voucher_reverse: 'SESSION',
+  gl_vouchers_list: 'SESSION',
+  gl_voucher_get: 'SESSION',
   gl_journal_post: 'SESSION',
   gl_journal_reverse: 'SESSION',
   gl_voucher_print: 'SESSION',

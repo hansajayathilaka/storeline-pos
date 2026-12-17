@@ -221,3 +221,49 @@ pub struct TaxSummary {
     #[serde(default)]
     pub turnover_levy: i64,
 }
+
+/// `tax_settle` (F17 §8, Dr Tax payable / Cr Input tax / Bank or Cash): clears the tax
+/// control accounts up to `business_date` (default today). The difference between the
+/// output tax payable and the recoverable input tax is paid from (or refunded to) the
+/// cash or bank account named by exactly one of `cash_account_id` or `bank_account_id`.
+/// Nothing is written when both balances are zero; the account is needed only when there
+/// is a difference to pay or receive.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct TaxSettleRequest {
+    pub client_request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub business_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cash_account_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bank_account_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub narration: Option<String>,
+}
+
+/// The balances a settlement clears, shown before posting. `output_payable` is the
+/// credit balance of the tax payable accounts, `input_recoverable` the debit balance of
+/// the input tax accounts; `difference` is output less input (positive: pay).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct TaxSettlementPreview {
+    pub business_date: String,
+    pub output_payable: i64,
+    pub input_recoverable: i64,
+    pub difference: i64,
+}
+
+/// `tax_settlement_preview`: the balances a settlement would clear as of `business_date`
+/// (default today). Writes nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct TaxSettlementPreviewRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub business_date: Option<String>,
+}

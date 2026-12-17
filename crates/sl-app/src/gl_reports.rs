@@ -235,10 +235,16 @@ impl App {
             .transpose()?;
         let limit = req.limit.unwrap_or(50).clamp(1, DAY_BOOK_LIMIT);
         let offset = req.offset.unwrap_or(0).max(0);
+        let source = req
+            .source_type
+            .as_deref()
+            .map(|s| s.trim().to_uppercase())
+            .filter(|s| !s.is_empty());
         self.read(|tx| {
             let (entries, total_count) = tx.gl().entries_between(
                 from.map(|f| f.format()).as_deref(),
                 to.map(|t| t.format()).as_deref(),
+                source.as_deref(),
                 limit,
                 offset,
             )?;

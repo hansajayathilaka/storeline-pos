@@ -110,8 +110,10 @@ fn create_bank(t: &TestApp, owner: &Ctx) -> sl_contract::dto::BankAccount {
             BankAccountCreateRequest {
                 client_request_id: "bank-1".into(),
                 name: "Commercial Bank – Main".into(),
-                bank_id: None,
-                branch: None,
+                bank_id: Some(
+                    t.sql(|c| c.query_row("SELECT MIN(id) FROM banks", [], |r| r.get(0))),
+                ),
+                branch: Some("Colombo".into()),
                 account_no: "100-200-300".into(),
                 next_cheque_no: Some(1001),
             },
@@ -811,6 +813,7 @@ fn f16_rpt_002_trial_balance_is_balanced_after_mixed_postings() {
                 DayBookRequest {
                     from_date: None,
                     to_date: None,
+                    source_type: None,
                     limit: None,
                     offset: None,
                 }
