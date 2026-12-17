@@ -3,4 +3,4 @@
 /**
  * The format of a rendered document.
  */
-export type RenderFormat = "TEXT" | "SVG";
+export type RenderFormat = "TEXT" | "SVG" | "PDF";

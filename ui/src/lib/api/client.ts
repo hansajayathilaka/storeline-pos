@@ -211,6 +211,8 @@ export function createApi(tr: Transport) {
     printers: {
       setup: () => invoke(tr, 'printers_setup', none),
       templates: () => invoke(tr, 'templates_list', none),
+      saveTemplate: (req: CommandMap['template_save']['req']) => invoke(tr, 'template_save', req),
+      printLog: (req: CommandMap['print_log_list']['req']) => invoke(tr, 'print_log_list', req),
     },
     reports: {
       run: (req: CommandMap['report_run']['req']) => invoke(tr, 'report_run', req),

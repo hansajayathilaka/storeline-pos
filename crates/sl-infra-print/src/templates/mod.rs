@@ -2,5 +2,5 @@
 
 pub mod dm_invoice;
 pub mod document;
-pub mod document_svg;
+pub mod document_pdf;
 pub mod thermal_receipt;

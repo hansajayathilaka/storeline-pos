@@ -4,7 +4,7 @@
 
 use sl_app::ports::SystemClock;
 use sl_app::{App, AppDeps};
-use sl_infra_print::{FileSink, PrintRenderer};
+use sl_infra_print::{OutputSink, PrintRenderer};
 use sl_infra_sqlite::{
     Argon2Hasher, Db, OpenMode, OsRandom, SqliteStore, bootstrap, schema_version,
 };
@@ -19,8 +19,8 @@ pub struct Wiring {
 }
 
 /// Open (creating/upgrading if needed) the shop database and build [`App`].
-/// Print jobs are written as `.prn` / `.svg` files into `print_out_dir` until
-/// the Windows spooler sink exists (spike S2).
+/// Print jobs go to the printer profile's Windows queue (RAW) on Windows, and are
+/// written as `.prn` / `.svg` / `.pdf` files into `print_out_dir` otherwise.
 ///
 /// # Errors
 /// When the folders cannot be created, the database cannot be opened or
@@ -64,7 +64,7 @@ pub fn build(
         ids: Arc::new(OsRandom),
         hasher: Arc::new(Argon2Hasher),
         renderer: Arc::new(PrintRenderer),
-        print_sink: Arc::new(FileSink::at(print_out_dir)),
+        print_sink: Arc::new(OutputSink::at(print_out_dir)),
         backups: store.clone(),
         maintenance: store,
         backups_dir: data_dir.join("backups"),

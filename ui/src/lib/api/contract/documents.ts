@@ -161,4 +161,6 @@ export interface PrintPreviewResult {
   copy_label: string | null;
   lines: string[];
   prototype: boolean;
+  /** An A4 or A5 document: the PDF file, base64 encoded (the text `lines` are then empty). */
+  pdf_base64?: string | null;
 }

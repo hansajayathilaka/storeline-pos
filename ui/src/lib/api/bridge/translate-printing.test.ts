@@ -78,6 +78,8 @@ describe('printer set-up parts', () => {
       name: 'Invoice dot-matrix',
       version: 2,
       is_default: true,
+      is_builtin: true,
+      source: {},
     });
   });
 
@@ -142,6 +144,7 @@ describe('printPreviewFromBackend', () => {
       copy_label: null,
       lines: ['Buddhika Motors', 'TOTAL 450.00'],
       prototype: false,
+      pdf_base64: null,
     });
   });
 

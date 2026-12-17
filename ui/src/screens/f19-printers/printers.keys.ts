@@ -6,6 +6,8 @@ export interface PrinterKeyActions {
   last: () => void;
   run: () => void;
   preview: () => void;
+  edit: () => void;
+  add: () => void;
 }
 
 /** Printer and template keys (plan §5, S47). */
@@ -21,6 +23,8 @@ export function printerKeys(a: PrinterKeyActions): BindingSpec[] {
       legend: 'legend.preview',
       allowInInput: true,
     },
+    { keys: 'f4', handler: () => (a.edit(), true), legend: 'printers.tpl.edit', display: 'F4' },
+    { keys: 'alt+n', handler: () => (a.add(), true), legend: 'printers.tpl.new' },
     { keys: 'f5', handler: () => (a.run(), true), legend: 'legend.refresh' },
   ];
 }

@@ -136,6 +136,7 @@ fn f19_fr_005_thermal_receipt_48_cols() {
         header: company(),
         receipt,
         width_chars: 48,
+        drawer_kick: false,
     });
     insta::assert_snapshot!(render(job));
 }

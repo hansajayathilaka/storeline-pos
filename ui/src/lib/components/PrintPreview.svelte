@@ -62,10 +62,20 @@
     </div>
   </div>
   <div class="paperwrap">
-    <div class="paper" class:thermal={shown.kind === 'THERMAL'}>
+    <div class="paper" class:thermal={shown.kind === 'THERMAL'} class:pdf={!!shown.pdf_base64}>
       {#if prototypeTools}<div class="watermark">{t('status.prototype')}</div>{/if}
       {#if shown.copy_label}<div class="copy">{shown.copy_label}</div>{/if}
-      <pre aria-label={t('print.preview')}>{shown.lines.join('\n')}</pre>
+      {#if shown.pdf_base64}
+        <!-- An A4 or A5 document: the PDF is shown in the viewer; the print sends the same file. -->
+        <iframe
+          class="pdf-frame"
+          title={t('print.pdfTitle')}
+          src={`data:application/pdf;base64,${shown.pdf_base64}`}
+        ></iframe>
+        <p class="muted pdf-note">{t('print.pdfNote')}</p>
+      {:else}
+        <pre aria-label={t('print.preview')}>{shown.lines.join('\n')}</pre>
+      {/if}
     </div>
   </div>
   <div class="foot">
@@ -106,6 +116,22 @@
     overflow: auto;
     padding: var(--sp-4);
     background: var(--surface-2);
+  }
+  .paper.pdf {
+    width: 100%;
+    max-width: 100%;
+    min-height: 0;
+    padding: var(--sp-2);
+  }
+  .pdf-frame {
+    display: block;
+    width: 100%;
+    height: 60vh;
+    border: 0;
+  }
+  .pdf-note {
+    margin: var(--sp-1) 0 0;
+    font-size: var(--fs-xs);
   }
   .paper {
     position: relative;

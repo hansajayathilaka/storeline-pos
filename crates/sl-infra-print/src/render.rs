@@ -67,6 +67,7 @@ impl Renderer for PrintRenderer {
                     &req.header,
                     &req.receipt,
                     usize::from(req.width_chars),
+                    req.drawer_kick,
                 );
                 Ok(text_doc(bytes, 1))
             }
@@ -120,13 +121,14 @@ impl Renderer for PrintRenderer {
             },
             RenderJob::Document(req) => match req.medium {
                 Medium::A4 | Medium::A5 => {
-                    let (pages, preview) = crate::templates::document_svg::render(req);
-                    let count = u32::try_from(pages.len()).unwrap_or(u32::MAX).max(1);
+                    // One PDF file holds every page of the copy (F19-FR-006). The
+                    // preview shows the same PDF, base64 encoded.
+                    let (pdf, pages) = crate::templates::document_pdf::render(req);
                     Ok(RenderedDoc {
-                        content: preview,
-                        format: RenderFormat::Svg,
-                        payloads: pages.into_iter().map(String::into_bytes).collect(),
-                        pages: count,
+                        content: crate::export::base64(&pdf),
+                        format: RenderFormat::Pdf,
+                        payloads: vec![pdf],
+                        pages,
                     })
                 }
                 Medium::DotMatrix | Medium::Thermal => {

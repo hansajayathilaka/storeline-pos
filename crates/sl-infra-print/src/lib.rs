@@ -13,10 +13,13 @@ pub mod escp;
 pub mod escpos;
 pub mod export;
 pub mod labels;
+pub mod pdf;
 pub mod render;
 pub mod sink;
+#[cfg(windows)]
+pub mod spool;
 pub mod templates;
 pub mod text_layout;
 
 pub use render::PrintRenderer;
-pub use sink::FileSink;
+pub use sink::{FileSink, OutputSink};

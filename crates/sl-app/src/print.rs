@@ -19,7 +19,7 @@ use crate::ports::{NewDocumentTemplate, NewPrintLog, Tx};
 use crate::render::RenderFormat;
 use crate::render::{
     CompanyHeader, DocumentRender, DocumentView, InvoiceLineView, InvoiceRender, InvoiceView,
-    Medium, RenderJob, RenderedDoc, SinkJob, ThermalReceiptRender, ThermalReceiptView,
+    Medium, RenderJob, RenderedDoc, SinkDevice, SinkJob, ThermalReceiptRender, ThermalReceiptView,
 };
 use sl_contract::dto::{
     CompanyProfile, DocType, DocumentTemplate, DocumentTemplateCreateRequest,
@@ -113,8 +113,7 @@ fn allowed_columns(kind: PrinterKind) -> Option<&'static [i64]> {
     match kind {
         PrinterKind::DotMatrix => Some(&[80, 100, 136]),
         PrinterKind::Thermal => Some(&[42, 48]),
-        PrinterKind::A4 | PrinterKind::A5 => None,
-        PrinterKind::Pdf => Some(&[]),
+        PrinterKind::A4 | PrinterKind::A5 | PrinterKind::Pdf => None,
     }
 }
 
@@ -207,18 +206,22 @@ pub(crate) fn validate_source(
     Ok(source.clone())
 }
 
-/// The medium a printer kind lays documents out for (F19-FR-001).
+/// The medium a printer kind lays documents out for (F19-FR-001). A PDF
+/// profile lays out as A4 and saves the PDF file (F19-FR-001 PDF).
 pub(crate) fn medium_of(kind: PrinterKind) -> AppResult<Medium> {
     match kind {
         PrinterKind::DotMatrix => Ok(Medium::DotMatrix),
         PrinterKind::Thermal => Ok(Medium::Thermal),
-        PrinterKind::A4 => Ok(Medium::A4),
+        PrinterKind::A4 | PrinterKind::Pdf => Ok(Medium::A4),
         PrinterKind::A5 => Ok(Medium::A5),
-        PrinterKind::Pdf => Err(AppError::invalid(
-            "printer_profile_id",
-            "NOT_SUPPORTED",
-            "PDF output is not available yet. Choose a dot-matrix, thermal or A4 printer",
-        )),
+    }
+}
+
+/// The template kind a printer kind uses: a PDF profile uses the A4 templates.
+pub(crate) fn template_kind(kind: PrinterKind) -> PrinterKind {
+    match kind {
+        PrinterKind::Pdf => PrinterKind::A4,
+        other => other,
     }
 }
 
@@ -227,10 +230,31 @@ pub(crate) fn defaults_for(kind: PrinterKind) -> (i64, i64) {
     match kind {
         PrinterKind::DotMatrix => (100, 30),
         PrinterKind::Thermal => (48, 30),
-        PrinterKind::A4 => (100, 40),
+        PrinterKind::A4 | PrinterKind::Pdf => (100, 40),
         PrinterKind::A5 => (80, 26),
-        PrinterKind::Pdf => (100, 30),
     }
+}
+
+/// The sink's view of a printer profile (F19-FR-001, F02-FR-004).
+pub(crate) fn device_of(p: &PrinterProfile) -> SinkDevice {
+    SinkDevice {
+        printer_profile_id: p.id,
+        kind: p.kind,
+        os_printer_name: p.os_printer_name.clone(),
+        drawer_kick: p.drawer_kick,
+    }
+}
+
+/// The sink device for an optional printer id, read inside a transaction.
+pub(crate) fn sink_device(tx: &dyn Tx, profile_id: Option<i64>) -> AppResult<Option<SinkDevice>> {
+    let Some(id) = profile_id else {
+        return Ok(None);
+    };
+    let profile = tx
+        .printers()
+        .profile(id)?
+        .ok_or_else(|| AppError::not_found("Printer not found"))?;
+    Ok(Some(device_of(&profile)))
 }
 
 /// The text the built-in templates print in the header of a copy.
@@ -247,6 +271,7 @@ pub(crate) fn job_for(
     kind: PrinterKind,
     opts: &Options,
     base: &CompanyHeader,
+    drawer_kick: bool,
 ) -> AppResult<RenderJob> {
     let mut header = base.clone();
     if let Some(footer) = &opts.footer {
@@ -295,10 +320,13 @@ pub(crate) fn job_for(
             if !show_cashier {
                 rec.cashier.clear();
             }
+            // F19-FR-011: a cash sale opens the drawer (only on the first print).
+            let cash_sale = rec.payments.iter().any(|(method, _)| method == "CASH");
             return Ok(RenderJob::ThermalReceipt(ThermalReceiptRender {
                 header,
                 receipt: rec,
                 width_chars: opts.columns_or(default_cols),
+                drawer_kick: drawer_kick && cash_sale,
             }));
         }
     }
@@ -410,9 +438,10 @@ impl App {
         &self,
         tx: &dyn Tx,
         doc: DocType,
-        kind: PrinterKind,
+        printer: PrinterKind,
         requested: Option<i64>,
     ) -> AppResult<DocumentTemplate> {
+        let kind = template_kind(printer);
         match requested {
             Some(id) => {
                 let t = tx
@@ -477,6 +506,7 @@ impl App {
             .or(profile.as_ref().map(|p| p.kind))
             .unwrap_or(PrinterKind::DotMatrix);
         medium_of(kind)?;
+        let device = profile.as_ref().map(device_of);
         let template = self.template_for(tx, input.doc, kind, input.template_id)?;
         let opts = Options::parse(&template.source);
 
@@ -516,7 +546,12 @@ impl App {
         let mut format = RenderFormat::Text;
         for k in 0..copies {
             let copy_no = first_copy + k;
-            let job = job_for(&loaded, copy_no, kind, &opts, &base)?;
+            // The drawer opens once per cash sale, never on a reprint (F19-FR-011).
+            let drawer = mode == Mode::Deliver
+                && !is_reprint
+                && k == 0
+                && profile.as_ref().is_some_and(|p| p.drawer_kick);
+            let job = job_for(&loaded, copy_no, kind, &opts, &base, drawer)?;
             let rendered: RenderedDoc = self.renderer.render(&job)?;
             content.push_str(&rendered.content);
             format = rendered.format;
@@ -567,7 +602,7 @@ impl App {
             name: &name,
             format,
             payloads: &payloads,
-            printer_profile_id: profile.as_ref().map(|p| p.id),
+            device: device.as_ref(),
         }) {
             Ok(d) => d,
             Err(e) => {
@@ -765,7 +800,7 @@ impl App {
                     Ok((t, o))
                 })?;
                 let loaded = documents::sample_loaded_for(req.doc_type);
-                let job = job_for(&loaded, 1, printer_kind, &opts, &header)?;
+                let job = job_for(&loaded, 1, printer_kind, &opts, &header, false)?;
                 let doc = self.renderer.render(&job)?;
                 Ok(PrintPreviewResponse {
                     doc_type: req.doc_type,
@@ -986,6 +1021,7 @@ fn contract_format(f: RenderFormat) -> sl_contract::print::RenderFormat {
     match f {
         RenderFormat::Text => sl_contract::print::RenderFormat::Text,
         RenderFormat::Svg => sl_contract::print::RenderFormat::Svg,
+        RenderFormat::Pdf => sl_contract::print::RenderFormat::Pdf,
     }
 }
 

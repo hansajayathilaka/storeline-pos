@@ -93,6 +93,8 @@ pub struct Delivered {
     pub format: RenderFormat,
     /// One entry per output unit, in print order.
     pub pages: Vec<Vec<u8>>,
+    /// The printer profile the job was sent to, when one was chosen.
+    pub printer_profile_id: Option<i64>,
 }
 
 /// A print sink that keeps what it is given; [`MemorySink::fail_next`] makes
@@ -128,6 +130,7 @@ impl PrintSink for MemorySink {
             name: job.name.to_string(),
             format: job.format,
             pages: job.payloads.to_vec(),
+            printer_profile_id: job.device.map(|d| d.printer_profile_id),
         });
         Ok(job.name.to_string())
     }

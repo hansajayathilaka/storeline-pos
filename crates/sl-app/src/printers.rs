@@ -6,7 +6,7 @@ use crate::app::idempotent;
 use crate::ctx::Ctx;
 use crate::error::{AppError, AppResult};
 use crate::ports::NewPrinterProfile;
-use crate::print::{MAX_COPIES, company_header, defaults_for, medium_of};
+use crate::print::{MAX_COPIES, company_header, defaults_for, device_of, medium_of};
 use crate::render::{DocColumn, DocumentRender, DocumentView, RenderJob, SinkJob};
 use sl_contract::dto::{
     DocumentPrinterMapResponse, DocumentPrinterMapSetRequest, Empty, PrinterKind,
@@ -271,11 +271,12 @@ impl App {
             .filter(char::is_ascii_digit)
             .collect();
         let name = format!("printer-test-{}-{stamp}", profile.id);
+        let device = device_of(&profile);
         let destination = self.print_sink.deliver(&SinkJob {
             name: &name,
             format: doc.format,
             payloads: &doc.payloads,
-            printer_profile_id: Some(profile.id),
+            device: Some(&device),
         })?;
         Ok(PrinterTestResponse {
             destination,

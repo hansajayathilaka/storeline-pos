@@ -7,15 +7,17 @@
 
 use sl_app::AppError;
 use sl_app::Ctx;
+use sl_app::render::RenderFormat;
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
     CompanyUpdateRequest, CustomerCreateRequest, DocType, DocumentTemplateCreateRequest,
     DocumentTemplateUpdateRequest, GrnLineInput, GrnNewDraftRequest, GrnPaymentType,
     GrnPostRequest, GrnSaveDraftRequest, ItemCreateRequest, LabelsJobFromGrnLine,
     LabelsJobFromGrnRequest, PeriodsSetupRequest, PrintDocumentRequest, PrintDocumentResponse,
-    PrintLogListRequest, PrintPreviewRequest, PrintSource, PrinterKind, SalesInvoiceHeaderInput,
-    SalesLineInput, SalesNewDraftRequest, SalesPostRequest, SalesSaveDraftRequest,
-    SalesTenderInput, SalesTenderKind, SupplierCreateRequest,
+    PrintLogListRequest, PrintPreviewRequest, PrintSource, PrinterKind, PrinterProfileSaveRequest,
+    PrinterTestRequest, SalesInvoiceHeaderInput, SalesLineInput, SalesNewDraftRequest,
+    SalesPostRequest, SalesSaveDraftRequest, SalesTenderInput, SalesTenderKind,
+    SupplierCreateRequest,
 };
 use sl_testkit::{TestApp, assert_integrity};
 
@@ -765,4 +767,133 @@ fn f14_fr_006_grn_job_prints_and_advances_the_sheet() {
             .unwrap();
     assert_eq!(printed.printed_labels, 8);
     assert_integrity(&f.t.db).expect("IC-1..IC-11 hold");
+}
+
+fn save_profile(f: &Fx, name: &str, kind: PrinterKind, drawer_kick: bool) -> i64 {
+    f.t.app
+        .printer_profile_save(
+            &f.owner,
+            PrinterProfileSaveRequest {
+                client_request_id: format!("profile-{name}"),
+                id: None,
+                name: name.into(),
+                kind,
+                os_printer_name: Some(format!("OS {name}")),
+                columns: (kind == PrinterKind::Thermal).then_some(48),
+                lines_per_page: None,
+                condensed: false,
+                cut_paper: true,
+                drawer_kick,
+                is_active: true,
+            },
+        )
+        .unwrap()
+        .id
+}
+
+fn print_to(f: &Fx, invoice: i64, key: &str, profile: i64) -> PrintDocumentResponse {
+    f.t.app
+        .print_document(
+            &f.cashier,
+            PrintDocumentRequest {
+                client_request_id: key.into(),
+                doc_type: DocType::Invoice,
+                doc_id: invoice,
+                printer_profile_id: Some(profile),
+                copies: Some(1),
+                template_id: None,
+            },
+        )
+        .unwrap()
+}
+
+/// F19-FR-011: a cash sale on a thermal printer with the drawer wired pulses the
+/// drawer on the first print; a reprint never opens the drawer again.
+#[test]
+fn f19_fr_011_cash_sale_kicks_drawer_once_and_reprint_does_not() {
+    let f = fx();
+    let inv = posted_cash_invoice(&f, "drawer", f.item_a);
+    let thermal = save_profile(&f, "POS-80", PrinterKind::Thermal, true);
+    print_to(&f, inv, "print-drawer-1", thermal);
+    let first = f.t.sink.delivered();
+    let bytes = &first.last().expect("delivered").pages[0];
+    assert_eq!(
+        &bytes[2..7],
+        &[0x1B, b'p', 0, 25, 250],
+        "drawer pulse after init"
+    );
+    assert_eq!(first.last().unwrap().printer_profile_id, Some(thermal));
+
+    print_to(&f, inv, "print-drawer-2", thermal);
+    let second = f.t.sink.delivered();
+    let reprint = &second.last().expect("delivered").pages[0];
+    assert!(
+        !reprint.windows(2).any(|w| w == [0x1B, b'p']),
+        "no kick on reprint"
+    );
+}
+
+/// F19-FR-011: a profile without the drawer wired never pulses it.
+#[test]
+fn f19_fr_011_profile_without_drawer_never_pulses() {
+    let f = fx();
+    let inv = posted_cash_invoice(&f, "no-drawer", f.item_a);
+    let thermal = save_profile(&f, "POS-NODRAWER", PrinterKind::Thermal, false);
+    print_to(&f, inv, "print-nodrawer", thermal);
+    let delivered = f.t.sink.delivered();
+    assert!(
+        !delivered.last().unwrap().pages[0]
+            .windows(2)
+            .any(|w| w == [0x1B, b'p'])
+    );
+}
+
+/// F19-FR-001/006: an A4 profile delivers a PDF file for the chosen printer.
+#[test]
+fn f19_fr_006_a4_profile_delivers_pdf_to_the_chosen_printer() {
+    let f = fx();
+    let inv = posted_cash_invoice(&f, "pdf", f.item_a);
+    let a4 = save_profile(&f, "OFFICE-A4", PrinterKind::A4, false);
+    print_to(&f, inv, "print-a4", a4);
+    let delivered = f.t.sink.delivered();
+    let last = delivered.last().unwrap();
+    assert_eq!(last.format, RenderFormat::Pdf);
+    assert!(last.pages[0].starts_with(b"%PDF-1.4"));
+    assert_eq!(last.printer_profile_id, Some(a4));
+}
+
+/// F19-FR-006: the A4 preview is a PDF (base64), and the printer test uses the
+/// profile it is asked about (F19 §7).
+#[test]
+fn f19_fr_006_a4_preview_is_pdf_and_printer_test_uses_profile() {
+    let f = fx();
+    let a4 = save_profile(&f, "TEST-A4", PrinterKind::A4, false);
+    let preview =
+        f.t.app
+            .print_preview(
+                &f.owner,
+                PrintPreviewRequest {
+                    doc_type: DocType::Invoice,
+                    source: PrintSource::Sample,
+                    doc_id: None,
+                    template_id: None,
+                    printer_kind: Some(PrinterKind::A4),
+                },
+            )
+            .unwrap();
+    assert_eq!(preview.format, sl_contract::print::RenderFormat::Pdf);
+    assert!(preview.content.starts_with("JVBERi0"));
+
+    let before = f.t.sink.delivered().len();
+    f.t.app
+        .printer_test(
+            &f.owner,
+            PrinterTestRequest {
+                printer_profile_id: a4,
+            },
+        )
+        .unwrap();
+    let delivered = f.t.sink.delivered();
+    assert_eq!(delivered.len(), before + 1);
+    assert_eq!(delivered.last().unwrap().printer_profile_id, Some(a4));
 }

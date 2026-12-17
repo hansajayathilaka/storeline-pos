@@ -30,6 +30,8 @@ pub struct RenderedDoc {
 pub enum RenderFormat {
     Text,
     Svg,
+    /// A PDF document (A4/A5 documents, F19-FR-006). Preview content is base64.
+    Pdf,
 }
 
 /// The shop identity shown in every document header.
@@ -271,6 +273,9 @@ pub struct ThermalReceiptRender {
     pub receipt: ThermalReceiptView,
     /// `42` or `48` characters.
     pub width_chars: u16,
+    /// Pulse the cash drawer before the receipt (F19-FR-011). Set by the service
+    /// only for a cash sale on a printer with the drawer wired.
+    pub drawer_kick: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,7 +321,20 @@ pub struct SinkJob<'a> {
     /// Every output unit of the job, in print order (see
     /// [`RenderedDoc::payloads`]). A sink must deliver all of them.
     pub payloads: &'a [Vec<u8>],
-    pub printer_profile_id: Option<i64>,
+    /// The printer profile the job is for; `None` when no printer is chosen
+    /// (the output then goes to the print folder).
+    pub device: Option<&'a SinkDevice>,
+}
+
+/// The printer a job is delivered to, as the sink needs it (F02-FR-004).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SinkDevice {
+    pub printer_profile_id: i64,
+    pub kind: sl_contract::dto::PrinterKind,
+    /// The Windows printer queue name (`os_printer_name`), when one is set.
+    pub os_printer_name: Option<String>,
+    /// Whether the cash drawer is wired to this printer (F19-FR-011).
+    pub drawer_kick: bool,
 }
 
 /// Where rendered output goes: a spooler, a file, a test collector.

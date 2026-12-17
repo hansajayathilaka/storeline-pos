@@ -18,6 +18,7 @@ import * as recv from './translate-receivables';
 import * as payables from './translate-payables';
 import * as labels from './translate-labels';
 import type { LabelSource } from '../contract/p1';
+import type { DocType } from '../generated/DocType';
 import * as printing from './translate-printing';
 import * as reports from './translate-reports';
 import * as quotations from './translate-quotations';
@@ -1542,6 +1543,38 @@ export const MAPPED = {
   templates_list: route('templates_list', async (ctx) => {
     const res = await send(ctx.backend, 'document_templates_list', NONE);
     return res.templates.map(printing.templateFromBackend);
+  }),
+  // F19-FR-007: a template family is created once; every later save is a new version. A new template
+  // that is to be the default is set so by a second call, since create takes no default flag.
+  template_save: route('template_save', async (ctx, req) => {
+    if (req.id === null) {
+      const created = await send(
+        ctx.backend,
+        'document_templates_create',
+        printing.templateCreateToBackend(req, ctx.newId()),
+      );
+      if (!req.is_default) return printing.templateFromBackend(created);
+      const made = await send(
+        ctx.backend,
+        'document_templates_update',
+        printing.templateUpdateToBackend({ ...req, id: created.id }),
+      );
+      return printing.templateFromBackend(made);
+    }
+    const updated = await send(
+      ctx.backend,
+      'document_templates_update',
+      printing.templateUpdateToBackend({ ...req, id: req.id }),
+    );
+    return printing.templateFromBackend(updated);
+  }),
+  print_log_list: route('print_log_list', async (ctx, req) => {
+    const res = await send(ctx.backend, 'print_log_list', {
+      ...(req.doc_type ? { doc_type: printing.docTypeToBackendName(req.doc_type) as DocType } : {}),
+      ...(req.doc_id !== undefined ? { doc_id: req.doc_id } : {}),
+      limit: req.limit ?? 50,
+    });
+    return printing.printLogFromBackend(res.entries);
   }),
   print_preview: route('print_preview', async (ctx, req) => {
     const doc = printing.docTypeToBackend(req.doc_type);

@@ -18,7 +18,7 @@ fn f14_fr_004_svg_pages_are_written_as_separate_p_files() {
             name: "label-job-7",
             format: RenderFormat::Svg,
             payloads: &pages,
-            printer_profile_id: None,
+            device: None,
         })
         .unwrap();
     assert_eq!(names, "label-job-7-p1.svg, label-job-7-p2.svg");
@@ -42,7 +42,7 @@ fn f14_fr_004_single_text_stream_keeps_its_plain_name() {
             name: "invoice-1",
             format: RenderFormat::Text,
             payloads: &stream,
-            printer_profile_id: None,
+            device: None,
         })
         .unwrap();
     assert_eq!(names, "invoice-1.prn");
@@ -58,7 +58,7 @@ fn f14_fr_004_empty_job_is_refused() {
         name: "label-job-8",
         format: RenderFormat::Svg,
         payloads: &none,
-        printer_profile_id: None,
+        device: None,
     });
     assert!(result.is_err());
     assert!(!dir.path().join("label-job-8-p1.svg").exists());

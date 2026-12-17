@@ -7,7 +7,14 @@ import { bridgeFault, notImplemented } from './backend';
 import type { DocType } from '../generated/DocType';
 import type { PrinterKind } from '../generated/PrinterKind';
 import type { PrintDocType, PrintKind, PrintPreviewResult } from '../contract/documents';
-import type { DocumentPrinterMap, DocumentTemplate, PrinterSetup } from '../contract/p1';
+import type {
+  DocumentPrinterMap,
+  DocumentTemplate,
+  DocumentTemplateSource,
+  PrintLogRow,
+  PrinterSetup,
+  TemplateSaveRequest,
+} from '../contract/p1';
 import type { PrinterProfile } from '../contract/settings';
 import { printerProfileFromBackend } from './translate-admin';
 
@@ -15,6 +22,7 @@ type BTemplate = BackendResponse<'document_templates_list'>['templates'][number]
 type BMapEntry = BackendResponse<'document_printer_map_get'>['entries'][number];
 type BProfile = BackendResponse<'printer_profiles_list'>['profiles'][number];
 type BPreview = BackendResponse<'print_preview'>;
+type BLog = BackendResponse<'print_log_list'>['entries'][number];
 
 /** The backend document type name for each screen name (only the two the screens print). */
 const BACKEND_DOC: Partial<Record<PrintDocType, DocType>> = {
@@ -63,7 +71,60 @@ export function templateFromBackend(t: BTemplate): DocumentTemplate {
     name: t.name,
     version: t.version,
     is_default: t.is_default,
+    is_builtin: t.is_builtin,
+    source: t.source as DocumentTemplateSource,
   };
+}
+
+/** The backend document type name for a screen document type (`SALES_INVOICE` is `INVOICE`). */
+export function docTypeToBackendName(doc: string): string {
+  return doc === 'SALES_INVOICE' ? 'INVOICE' : doc;
+}
+
+/**
+ * A template save as the backend takes it: a new family (`document_templates_create`) without an id,
+ * a new version (`document_templates_update`) with one. The default flag is set by the update.
+ */
+export function templateCreateToBackend(
+  req: TemplateSaveRequest,
+  clientRequestId: string,
+): BackendRequest<'document_templates_create'> {
+  return {
+    client_request_id: clientRequestId,
+    doc_type: docTypeToBackendName(req.doc_type) as DocType,
+    printer_kind: req.printer_kind as PrinterKind,
+    name: req.name,
+    source: req.source as unknown as BackendRequest<'document_templates_create'>['source'],
+  };
+}
+
+export function templateUpdateToBackend(
+  req: TemplateSaveRequest & { id: number },
+): BackendRequest<'document_templates_update'> {
+  return {
+    id: req.id,
+    name: req.name,
+    source: req.source as unknown as BackendRequest<'document_templates_update'>['source'],
+    is_default: req.is_default,
+  };
+}
+
+/** The print log as the screen shows it, newest first (F19-FR-009). */
+export function printLogFromBackend(entries: BLog[]): PrintLogRow[] {
+  return entries.map((e) => ({
+    id: e.id,
+    doc_type: docTypeFromBackend(e.doc_type),
+    doc_id: e.doc_id,
+    template_id: e.template_id,
+    template_version: e.template_version,
+    printer_profile_id: e.printer_profile_id,
+    user_id: e.user_id,
+    copy_no: e.copy_no,
+    is_reprint: e.is_reprint,
+    printed_at: e.printed_at,
+    status: e.status,
+    error: e.error,
+  }));
 }
 
 /**
@@ -120,28 +181,36 @@ export function printPreviewFromBackend(
   res: BPreview,
   input: { docType: PrintDocType; docId: number; docNo: string; kind: PrinterKind },
 ): PrintPreviewResult {
-  if (res.format !== 'TEXT') {
+  if (res.format === 'SVG') {
     throw notImplemented(
       'print_preview',
-      'F19 print preview: A4 and A5 templates render an SVG page, which the screen cannot show yet. Preview a dot-matrix or thermal template.',
+      'F19 print preview: this label sheet is an SVG page, which the screen cannot show. Preview a document template instead.',
     );
   }
-  const lines = res.content.replace(/\r?\n$/, '').split('\n');
   const title = TITLES[input.docType];
   if (title === undefined) {
     throw bridgeFault('VALIDATION', `The document type ${input.docType} has no print preview.`, {
       field: 'doc_type',
     });
   }
-  return {
+  const base = {
     doc_type: input.docType,
     doc_id: input.docId,
     doc_no: input.docNo,
     kind: printKindOf(input.kind),
-    columns: lines.reduce((widest, l) => Math.max(widest, l.length), 0),
     title,
     copy_label: res.copy_no > 1 ? `Copy ${res.copy_no}` : null,
-    lines,
     prototype: false,
+  };
+  // An A4 or A5 document is a PDF file: the screen shows it as a PDF, not as text lines.
+  if (res.format === 'PDF') {
+    return { ...base, columns: 0, lines: [], pdf_base64: res.content };
+  }
+  const lines = res.content.replace(/\r?\n$/, '').split('\n');
+  return {
+    ...base,
+    columns: lines.reduce((widest, l) => Math.max(widest, l.length), 0),
+    lines,
+    pdf_base64: null,
   };
 }

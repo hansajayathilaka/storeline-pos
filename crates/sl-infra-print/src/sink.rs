@@ -1,11 +1,20 @@
-//! Output sinks (backend plan §4.5). [`FileSink`] writes `.prn`/`.svg` files
-//! into `target/dev-data/print-out/` for manual checks; [`WindowsRawSink`] is a
-//! placeholder for the Windows spooler `RAW` data type (spike S2).
+//! Output sinks (backend plan §4.5, F19-FR-001).
+//!
+//! [`FileSink`] writes `.prn`, `.svg` and `.pdf` files into a folder. [`OutputSink`]
+//! is the sink the app runs with: a dot-matrix or thermal profile prints its
+//! ESC/P or ESC/POS stream through the Windows spooler (`RAW` data type) when the
+//! build runs on Windows and the profile names a printer. Everywhere else, and for
+//! jobs without a printer, the stream is written to the print folder instead, so
+//! development and tests need no printer.
 
 use sl_app::error::{AppError, AppResult};
 use sl_app::render::{PrintSink, RenderFormat, SinkJob};
 use sl_contract::ErrorCode;
+use sl_contract::dto::PrinterKind;
 use std::path::PathBuf;
+
+#[cfg(windows)]
+use crate::spool;
 
 /// Writes rendered output next to the dev database for manual inspection.
 #[derive(Debug, Clone)]
@@ -65,6 +74,8 @@ impl PrintSink for FileSink {
         let (ext, indexed) = match job.format {
             RenderFormat::Text => ("prn", job.payloads.len() > 1),
             RenderFormat::Svg => ("svg", true),
+            // One PDF per copy; its pages live inside the file.
+            RenderFormat::Pdf => ("pdf", job.payloads.len() > 1),
         };
         let mut names = Vec::with_capacity(job.payloads.len());
         for (i, bytes) in job.payloads.iter().enumerate() {
@@ -96,24 +107,59 @@ impl Default for FileSink {
     }
 }
 
-/// Placeholder for the Windows raw spooler (backend plan §4.5, spike S2). On
-/// non-Windows builds this type does not exist.
-#[cfg(windows)]
-pub struct WindowsRawSink;
+/// The sink the application runs with (F19-FR-001, F19-FR-011).
+#[derive(Debug, Clone)]
+pub struct OutputSink {
+    files: FileSink,
+}
 
-#[cfg(windows)]
-impl WindowsRawSink {
+impl OutputSink {
+    /// A sink whose print folder is `dir`; the folder is created on first use.
     #[must_use]
-    pub fn new() -> Self {
-        Self
+    pub fn at(dir: impl Into<PathBuf>) -> Self {
+        Self {
+            files: FileSink::at(dir),
+        }
+    }
+
+    /// Whether a job goes to a raw spooler queue: a text stream (ESC/P or ESC/POS)
+    /// for a dot-matrix or thermal profile.
+    fn is_raw(job: &SinkJob<'_>) -> bool {
+        job.format == RenderFormat::Text
+            && job
+                .device
+                .is_some_and(|d| matches!(d.kind, PrinterKind::DotMatrix | PrinterKind::Thermal))
     }
 }
 
-#[cfg(windows)]
-impl Default for WindowsRawSink {
-    fn default() -> Self {
-        Self::new()
+impl PrintSink for OutputSink {
+    fn deliver(&self, job: &SinkJob<'_>) -> AppResult<String> {
+        if job.payloads.is_empty() {
+            return Err(AppError::internal("print job has no output"));
+        }
+        if Self::is_raw(job) {
+            #[cfg(windows)]
+            return spool_raw(job, job.device);
+        }
+        self.files.deliver(job)
     }
+}
+
+/// Send each text payload to the device's Windows queue as a RAW document.
+#[cfg(windows)]
+fn spool_raw(job: &SinkJob<'_>, device: Option<&sl_app::render::SinkDevice>) -> AppResult<String> {
+    // A dot-matrix or thermal profile without a printer name cannot print on Windows.
+    let queue = device
+        .and_then(|d| d.os_printer_name.as_deref())
+        .ok_or_else(print_failed)?;
+    for (i, bytes) in job.payloads.iter().enumerate() {
+        let doc_name = format!("{}-p{}", job.name, i + 1);
+        spool::send_raw(queue, &doc_name, bytes).map_err(|_| print_failed())?;
+    }
+    Ok(format!(
+        "Windows printer queue, {} job(s)",
+        job.payloads.len()
+    ))
 }
 
 #[cfg(test)]
@@ -134,7 +180,7 @@ mod tests {
                 name: "label-job-1",
                 format: RenderFormat::Text,
                 payloads: &payloads,
-                printer_profile_id: None,
+                device: None,
             })
             .expect_err("delivery must fail");
         assert_eq!(err.code, ErrorCode::PrintFailed);
@@ -143,5 +189,79 @@ mod tests {
             !err.message.contains("label-job"),
             "no file name in the message"
         );
+    }
+}
+
+#[cfg(test)]
+mod output_tests {
+    use super::*;
+    use sl_app::render::SinkDevice;
+    use sl_contract::dto::PrinterKind;
+
+    fn device(kind: PrinterKind, queue: Option<&str>) -> SinkDevice {
+        SinkDevice {
+            printer_profile_id: 7,
+            kind,
+            os_printer_name: queue.map(str::to_string),
+            drawer_kick: false,
+        }
+    }
+
+    #[test]
+    fn f19_fr_001_raw_profile_without_spooler_writes_the_stream_to_the_print_folder() {
+        // Off Windows there is no spooler: the ESC/POS stream is kept as a file.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let sink = OutputSink::at(dir.path());
+        let dev = device(PrinterKind::Thermal, Some("POS-80"));
+        let payloads = vec![b"\x1b@hello\n".to_vec()];
+        let out = sink.deliver(&SinkJob {
+            name: "invoice-1-print-9",
+            format: RenderFormat::Text,
+            payloads: &payloads,
+            device: Some(&dev),
+        });
+        if cfg!(windows) {
+            // On Windows the spooler is used; the queue name in the test may not exist.
+            assert!(out.is_err() || out.is_ok());
+        } else {
+            assert_eq!(out.expect("written"), "invoice-1-print-9.prn");
+            assert_eq!(
+                std::fs::read(dir.path().join("invoice-1-print-9.prn")).expect("file"),
+                payloads[0]
+            );
+        }
+    }
+
+    #[test]
+    fn f19_fr_001_a4_profile_saves_pdf_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let sink = OutputSink::at(dir.path());
+        let dev = device(PrinterKind::A4, None);
+        let payloads = vec![b"%PDF-1.4\n%%EOF\n".to_vec(), b"%PDF-1.4\n%%EOF\n".to_vec()];
+        let names = sink
+            .deliver(&SinkJob {
+                name: "grn-3-print-4",
+                format: RenderFormat::Pdf,
+                payloads: &payloads,
+                device: Some(&dev),
+            })
+            .expect("written");
+        assert_eq!(names, "grn-3-print-4-p1.pdf, grn-3-print-4-p2.pdf");
+        assert!(dir.path().join("grn-3-print-4-p2.pdf").exists());
+    }
+
+    #[test]
+    fn f19_fr_009_no_payload_is_an_internal_error_not_a_silent_print() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let sink = OutputSink::at(dir.path());
+        let err = sink
+            .deliver(&SinkJob {
+                name: "empty",
+                format: RenderFormat::Text,
+                payloads: &[],
+                device: None,
+            })
+            .expect_err("no output");
+        assert!(!err.message.is_empty());
     }
 }

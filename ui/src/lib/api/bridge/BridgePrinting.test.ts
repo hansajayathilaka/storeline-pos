@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { DocumentTemplate } from '../generated/DocumentTemplate';
 import type { PrintPreviewResponse } from '../generated/PrintPreviewResponse';
 import type { PrintPreviewResult } from '../contract/documents';
-import type { PrinterSetup, DocumentTemplate as UiTemplate } from '../contract/p1';
+import type { PrintLogRow, PrinterSetup, DocumentTemplate as UiTemplate } from '../contract/p1';
 import { BridgeTransport } from './BridgeTransport';
 import {
   FakeBackend,
@@ -141,6 +141,7 @@ describe('print_preview', () => {
       copy_label: null,
       lines: ['INVOICE INV-000042', 'THERMAL 42'],
       prototype: false,
+      pdf_base64: null,
     });
   });
 
@@ -201,7 +202,25 @@ describe('print_preview', () => {
     expect(res.copy_label).toBe('Copy 2');
   });
 
-  it('an A4 template renders an SVG page: refused as NOT_IMPLEMENTED with the reason', async () => {
+  it('an A4 template renders a PDF: the screen shows the PDF file, not text lines (F19-FR-006)', async () => {
+    const backend = templatesBackend()
+      .on('print_preview', () =>
+        previewResponse({ template_id: 6, format: 'PDF', content: 'JVBERi0xLjQK', pages: 2 }),
+      )
+      .on('sales_invoice_get', () =>
+        backendSalesInvoice({ id: 42, number: 'INV-000042', status: 'POSTED' }),
+      );
+    const res = await bridge(backend).call<unknown, PrintPreviewResult>('print_preview', {
+      doc_type: 'SALES_INVOICE',
+      doc_id: 42,
+      kind: 'DOT_MATRIX',
+      template_id: 6,
+    });
+    expect(res.pdf_base64).toBe('JVBERi0xLjQK');
+    expect(res.lines).toEqual([]);
+  });
+
+  it('an SVG label page is still refused as NOT_IMPLEMENTED with the reason', async () => {
     const backend = templatesBackend()
       .on('print_preview', () =>
         previewResponse({ template_id: 6, format: 'SVG', content: '<svg/>' }),
@@ -242,5 +261,110 @@ describe('print_preview', () => {
       .catch((e: unknown) => e);
     expect(err).toMatchObject({ code: 'NOT_IMPLEMENTED', details: { command: 'print_preview' } });
     expect(backend.calls).toHaveLength(0);
+  });
+});
+
+describe('template_save (F19-FR-007)', () => {
+  const saved = (over: Partial<DocumentTemplate> = {}): DocumentTemplate =>
+    docTemplate({
+      id: 9,
+      doc_type: 'INVOICE',
+      printer_kind: 'THERMAL',
+      name: 'Receipt · 48',
+      version: 1,
+      source: { columns: 48, show: { cashier: true } },
+      is_default: false,
+      ...over,
+    });
+
+  it('a new template is created with the backend document name and its options, then made default', async () => {
+    const backend = new FakeBackend()
+      .on('document_templates_create', () => saved())
+      .on('document_templates_update', () => saved({ is_default: true, version: 1 }));
+    const res = await bridge(backend).call<unknown, UiTemplate>('template_save', {
+      id: null,
+      doc_type: 'SALES_INVOICE',
+      printer_kind: 'THERMAL',
+      name: 'Receipt · 48',
+      source: { columns: 48, show: { cashier: true } },
+      is_default: true,
+    });
+    expect(backend.requestsFor('document_templates_create')).toEqual([
+      {
+        client_request_id: 'req-new',
+        doc_type: 'INVOICE',
+        printer_kind: 'THERMAL',
+        name: 'Receipt · 48',
+        source: { columns: 48, show: { cashier: true } },
+      },
+    ]);
+    expect(backend.requestsFor('document_templates_update')).toEqual([
+      {
+        id: 9,
+        name: 'Receipt · 48',
+        source: { columns: 48, show: { cashier: true } },
+        is_default: true,
+      },
+    ]);
+    expect(res).toMatchObject({ id: 9, doc_type: 'SALES_INVOICE', is_default: true });
+  });
+
+  it('a change to an existing template is a new version through document_templates_update', async () => {
+    const backend = new FakeBackend().on('document_templates_update', () =>
+      saved({ id: 12, version: 2, is_default: true }),
+    );
+    const res = await bridge(backend).call<unknown, UiTemplate>('template_save', {
+      id: 9,
+      doc_type: 'SALES_INVOICE',
+      printer_kind: 'THERMAL',
+      name: 'Receipt · 48',
+      source: { footer: 'Thank you' },
+      is_default: true,
+    });
+    expect(backend.count('document_templates_create')).toBe(0);
+    expect(backend.requestsFor('document_templates_update')[0]).toEqual({
+      id: 9,
+      name: 'Receipt · 48',
+      source: { footer: 'Thank you' },
+      is_default: true,
+    });
+    expect(res.version).toBe(2);
+  });
+});
+
+describe('print_log_list (F19-FR-009)', () => {
+  it('lists the newest prints with the screen document names and the status', async () => {
+    const backend = new FakeBackend().on('print_log_list', () => ({
+      entries: [
+        {
+          id: 3,
+          doc_type: 'INVOICE',
+          doc_id: 42,
+          template_id: 5,
+          template_version: 2,
+          printer_profile_id: 7,
+          user_id: 1,
+          copy_no: 2,
+          is_reprint: true,
+          printed_at: '2026-12-15T10:42:00+05:30',
+          status: 'FAILED',
+          error: 'The print job could not be sent.',
+        },
+      ],
+    }));
+    const rows = await bridge(backend).call<unknown, PrintLogRow[]>('print_log_list', {
+      doc_type: 'SALES_INVOICE',
+      limit: 20,
+    });
+    expect(backend.requestsFor('print_log_list')).toEqual([{ doc_type: 'INVOICE', limit: 20 }]);
+    expect(rows).toEqual([
+      expect.objectContaining({
+        id: 3,
+        doc_type: 'SALES_INVOICE',
+        doc_id: 42,
+        status: 'FAILED',
+        is_reprint: true,
+      }),
+    ]);
   });
 });

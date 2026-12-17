@@ -576,6 +576,7 @@ impl App {
             format: match rendered.format {
                 RenderFormat::Text => ContractFormat::Text,
                 RenderFormat::Svg => ContractFormat::Svg,
+                RenderFormat::Pdf => ContractFormat::Pdf,
             },
             content: rendered.content,
             pages: i64::from(rendered.pages),

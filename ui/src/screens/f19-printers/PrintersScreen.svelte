@@ -8,6 +8,7 @@
   import type { ScreenProps } from '../../lib/shell/registry';
   import { printerKeys } from './printers.keys';
   import { PrintersState } from './printers.state.svelte';
+  import TemplateEditorDialog from './TemplateEditorDialog.svelte';
 
   let { tab }: ScreenProps = $props();
   const vm = new PrintersState(untrack(() => tab.state));
@@ -35,6 +36,11 @@
         },
         run: () => void vm.run(),
         preview: () => void vm.previewTemplate(vm.current()),
+        edit: () => {
+          const tpl = vm.current();
+          if (tpl) vm.openEditor(tpl.id);
+        },
+        add: () => vm.openEditor(null),
       }),
     ),
   );
@@ -44,8 +50,22 @@
     listEl?.querySelector<HTMLElement>(`[data-row="${vm.cursor}"]`)?.focus();
   }
 
-  function profileName(id: number): string {
+  function profileName(id: number | null): string {
+    if (id === null) return '—';
     return vm.setup?.profiles.find((p) => p.id === id)?.name ?? String(id);
+  }
+
+  function logStatus(status: string): string {
+    return status === 'OK' ? t('printers.log.ok') : t('printers.log.failed');
+  }
+
+  function docLabel(docType: string): string {
+    return t(`printers.doc.${docType}`);
+  }
+
+  function when(iso: string): string {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
   }
 
   async function print(kind: PrintKind) {
@@ -59,7 +79,12 @@
       <h1>{t('printers.title')}</h1>
       <p class="muted">{t('printers.subtitle')}</p>
     </div>
-    <button class="btn" onclick={() => void vm.run()}>{t('common.refresh')} <kbd>F5</kbd></button>
+    <div class="head-actions">
+      <button class="btn" onclick={() => vm.openEditor(null)}>
+        {t('printers.tpl.new')} <kbd>Alt+N</kbd>
+      </button>
+      <button class="btn" onclick={() => void vm.run()}>{t('common.refresh')} <kbd>F5</kbd></button>
+    </div>
   </header>
 
   <ErrorPanel message={vm.error} />
@@ -103,7 +128,7 @@
           <tbody>
             {#each vm.setup.mappings as map (map.doc_type)}
               <tr>
-                <td>{t(`printers.doc.${map.doc_type}`)}</td>
+                <td>{docLabel(map.doc_type)}</td>
                 <td>{profileName(map.printer_profile_id)}</td>
                 <td class="num">{map.copies}</td>
               </tr>
@@ -113,26 +138,73 @@
       </section>
     </div>
 
-    <section class="panel templates">
-      <h2 class="th">{t('printers.templates')}</h2>
-      <div class="tplwrap" bind:this={listEl}>
-        {#each vm.templates() as tpl, i (tpl.id)}
-          <button
-            data-row={i}
-            tabindex={i === vm.cursor ? 0 : -1}
-            class="tpl"
-            class:cur={i === vm.cursor}
-            onfocus={() => (vm.cursor = i)}
-            onclick={() => void vm.previewTemplate(tpl)}
-          >
-            <span class="tplname">{tpl.name}</span>
-            <span class="muted mono">{tpl.doc_type}</span>
-            <span class="muted">{t(`printers.kind.${tpl.printer_kind}`)}</span>
-            <span class="muted">v{tpl.version}</span>
-          </button>
-        {/each}
-      </div>
-    </section>
+    <div class="grid bottom">
+      <section class="panel templates">
+        <h2 class="th">{t('printers.templates')}</h2>
+        <div class="tplwrap" bind:this={listEl}>
+          {#each vm.templates() as tpl, i (tpl.id)}
+            <button
+              data-row={i}
+              tabindex={i === vm.cursor ? 0 : -1}
+              class="tpl"
+              class:cur={i === vm.cursor}
+              onfocus={() => (vm.cursor = i)}
+              onclick={() => void vm.previewTemplate(tpl)}
+              ondblclick={() => vm.openEditor(tpl.id)}
+            >
+              <span class="tplname">{tpl.name}</span>
+              <span class="muted mono">{docLabel(tpl.doc_type)}</span>
+              <span class="muted">{t(`printers.kind.${tpl.printer_kind}`)}</span>
+              <span class="muted">v{tpl.version}{tpl.is_default ? ' ✓' : ''}</span>
+            </button>
+          {/each}
+        </div>
+        <p class="muted hint">
+          <kbd>F4</kbd>
+          {t('printers.tpl.edit')} · <kbd>Alt+N</kbd>
+          {t('printers.tpl.new')}
+        </p>
+      </section>
+
+      <section class="panel log" aria-label={t('printers.log.title')}>
+        <h2 class="th">{t('printers.log.title')}</h2>
+        <ErrorPanel message={vm.logError} />
+        {#if vm.log.length === 0 && !vm.logError}
+          <p class="muted">{t('printers.log.empty')}</p>
+        {:else if vm.log.length > 0}
+          <table>
+            <thead>
+              <tr>
+                <th>{t('printers.log.time')}</th>
+                <th>{t('printers.log.document')}</th>
+                <th class="num">{t('printers.log.copy')}</th>
+                <th>{t('printers.log.printer')}</th>
+                <th>{t('printers.log.status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each vm.log as row (row.id)}
+                <tr class:failed={row.status !== 'OK'}>
+                  <td class="mono">{when(row.printed_at)}</td>
+                  <td>
+                    {docLabel(row.doc_type)}
+                    {#if row.doc_id !== null}<span class="muted mono">#{row.doc_id}</span>{/if}
+                  </td>
+                  <td class="num">
+                    {row.copy_no}{row.is_reprint ? ` · ${t('printers.log.reprint')}` : ''}
+                  </td>
+                  <td>{profileName(row.printer_profile_id)}</td>
+                  <td>
+                    {logStatus(row.status)}
+                    {#if row.error}<span class="err" title={row.error}>{row.error}</span>{/if}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+      </section>
+    </div>
   {:else}
     <p class="muted loading">{vm.loading ? t('common.loading') : t('printers.empty')}</p>
   {/if}
@@ -140,10 +212,21 @@
   <p class="muted hint">
     <kbd>↑↓</kbd>
     {t('legend.move')} · <kbd>Enter</kbd>
-    {t('legend.preview')} · <kbd>F5</kbd>
+    {t('legend.preview')} · <kbd>F4</kbd>
+    {t('printers.tpl.edit')} · <kbd>Alt+N</kbd>
+    {t('printers.tpl.new')} · <kbd>F5</kbd>
     {t('legend.refresh')}
   </p>
 </section>
+
+{#if vm.editor}
+  <TemplateEditorDialog
+    templates={vm.templates()}
+    initialId={vm.editor.id}
+    onsaved={(tpl) => void vm.templateSaved(tpl)}
+    onclose={() => vm.closeEditor()}
+  />
+{/if}
 
 {#if vm.preview}
   <PrintPreview
@@ -162,12 +245,17 @@
     height: 100%;
     min-height: 0;
     padding: var(--sp-4) var(--sp-5);
+    overflow: auto;
   }
   header {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--sp-4);
+  }
+  .head-actions {
+    display: flex;
+    gap: var(--sp-2);
   }
   h1 {
     font-size: 22px;
@@ -177,6 +265,10 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--sp-3);
     min-height: 0;
+  }
+  .grid.bottom {
+    flex: 1;
+    min-height: 220px;
   }
   .panel {
     display: flex;
@@ -190,7 +282,6 @@
     overflow: auto;
   }
   .templates {
-    flex: 1;
     min-height: 0;
   }
   table {
@@ -208,6 +299,18 @@
   th {
     background: var(--surface-2);
   }
+  tr.failed td {
+    color: var(--danger);
+  }
+  .err {
+    display: inline-block;
+    max-width: 260px;
+    margin-left: var(--sp-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    font-size: var(--fs-xs);
+  }
   .tplwrap {
     display: flex;
     flex-direction: column;
@@ -216,7 +319,7 @@
   }
   .tpl {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 32px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 64px;
     gap: var(--sp-2);
     align-items: center;
     min-height: var(--row-h);

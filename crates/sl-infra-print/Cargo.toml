@@ -16,9 +16,27 @@ sl-contract = { path = "../sl-contract" }
 sl-domain = { path = "../sl-domain" }
 thiserror = { workspace = true }
 
+# The Windows spooler (F19-FR-001). Already in Cargo.lock through Tauri's tree; only
+# the printing feature set is added.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Printing",
+] }
+
 [dev-dependencies]
 insta = "1"
 tempfile = "3"
 
-[lints]
-workspace = true
+# The workspace forbids `unsafe_code`, which cannot be overridden. This crate denies
+# it instead, so the Windows spooler module (src/spool.rs) can carry a scoped
+# `#![allow(unsafe_code)]`. Lint levels otherwise match the workspace.
+[lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = "deny"
+unwrap_used = "deny"
+expect_used = "deny"

@@ -441,7 +441,7 @@ export interface LabelItem {
 
 /** A label sheet as the printer gets it: fixed-width text (dot-matrix, thermal) or an SVG page (A4). */
 export interface LabelRender {
-  format: 'TEXT' | 'SVG';
+  format: 'TEXT' | 'SVG' | 'PDF';
   content: string;
   pages: number;
 }
@@ -513,6 +513,47 @@ export interface DocumentTemplate {
   name: string;
   version: number;
   is_default: boolean;
+  is_builtin?: boolean;
+  /** The template options (F19-FR-007); the backend validates every key. */
+  source?: DocumentTemplateSource;
+}
+
+/** The fields a template can show or hide (F19-FR-007). */
+export type TemplateShowFlag =
+  'customer_address' | 'cashier' | 'make' | 'signature_lines' | 'page_numbers';
+
+/** The options a document template is saved with: only the keys the editor sets. */
+export interface DocumentTemplateSource {
+  columns?: number;
+  lines_per_page?: number;
+  footer?: string;
+  show?: Partial<Record<TemplateShowFlag, boolean>>;
+}
+
+/** Create a template family (no `id`) or save a new version of one (`id`). */
+export interface TemplateSaveRequest {
+  id: number | null;
+  doc_type: string;
+  printer_kind: DocumentTemplate['printer_kind'];
+  name: string;
+  source: DocumentTemplateSource;
+  is_default: boolean;
+}
+
+/** One line of the print log (F19-FR-009). */
+export interface PrintLogRow {
+  id: number;
+  doc_type: string;
+  doc_id: number | null;
+  template_id: number | null;
+  template_version: number | null;
+  printer_profile_id: number | null;
+  user_id: number | null;
+  copy_no: number;
+  is_reprint: boolean;
+  printed_at: string;
+  status: 'OK' | 'FAILED' | string;
+  error: string | null;
 }
 
 export interface PrinterSetup {

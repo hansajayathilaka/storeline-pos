@@ -11,9 +11,19 @@ fn rule(width: usize) -> String {
 }
 
 /// Render a thermal receipt to ESC/POS bytes.
-pub fn render(header: &CompanyHeader, receipt: &ThermalReceiptView, width: usize) -> Vec<u8> {
+pub fn render(
+    header: &CompanyHeader,
+    receipt: &ThermalReceiptView,
+    width: usize,
+    drawer_kick: bool,
+) -> Vec<u8> {
     let mut p = EscPos::new();
     p.init();
+    if drawer_kick {
+        // F19-FR-011: the drawer pulse comes before the paper, so the drawer opens
+        // as the receipt starts to print.
+        p.drawer_kick();
+    }
     p.align(1);
     p.bold(true);
     p.line(&center(&header.name, width));
@@ -92,4 +102,40 @@ pub fn render(header: &CompanyHeader, receipt: &ThermalReceiptView, width: usize
     p.blank_line();
     p.cut();
     p.into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn receipt() -> ThermalReceiptView {
+        ThermalReceiptView {
+            number: "INV-000001".into(),
+            customer_name: String::new(),
+            cashier: "CASH1".into(),
+            date: "15-12-2026".into(),
+            time: "10:30".into(),
+            lines: Vec::new(),
+            gross: 0,
+            discount: 0,
+            net_total: 0,
+            payments: vec![("CASH".into(), 0)],
+            change: 0,
+            copy_no: 1,
+        }
+    }
+
+    #[test]
+    fn f19_fr_011_drawer_pulse_follows_init_and_precedes_the_receipt() {
+        let bytes = render(&CompanyHeader::default(), &receipt(), 48, true);
+        // ESC @ (init), then ESC p 0 25 250: pin 2, 25 ms on, 250 ms off.
+        assert_eq!(&bytes[..2], &[0x1B, b'@']);
+        assert_eq!(&bytes[2..7], &[0x1B, b'p', 0, 25, 250]);
+    }
+
+    #[test]
+    fn f19_fr_011_no_drawer_pulse_when_not_requested() {
+        let bytes = render(&CompanyHeader::default(), &receipt(), 48, false);
+        assert!(!bytes.windows(2).any(|w| w == [0x1B, b'p']));
+    }
 }

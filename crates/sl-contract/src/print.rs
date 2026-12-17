@@ -81,8 +81,10 @@ pub enum PrintSource {
 pub enum RenderFormat {
     /// Fixed-width text with ESC/P or ESC/POS control sequences shown as tokens.
     Text,
-    /// An SVG page (A4/A5 label sheets and documents).
+    /// An SVG page (A4/A5 label sheets).
     Svg,
+    /// A PDF document (A4/A5 documents). The preview `content` is base64.
+    Pdf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -1,3 +1,11 @@
+import type { PrintLogRow, TemplateSaveRequest } from './p1';
+
+/** The print log filter: a document type or one document, newest first (F19-FR-009). */
+export interface PrintLogListFilter {
+  doc_type?: string;
+  doc_id?: number;
+  limit?: number;
+}
 import type {
   BackupIdRequest,
   BackupListView,
@@ -404,6 +412,8 @@ export const COMMAND_NAMES = [
   // F19 printers and templates
   'printers_setup',
   'templates_list',
+  'template_save',
+  'print_log_list',
   // F18 / F19 / F20
   'dashboard_get',
   'report_run',
@@ -548,6 +558,8 @@ export interface CommandMap {
   label_counts_posted: { req: Record<string, never>; res: LabelCountOption[] };
   printers_setup: { req: Record<string, never>; res: PrinterSetup };
   templates_list: { req: Record<string, never>; res: DocumentTemplate[] };
+  template_save: { req: TemplateSaveRequest; res: DocumentTemplate };
+  print_log_list: { req: PrintLogListFilter; res: PrintLogRow[] };
   sales_invoice_new_draft: { req: InvoiceNewDraftRequest; res: InvoiceDraft };
   sales_invoice_save_draft: { req: InvoiceSaveDraftRequest; res: SavedDraft };
   sales_invoice_list_drafts: { req: Record<string, never>; res: SavedDraft[] };

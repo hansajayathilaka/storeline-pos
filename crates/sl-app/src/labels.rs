@@ -673,6 +673,7 @@ fn contract_format(f: RenderFormat) -> sl_contract::print::RenderFormat {
     match f {
         RenderFormat::Text => sl_contract::print::RenderFormat::Text,
         RenderFormat::Svg => sl_contract::print::RenderFormat::Svg,
+        RenderFormat::Pdf => sl_contract::print::RenderFormat::Pdf,
     }
 }
 
@@ -1311,11 +1312,12 @@ impl App {
                         error: None,
                     })?;
                     let name = format!("label-job-{}", row.id);
+                    let device = crate::print::sink_device(tx, req.printer_profile_id)?;
                     if let Err(e) = self.print_sink.deliver(&SinkJob {
                         name: &name,
                         format: rendered.doc.format,
                         payloads: &rendered.doc.payloads,
-                        printer_profile_id: req.printer_profile_id,
+                        device: device.as_ref(),
                     }) {
                         *failed.borrow_mut() = Some(FailedPrint {
                             job_id: row.id,
@@ -1404,11 +1406,12 @@ impl App {
                 error: None,
             })?;
             let name = format!("label-job-{}-reprint-{log_id}", row.id);
+            let device = crate::print::sink_device(tx, row.printer_profile_id)?;
             if let Err(e) = self.print_sink.deliver(&SinkJob {
                 name: &name,
                 format: rendered.doc.format,
                 payloads: &rendered.doc.payloads,
-                printer_profile_id: row.printer_profile_id,
+                device: device.as_ref(),
             }) {
                 *failed.borrow_mut() = Some(FailedPrint {
                     job_id: row.id,
