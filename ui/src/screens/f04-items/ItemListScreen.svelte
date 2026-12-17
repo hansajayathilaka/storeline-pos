@@ -33,7 +33,7 @@
   let newDescription = $state('');
   let newCategory = $state('');
   let newMake = $state('');
-  let newUnit = $state('Nos');
+  let newUnit = $state('');
   let newStock = $state(true);
   let newPrice = $state(0);
   let newReorder = $state(0);
@@ -95,7 +95,8 @@
     newDescription = '';
     newCategory = '';
     newMake = '';
-    newUnit = 'Nos';
+    // The first unit the backend lists (PCS in the seed). A hard-coded code is not always a real unit.
+    newUnit = refdata?.units[0]?.code ?? '';
     newStock = true;
     newPrice = 0;
     newReorder = 0;
@@ -108,6 +109,10 @@
     if (createBusy) return;
     if (newCode.trim() === '' || newDescription.trim() === '') {
       createError = t('catalog.createRequired');
+      return;
+    }
+    if (newCategory === '') {
+      createError = t('catalog.categoryRequired');
       return;
     }
     createBusy = true;
@@ -184,7 +189,7 @@
       <span class="th">{t('catalog.category')}</span>
       <select class="input" bind:value={list.category} onchange={() => void list.run()}>
         <option value="">{t('catalog.all')}</option>
-        {#each refdata?.categories ?? [] as c (c.code)}<option value={c.code}>
+        {#each refdata?.categories ?? [] as c (c.code)}<option value={c.name}>
             {c.name}
           </option>{/each}
       </select>
@@ -305,7 +310,7 @@
           <span class="th">{t('catalog.category')}</span>
           <select class="input" bind:value={newCategory}>
             <option value="">—</option>
-            {#each refdata?.categories ?? [] as c (c.code)}<option value={c.code}>
+            {#each refdata?.categories ?? [] as c (c.code)}<option value={c.name}>
                 {c.name}
               </option>{/each}
           </select>

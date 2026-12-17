@@ -95,7 +95,12 @@
         tab.id,
         tab.params.draft ? t('screen.invoice') : `${t('screen.invoice')} · NEW`,
       );
-      if (!tab.params.draft) queueMicrotask(() => lookup?.focus());
+      // Focus the item lookup on a new invoice, unless the user has moved on (a dialog or the command
+      // palette is open): the draft can finish loading after they pressed Ctrl+K.
+      if (!tab.params.draft)
+        queueMicrotask(() => {
+          if (!document.querySelector('[role="dialog"]')) lookup?.focus();
+        });
     });
   });
 

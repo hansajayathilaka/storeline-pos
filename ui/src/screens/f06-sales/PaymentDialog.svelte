@@ -139,6 +139,21 @@
                         })}
                     />
                     <input
+                      class="input"
+                      aria-label={t('payment.branch')}
+                      placeholder={t('payment.branch')}
+                      value={tender.cheque?.branch ?? ''}
+                      oninput={(e) =>
+                        void invoice.updateTender(i, {
+                          cheque: {
+                            bank: tender.cheque?.bank ?? tender.reference ?? '',
+                            branch: (e.currentTarget as HTMLInputElement).value,
+                            cheque_no: tender.cheque?.cheque_no ?? '',
+                            cheque_date: tender.cheque?.cheque_date ?? draft?.business_date ?? '',
+                          },
+                        })}
+                    />
+                    <input
                       class="input mono"
                       aria-label={t('payment.chequeNo')}
                       placeholder={t('payment.chequeNo')}

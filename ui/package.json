@@ -18,6 +18,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:real": "node e2e-real/build.mjs && playwright test --config playwright.real.config.ts",
     "seed:export": "tsx scripts/export-seed.ts"
   },
   "devDependencies": {

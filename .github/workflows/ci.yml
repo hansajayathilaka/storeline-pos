@@ -123,6 +123,70 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Real-backend browser suite (ui/e2e-real): sl-server over HTTP serving the production
+  # UI, on a freshly seeded database, driven by Playwright at 1366x728. Mock e2e stays in
+  # the `ui` checks. Failure artifacts (HTML report, traces, server log) are uploaded.
+  e2e-real:
+    name: e2e-real (sl-server + production UI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: e2e-real-${{ hashFiles('Cargo.lock') }}
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Install UI dependencies
+        run: pnpm -C ui install --frozen-lockfile
+
+      # Chromium and its system libraries. The browser cache skips the download on a hit;
+      # the OS packages are installed on every run by --with-deps.
+      - name: Cache the Playwright browser
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ hashFiles('ui/pnpm-lock.yaml') }}
+
+      - name: Install Chromium with its system dependencies
+        run: pnpm -C ui exec playwright install --with-deps chromium
+
+      # Builds the UI (VITE_TRANSPORT=http), sl-server and sl-cli, then runs the suite.
+      - name: Run the real-backend suite
+        timeout-minutes: 30
+        run: pnpm -C ui e2e:real
+
+      - name: Upload the Playwright report and server log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-real-report
+          path: |
+            target/e2e-real/report
+            target/e2e-real/results
+            target/e2e-real/junit.xml
+            target/e2e-real/server-logs
+          if-no-files-found: ignore
+          retention-days: 7
+
   # NFR-PER-001: 20,000 synthetic items, p95 gate in release mode. The test is
   # `#[ignore]` so the normal run stays fast.
   perf:

@@ -15,5 +15,6 @@ Keyboard-first desktop point-of-sale, inventory and double-entry accounting for 
 | [docs/04-plan/roadmap.md](docs/04-plan/roadmap.md) | Milestones and go-live plan |
 | [docs/04-plan/dev-environment.md](docs/04-plan/dev-environment.md) | Setup and everyday commands |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, PRs, required checks, releases |
+| `pnpm -C ui e2e:real` | Browser suite against the real backend and the production UI (see [dev-environment](docs/04-plan/dev-environment.md) §2a) |
 | [legacy/README.md](legacy/README.md) | The old system and its data (not in version control) |
 | [CLAUDE.md](CLAUDE.md) | Rules and conventions for working on this repository |

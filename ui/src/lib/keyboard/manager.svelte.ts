@@ -70,7 +70,9 @@ export class KeyboardManager {
    */
   mount(scope: Scope, specs: BindingSpec[], opts: MountOptions = {}): () => void {
     const owner = `o${++this.seq}`;
-    if (scope !== 'global') {
+    // An empty layer (a screen mounting `dialog` with no dialog open) must not register: a modal layer
+    // cuts off the screen and grid keys below it, so it would silently disable the screen's shortcuts.
+    if (scope !== 'global' && specs.length > 0) {
       this.layers = [
         ...untrack(() => this.layers),
         { scope, owner, modal: opts.modal ?? scope === 'dialog', seq: this.seq },

@@ -77,6 +77,14 @@ describe('shortcut scopes (plan §5)', () => {
     expect(calls).toEqual(['calc', 'ok']);
   });
 
+  it('an empty dialog layer (no dialog open) does not cut off the screen keys', () => {
+    const fn = vi.fn();
+    km.mount('screen', [{ keys: 'f6', handler: fn }]);
+    km.mount('dialog', []);
+    km.handle(press({ key: 'F6' }));
+    expect(fn).toHaveBeenCalledOnce();
+  });
+
   it('screen bindings disappear when the screen is disposed', () => {
     const fn = vi.fn();
     const off = km.mount('screen', [{ keys: 'f6', handler: fn }]);

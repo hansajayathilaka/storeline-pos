@@ -65,7 +65,14 @@ export class InvoiceState {
   acknowledged = $state<string[]>([]);
   lastPrintKind = $state<PrintKind>('DOT_MATRIX');
 
+  /** Key of the draft's create (`sales_invoice_new_draft`). */
   private requestId: string;
+  /**
+   * Key of the post (`sales_invoice_post`). The backend keys idempotency by command, so the post
+   * cannot reuse the draft's key: that would be refused as "already used for another request".
+   * Kept across retries of the same post, so a repeated post returns the first result.
+   */
+  private postRequestId: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private validateSeq = 0;
 
@@ -417,10 +424,11 @@ export class InvoiceState {
     this.busy = true;
     this.errors = [];
     try {
+      this.postRequestId ??= newUuid();
       const invoice = await api.sales.post({
         draft,
         acknowledged_warnings: [...this.acknowledged],
-        client_request_id: this.requestId,
+        client_request_id: this.postRequestId,
       });
       this.posted = invoice;
       this.errors = [];

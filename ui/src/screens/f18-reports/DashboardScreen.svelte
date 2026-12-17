@@ -2,11 +2,12 @@
   import { onMount, tick, untrack } from 'svelte';
   import type { DashboardTile } from '../../lib/api/types';
   import { formatDate, formatMoney, formatTimestamp } from '../../lib/format';
+  import { prototypeTools } from '../../lib/api/client';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import { openScreen } from '../../lib/shell/navigation';
-  import { findEntry, MODULES } from '../../lib/shell/menu';
+  import { findEntry } from '../../lib/shell/menu';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { dashboardKeys } from './dashboard.keys';
@@ -26,9 +27,6 @@
     { screen: 'reports.index', label: 'menu.reports.index', key: 'Alt+R' },
   ];
   const quick = $derived(QUICK.filter((q) => session.can(findEntry(q.screen)?.permission)));
-  const accountsLater = $derived(
-    MODULES.find((m) => m.id === 'accounts' && session.can(m.permission)) !== undefined,
-  );
 
   const greeting = $derived(
     session.user
@@ -102,7 +100,7 @@
         })}
       </p>
     </div>
-    <p class="staticnote">{t('dashboard.staticNote')}</p>
+    {#if prototypeTools}<p class="staticnote">{t('dashboard.staticNote')}</p>{/if}
   </header>
 
   {#if dash.error}
@@ -150,7 +148,6 @@
       </button>
     {/each}
   </div>
-  {#if accountsLater}<p class="muted small">{t('dashboard.accountsLater')}</p>{/if}
 
   <h2 class="th">{t('dashboard.recent')}</h2>
   <div class="recent">

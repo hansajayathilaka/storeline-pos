@@ -175,7 +175,7 @@
         <span class="th">{t('itemSearch.category')}</span>
         <select class="input" bind:value={category}>
           <option value="">{t('itemSearch.all')}</option>
-          {#each refdata?.categories ?? [] as c (c.code)}<option value={c.code}>
+          {#each refdata?.categories ?? [] as c (c.code)}<option value={c.name}>
               {c.name}
             </option>{/each}
         </select>

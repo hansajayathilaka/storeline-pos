@@ -40,9 +40,33 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
 | Search performance gate | `cargo nextest run -p sl-infra-sqlite --release --run-ignored only -E 'test(nfr_per_001)'` |
 | CI-style test run (JUnit in `target/nextest/ci/`) | `cargo nextest run --workspace --profile ci` |
 | UI checks | `pnpm -C ui check`, `pnpm -C ui lint`, `pnpm -C ui test` |
+| Mock browser flows (Playwright, in-memory mock transport) | `pnpm -C ui e2e` (starts `pnpm dev` on port 5173) |
+| Real-backend browser suite (sl-server + production UI) | `pnpm -C ui e2e:real` (see section 2a) |
 | Import dry run | `cargo run -p sl-cli -- import --source legacy/raw-data/BAJAJ --target target/import-test.db --dry-run` |
 | Integrity check | `cargo run -p sl-cli -- check --db <file>` |
 | Release archive for this OS (UI + `sl-server` + `sl-cli`, with `SHA256SUMS`) | `cargo xtask release` (`--dry-run` to preview; output in `target/release-artifacts/`) |
+
+### 2a. Real-backend browser suite (`e2e:real`)
+
+`ui/e2e-real/` drives the **production** UI build against a real `sl-server` on a deterministic demo database. It is the end-to-end check that the bridge, the contract and the backend agree; the mock suite (`pnpm -C ui e2e`) stays for fast keyboard-flow checks.
+
+| Step | What happens |
+|---|---|
+| Build | `ui/e2e-real/build.mjs`: `pnpm build` (UI with `VITE_TRANSPORT=http`) and `cargo build -p sl-server -p sl-cli --locked`. Set `E2E_SKIP_BUILD=1` to reuse the existing build. |
+| Data | A fresh folder `target/e2e-real/data`: `sl-cli migrate`, then `sl-cli seed --profile demo --allow-demo-users`. |
+| Server | `sl-server --dev --bind 127.0.0.1:8799 --data-dir <data> --ui-dir ui/dist`, polled on `/api/health` before any test runs. |
+| Teardown | The global teardown stops the server, copies its daily log files to `target/e2e-real/server-logs/` and deletes the data folder (keep it with `E2E_KEEP_DATA=1`). |
+
+Commands:
+
+```bash
+pnpm -C ui exec playwright install chromium     # once per machine (Linux CI adds --with-deps)
+pnpm -C ui e2e:real                             # build, then run the suite
+E2E_SKIP_BUILD=1 pnpm -C ui exec playwright test --config playwright.real.config.ts  # after a build
+pnpm -C ui exec playwright test --config playwright.real.config.ts e2e-real/specs/05  # one spec file
+```
+
+Outputs: `target/e2e-real/report` (HTML), `target/e2e-real/junit.xml`, `target/e2e-real/results` (traces and screenshots for failures), `target/e2e-real/server-logs` (sl-server's file log). Port 8799 must be free; the global setup refuses to start on a port that already answers. Demo users: OWNER/1111, MGR/2222, CASH/3333, STORE/4444, ACC/5555. The suite runs with one worker, in order, because the specs share one database. Each run rebuilds the database, so run the suite once per run: the cash-up test closes today's till for the owner, and a day can be closed once, so a repeat inside the same run (`--repeat-each`) fails that test. Every other test is repeatable.
 
 ### Production transport
 
