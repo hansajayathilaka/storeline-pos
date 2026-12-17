@@ -54,45 +54,25 @@ pub struct SeedOptions<'a> {
     /// File name recorded in `import_runs` (not the full path).
     pub source_name: &'a str,
     pub app_version: &'a str,
+    /// The user the run is recorded for (`import_runs.user_id`, the audit row).
+    pub actor_user_id: i64,
+    /// Audit action of the run (`seed.applied` for `sl-cli seed`, `masters.imported` for the UI).
+    pub audit_action: &'static str,
+    /// Audit client (`sl-cli`, or the UI client).
+    pub client: Option<&'a str>,
+    /// Keep the company details of an existing profile and take only its name from the file
+    /// (the UI import must not blank the address and tax numbers the owner entered).
+    pub keep_company_details: bool,
 }
 
 /// Validate and import a fixture into a migrated database.
 pub fn apply(db: &Db, bytes: &[u8], options: SeedOptions<'_>) -> SeedResult<SeedReport> {
     let file = seed::parse(bytes).map_err(SeedError::Invalid)?;
-    if options.profile == SeedProfile::Demo && !options.allow_demo_users {
-        return Err(SeedError::DemoUsersNotAllowed);
-    }
-    let sha256 = hex::encode(Sha256::digest(bytes));
+    let sha256 = sha256_hex(bytes);
 
     let mut guard = db.writer_lock()?;
     let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let started_at = now_utc_iso();
-
-    if has_posted_documents(&tx)? {
-        return Err(SeedError::HasPostedDocuments);
-    }
-
-    let mut import = Importer {
-        conn: &tx,
-        now: started_at.clone(),
-        report: SeedReport {
-            dry_run: options.dry_run,
-            ..SeedReport::default()
-        },
-    };
-    import.company(&file)?;
-    import.reference_lists(&file)?;
-    import.suppliers(&file)?;
-    import.customers(&file)?;
-    import.mechanics(&file)?;
-    import.items(&file)?;
-    if options.profile == SeedProfile::Demo {
-        import.demo_users(&file)?;
-    }
-    let report = import.report;
-
-    fts::rebuild(&tx)?;
-    record_run(&tx, &report, &options, &sha256, &started_at)?;
+    let report = import_on(&tx, &file, &sha256, &options)?;
 
     // Dropping an uncommitted transaction rolls it back.
     if !options.dry_run {
@@ -101,7 +81,56 @@ pub fn apply(db: &Db, bytes: &[u8], options: SeedOptions<'_>) -> SeedResult<Seed
     Ok(report)
 }
 
-fn has_posted_documents(conn: &Connection) -> Result<bool> {
+/// The SHA-256 of the file bytes, lower-case hex (`import_runs.source_hashes_json`).
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+/// Import a validated fixture inside the caller's transaction (rule 2: the caller
+/// commits or rolls back together with anything else it wrote). Nothing is committed
+/// here. The caller must have validated `file` with [`seed::validate`].
+pub fn import_on(
+    conn: &Connection,
+    file: &SeedFile,
+    sha256: &str,
+    options: &SeedOptions<'_>,
+) -> SeedResult<SeedReport> {
+    if options.profile == SeedProfile::Demo && !options.allow_demo_users {
+        return Err(SeedError::DemoUsersNotAllowed);
+    }
+    let started_at = now_utc_iso();
+
+    if has_posted_documents(conn)? {
+        return Err(SeedError::HasPostedDocuments);
+    }
+
+    let mut import = Importer {
+        conn,
+        now: started_at.clone(),
+        keep_company: options.keep_company_details,
+        report: SeedReport {
+            dry_run: options.dry_run,
+            ..SeedReport::default()
+        },
+    };
+    import.company(file)?;
+    import.reference_lists(file)?;
+    import.suppliers(file)?;
+    import.customers(file)?;
+    import.mechanics(file)?;
+    import.items(file)?;
+    if options.profile == SeedProfile::Demo {
+        import.demo_users(file)?;
+    }
+    let report = import.report;
+
+    fts::rebuild(conn)?;
+    record_run(conn, &report, options, sha256, &started_at)?;
+    Ok(report)
+}
+
+/// Whether the database holds a posted document or a stock movement (seeding is refused).
+pub(crate) fn has_posted_documents(conn: &Connection) -> Result<bool> {
     Ok(conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM sales_invoices WHERE status <> 'DRAFT')
              OR EXISTS (SELECT 1 FROM grns WHERE status <> 'DRAFT')
@@ -147,7 +176,7 @@ fn record_run(
             options.source_name,
             hashes,
             counts,
-            SYSTEM_USER
+            options.actor_user_id
         ],
     )?;
     let run_id = conn.last_insert_rowid();
@@ -163,15 +192,15 @@ fn record_run(
         conn,
         AuditRow {
             at: &finished_at,
-            user_id: SYSTEM_USER,
+            user_id: options.actor_user_id,
             approver_id: None,
-            action: "seed.applied",
+            action: options.audit_action,
             entity_type: Some("import_run"),
             entity_id: Some(run_id),
             entity_code: None,
             summary: Some(&format!("master data seeded from {}", options.source_name)),
             diff_json: Some(&counts),
-            client: Some("sl-cli"),
+            client: options.client,
             app_version: Some(options.app_version),
         },
     )?;
@@ -217,6 +246,7 @@ fn find_id(conn: &Connection, sql: &str, params: impl Params) -> Result<Option<i
 struct Importer<'a> {
     conn: &'a Connection,
     now: String,
+    keep_company: bool,
     report: SeedReport,
 }
 
@@ -295,7 +325,7 @@ impl Importer<'_> {
 
     fn company(&mut self, file: &SeedFile) -> Result<()> {
         let c = &file.company;
-        let values: Vec<Value> = [
+        let mut values: Vec<Value> = [
             &c.name,
             &c.proprietor,
             &c.address1,
@@ -323,6 +353,14 @@ impl Importer<'_> {
                 |r| (0..values.len()).map(|i| r.get(i)).collect(),
             )
             .optional()?;
+        // UI import: keep every stored detail except the name (see `SeedOptions`).
+        if self.keep_company
+            && let Some(old) = &old
+        {
+            for (value, kept) in values.iter_mut().zip(old).skip(1) {
+                *value = kept.clone();
+            }
+        }
         let change = match old {
             None => {
                 self.conn.execute(
@@ -490,6 +528,10 @@ impl Importer<'_> {
                 ("mobile", optional_text(&s.mobile)),
                 ("terms_days", int(s.terms_days)),
                 ("is_active", flag(s.is_active)),
+                ("address1", optional_text(&s.address1)),
+                ("address2", optional_text(&s.address2)),
+                ("address3", optional_text(&s.address3)),
+                ("phone", optional_text(&s.phone)),
             ];
             let (_, change) = self.upsert("suppliers", existing, &columns)?;
             self.tally("suppliers", &change);
@@ -519,6 +561,8 @@ impl Importer<'_> {
                 ("credit_days", int(c.credit_days)),
                 ("on_hold", flag(c.on_hold)),
                 ("is_active", flag(c.is_active)),
+                ("contact_person", optional_text(&c.contact_person)),
+                ("email", optional_text(&c.email)),
             ];
             let (_, change) = self.upsert("customers", existing, &columns)?;
             self.tally("customers", &change);

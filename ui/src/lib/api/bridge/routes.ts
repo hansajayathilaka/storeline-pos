@@ -1129,6 +1129,16 @@ export const MAPPED = {
   backup_settings_update: route('backup_settings_update', async (ctx, req) =>
     send(ctx.backend, 'backup_settings_update', req),
   ),
+  // F22 — master-data package import (owner only). A successful import clears the reference
+  // cache, so item, customer, supplier and category pickers read the imported lists.
+  masters_import_preview: route('masters_import_preview', async (ctx, req) =>
+    send(ctx.backend, 'masters_import_preview', req),
+  ),
+  masters_import_apply: route('masters_import_apply', async (ctx, req) => {
+    const res = await send(ctx.backend, 'masters_import_apply', req);
+    ctx.refs.clear();
+    return res;
+  }),
   integrity_check_run: route('integrity_check_run', async (ctx) =>
     send(ctx.backend, 'integrity_check_run', NONE),
   ),

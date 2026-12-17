@@ -165,5 +165,38 @@ Never edit the legacy data to fix a row. Fix the Storeline record.
 - The importer reads the **decoded** database (`buddhika.db`), not the raw `.DAT` files. The raw layout reader in F22 §3 is not built.
 - Reports are Markdown and CSV only (no PDF or XLSX).
 - There is no command or screen to enter an opening customer or supplier balance by hand. The clean go-live therefore leaves those balances out of the system; the report and CSV hold the figures.
+- The app's Import screen loads masters only (section 9). The package carries no gzip, no opening balances and no unit or bank data beyond the app's defaults; legacy unit data is absent, so units default to PCS and barcodes are blank.
 - The CSV archive of the old data folder (F22-FR-006) and the archive viewer (F22-FR-007) are not built.
 - F22-AC-001 (counts): items, customers, suppliers and mechanics match the source, with only the true duplicate item codes removed. F22-AC-002 (receivables equal the legacy total) does not apply to the clean go-live, which carries no receivables; with `--include-opening` it holds except for the customer items that are listed as skipped (unknown customer).
+
+## 9. Master data package for the app's Import screen
+
+Owners who cannot run `sl-cli` can load the masters from the app. The package is the same masters-only set as section 0, in a JSON file.
+
+**Step 1: write the package (run by the developer, outside the repo).**
+
+```
+cargo run -p sl-cli -- export-masters --source <extract.db> --output <folder>/masters.json --report <folder>/masters-report.md
+```
+
+- The source is opened read-only and its hash is checked before and after the run. Nothing is written to it.
+- The file is validated with the same rules as the importer, then read back before the command reports success.
+- The report lists the counts, the legacy totals, the values that were adjusted to fit the new rules, the rows left out, and the names of the masters the source does not hold (for example units and banks, which come from the app's defaults).
+- Keep the package and the report outside the repo. Real customer and supplier data must never be committed or sent anywhere.
+
+**Step 2: import it in the app (owner only).** Open **Settings → Import master data** (permission `masters.import`, held by the Owner only).
+
+1. Choose the `.json` file. Files over 16 MB, and files that are not a Storeline master data file, are refused before they are sent.
+2. Select **Check file**. The screen shows the counts that would be added and any problems. **Import into this database** is enabled only after a clean check.
+3. Select **Import into this database**. The whole package is written in one transaction, with one audit entry (`masters.imported`) and one import run row. Nothing is written if any part fails.
+
+**Rules.**
+
+- The import only adds or updates master data. Existing company details are kept.
+- A repeat import of the same file changes nothing and reports every row as unchanged. Replaying the same request id returns the first result and writes nothing.
+- The import is refused once the database holds any posted document (a sale, purchase, stock movement and so on). The screen then says why and offers no import. Import into a fresh database.
+- Only the Owner may import.
+
+**Format.** `storeline-seed` version 1 (`fixtures/seed/schema.json`). Six fields are optional and were added for the import: supplier address lines 1 to 3 and phone, and customer contact person and email. Older files without them still load. Gzip is not supported: the file is plain JSON.
+
+**Verified (this build).** The package generated from the shop's extract (about 3.4 MB) was imported into a new database through `sl-server` (preview, apply, a replay with the same request id, and a second import with a new request id). Counts matched the package, the second import changed nothing, and `sl-cli check` passed. The screen's flow is covered by `ui/e2e-real/specs/00-masters-import.spec.ts` (import) and `99-masters-import-refused.spec.ts` (refusal after a posted document).

@@ -13,6 +13,7 @@ mod documents;
 mod gl;
 mod items;
 mod labels;
+mod masters;
 mod parties;
 mod payables;
 mod purchasing;
@@ -216,6 +217,9 @@ impl Tx for SqlTx<'_> {
         self
     }
     fn backups(&self) -> &dyn BackupRepo {
+        self
+    }
+    fn master_import(&self) -> &dyn sl_app::ports::MasterImportRepo {
         self
     }
 }

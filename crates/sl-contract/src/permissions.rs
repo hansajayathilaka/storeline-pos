@@ -111,6 +111,7 @@ permissions! {
     ROLES_EDIT = "roles.edit", "admin";
     BACKUP_RUN = "backup.run", "admin";
     BACKUP_RESTORE = "backup.restore", "admin";
+    MASTERS_IMPORT = "masters.import", "admin";
     INTEGRITY_RUN = "integrity.run", "admin";
     MAINTENANCE_RUN = "maintenance.run", "admin";
     AUDIT_VIEW = "audit.view", "admin";

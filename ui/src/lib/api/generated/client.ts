@@ -213,6 +213,10 @@ export function createClient(t: CommandTransport) {
     maintenance: {
       run: bind(t, 'maintenance_run'),
     },
+    masters: {
+      importPreview: bind(t, 'masters_import_preview'),
+      importApply: bind(t, 'masters_import_apply'),
+    },
     mechanics: {
       search: bind(t, 'mechanics_search'),
       get: bind(t, 'mechanics_get'),

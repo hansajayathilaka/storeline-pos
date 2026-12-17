@@ -262,6 +262,18 @@
         "is_active"
       ],
       "properties": {
+        "address1": {
+          "type": "string"
+        },
+        "address2": {
+          "type": "string"
+        },
+        "address3": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
         "code": {
           "type": "string"
         },
@@ -305,6 +317,12 @@
         "is_active"
       ],
       "properties": {
+        "contact_person": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
         "code": {
           "type": "string"
         },

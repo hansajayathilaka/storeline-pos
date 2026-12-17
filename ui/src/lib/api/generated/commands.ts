@@ -202,6 +202,10 @@ import type { LabelsReprintRequest } from './LabelsReprintRequest';
 import type { LoginRequest } from './LoginRequest';
 import type { MaintenanceRunRequest } from './MaintenanceRunRequest';
 import type { MaintenanceRunResponse } from './MaintenanceRunResponse';
+import type { MastersImportApplyRequest } from './MastersImportApplyRequest';
+import type { MastersImportApplyResponse } from './MastersImportApplyResponse';
+import type { MastersImportPreviewRequest } from './MastersImportPreviewRequest';
+import type { MastersImportPreviewResponse } from './MastersImportPreviewResponse';
 import type { Mechanic } from './Mechanic';
 import type { MechanicBulkAssignRequest } from './MechanicBulkAssignRequest';
 import type { MechanicBulkAssignResponse } from './MechanicBulkAssignResponse';
@@ -459,6 +463,8 @@ export interface Commands {
   backup_settings_update: { req: BackupSettingsUpdateRequest; res: BackupSettings; access: 'SESSION' };
   integrity_check_run: { req: Empty; res: IntegrityRunResponse; access: 'SESSION' };
   maintenance_run: { req: MaintenanceRunRequest; res: MaintenanceRunResponse; access: 'SESSION' };
+  masters_import_preview: { req: MastersImportPreviewRequest; res: MastersImportPreviewResponse; access: 'SESSION' };
+  masters_import_apply: { req: MastersImportApplyRequest; res: MastersImportApplyResponse; access: 'SESSION' };
   items_search: { req: ItemSearchRequest; res: ItemSearchResponse; access: 'SESSION' };
   items_get: { req: ItemGetRequest; res: Item; access: 'SESSION' };
   items_create: { req: ItemCreateRequest; res: ItemCreateResponse; access: 'SESSION' };
@@ -754,6 +760,8 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   backup_settings_update: 'SESSION',
   integrity_check_run: 'SESSION',
   maintenance_run: 'SESSION',
+  masters_import_preview: 'SESSION',
+  masters_import_apply: 'SESSION',
   items_search: 'SESSION',
   items_get: 'SESSION',
   items_create: 'SESSION',

@@ -5,7 +5,7 @@
 //! produced by `ui/scripts/export-seed.ts` and described by
 //! `fixtures/seed/schema.json`.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sl_domain::auth::SecretPolicy;
 use sl_domain::barcode::{ean13_check_digit, normalise_barcode};
 use sl_domain::code::{BusinessCode, CodeKind, name_key};
@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const FORMAT: &str = "storeline-seed";
 pub const VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeedFile {
     pub format: String,
@@ -35,7 +35,7 @@ pub struct SeedFile {
     pub demo_users: Vec<DemoUser>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Company {
     pub name: String,
@@ -52,7 +52,7 @@ pub struct Company {
     pub footer: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Category {
     pub short_code: String,
@@ -60,7 +60,7 @@ pub struct Category {
     pub default_margin_bp: i32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VehicleType {
     M,
     T,
@@ -75,7 +75,7 @@ impl VehicleType {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct VehicleModel {
     pub brand: String,
@@ -84,7 +84,7 @@ pub struct VehicleModel {
     pub vehicle_type: VehicleType,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Unit {
     pub code: String,
@@ -92,14 +92,14 @@ pub struct Unit {
     pub allows_decimal: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bank {
     pub code: String,
     pub name: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Supplier {
     pub code: String,
@@ -109,9 +109,18 @@ pub struct Supplier {
     pub mobile: String,
     pub terms_days: i64,
     pub is_active: bool,
+    /// Optional (format v1, added with the master import): may be left out.
+    #[serde(default)]
+    pub address1: String,
+    #[serde(default)]
+    pub address2: String,
+    #[serde(default)]
+    pub address3: String,
+    #[serde(default)]
+    pub phone: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum CustomerGroup {
     Retail,
@@ -132,7 +141,7 @@ impl CustomerGroup {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Customer {
     pub code: String,
@@ -148,9 +157,14 @@ pub struct Customer {
     pub credit_days: i64,
     pub on_hold: bool,
     pub is_active: bool,
+    /// Optional (format v1, added with the master import): may be left out.
+    #[serde(default)]
+    pub contact_person: String,
+    #[serde(default)]
+    pub email: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mechanic {
     pub code: String,
@@ -161,7 +175,7 @@ pub struct Mechanic {
     pub is_active: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fitment {
     #[serde(default)]
@@ -172,7 +186,7 @@ pub struct Fitment {
     pub model: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
     pub code: String,
@@ -201,7 +215,7 @@ pub struct Item {
     pub is_active: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum DemoRole {
     Owner,
@@ -224,7 +238,7 @@ impl DemoRole {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct DemoUser {
     pub code: String,

@@ -36,6 +36,7 @@ pub mod inventory;
 pub mod items;
 pub mod labels;
 pub mod ledger;
+pub mod masters;
 pub mod mechanics;
 pub mod number_series;
 pub mod payables;

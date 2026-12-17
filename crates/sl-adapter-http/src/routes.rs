@@ -78,6 +78,20 @@ where
     }
 }
 
+/// The request body limit of one command. Every command takes the default limit
+/// (1 MiB) except the master-data package import, whose file can be several MB.
+pub(crate) fn body_limit(command: &str) -> usize {
+    match command {
+        "masters_import_preview" | "masters_import_apply" => MASTERS_BODY_BYTES,
+        _ => DEFAULT_BODY_BYTES,
+    }
+}
+
+/// The default body limit of the API (see `lib.rs`).
+pub(crate) const DEFAULT_BODY_BYTES: usize = 1_048_576;
+/// A master-data package plus the envelope of its request.
+pub(crate) const MASTERS_BODY_BYTES: usize = sl_contract::masters::MAX_PACKAGE_BYTES + 1024 * 1024;
+
 /// Generates `async fn <name>(…)` per command plus [`build`].
 macro_rules! command_routes {
     ($( ($name:ident, $req:ident, $res:ident, $access:ident) ),* $(,)?) => {
@@ -109,7 +123,9 @@ macro_rules! command_routes {
             $(
                 router = router.route(
                     concat!("/api/", stringify!($name)),
-                    axum::routing::post($name),
+                    axum::routing::post($name).layer(
+                        axum::extract::DefaultBodyLimit::max(body_limit(stringify!($name))),
+                    ),
                 );
             )*
             router

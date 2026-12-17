@@ -44,6 +44,7 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
 | Real-backend browser suite (sl-server + production UI) | `pnpm -C ui e2e:real` (see section 2a) |
 | Import dry run | `cargo run -p sl-cli -- import --source legacy/raw-data/BAJAJ --target target/import-test.db --dry-run` |
 | Integrity check | `cargo run -p sl-cli -- check --db <file>` |
+| Master data package for the app's Import screen (read-only source) | `cargo run -p sl-cli -- export-masters --source <extract.db> --output <file>.json --report <file>.md` |
 | Release archive for this OS (UI + `sl-server` + `sl-cli`, with `SHA256SUMS`) | `cargo xtask release` (`--dry-run` to preview; output in `target/release-artifacts/`) |
 
 ### 2a. Real-backend browser suite (`e2e:real`)

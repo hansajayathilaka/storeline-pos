@@ -31,7 +31,7 @@ fn migrations_apply_on_empty_db() {
             migrations::current_version(conn).unwrap(),
             migrations::schema_version()
         );
-        assert_eq!(migrations::schema_version(), 42);
+        assert_eq!(migrations::schema_version(), 43);
         Ok(())
     })
     .unwrap();
@@ -209,7 +209,7 @@ fn seeded_counts_match() {
         assert_eq!(count(conn, "SELECT count(*) FROM label_templates"), 3);
         assert_eq!(
             count(conn, "SELECT count(*) FROM role_permissions"),
-            116 + 8 + 4 + 4 + 4 + 2 + 1 + 3 + 3 + 2 // F10 (0036): receivables.write_off for Owner and Manager; F16 (0033): gl.bank.reconcile for Owner, Manager and Accountant; F20 (0032): integrity.run for Owner and Manager, maintenance.run for Owner; F15 (0026): commission.schemes for Owner; F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
+            116 + 8 + 4 + 4 + 4 + 2 + 1 + 3 + 3 + 2 + 1 // F22 (0043): masters.import for Owner; F10 (0036): receivables.write_off for Owner and Manager; F16 (0033): gl.bank.reconcile for Owner, Manager and Accountant; F20 (0032): integrity.run for Owner and Manager, maintenance.run for Owner; F15 (0026): commission.schemes for Owner; F13: stock.receive.post and stock.receive.reverse for Owner and Manager; F06 (0022): discount_above_max and draft.view_all for Owner and Manager; F10 (0023): receipt.reverse and receipt.discount for Owner and Manager; F11 (0024): cheques.deposit.early for Owner and Manager
         );
 
         // The reserved SYSTEM user has no secrets and is marked as a system user.
@@ -290,6 +290,7 @@ const PERMISSION_MATRIX: &[(&str, &str)] = &[
     ("integrity.run", "OM"),
     ("maintenance.run", "O"),
     ("audit.view", "O"),
+    ("masters.import", "O"), // F22 (0043)
     ("gl.view", "OA"),
     ("gl.accounts.manage", "O"),
     ("gl.period.reopen", "O"),

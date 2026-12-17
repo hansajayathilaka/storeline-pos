@@ -99,6 +99,7 @@ pub trait Tx {
     fn insurance(&self) -> &dyn InsuranceRepo;
     fn cash_ups(&self) -> &dyn CashUpRepo;
     fn backups(&self) -> &dyn BackupRepo;
+    fn master_import(&self) -> &dyn MasterImportRepo;
 }
 
 // ── Users, roles, sessions ────────────────────────────────────────────────────
@@ -4469,6 +4470,33 @@ pub struct NewBackupRun<'a> {
     pub verified: bool,
     pub error: Option<&'a str>,
     pub audit_seq: Option<i64>,
+}
+
+// ── Master-data package import (F22, UI) ──────────────────────────────────────
+
+/// Who and how a master-data package is imported (recorded in `import_runs` and the audit log).
+#[derive(Debug, Clone, Copy)]
+pub struct MasterImportRun<'a> {
+    /// The file name shown in the import history (not a path).
+    pub source_name: &'a str,
+    pub actor_user_id: i64,
+    pub client: Option<&'a str>,
+    pub app_version: &'a str,
+}
+
+/// The package import of `sl-infra-sqlite::seed`, inside the caller's transaction.
+pub trait MasterImportRepo {
+    /// Whether the database holds a posted document or a stock movement (the import is refused).
+    fn posted_documents_exist(&self) -> AppResult<bool>;
+    /// Import a validated package: `bytes` is the file as read (hashed for the run record),
+    /// `file` the parsed package. Writes inside the caller's transaction; the caller commits
+    /// or rolls back. Returns the reconciliation (one count per entity).
+    fn import_masters(
+        &self,
+        bytes: &[u8],
+        file: &crate::seed::SeedFile,
+        run: &MasterImportRun<'_>,
+    ) -> AppResult<crate::seed::SeedReport>;
 }
 
 pub trait BackupRepo {

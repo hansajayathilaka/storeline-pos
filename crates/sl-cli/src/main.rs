@@ -11,6 +11,7 @@ use sl_infra_backup::{BackupPace, create_backup};
 use sl_infra_sqlite::seed::{self, SeedOptions};
 use sl_infra_sqlite::{Db, OpenMode, bootstrap, fts, maintenance, migrations, schema_version};
 
+mod export_masters;
 mod import;
 use std::path::{Path, PathBuf};
 
@@ -93,6 +94,23 @@ enum Command {
         #[arg(long = "include-opening")]
         include_opening: bool,
     },
+    /// Write the legacy master-data package (items, categories, customers, suppliers,
+    /// mechanics and the related lists; no transactions) for the app's Master import
+    /// screen. Reads the extract read-only. See docs/04-plan/production-seeding.md.
+    ExportMasters {
+        /// The decoded legacy database, or the folder that contains `buddhika.db`.
+        #[arg(long, default_value = "legacy/extracted/buddhika.db")]
+        source: PathBuf,
+        /// The package file to write (JSON, UTF-8). Replaced if it exists.
+        #[arg(long)]
+        output: PathBuf,
+        /// Where to write the Markdown report of the export (counts, adjustments, rows left out).
+        #[arg(long)]
+        report: Option<PathBuf>,
+        /// The company name written into the package.
+        #[arg(long, default_value = "Buddhika Motors")]
+        company_name: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -139,6 +157,17 @@ fn main() -> Result<()> {
             company_name,
             report,
             include_opening,
+        }),
+        Command::ExportMasters {
+            source,
+            output,
+            report,
+            company_name,
+        } => export_masters::run(export_masters::ExportArgs {
+            source,
+            output,
+            report,
+            company_name,
         }),
     }
 }
@@ -219,6 +248,10 @@ fn run_seed(
             dry_run,
             source_name: &source_name,
             app_version: APP_VERSION,
+            actor_user_id: 1,
+            audit_action: "seed.applied",
+            client: Some("sl-cli"),
+            keep_company_details: false,
         },
     )?;
     print_report(&report);

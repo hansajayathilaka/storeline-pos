@@ -28,6 +28,7 @@ pub mod gl;
 pub mod insurance;
 pub mod items;
 pub mod labels;
+pub mod masters;
 pub mod parties;
 pub mod payables;
 pub mod permissions;
@@ -62,6 +63,7 @@ pub mod dto {
     pub use crate::insurance::*;
     pub use crate::items::*;
     pub use crate::labels::*;
+    pub use crate::masters::*;
     pub use crate::parties::*;
     pub use crate::payables::*;
     pub use crate::permissions::PermissionDef;

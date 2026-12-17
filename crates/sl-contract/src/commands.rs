@@ -95,6 +95,9 @@ macro_rules! for_each_command {
             (backup_settings_update, BackupSettingsUpdateRequest, BackupSettings, Session),
             (integrity_check_run, Empty, IntegrityRunResponse, Session),
             (maintenance_run, MaintenanceRunRequest, MaintenanceRunResponse, Session),
+            // F22 — master-data package import (owner only, masters.import)
+            (masters_import_preview, MastersImportPreviewRequest, MastersImportPreviewResponse, Session),
+            (masters_import_apply, MastersImportApplyRequest, MastersImportApplyResponse, Session),
             // F04 — items
             (items_search, ItemSearchRequest, ItemSearchResponse, Session),
             (items_get, ItemGetRequest, Item, Session),

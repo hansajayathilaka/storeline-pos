@@ -84,6 +84,13 @@ export function createApi(tr: Transport) {
     audit: {
       search: (req: CommandMap['audit_search']['req']) => invoke(tr, 'audit_search', req),
     },
+    /** F22 master-data package import (owner only): check, then import. */
+    masters: {
+      preview: (req: CommandMap['masters_import_preview']['req']) =>
+        invoke(tr, 'masters_import_preview', req),
+      apply: (req: CommandMap['masters_import_apply']['req']) =>
+        invoke(tr, 'masters_import_apply', req),
+    },
     quotations: {
       newDraft: () => invoke(tr, 'quotation_new_draft', none),
       validate: (req: CommandMap['quotation_validate']['req']) =>

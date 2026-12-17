@@ -340,3 +340,18 @@ async fn sec_006_client_info_reaches_the_audit_trail() {
     // characters removed.
     assert_eq!(page["rows"][0]["client"], "TillBrowser/1.0");
 }
+
+/// The master-data package routes take a body well above the default 1 MiB limit; every
+/// other command still refuses one (`413`). A 2 MiB body without a session is refused by
+/// the session check on the package route, not by the size limit.
+#[tokio::test]
+async fn masters_routes_accept_a_package_sized_body_and_other_routes_refuse_it() {
+    let router = test_router(false);
+    let big = format!("{}{{}}", " ".repeat(2 * 1024 * 1024));
+
+    let (status, _, _) = call(&router, "POST", "/api/masters_import_preview", &big, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _, _) = call(&router, "POST", "/api/items_search", &big, None).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}

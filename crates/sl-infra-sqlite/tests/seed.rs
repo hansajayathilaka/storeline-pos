@@ -16,6 +16,10 @@ fn options() -> SeedOptions<'static> {
         dry_run: false,
         source_name: "storeline-seed.v1.json",
         app_version: "0.1.0",
+        actor_user_id: 1,
+        audit_action: "seed.applied",
+        client: Some("sl-cli"),
+        keep_company_details: false,
     }
 }
 

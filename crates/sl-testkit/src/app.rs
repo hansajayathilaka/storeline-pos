@@ -177,6 +177,10 @@ impl TestApp {
                 dry_run: false,
                 source_name: "storeline-seed.v1.json",
                 app_version: "test",
+                actor_user_id: 1,
+                audit_action: "seed.applied",
+                client: Some("sl-cli"),
+                keep_company_details: false,
             },
         )
         .expect("seed import");

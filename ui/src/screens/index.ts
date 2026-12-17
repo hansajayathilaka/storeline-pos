@@ -280,6 +280,11 @@ registerScreens([
     load: () => import('./f20-backup/BackupScreen.svelte'),
   },
   {
+    id: 'settings.masters_import',
+    titleKey: 'menu.settings.masters_import',
+    load: () => import('./f22-masters-import/MastersImportScreen.svelte'),
+  },
+  {
     id: 'labels.print',
     titleKey: 'menu.stock.labels',
     load: () => import('./f14-labels/LabelsScreen.svelte'),

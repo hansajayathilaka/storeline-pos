@@ -418,6 +418,14 @@ export const MODULES: MenuModule[] = [
         keywords: ['restore'],
       },
       {
+        screen: 'settings.masters_import',
+        titleKey: 'menu.settings.masters_import',
+        permission: ['masters.import'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['legacy', 'migrate', 'items', 'customers', 'suppliers', 'master data'],
+      },
+      {
         screen: 'settings.printers',
         titleKey: 'menu.settings.printers',
         permission: ['settings.*'],

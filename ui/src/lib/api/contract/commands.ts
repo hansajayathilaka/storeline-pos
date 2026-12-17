@@ -1,4 +1,8 @@
 import type { PrintLogRow, TemplateSaveRequest } from './p1';
+import type { MastersImportApplyRequest } from '../generated/MastersImportApplyRequest';
+import type { MastersImportApplyResponse } from '../generated/MastersImportApplyResponse';
+import type { MastersImportPreviewRequest } from '../generated/MastersImportPreviewRequest';
+import type { MastersImportPreviewResponse } from '../generated/MastersImportPreviewResponse';
 import type { GlJournalIdRequest } from '../generated/GlJournalIdRequest';
 import type { PartyTaxStatusRequest } from '../generated/PartyTaxStatusRequest';
 import type { GlVoucherIdRequest } from '../generated/GlVoucherIdRequest';
@@ -476,6 +480,9 @@ export const COMMAND_NAMES = [
   'mechanics_payment_reverse',
   // F21 audit log
   'audit_search',
+  // F22 master-data package import (owner only)
+  'masters_import_preview',
+  'masters_import_apply',
   // F20 backups, restore, settings, integrity and maintenance
   'backup_manifest_get',
   'backup_test_restore',
@@ -705,6 +712,8 @@ export interface CommandMap {
   report_presets_save: { req: ReportPresetSaveRequest; res: ReportPreset };
   dashboard_get: { req: Record<string, never>; res: DashboardData };
   backup_list: { req: Record<string, never>; res: BackupListView };
+  masters_import_preview: { req: MastersImportPreviewRequest; res: MastersImportPreviewResponse };
+  masters_import_apply: { req: MastersImportApplyRequest; res: MastersImportApplyResponse };
   proto_demo_users: { req: Record<string, never>; res: DemoUser[] };
   proto_session_get: { req: Record<string, never>; res: Session };
 }

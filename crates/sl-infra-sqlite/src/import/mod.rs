@@ -6,6 +6,7 @@
 //! reconciliation). [`convert`] holds the unit and text rules.
 
 pub mod convert;
+pub mod export;
 pub mod plan;
 pub mod report;
 pub mod source;
