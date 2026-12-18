@@ -1,4 +1,10 @@
 import type { Cents, Iso, Ymd } from './common';
+import type { AppStatus } from '../generated/AppStatus';
+import type { SetupOwnerRequest } from '../generated/SetupOwnerRequest';
+import type { SetupOwnerResponse } from '../generated/SetupOwnerResponse';
+
+/** `app_status` (Public): `setup_required` while no active Owner exists (F01-AC-001). */
+export type { AppStatus, SetupOwnerRequest, SetupOwnerResponse };
 
 export type RoleCode = 'OWNER' | 'MANAGER' | 'CASHIER' | 'STOREKEEPER' | 'ACCOUNTANT';
 

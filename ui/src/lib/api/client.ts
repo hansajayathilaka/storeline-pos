@@ -30,6 +30,11 @@ export function createApi(tr: Transport) {
       return isTokenTransport(tr);
     },
     auth: {
+      /** Public first-run check: true while no Owner exists (the setup screen is shown instead of sign-in). */
+      status: () => invoke(tr, 'app_status', none),
+      /** First run only. The response's session is the Owner's: the store adopts it after the recovery code is acknowledged. */
+      setupOwner: (req: CommandMap['auth_setup_owner']['req']) =>
+        invoke(tr, 'auth_setup_owner', req),
       login: (req: CommandMap['auth_login']['req']) => invoke(tr, 'auth_login', req),
       logout: () => invoke(tr, 'auth_logout', none),
       approve: (req: CommandMap['auth_approve']['req']) => invoke(tr, 'auth_approve', req),

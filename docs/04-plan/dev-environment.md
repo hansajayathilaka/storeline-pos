@@ -57,6 +57,7 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
 | Data | A fresh folder `target/e2e-real/data`: `sl-cli migrate`, then `sl-cli seed --profile demo --allow-demo-users`. |
 | Server | `sl-server --dev --bind 127.0.0.1:8799 --data-dir <data> --ui-dir ui/dist`, polled on `/api/health` before any test runs. |
 | Teardown | The global teardown stops the server, copies its daily log files to `target/e2e-real/server-logs/` and deletes the data folder (keep it with `E2E_KEEP_DATA=1`). |
+| First-run spec | `specs/13-first-run-setup.spec.ts` starts its own `sl-server` on port 8800 over a migrated, unseeded database (`sl-cli migrate` only, `e2e-real/fresh.ts`), so the first-run Owner set-up runs on an empty database. It stops that server and deletes its data folder when the spec ends. Port 8800 must be free too. |
 
 Commands:
 

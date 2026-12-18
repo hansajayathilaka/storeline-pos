@@ -34,7 +34,85 @@ function newToken(): string {
   return `proto-${Date.now().toString(36)}-${tokenSeq}-${Math.floor(Math.random() * 1e6).toString(36)}`;
 }
 
+const hasOwner = (db: DbState): boolean =>
+  db.users.some((u) => u.is_active && u.role_code === 'OWNER');
+
+/**
+ * Same rules as the backend (F01-FR-001, F01-BR-002): password 6+ characters, PIN 4–6 digits, not the
+ * code. The backend stops at the first bad field; the prototype lists every bad field at once.
+ */
+function firstRunFieldErrors(code: string, password: string, pin: string) {
+  const errors: { field: string; code: string; message: string }[] = [];
+  if (!/^[A-Z0-9-]{2,20}$/.test(code)) {
+    errors.push({
+      field: 'code',
+      code: 'INVALID_CODE',
+      message: 'Use 2–20 letters, digits or hyphens for the user code.',
+    });
+  }
+  if (password.length < 6) {
+    errors.push({
+      field: 'password',
+      code: 'PASSWORD_TOO_SHORT',
+      message: 'The password must be at least 6 characters.',
+    });
+  }
+  if (pin.length < 4 || pin.length > 6) {
+    errors.push({ field: 'pin', code: 'PIN_LENGTH', message: 'The PIN must be 4–6 digits.' });
+  } else if (!/^\d+$/.test(pin)) {
+    errors.push({
+      field: 'pin',
+      code: 'PIN_NOT_NUMERIC',
+      message: 'The PIN must use digits only.',
+    });
+  } else if (pin === code) {
+    errors.push({
+      field: 'pin',
+      code: 'PIN_EQUALS_CODE',
+      message: 'The PIN cannot be the same as the user code.',
+    });
+  }
+  return errors;
+}
+
 export const authHandlers: HandlerTable = {
+  app_status(ctx) {
+    return { setup_required: !hasOwner(ctx.db), app_version: 'prototype', schema_version: 0 };
+  },
+
+  auth_setup_owner(ctx, req) {
+    if (hasOwner(ctx.db)) fail('CONFLICT', 'The Owner account already exists');
+    const code = req.code.trim().toUpperCase();
+    const errors = firstRunFieldErrors(code, req.password, req.pin);
+    const fullName = req.full_name.trim();
+    if (fullName === '')
+      errors.push({ field: 'full_name', code: 'REQUIRED', message: 'Name is required' });
+    if (errors.length > 0)
+      fail('VALIDATION', errors[0]?.message ?? 'Check the fields.', { errors });
+    if (ctx.db.users.some((u) => u.code === code))
+      fail('CONFLICT', `User code ${code} is already used`);
+    // The prototype keeps one secret per user: the PIN (the demo accounts sign in with a PIN too).
+    const id = ctx.db.users.reduce((a, u) => Math.max(a, u.id), 0) + 1;
+    const user: StoredUser = {
+      id,
+      code,
+      full_name: fullName,
+      role_code: 'OWNER',
+      secret: req.pin,
+      is_active: true,
+      last_login_at: new Date(ctx.now()).toISOString(),
+    };
+    ctx.db.users.push(user);
+    const token = newToken();
+    ctx.db.sessions.push({ token, user_id: user.id, created_at: user.last_login_at ?? '' });
+    const groups = Array.from({ length: 4 }, () =>
+      Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X'),
+    );
+    const idle = ctx.db.roles.find((r) => r.code === 'OWNER')?.idle_minutes ?? 30;
+    const session = { ...buildSession(ctx.db, user, token), idle_minutes: idle };
+    return { recovery_code: groups.join('-'), session };
+  },
+
   auth_login(ctx, req) {
     const code = req.user_code.trim().toUpperCase();
     const attempts = ctx.db.login_attempts[code] ?? { count: 0, locked_until: 0 };

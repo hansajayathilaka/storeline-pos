@@ -59,6 +59,7 @@ import type {
   MaintenanceRunResponse,
 } from './backup';
 import type {
+  AppStatus,
   ApproveRequest,
   ApproveResponse,
   BackupInfo,
@@ -68,6 +69,8 @@ import type {
   Role,
   RolesUpdateRequest,
   Session,
+  SetupOwnerRequest,
+  SetupOwnerResponse,
   User,
   UsersCreateRequest,
   UsersDeactivateRequest,
@@ -297,6 +300,8 @@ import type {
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
 export const COMMAND_NAMES = [
   // F01
+  'app_status',
+  'auth_setup_owner',
   'auth_login',
   'auth_logout',
   'auth_session',
@@ -523,6 +528,10 @@ export type CommandName = (typeof COMMAND_NAMES)[number];
 
 /** Request/response shapes for the commands implemented in the current slice. */
 export interface CommandMap {
+  /** Public: first-run check. True while the database has no Owner (F01-AC-001). */
+  app_status: { req: Record<string, never>; res: AppStatus };
+  /** Public, first run only: creates the Owner, opens its session and returns the one-time recovery code (F01-FR-001). */
+  auth_setup_owner: { req: SetupOwnerRequest; res: SetupOwnerResponse };
   auth_login: { req: LoginRequest; res: Session };
   auth_logout: { req: Record<string, never>; res: null };
   /** The current session (Tauri and HTTP; the mock answers with `proto_session_get`). */

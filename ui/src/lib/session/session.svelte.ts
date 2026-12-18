@@ -1,6 +1,6 @@
 import { api } from '../api/client';
 import { isApiError } from '../api/transport';
-import type { Session } from '../api/types';
+import type { Session, SetupOwnerRequest } from '../api/types';
 import { hasAnyPermission } from './permissions';
 
 const KEY = 'storeline-proto:session';
@@ -10,10 +10,19 @@ interface Saved {
   locked: boolean;
 }
 
+/** The Owner created on first run. Its session stays here until the owner acknowledges the recovery code. */
+export interface PendingSetup {
+  recoveryCode: string;
+  session: Session;
+}
+
 /** Session, permission and settings store (architecture §5). The backend still enforces every permission. */
 class SessionStore {
   current = $state.raw<Session | null>(null);
   locked = $state(false);
+  /** F01-AC-001: `true` while the database has no Owner. `null` until the first-run check has answered. */
+  setupRequired = $state<boolean | null>(null);
+  pendingSetup = $state.raw<PendingSetup | null>(null);
   /** Last signed-in user code, to pre-fill the login form. */
   lastUserCode = $state(localStorage.getItem('storeline-proto:last-user') ?? '');
 
@@ -64,7 +73,41 @@ class SessionStore {
 
   /** Throws the backend ApiError (AUTH_INVALID / AUTH_LOCKED) for the login form to show. */
   async login(userCode: string, secret: string): Promise<void> {
-    this.adopt(await api.auth.login({ user_code: userCode, secret }));
+    try {
+      this.adopt(await api.auth.login({ user_code: userCode, secret }));
+    } catch (e) {
+      // A refused sign-in may mean there is no Owner yet (a database that was never set up):
+      // re-check, so the login screen switches to the Owner set-up form.
+      await this.checkSetup();
+      throw e;
+    }
+  }
+
+  /** F01-AC-001: asks the backend whether first-run set-up is still needed. Never throws. */
+  async checkSetup(): Promise<void> {
+    try {
+      this.setupRequired = (await api.auth.status()).setup_required;
+    } catch {
+      this.setupRequired = null;
+    }
+  }
+
+  /**
+   * F01-FR-001: creates the first Owner. The session is held back until `completeSetup`, so the
+   * one-time recovery code is shown before the dashboard opens. Throws the backend ApiError.
+   */
+  async setupOwner(req: SetupOwnerRequest): Promise<void> {
+    const res = await api.auth.setupOwner(req);
+    this.pendingSetup = { recoveryCode: res.recovery_code, session: res.session };
+  }
+
+  /** The owner has the recovery code: the Owner's session becomes the current one. */
+  completeSetup(): void {
+    const pending = this.pendingSetup;
+    if (!pending) return;
+    this.pendingSetup = null;
+    this.setupRequired = false;
+    this.adopt(pending.session);
   }
 
   /** Reload support: restores the saved token (and lock state) if the mock still knows it. */

@@ -30,7 +30,7 @@ Owner (manages users and roles); all staff (log in).
 - F01-BR-005 Owner-only rights are held by the Owner role alone: `items.last_cost.approve`, `stock.opening.approve`, `gl.year.close`, `backup.restore`, `audit.view`, and the wildcards `settings.*`, `users.*` and `roles.*`. A custom role cannot be given them by name or through a wildcard; the server refuses the change (`OWNER_ONLY`).
 
 ## 5. Screens
-Login · Users list / User edit · Roles list / Role edit (permission tree) · Change my password · Approval dialog.
+Login (while no Owner exists, the same screen shows the first-run set-up: user code, name, password and PIN with confirmation, then the one-time recovery code and a Continue action before the dashboard opens) · Users list / User edit · Roles list / Role edit (permission tree) · Change my password · Approval dialog.
 
 ## 6. Data
 `users` (id, code UNIQUE, full_name, password_hash, pin_hash NULL, is_active, failed_attempts, locked_until NULL, default_printer_profile_id NULL, last_login_at)

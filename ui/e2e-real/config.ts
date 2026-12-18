@@ -19,6 +19,15 @@ export const SERVER_OUT = path.join(RUN_DIR, 'server.out');
 /** The server's file logs (server.log.<date>), copied out of the data dir before the data dir is removed. */
 export const SERVER_LOGS = path.join(RUN_DIR, 'server-logs');
 export const PID_FILE = path.join(RUN_DIR, 'server.pid');
+/**
+ * The first-run spec's own server: a migrated but unseeded database, so `app_status` says set-up is
+ * required (what a customer sees on a fresh install). Its own port and data dir; never the seeded run.
+ */
+export const FRESH_PORT = 8800;
+export const FRESH_BASE_URL = `http://127.0.0.1:${FRESH_PORT}`;
+export const FRESH_DATA_DIR = path.join(RUN_DIR, 'fresh-data');
+export const FRESH_PID_FILE = path.join(RUN_DIR, 'fresh-server.pid');
+export const FRESH_OUT = path.join(RUN_DIR, 'fresh-server.out');
 export const UI_DIST = path.join(REPO_ROOT, 'ui', 'dist');
 export const SEED_FIXTURE = path.join(REPO_ROOT, 'fixtures', 'seed', 'storeline-seed.v1.json');
 export const SL_SERVER = path.join(

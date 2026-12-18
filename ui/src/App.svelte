@@ -8,9 +8,15 @@
 
   let ready = $state(false);
 
+  /** A saved session wins; otherwise ask the backend whether the first-run Owner set-up is needed. */
+  async function boot(): Promise<void> {
+    const restored = await session.restore().catch(() => false);
+    if (!restored) await session.checkSetup();
+  }
+
   onMount(() => {
     const detach = keys.attach(window);
-    void session.restore().finally(() => (ready = true));
+    void boot().finally(() => (ready = true));
     return detach;
   });
 </script>

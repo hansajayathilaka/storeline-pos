@@ -370,6 +370,19 @@ async function documentNumber(ctx: BridgeContext, doc: PrintDocType, id: number)
  * Commands the bridge translates to the real backend. Each entry is one UI command.
  */
 export const MAPPED = {
+  // F01 — first run (Public: no session yet). The backend answers setup_required while no Owner exists.
+  app_status: route('app_status', (ctx) => send(ctx.backend, 'app_status', NONE)),
+  auth_setup_owner: route('auth_setup_owner', async (ctx, req) => {
+    ctx.refs.clear();
+    const res = await send(ctx.backend, 'auth_setup_owner', {
+      code: req.code,
+      full_name: req.full_name,
+      password: req.password,
+      pin: req.pin,
+    });
+    return { recovery_code: res.recovery_code, session: res.session };
+  }),
+
   // F01 — session and login
   auth_login: route('auth_login', async (ctx, req) => {
     ctx.refs.clear();

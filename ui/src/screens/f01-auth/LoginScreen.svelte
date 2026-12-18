@@ -3,6 +3,8 @@
   import { prototypeTools } from '../../lib/api/client';
   import { t } from '../../lib/i18n';
   import { session } from '../../lib/session/session.svelte';
+  import OwnerSetupForm from './OwnerSetupForm.svelte';
+  import RecoveryCodePanel from './RecoveryCodePanel.svelte';
 </script>
 
 <main class="login">
@@ -20,14 +22,26 @@
     {/if}
   </aside>
   <section class="panel">
-    <h2>{t('login.title')}</h2>
-    <p class="muted sub">{t('login.subtitle')}</p>
-    <CredentialsForm
-      scope="screen"
-      initialCode={session.lastUserCode}
-      submitLabel={t('login.submit')}
-      onsubmit={(code, secret) => session.login(code, secret)}
-    />
+    {#if session.pendingSetup}
+      <!-- F01-FR-001: the one-time recovery code, before the Owner's dashboard opens. -->
+      <RecoveryCodePanel
+        code={session.pendingSetup.recoveryCode}
+        onContinue={() => session.completeSetup()}
+      />
+    {:else if session.setupRequired === true}
+      <h2>{t('setup.title')}</h2>
+      <p class="muted sub">{t('setup.subtitle')}</p>
+      <OwnerSetupForm onsubmit={(req) => session.setupOwner(req)} />
+    {:else}
+      <h2>{t('login.title')}</h2>
+      <p class="muted sub">{t('login.subtitle')}</p>
+      <CredentialsForm
+        scope="screen"
+        initialCode={session.lastUserCode}
+        submitLabel={t('login.submit')}
+        onsubmit={(code, secret) => session.login(code, secret)}
+      />
+    {/if}
   </section>
 </main>
 
