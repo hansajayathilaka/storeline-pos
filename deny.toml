@@ -5,6 +5,10 @@
 unmaintained = "workspace"
 unsound = "workspace"
 yanked = "warn"
+# zbus 5.x D-Bus client can be cut off by a message with an unknown header field
+# (local denial of service, Linux only). Fixed only in zbus >= 6.9.0, which
+# tauri-plugin-single-instance does not use yet. Remove when it moves to zbus 6.
+ignore = [{ id = "RUSTSEC-2026-0724", reason = "needs tauri-plugin-single-instance on zbus 6" }]
 
 [licenses]
 allow = [
