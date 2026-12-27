@@ -23,6 +23,8 @@ import type {
   SalesReturn,
   PrinterProfile,
   RefData,
+  RefListEntry,
+  RefListKind,
   Role,
   RoleCode,
   SettingDef,
@@ -40,14 +42,14 @@ import { buildItems } from './seed/items';
 import { buildInvoices } from './seed/invoices';
 import { buildGrns, type SeededPriceChange } from './seed/purchasing';
 import { buildMechanics } from './seed/mechanics';
-import { buildRefData } from './seed/refdata';
+import { buildRefData, buildRefEntries } from './seed/refdata';
 import { buildRoles } from './seed/roles';
 import { buildSettings } from './seed/settings';
 import { buildP1 } from './seed/p1';
 import { SEED_USERS } from './seed/users';
 
 /** Bump when the seed changes; a different version discards the saved snapshot (plan §7). */
-export const SEED_VERSION = 6;
+export const SEED_VERSION = 7;
 
 export interface StoredUser {
   id: number;
@@ -87,7 +89,9 @@ export interface DbState {
   settings: SettingDef[];
   number_series: NumberSeries[];
   printer_profiles: PrinterProfile[];
-  refdata: RefData;
+  refdata: Pick<RefData, 'banks' | 'units'>;
+  /** Makes, categories, vehicle brands and models, inactive ones included. */
+  ref_entries: RefListEntry[];
   items: Item[];
   stock_movements: StockMovement[];
   customers: Customer[];
@@ -120,6 +124,28 @@ export interface DbState {
   audit_log: AuditEntry[];
   /** Failed-login counters by upper-case user code (F01-AC-003, simulated). */
   login_attempts: Record<string, { count: number; locked_until: number }>;
+}
+
+/** Give each seeded item the ids of the make, category and vehicles it names. */
+function linkItems(items: Item[], entries: RefListEntry[]): RefListEntry[] {
+  const find = (kind: RefListKind, name: string, brandId: number | null = null) =>
+    entries.find(
+      (e) =>
+        e.kind === kind &&
+        e.name.toLowerCase() === name.toLowerCase() &&
+        (brandId === null || e.brand_id === brandId),
+    )?.id ?? null;
+  for (const item of items) {
+    item.make_id = find('MAKE', item.make);
+    item.category_id =
+      entries.find((e) => e.kind === 'CATEGORY' && e.short_code === item.category)?.id ?? null;
+    item.fitments = item.fitments.map((f) => {
+      const brand_id = f.is_universal ? null : find('VEHICLE_BRAND', f.brand);
+      const model_id = f.model === null ? null : find('VEHICLE_MODEL', f.model, brand_id);
+      return { ...f, brand_id, model_id };
+    });
+  }
+  return entries;
 }
 
 export function buildSeed(today: Ymd = todayColombo()): DbState {
@@ -171,6 +197,7 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
     number_series: buildNumberSeries(),
     printer_profiles: PRINTER_PROFILES.map((p) => ({ ...p })),
     refdata: buildRefData(),
+    ref_entries: linkItems(items, buildRefEntries()),
     items,
     stock_movements: [...movements, ...saleMovements, ...grnSeed.movements],
     customers,

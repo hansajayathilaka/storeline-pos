@@ -1,6 +1,10 @@
-import type { RefData } from '../../types';
+import type { RefData, RefListEntry, RefListKind } from '../../types';
 
-export const VEHICLE_MODELS: RefData['vehicle_models'] = [
+export const VEHICLE_MODELS: {
+  brand: string;
+  model: string;
+  kind: 'MOTORCYCLE' | 'THREE_WHEELER';
+}[] = [
   { brand: 'Bajaj', model: 'CT100', kind: 'MOTORCYCLE' },
   { brand: 'Bajaj', model: 'Discover 125', kind: 'MOTORCYCLE' },
   { brand: 'Bajaj', model: 'Pulsar 150', kind: 'MOTORCYCLE' },
@@ -16,7 +20,7 @@ export const VEHICLE_MODELS: RefData['vehicle_models'] = [
   { brand: 'TVS', model: 'King', kind: 'THREE_WHEELER' },
 ];
 
-export const CATEGORIES: RefData['categories'] = [
+export const CATEGORIES: { code: string; name: string }[] = [
   { code: 'BRK', name: 'Brakes' },
   { code: 'CLU', name: 'Clutch' },
   { code: 'CHN', name: 'Chain & sprocket' },
@@ -56,29 +60,61 @@ export const UNITS: RefData['units'] = [
   { code: 'Hr', name: 'Hour', allows_decimals: true },
 ];
 
-export function buildRefData(): RefData {
-  return {
-    makes: [
-      'Bajaj Genuine',
-      'TVS Genuine',
-      'Honda Genuine',
-      'Yamaha Genuine',
-      'NGK',
-      'Castrol',
-      'Valvoline',
-      'Motul',
-      'Ceat',
-      'MRF',
-      'DSI',
-      'Exide',
-      'Philips',
-      'Minda',
-      'Rolon',
-      'Local',
-    ],
-    categories: CATEGORIES,
-    vehicle_models: VEHICLE_MODELS,
-    banks: BANKS,
-    units: UNITS,
+export const MAKES = [
+  'Bajaj Genuine',
+  'TVS Genuine',
+  'Honda Genuine',
+  'Yamaha Genuine',
+  'NGK',
+  'Castrol',
+  'Valvoline',
+  'Motul',
+  'Ceat',
+  'MRF',
+  'DSI',
+  'Exide',
+  'Philips',
+  'Minda',
+  'Rolon',
+  'Local',
+];
+
+const BRANDS = [...new Set(VEHICLE_MODELS.map((v) => v.brand))];
+
+/** The lists with maintenance screens (F03-FR-008), with ids, as the mock keeps them. */
+export function buildRefEntries(): RefListEntry[] {
+  const entries: RefListEntry[] = [];
+  const add = (kind: RefListKind, name: string, over: Partial<RefListEntry> = {}) => {
+    const id = entries.filter((e) => e.kind === kind).length + 1;
+    entries.push({
+      kind,
+      id,
+      name,
+      is_active: true,
+      parent_id: null,
+      default_margin_bp: null,
+      short_code: null,
+      brand_id: null,
+      brand_name: null,
+      vehicle_type: null,
+      row_version: 1,
+      ...over,
+    });
   };
+  for (const name of MAKES) add('MAKE', name);
+  for (const c of CATEGORIES) add('CATEGORY', c.name, { short_code: c.code });
+  for (const name of BRANDS) add('VEHICLE_BRAND', name);
+  for (const v of VEHICLE_MODELS) {
+    add('VEHICLE_MODEL', v.model, {
+      brand_id: BRANDS.indexOf(v.brand) + 1,
+      brand_name: v.brand,
+      vehicle_type: v.kind === 'THREE_WHEELER' ? 'T' : 'M',
+    });
+  }
+  return entries;
+}
+
+/** Banks and units, which have no maintenance screen. */
+export function buildRefData(): Pick<RefData, 'banks' | 'units'> {
+  return { banks: BANKS, units: UNITS };
 }

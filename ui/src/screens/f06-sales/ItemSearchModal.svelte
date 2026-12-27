@@ -4,6 +4,7 @@
   import type { EquivalentHit, Item, ItemSearchHit, RefData } from '../../lib/api/types';
   import { formatMoney, formatQty } from '../../lib/format';
   import { t } from '../../lib/i18n';
+  import { searchFilters, vehicleFilterOptions } from '../../lib/catalog/vehicles';
   import Modal from '../../lib/components/Modal.svelte';
 
   interface Props {
@@ -107,9 +108,7 @@
       const found = await api.items.search({
         query: q,
         limit: 40,
-        ...(category !== '' ? { category } : {}),
-        ...(make !== '' ? { make } : {}),
-        ...(vehicle !== '' ? { vehicle } : {}),
+        ...searchFilters(category, make, vehicle),
         ...(inStock ? { in_stock_only: true } : {}),
       });
       if (mine !== seq) return;
@@ -175,7 +174,7 @@
         <span class="th">{t('itemSearch.category')}</span>
         <select class="input" bind:value={category}>
           <option value="">{t('itemSearch.all')}</option>
-          {#each refdata?.categories ?? [] as c (c.code)}<option value={c.name}>
+          {#each refdata?.categories ?? [] as c (c.id)}<option value={String(c.id)}>
               {c.name}
             </option>{/each}
         </select>
@@ -184,15 +183,15 @@
         <span class="th">{t('itemSearch.make')}</span>
         <select class="input" bind:value={make}>
           <option value="">{t('itemSearch.all')}</option>
-          {#each refdata?.makes ?? [] as m (m)}<option value={m}>{m}</option>{/each}
+          {#each refdata?.makes ?? [] as m (m.id)}<option value={String(m.id)}>{m.name}</option>{/each}
         </select>
       </label>
       <label>
         <span class="th">{t('itemSearch.vehicle')}</span>
         <select class="input" bind:value={vehicle}>
           <option value="">{t('itemSearch.all')}</option>
-          {#each refdata?.vehicle_models ?? [] as v (`${v.brand} ${v.model}`)}
-            <option value={v.model}>{v.brand} {v.model}</option>
+          {#each vehicleFilterOptions(refdata, t('catalog.allModels')) as v (v.value)}
+            <option value={v.value}>{v.label}</option>
           {/each}
         </select>
       </label>

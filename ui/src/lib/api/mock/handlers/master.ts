@@ -23,15 +23,16 @@ function textRank(query: string, code: string, hay: string): number | null {
   return allWordsPrefix(q, `${code} ${hay}`) ? 2 : null;
 }
 
-function vehicleMatches(item: Item, vehicle: string): boolean {
-  const v = vehicle.trim().toLowerCase();
-  if (v === '') return true;
+/** The backend's vehicle filter: universal items and "all models" of the brand match too. */
+function fitsModel(item: Item, modelId: number, brandId: number | null): boolean {
   return item.fitments.some(
     (f) =>
-      f.is_universal ||
-      (f.model ?? '').toLowerCase().includes(v) ||
-      f.brand.toLowerCase().includes(v),
+      f.is_universal || f.model_id === modelId || (f.model_id === null && f.brand_id === brandId),
   );
+}
+
+function fitsBrand(item: Item, brandId: number): boolean {
+  return item.fitments.some((f) => f.is_universal || f.brand_id === brandId);
 }
 
 function nextCustomerCode(customers: Customer[], name: string): string {
@@ -70,9 +71,17 @@ export const masterHandlers: HandlerTable = {
       .filter(
         (i) =>
           i.is_active &&
-          (req.category === undefined || i.category === req.category) &&
-          (req.make === undefined || i.make === req.make) &&
-          (req.vehicle === undefined || vehicleMatches(i, req.vehicle)),
+          (req.category_id === undefined || i.category_id === req.category_id) &&
+          (req.make_id === undefined || i.make_id === req.make_id) &&
+          (req.vehicle_model_id === undefined ||
+            fitsModel(
+              i,
+              req.vehicle_model_id,
+              ctx.db.ref_entries.find(
+                (e) => e.kind === 'VEHICLE_MODEL' && e.id === req.vehicle_model_id,
+              )?.brand_id ?? null,
+            )) &&
+          (req.vehicle_brand_id === undefined || fitsBrand(i, req.vehicle_brand_id)),
       )
       .map((item) => ({
         item,
@@ -227,10 +236,5 @@ export const masterHandlers: HandlerTable = {
       .sort((a, b) => a.rank - b.rank || a.s.name.localeCompare(b.s.name))
       .slice(0, clampLimit(req.limit))
       .map((r) => structuredClone(r.s));
-  },
-
-  refdata_list(ctx) {
-    requireSession(ctx);
-    return structuredClone(ctx.db.refdata);
   },
 };

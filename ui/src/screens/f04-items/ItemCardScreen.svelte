@@ -36,8 +36,8 @@
   let fCode = $state('');
   let fPartNo = $state('');
   let fDescription = $state('');
-  let fMake = $state('');
-  let fCategory = $state('');
+  let fMake = $state<number | null>(null);
+  let fCategory = $state<number | null>(null);
   let fUnit = $state('Nos');
   let fDecimals = $state(false);
   let fStock = $state(true);
@@ -86,8 +86,8 @@
     fCode = i.code;
     fPartNo = i.part_no;
     fDescription = i.description;
-    fMake = i.make;
-    fCategory = i.category;
+    fMake = i.make_id;
+    fCategory = i.category_id;
     fUnit = i.unit;
     fDecimals = i.unit_allows_decimals;
     fStock = i.is_stock;
@@ -112,8 +112,9 @@
       code: fCode.trim(),
       part_no: fPartNo.trim(),
       description: fDescription.trim(),
-      make: fMake.trim(),
-      category: fCategory,
+      // Sent only when changed, so a deactivated make or category does not block other edits.
+      make_id: fMake !== card.item.make_id ? fMake : undefined,
+      category_id: fCategory !== card.item.category_id ? (fCategory ?? undefined) : undefined,
       unit: fUnit,
       unit_allows_decimals: fDecimals,
       is_stock: fStock,
@@ -197,13 +198,26 @@
             </label>
             <label>
               <span class="th">{t('catalog.make')}</span>
-              <input class="input" bind:value={fMake} disabled={!canEdit} />
+              <select class="input" bind:value={fMake} disabled={!canEdit}>
+                <option value={null}>—</option>
+                {#if card.item.make_id !== null && !refdata?.makes.some((m) => m.id === card.item.make_id)}
+                  <option value={card.item.make_id}>
+                    {card.item.make} ({t('catalog.inactive')})
+                  </option>
+                {/if}
+                {#each refdata?.makes ?? [] as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+              </select>
             </label>
             <label>
               <span class="th">{t('catalog.category')}</span>
               <select class="input" bind:value={fCategory} disabled={!canEdit}>
-                <option value="">—</option>
-                {#each refdata?.categories ?? [] as c (c.code)}<option value={c.name}>
+                {#if fCategory === null}<option value={null}>—</option>{/if}
+                {#if card.item.category_id !== null && !refdata?.categories.some((c) => c.id === card.item.category_id)}
+                  <option value={card.item.category_id}>
+                    {card.item.category} ({t('catalog.inactive')})
+                  </option>
+                {/if}
+                {#each refdata?.categories ?? [] as c (c.id)}<option value={c.id}>
                     {c.name}
                   </option>{/each}
               </select>

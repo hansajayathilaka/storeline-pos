@@ -3,6 +3,7 @@ import { addDays } from '../../../format/date';
 import { marginBpOf } from '../rules/rounding';
 import { fifoValueFor, onHandAt } from '../rules/stock';
 import { writeAudit } from './audit';
+import { applyReferences } from './refdata';
 import { fail, requirePermission, requireSession, type Ctx, type HandlerTable } from './context';
 
 function canSeeCost(ctx: Ctx): boolean {
@@ -25,8 +26,6 @@ function maskCost(item: Item, cost: boolean): Item {
 function applyWrite(ctx: Ctx, item: Item, req: ItemsCreateRequest): void {
   item.part_no = (req.part_no ?? item.part_no).trim();
   item.description = req.description.trim();
-  item.make = (req.make ?? item.make).trim();
-  item.category = (req.category ?? item.category).trim();
   item.unit = (req.unit ?? item.unit).trim() || 'Nos';
   item.unit_allows_decimals = req.unit_allows_decimals ?? item.unit_allows_decimals;
   item.is_stock = req.is_stock ?? item.is_stock;
@@ -46,7 +45,7 @@ function applyWrite(ctx: Ctx, item: Item, req: ItemsCreateRequest): void {
   item.is_active = req.is_active ?? item.is_active;
   if (!item.is_stock) item.bin_location = '';
   item.margin_bp = item.last_cost > 0 ? marginBpOf(item.last_cost, item.selling_price) : 0;
-  void ctx;
+  applyReferences(ctx, item, req);
 }
 
 export const itemHandlers: HandlerTable = {
@@ -142,7 +141,9 @@ export const itemHandlers: HandlerTable = {
       code,
       part_no: '',
       description: '',
+      make_id: null,
       make: '',
+      category_id: null,
       category: '',
       unit: 'Nos',
       unit_allows_decimals: false,

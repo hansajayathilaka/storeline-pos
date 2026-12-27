@@ -57,9 +57,17 @@ export const MARGIN_BP: Record<string, number> = {
   SND: 0,
 };
 
-const UNIVERSAL: Fitment[] = [{ brand: '', model: null, is_universal: true }];
+const UNIVERSAL: Fitment[] = [
+  { brand_id: null, model_id: null, brand: '', model: null, is_universal: true },
+];
 const fit = (...keys: VKey[]): Fitment[] =>
-  keys.map((k) => ({ brand: V[k][2], model: V[k][3], is_universal: false }));
+  keys.map((k) => ({
+    brand_id: null, // ids are filled in by the seed (db.ts)
+    model_id: null,
+    brand: V[k][2],
+    model: V[k][3],
+    is_universal: false,
+  }));
 
 const specs: Spec[] = [];
 
@@ -207,7 +215,7 @@ one('BLB', 'LEDH4', 'G', 'LED headlamp bulb H4 12V', 'Philips', 2450);
 one('BLB', 'IND10', 'G', 'Indicator bulb 12V 10W', 'Philips', 120);
 one('BLB', 'TL521', 'G', 'Tail lamp bulb 12V 5/21W', 'Philips', 130);
 one('BLB', 'RE6055', 'T', 'Headlamp bulb halogen 12V 60/55W - three-wheeler', 'Philips', 380, {
-  fits: [{ brand: 'Bajaj', model: null, is_universal: false }],
+  fits: [{ brand_id: null, model_id: null, brand: 'Bajaj', model: null, is_universal: false }],
 });
 // Filters
 fam('FLT', 'Air filter', [
@@ -395,7 +403,9 @@ function ean13(body12: string): string {
 
 function vehiclesText(fits: Fitment[]): string {
   if (fits.some((f) => f.is_universal)) return 'Universal';
-  return fits.map((f) => f.model ?? `All ${f.brand}`).join(', ');
+  return fits
+    .map((f) => (f.model === null ? `${f.brand} (all models)` : `${f.brand} ${f.model}`))
+    .join(', ');
 }
 
 export interface SeedItems {
@@ -447,7 +457,9 @@ export function buildItems(supplierCount: number, openingDate: string): SeedItem
       code,
       part_no: s.genuine ? `${s.make.slice(0, 2).toUpperCase()}${randInt(rng, 10000, 99999)}` : '',
       description: s.description,
+      make_id: null,
       make: s.make,
+      category_id: null,
       category: s.cat,
       unit: s.unit,
       unit_allows_decimals: s.decimals ?? false,

@@ -14,6 +14,7 @@ import { payablesHandlers } from './payables';
 import { printerHandlers } from './printers';
 import { quotationHandlers } from './quotations';
 import { receivablesHandlers } from './receivables';
+import { refdataHandlers } from './refdata';
 import { reportsHandlers } from './reports';
 import { returnHandlers } from './returns';
 import { salesHandlers } from './sales';
@@ -24,6 +25,7 @@ export const handlers: HandlerTable = {
   ...authHandlers,
   ...adminHandlers,
   ...masterHandlers,
+  ...refdataHandlers,
   ...itemHandlers,
   ...stockHandlers,
   ...receivablesHandlers,

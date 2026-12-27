@@ -33,7 +33,7 @@ test.describe('masters: items, customers, suppliers', () => {
     await expect(create.getByRole('alert')).toHaveText('Choose a category.');
     await expect(create).toBeVisible();
     await create.getByRole('combobox', { name: /^Category/ }).selectOption('BRAKES');
-    await create.getByLabel('Make', { exact: true }).fill('LOCAL');
+    await create.getByRole('combobox', { name: /^Make/ }).selectOption({ label: 'LOCAL' });
     await create.getByLabel('Reorder level').fill('3');
     await page.keyboard.press('F5');
     await expect(create).toHaveCount(0);

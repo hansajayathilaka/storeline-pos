@@ -7,6 +7,7 @@
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
+  import { vehicleFilterOptions } from '../../lib/catalog/vehicles';
   import { defaultLineTaxCode, lineTaxCodeChoices } from '../../lib/tax/partyTax';
   import { taxFields } from '../../lib/tax/taxFields.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
@@ -31,8 +32,9 @@
   let createBusy = $state(false);
   let newCode = $state('');
   let newDescription = $state('');
-  let newCategory = $state('');
-  let newMake = $state('');
+  let newCategory = $state<number | null>(null);
+  let newMake = $state<number | null>(null);
+  let newRequestId = '';
   let newUnit = $state('');
   let newStock = $state(true);
   let newPrice = $state(0);
@@ -93,8 +95,9 @@
     }
     newCode = '';
     newDescription = '';
-    newCategory = '';
-    newMake = '';
+    newCategory = null;
+    newMake = null;
+    newRequestId = crypto.randomUUID();
     // The first unit the backend lists (PCS in the seed). A hard-coded code is not always a real unit.
     newUnit = refdata?.units[0]?.code ?? '';
     newStock = true;
@@ -111,7 +114,7 @@
       createError = t('catalog.createRequired');
       return;
     }
-    if (newCategory === '') {
+    if (newCategory === null) {
       createError = t('catalog.categoryRequired');
       return;
     }
@@ -121,8 +124,9 @@
       const item = await api.items.create({
         code: newCode.trim(),
         description: newDescription.trim(),
-        category: newCategory,
-        make: newMake.trim(),
+        client_request_id: newRequestId,
+        category_id: newCategory,
+        make_id: newMake,
         unit: newUnit,
         is_stock: newStock,
         selling_price: newPrice,
@@ -189,7 +193,7 @@
       <span class="th">{t('catalog.category')}</span>
       <select class="input" bind:value={list.category} onchange={() => void list.run()}>
         <option value="">{t('catalog.all')}</option>
-        {#each refdata?.categories ?? [] as c (c.code)}<option value={c.name}>
+        {#each refdata?.categories ?? [] as c (c.id)}<option value={String(c.id)}>
             {c.name}
           </option>{/each}
       </select>
@@ -198,15 +202,15 @@
       <span class="th">{t('catalog.make')}</span>
       <select class="input" bind:value={list.make} onchange={() => void list.run()}>
         <option value="">{t('catalog.all')}</option>
-        {#each refdata?.makes ?? [] as m (m)}<option value={m}>{m}</option>{/each}
+        {#each refdata?.makes ?? [] as m (m.id)}<option value={String(m.id)}>{m.name}</option>{/each}
       </select>
     </label>
     <label>
       <span class="th">{t('catalog.vehicle')}</span>
       <select class="input" bind:value={list.vehicle} onchange={() => void list.run()}>
         <option value="">{t('catalog.all')}</option>
-        {#each refdata?.vehicle_models ?? [] as v (`${v.brand} ${v.model}`)}
-          <option value={v.model}>{v.brand} {v.model}</option>
+        {#each vehicleFilterOptions(refdata, t('catalog.allModels')) as v (v.value)}
+          <option value={v.value}>{v.label}</option>
         {/each}
       </select>
     </label>
@@ -309,15 +313,18 @@
         <label>
           <span class="th">{t('catalog.category')}</span>
           <select class="input" bind:value={newCategory}>
-            <option value="">—</option>
-            {#each refdata?.categories ?? [] as c (c.code)}<option value={c.name}>
+            <option value={null}>—</option>
+            {#each refdata?.categories ?? [] as c (c.id)}<option value={c.id}>
                 {c.name}
               </option>{/each}
           </select>
         </label>
         <label>
           <span class="th">{t('catalog.make')}</span>
-          <input class="input" bind:value={newMake} />
+          <select class="input" bind:value={newMake}>
+            <option value={null}>—</option>
+            {#each refdata?.makes ?? [] as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+          </select>
         </label>
         <label>
           <span class="th">{t('catalog.unit')}</span>

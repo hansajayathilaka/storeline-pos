@@ -368,7 +368,19 @@ export function createApi(tr: Transport) {
       search: (req: CommandMap['grn_search']['req']) => invoke(tr, 'grn_search', req),
       print: (req: CommandMap['grn_print']['req']) => invoke(tr, 'grn_print', req),
     },
-    refdata: { list: () => invoke(tr, 'refdata_list', none) },
+    refdata: {
+      list: () => invoke(tr, 'refdata_list', none),
+      entries: (req: CommandMap['refdata_entries']['req']) => invoke(tr, 'refdata_entries', req),
+      create: (req: CommandMap['refdata_create']['req']) => invoke(tr, 'refdata_create', req),
+      update: (req: CommandMap['refdata_update']['req']) => invoke(tr, 'refdata_update', req),
+      deactivate: (req: CommandMap['refdata_deactivate']['req']) =>
+        invoke(tr, 'refdata_deactivate', req),
+      reactivate: (req: CommandMap['refdata_reactivate']['req']) =>
+        invoke(tr, 'refdata_reactivate', req),
+      delete: (req: CommandMap['refdata_delete']['req']) => invoke(tr, 'refdata_delete', req),
+      merge: (req: CommandMap['refdata_merge']['req']) => invoke(tr, 'refdata_merge', req),
+      usage: (req: CommandMap['refdata_usage']['req']) => invoke(tr, 'refdata_usage', req),
+    },
     dashboard: { get: () => invoke(tr, 'dashboard_get', none) },
     sales: {
       newDraft: (req: CommandMap['sales_invoice_new_draft']['req']) =>
