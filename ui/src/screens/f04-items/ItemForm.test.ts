@@ -70,6 +70,8 @@ async function openCard(id: number): Promise<void> {
   render(ItemCardScreen, { tab: tab('card', { id }) });
   await screen.findByRole('combobox', { name: en['catalog.col.vehicles'] });
   await screen.findByRole('option', { name: 'NGK' });
+  // The form is filled once every list has loaded.
+  await waitFor(() => expect(screen.getByLabelText(en['catalog.col.code'])).not.toHaveValue(''));
 }
 
 describe('item form vehicles (F04)', () => {
