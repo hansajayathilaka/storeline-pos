@@ -78,6 +78,7 @@ macro_rules! for_each_command {
             (refdata_create, RefdataCreateRequest, RefEntry, Session),
             (refdata_update, RefdataUpdateRequest, RefEntry, Session),
             (refdata_deactivate, RefdataKeyRequest, RefEntry, Session),
+            (refdata_reactivate, RefdataKeyRequest, RefEntry, Session),
             (refdata_delete, RefdataKeyRequest, Empty, Session),
             (refdata_merge, RefdataMergeRequest, RefdataMergeResponse, Session),
             (refdata_usage, RefdataKeyRequest, RefUsage, Session),

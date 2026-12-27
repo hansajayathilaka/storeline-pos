@@ -6,7 +6,7 @@ use sl_app::Ctx;
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
     ApproveRequest, ItemCreateRequest, ItemFitmentInput, ItemGetRequest, ItemIdRequest,
-    ItemSearchRequest, ItemUpdateRequest,
+    ItemSearchRequest, ItemUpdateRequest, RefKey, RefKind, RefdataKeyRequest,
 };
 use sl_testkit::{OWNER_CODE, OWNER_PASSWORD, TestApp};
 
@@ -679,4 +679,311 @@ fn f04_fr_010_code_prefix_search_treats_wildcards_literally() {
     // A real prefix still works, in any case.
     let hits = search(&t, &owner, Some("mclu di125"));
     assert!(hits.iter().any(|h| h.code == "MCLU DI125 01"));
+}
+
+// ── Vehicles, make and category (F04-BR-006…010) ─────────────────────────────
+
+fn model_fit(model: i64) -> ItemFitmentInput {
+    ItemFitmentInput {
+        vehicle_model_id: Some(model),
+        ..Default::default()
+    }
+}
+
+fn all_models(brand: i64) -> ItemFitmentInput {
+    ItemFitmentInput {
+        vehicle_brand_id: Some(brand),
+        ..Default::default()
+    }
+}
+
+fn new_item(t: &TestApp, ctx: &Ctx, request: &str, fitments: Vec<ItemFitmentInput>) -> i64 {
+    let mut req = create_req(request, &format!("Vehicle test {request}"), cat_id(t, "CLU"));
+    req.fitments = fitments;
+    t.app.items_create(ctx, req).unwrap().item.id
+}
+
+fn get(t: &TestApp, ctx: &Ctx, id: i64) -> sl_contract::dto::Item {
+    t.app
+        .items_get(
+            ctx,
+            ItemGetRequest {
+                id: Some(id),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+}
+
+fn update(t: &TestApp, ctx: &Ctx, req: ItemUpdateRequest) -> sl_app::AppResult<sl_contract::dto::Item> {
+    t.app.items_update(ctx, req).map(|r| r.item)
+}
+
+fn found_by_model(t: &TestApp, ctx: &Ctx, model: i64, id: i64) -> Option<String> {
+    t.app
+        .items_search(
+            ctx,
+            ItemSearchRequest {
+                vehicle_model_id: Some(model),
+                limit: Some(200),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .hits
+        .into_iter()
+        .find(|h| h.id == id)
+        .map(|h| h.vehicles.unwrap_or_default())
+}
+
+fn audit_diff(t: &TestApp, id: i64) -> serde_json::Value {
+    let json: String = t.sql(|c| {
+        c.query_row(
+            "SELECT diff_json FROM audit_log
+             WHERE action = 'item.updated' AND entity_id = ?1 ORDER BY id DESC LIMIT 1",
+            [id],
+            |r| r.get(0),
+        )
+    });
+    serde_json::from_str(&json).unwrap()
+}
+
+fn deactivate(t: &TestApp, ctx: &Ctx, kind: RefKind, id: i64) {
+    t.app
+        .refdata_deactivate(
+            ctx,
+            RefdataKeyRequest {
+                kind,
+                key: RefKey {
+                    id: Some(id),
+                    code: None,
+                },
+            },
+        )
+        .unwrap();
+}
+
+#[test]
+fn f04_ac_006_search_finds_item_by_either_vehicle() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let (ct100, king) = (model_id(&t, "CT100"), model_id(&t, "KING"));
+    let id = new_item(&t, &owner, "ac6", vec![model_fit(ct100), model_fit(king)]);
+
+    let text = Some("Bajaj CT100, TVS KING".to_string());
+    assert_eq!(found_by_model(&t, &owner, ct100, id), text);
+    assert_eq!(found_by_model(&t, &owner, king, id), text);
+}
+
+#[test]
+fn f04_ac_007_removing_a_vehicle_updates_search_and_audit() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let (ct100, king) = (model_id(&t, "CT100"), model_id(&t, "KING"));
+    let id = new_item(&t, &owner, "ac7", vec![model_fit(ct100), model_fit(king)]);
+    let before = get(&t, &owner, id);
+
+    let after = update(
+        &t,
+        &owner,
+        ItemUpdateRequest {
+            id,
+            fitments: Some(vec![model_fit(king)]),
+            row_version: Some(before.row_version),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    assert_eq!(after.row_version, before.row_version + 1);
+    assert_eq!(found_by_model(&t, &owner, ct100, id), None);
+    assert_eq!(
+        audit_diff(&t, id)["vehicles"],
+        serde_json::json!(["Bajaj CT100, TVS KING", "TVS KING"])
+    );
+}
+
+#[test]
+fn f04_br_010_stale_row_version_refuses_a_vehicles_only_update() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let id = new_item(&t, &owner, "stale", vec![model_fit(model_id(&t, "CT100"))]);
+    let version = get(&t, &owner, id).row_version;
+    let change = |fitments| ItemUpdateRequest {
+        id,
+        fitments: Some(fitments),
+        row_version: Some(version),
+        ..Default::default()
+    };
+
+    update(&t, &owner, change(vec![])).unwrap();
+    let second = update(&t, &owner, change(vec![model_fit(model_id(&t, "KING"))]));
+    assert_eq!(code_of(second), ErrorCode::Conflict);
+    assert!(get(&t, &owner, id).fitments.is_empty());
+}
+
+#[test]
+fn f04_ac_008_update_without_vehicles_leaves_them() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let id = new_item(&t, &owner, "ac8", vec![model_fit(model_id(&t, "CT100"))]);
+    let before = get(&t, &owner, id);
+
+    let after = update(
+        &t,
+        &owner,
+        ItemUpdateRequest {
+            id,
+            bin_location: Some("Z-9".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(after.fitments, before.fitments);
+    assert_eq!(audit_entries_naming_vehicles(&t, id), 0);
+}
+
+fn audit_entries_naming_vehicles(t: &TestApp, id: i64) -> i64 {
+    t.sql(|c| {
+        c.query_row(
+            "SELECT count(*) FROM audit_log
+             WHERE action = 'item.updated' AND entity_id = ?1
+               AND diff_json LIKE '%\"vehicles\"%'",
+            [id],
+            |r| r.get(0),
+        )
+    })
+}
+
+#[test]
+fn f04_ac_009_all_models_replaces_the_single_model() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let (bajaj, ct100) = (brand_id(&t, "Bajaj"), model_id(&t, "CT100"));
+    let id = new_item(&t, &owner, "ac9", vec![model_fit(ct100)]);
+
+    let after = update(
+        &t,
+        &owner,
+        ItemUpdateRequest {
+            id,
+            fitments: Some(vec![model_fit(ct100), all_models(bajaj)]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(after.fitments.len(), 1);
+    assert_eq!(
+        search(&t, &owner, Some("Vehicle test ac9"))[0].vehicles.as_deref(),
+        Some("Bajaj (all models)")
+    );
+}
+
+#[test]
+fn f04_br_007_model_with_another_brand_is_refused() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let mut req = create_req("br7", "Mismatch", cat_id(&t, "CLU"));
+    req.fitments = vec![ItemFitmentInput {
+        vehicle_brand_id: Some(brand_id(&t, "TVS")),
+        vehicle_model_id: Some(model_id(&t, "CT100")),
+        is_universal: false,
+    }];
+
+    let err = t.app.items_create(&owner, req).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+    assert!(err.details.unwrap().to_string().contains("BRAND_MISMATCH"));
+}
+
+#[test]
+fn f04_br_008_inactive_vehicle_is_kept_but_not_newly_added() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let (ct100, king) = (model_id(&t, "CT100"), model_id(&t, "KING"));
+    let held = new_item(&t, &owner, "br8a", vec![model_fit(ct100)]);
+    let other = new_item(&t, &owner, "br8b", vec![]);
+    deactivate(&t, &owner, RefKind::VehicleModel, ct100);
+    let set = |id, fitments| ItemUpdateRequest {
+        id,
+        fitments: Some(fitments),
+        ..Default::default()
+    };
+
+    update(&t, &owner, set(held, vec![model_fit(ct100), model_fit(king)])).unwrap();
+    let added = update(&t, &owner, set(other, vec![model_fit(ct100)]));
+    assert_eq!(code_of(added), ErrorCode::Validation);
+
+    // A model of a deactivated brand cannot be added either (F03-BR-006).
+    deactivate(&t, &owner, RefKind::VehicleBrand, brand_id(&t, "TVS"));
+    let hidden = update(&t, &owner, set(other, vec![model_fit(king)]));
+    assert_eq!(code_of(hidden), ErrorCode::Validation);
+}
+
+#[test]
+fn f04_ac_010_inactive_make_stays_editable_but_cannot_be_chosen() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let ngk = make_id(&t, "NGK");
+    let mut req = create_req("ac10", "Has NGK", cat_id(&t, "SPK"));
+    req.make_id = Some(ngk);
+    let held = t.app.items_create(&owner, req).unwrap().item.id;
+    let other = new_item(&t, &owner, "ac10b", vec![]);
+    deactivate(&t, &owner, RefKind::Make, ngk);
+
+    update(
+        &t,
+        &owner,
+        ItemUpdateRequest {
+            id: held,
+            make_id: Some(ngk),
+            description: Some("Has NGK, edited".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let chosen = update(
+        &t,
+        &owner,
+        ItemUpdateRequest {
+            id: other,
+            make_id: Some(ngk),
+            ..Default::default()
+        },
+    );
+    assert_eq!(code_of(chosen), ErrorCode::Validation);
+}
+
+#[test]
+fn f04_ac_011_clearing_the_make() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let ngk = make_id(&t, "NGK");
+    let mut req = create_req("ac11", "Clear make", cat_id(&t, "SPK"));
+    req.make_id = Some(ngk);
+    let id = t.app.items_create(&owner, req).unwrap().item.id;
+
+    let both = update(
+        &t,
+        &owner,
+        ItemUpdateRequest {
+            id,
+            make_id: Some(ngk),
+            clear_make: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(code_of(both), ErrorCode::Validation);
+
+    let after = update(
+        &t,
+        &owner,
+        ItemUpdateRequest {
+            id,
+            clear_make: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(after.make_id, None);
+    assert_eq!(audit_diff(&t, id)["make"], serde_json::json!(["NGK", null]));
 }

@@ -326,6 +326,29 @@ impl RefRepo for SqlTx<'_> {
         Ok(RefUsage { total, by_entity })
     }
 
+    fn rebrand_model_fitments(&self, model_id: i64, brand_id: i64) -> AppResult<i64> {
+        // An item holding the model under two brands would collide on the unique
+        // index once both rows carry the same brand: keep the oldest row.
+        self.conn
+            .execute(
+                "DELETE FROM item_fitments
+                 WHERE vehicle_model_id = ?1
+                   AND id NOT IN (SELECT min(id) FROM item_fitments
+                                  WHERE vehicle_model_id = ?1 GROUP BY item_id)",
+                [model_id],
+            )
+            .app()?;
+        let n = self
+            .conn
+            .execute(
+                "UPDATE item_fitments SET vehicle_brand_id = ?2 WHERE vehicle_model_id = ?1",
+                params![model_id, brand_id],
+            )
+            .app()?;
+        self.refresh_search(RefKind::VehicleModel, &RefId::Id(model_id))?;
+        Ok(i64::try_from(n).unwrap_or(i64::MAX))
+    }
+
     fn merge(
         &self,
         kind: RefKind,

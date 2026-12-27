@@ -167,7 +167,7 @@ pub struct RefdataUpdateRequest {
     pub row_version: Option<i64>,
 }
 
-/// `refdata_deactivate`, `refdata_delete`, `refdata_usage`.
+/// `refdata_deactivate`, `refdata_reactivate`, `refdata_delete`, `refdata_usage`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct RefdataKeyRequest {

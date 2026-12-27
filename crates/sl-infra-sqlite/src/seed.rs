@@ -783,6 +783,7 @@ impl Importer<'_> {
         };
 
         let mut changed = false;
+        let mut seen = BTreeSet::new();
         for f in fitments {
             let brand = f.brand.as_deref().map(|b| self.brand_id(b)).transpose()?;
             let model = match (brand, &f.model) {
@@ -793,6 +794,10 @@ impl Importer<'_> {
                 )?,
                 _ => None,
             };
+            // A vehicle is stored once per item (migration 0044).
+            if !seen.insert((brand, model, f.universal)) {
+                continue;
+            }
             let found = existing
                 .iter()
                 .position(|e| (e.1, e.2, e.3) == (brand, model, f.universal));

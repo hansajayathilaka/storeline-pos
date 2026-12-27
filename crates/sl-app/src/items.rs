@@ -8,13 +8,13 @@ use crate::auth::require_text;
 use crate::ctx::Ctx;
 use crate::error::{AppError, AppResult};
 use crate::ports::{
-    FitmentInput, ItemPatch, ItemRow, ItemSearchQuery, NewItem, PriceHistoryRecord,
-    PriceHistoryRow, Tx,
+    FitmentInput, FitmentRow, ItemPatch, ItemRow, ItemSearchQuery, NewItem, PriceHistoryRecord,
+    PriceHistoryRow, RefId, Tx,
 };
 use serde_json::json;
 use sl_contract::dto::{
     Item, ItemCard, ItemCodeType, ItemCreateRequest, ItemCreateResponse, ItemEquivalent,
-    ItemFitment, ItemGenerateBarcodeResponse, ItemGetRequest, ItemIdRequest, ItemSearchHit,
+    ItemFitment, ItemFitmentInput, ItemGenerateBarcodeResponse, ItemGetRequest, ItemIdRequest, ItemSearchHit,
     ItemSearchRequest, ItemSearchResponse, ItemSuggestCodeRequest, ItemSuggestCodeResponse,
     ItemUpdateRequest, ItemUpdateResponse, PriceHistoryEntry, RefKind, Warning,
 };
@@ -24,7 +24,7 @@ use sl_contract::permissions::{
 use sl_domain::barcode::{BarcodeKind, classify, internal_ean13, normalise_barcode};
 use sl_domain::code::{BusinessCode, CodeKind};
 use sl_domain::ids::ItemId;
-use sl_domain::item_rules::{VehicleType, suggest_code};
+use sl_domain::item_rules::{Vehicle, VehicleType, normalise_vehicles, suggest_code};
 use std::collections::BTreeMap;
 
 /// F04-FR-015 / rule 8: warning key for a repeated part number + make.
@@ -59,7 +59,7 @@ fn require_acknowledged(warnings: &[Warning], acknowledged: &[String]) -> AppRes
     }
 }
 
-fn to_fitment(row: &crate::ports::FitmentRow) -> ItemFitment {
+fn to_fitment(row: &FitmentRow) -> ItemFitment {
     ItemFitment {
         vehicle_brand_id: row.vehicle_brand_id,
         vehicle_brand_name: row.vehicle_brand_name.clone(),
@@ -67,6 +67,160 @@ fn to_fitment(row: &crate::ports::FitmentRow) -> ItemFitment {
         vehicle_model_name: row.vehicle_model_name.clone(),
         is_universal: row.is_universal,
     }
+}
+
+/// An entry that an item newly takes: it must exist and be active (F04-BR-008).
+/// `held` entries are already on the item and only have to exist.
+fn check_entry(
+    tx: &dyn Tx,
+    kind: RefKind,
+    id: i64,
+    field: &str,
+    what: &str,
+    held: bool,
+) -> AppResult<sl_contract::dto::RefEntry> {
+    let entry = tx
+        .refdata()
+        .get(kind, &RefId::Id(id))?
+        .ok_or_else(|| AppError::invalid(field, "NOT_FOUND", format!("{what} not found")))?;
+    if !held && !entry.is_active {
+        return Err(AppError::invalid(
+            field,
+            "INACTIVE",
+            format!("{what} \"{}\" is deactivated", entry.name),
+        ));
+    }
+    Ok(entry)
+}
+
+fn vehicle_of(row: &FitmentRow) -> Option<Vehicle> {
+    if row.is_universal {
+        return Some(Vehicle::Universal);
+    }
+    let brand_id = row.vehicle_brand_id?;
+    Some(match row.vehicle_model_id {
+        Some(model_id) => Vehicle::Model { brand_id, model_id },
+        None => Vehicle::AllModels { brand_id },
+    })
+}
+
+fn to_input(v: Vehicle) -> FitmentInput {
+    let (vehicle_brand_id, vehicle_model_id) = match v {
+        Vehicle::Universal => (None, None),
+        Vehicle::AllModels { brand_id } => (Some(brand_id), None),
+        Vehicle::Model { brand_id, model_id } => (Some(brand_id), Some(model_id)),
+    };
+    FitmentInput {
+        vehicle_brand_id,
+        vehicle_model_id,
+        is_universal: v == Vehicle::Universal,
+    }
+}
+
+/// Check and normalise the vehicles chosen for an item: brands and models exist,
+/// a model goes with its own brand (F04-BR-007), no overlap (F04-BR-006) and a
+/// vehicle not already in `current` is active (F04-BR-008).
+fn check_fitments(
+    tx: &dyn Tx,
+    chosen: &[ItemFitmentInput],
+    current: &[FitmentRow],
+) -> AppResult<Vec<Vehicle>> {
+    const FIELD: &str = "fitments";
+    let mut vehicles = Vec::with_capacity(chosen.len());
+    for f in chosen {
+        vehicles.push(if f.is_universal {
+            Vehicle::Universal
+        } else if let Some(model_id) = f.vehicle_model_id {
+            let model = check_entry(
+                tx,
+                RefKind::VehicleModel,
+                model_id,
+                FIELD,
+                "Vehicle model",
+                true,
+            )?;
+            let brand_id = model
+                .brand_id
+                .ok_or_else(|| AppError::internal("vehicle model without a brand"))?;
+            if f.vehicle_brand_id.is_some_and(|b| b != brand_id) {
+                return Err(AppError::invalid(
+                    FIELD,
+                    "BRAND_MISMATCH",
+                    format!("Model \"{}\" belongs to another brand", model.name),
+                ));
+            }
+            Vehicle::Model { brand_id, model_id }
+        } else if let Some(brand_id) = f.vehicle_brand_id {
+            check_entry(
+                tx,
+                RefKind::VehicleBrand,
+                brand_id,
+                FIELD,
+                "Vehicle brand",
+                true,
+            )?;
+            Vehicle::AllModels { brand_id }
+        } else {
+            return Err(AppError::invalid(
+                FIELD,
+                "REQUIRED",
+                "Choose a vehicle brand, a model or Universal",
+            ));
+        });
+    }
+    let vehicles = normalise_vehicles(&vehicles);
+    let held: Vec<Vehicle> = current.iter().filter_map(vehicle_of).collect();
+    for v in vehicles.iter().filter(|v| !held.contains(v)) {
+        match *v {
+            Vehicle::Universal => {}
+            Vehicle::AllModels { brand_id } => {
+                check_entry(
+                    tx,
+                    RefKind::VehicleBrand,
+                    brand_id,
+                    FIELD,
+                    "Vehicle brand",
+                    false,
+                )?;
+            }
+            Vehicle::Model { brand_id, model_id } => {
+                check_entry(
+                    tx,
+                    RefKind::VehicleBrand,
+                    brand_id,
+                    FIELD,
+                    "Vehicle brand",
+                    false,
+                )?;
+                check_entry(
+                    tx,
+                    RefKind::VehicleModel,
+                    model_id,
+                    FIELD,
+                    "Vehicle model",
+                    false,
+                )?;
+            }
+        }
+    }
+    Ok(vehicles)
+}
+
+/// The vehicles of an item as display text (F04-FR-018), for the audit trail.
+fn vehicles_text(rows: &[FitmentRow]) -> String {
+    rows.iter()
+        .map(|f| {
+            if f.is_universal {
+                return "Universal".to_string();
+            }
+            let brand = f.vehicle_brand_name.as_deref().unwrap_or_default();
+            match f.vehicle_model_name.as_deref() {
+                Some(model) => format!("{brand} {model}"),
+                None => format!("{brand} (all models)"),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn to_item(row: &ItemRow, show_cost: bool) -> Item {
@@ -319,6 +473,19 @@ impl App {
                         .with_details(json!({ "item_id": owner })));
                     }
 
+                    check_entry(
+                        tx,
+                        RefKind::Category,
+                        req.category_id,
+                        "category_id",
+                        "Category",
+                        false,
+                    )?;
+                    if let Some(make) = req.make_id {
+                        check_entry(tx, RefKind::Make, make, "make_id", "Make", false)?;
+                    }
+                    let vehicles = check_fitments(tx, &req.fitments, &[])?;
+
                     let mut warnings = Vec::new();
                     if let Some(pn) = &part_no {
                         let dup = tx.items().duplicate_part_make(pn, req.make_id, None)?;
@@ -356,15 +523,8 @@ impl App {
                     if let Some((b, kind)) = &barcode {
                         tx.items().add_barcode(id, b, kind)?;
                     }
-                    let fitments: Vec<FitmentInput> = req
-                        .fitments
-                        .iter()
-                        .map(|f| FitmentInput {
-                            vehicle_brand_id: f.vehicle_brand_id,
-                            vehicle_model_id: f.vehicle_model_id,
-                            is_universal: f.is_universal,
-                        })
-                        .collect();
+                    let fitments: Vec<FitmentInput> =
+                        vehicles.iter().copied().map(to_input).collect();
                     tx.items().set_fitments(id, &fitments)?;
 
                     let mut diff = Diff::default();
@@ -400,11 +560,20 @@ impl App {
         // Only a holder of the Owner-only approval permission may change the
         // last cost without a token (F04-BR-003).
         let can_approve_cost = actor.allows(ITEMS_LAST_COST_APPROVE);
-        let patch = ItemPatch {
+        if req.clear_make && req.make_id.is_some() {
+            return Err(AppError::invalid(
+                "clear_make",
+                "AMBIGUOUS",
+                "Either choose a make or clear it, not both",
+            ));
+        }
+        let mut patch = ItemPatch {
             code: req.code.clone(),
             part_no: req.part_no.clone(),
             description: req.description.clone(),
             make_id: req.make_id,
+            clear_make: req.clear_make,
+            touch: false,
             category_id: req.category_id,
             country_id: req.country_id,
             tax_code_id: req.tax_code_id,
@@ -447,9 +616,38 @@ impl App {
             if req.row_version.is_some_and(|v| v != before.row_version) {
                 return Err(AppError::stale("item"));
             }
+            if let Some(make) = patch.make_id {
+                let held = before.make_id == Some(make);
+                check_entry(tx, RefKind::Make, make, "make_id", "Make", held)?;
+            }
+            if let Some(category) = patch.category_id {
+                let held = before.category_id == Some(category);
+                check_entry(
+                    tx,
+                    RefKind::Category,
+                    category,
+                    "category_id",
+                    "Category",
+                    held,
+                )?;
+            }
+            // The new vehicles, only when they differ from the saved ones.
+            let vehicles = match &req.fitments {
+                Some(chosen) => {
+                    let new = check_fitments(tx, chosen, &before.fitments)?;
+                    let old: Vec<Vehicle> =
+                        before.fitments.iter().filter_map(vehicle_of).collect();
+                    (new != old).then_some(new)
+                }
+                None => None,
+            };
             // Duplicate part no. + make warns (F04-FR-015).
             let part_no = patch.part_no.clone().or_else(|| before.part_no.clone());
-            let make_id = patch.make_id.or(before.make_id);
+            let make_id = if patch.clear_make {
+                None
+            } else {
+                patch.make_id.or(before.make_id)
+            };
             let mut warnings = Vec::new();
             if let Some(pn) = part_no.as_deref().filter(|p| !p.is_empty())
                 && let Some(other) = tx.items().duplicate_part_make(pn, make_id, Some(req.id))?
@@ -498,6 +696,12 @@ impl App {
                 ));
             }
 
+            if let Some(vehicles) = &vehicles {
+                let fitments: Vec<FitmentInput> =
+                    vehicles.iter().copied().map(to_input).collect();
+                tx.items().set_fitments(req.id, &fitments)?;
+                patch.touch = true;
+            }
             tx.items().update(req.id, &patch, &at, actor.user_id)?;
             let after = tx
                 .items()
@@ -551,6 +755,13 @@ impl App {
             diff.field("description", &before.description, &after.description);
             diff.field("unit", &before.unit, &after.unit);
             diff.field("is_stock", &before.is_stock, &after.is_stock);
+            diff.field("make", &before.make_name, &after.make_name);
+            diff.field("category", &before.category_name, &after.category_name);
+            diff.field(
+                "vehicles",
+                &vehicles_text(&before.fitments),
+                &vehicles_text(&after.fitments),
+            );
             if !diff.is_empty() {
                 let mut rec = self.audit_record(ctx, actor.user_id, "item.updated", "item");
                 rec.entity_id = Some(req.id);

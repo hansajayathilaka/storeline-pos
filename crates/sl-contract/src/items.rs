@@ -249,6 +249,13 @@ pub struct ItemUpdateRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub make_id: Option<i64>,
+    /// Remove the make (F04-FR-017). Not together with `make_id`.
+    #[serde(default)]
+    pub clear_make: bool,
+    /// Absent = unchanged, empty = remove all, otherwise replace all (F04-BR-010).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fitments: Option<Vec<ItemFitmentInput>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub country_id: Option<i64>,
