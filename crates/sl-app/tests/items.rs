@@ -784,6 +784,18 @@ fn f04_ac_006_search_finds_item_by_either_vehicle() {
 }
 
 #[test]
+fn f04_ac_012_filter_by_one_brands_model_excludes_the_other_brands() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    // CT100 and KING are models of different brands; an item fitted to one only.
+    let (ct100, king) = (model_id(&t, "CT100"), model_id(&t, "KING"));
+    let id = new_item(&t, &owner, "ac12", vec![model_fit(ct100)]);
+
+    assert!(found_by_model(&t, &owner, ct100, id).is_some());
+    assert_eq!(found_by_model(&t, &owner, king, id), None);
+}
+
+#[test]
 fn f04_ac_007_removing_a_vehicle_updates_search_and_audit() {
     let t = TestApp::seeded();
     let (owner, _) = t.setup_owner();
