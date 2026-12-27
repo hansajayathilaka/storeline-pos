@@ -6,7 +6,8 @@ use sl_app::Ctx;
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
     ApproveRequest, ItemCreateRequest, ItemFitmentInput, ItemGetRequest, ItemIdRequest,
-    ItemSearchRequest, ItemUpdateRequest, RefKey, RefKind, RefdataKeyRequest,
+    ItemSearchRequest, ItemUpdateRequest, RefFields, RefKey, RefKind, RefdataCreateRequest,
+    RefdataKeyRequest, VehicleType,
 };
 use sl_testkit::{OWNER_CODE, OWNER_PASSWORD, TestApp};
 
@@ -787,12 +788,31 @@ fn f04_ac_006_search_finds_item_by_either_vehicle() {
 fn f04_ac_012_filter_by_one_brands_model_excludes_the_other_brands() {
     let t = TestApp::seeded();
     let (owner, _) = t.setup_owner();
-    // CT100 and KING are models of different brands; an item fitted to one only.
-    let (ct100, king) = (model_id(&t, "CT100"), model_id(&t, "KING"));
-    let id = new_item(&t, &owner, "ac12", vec![model_fit(ct100)]);
+    // Two brands with a model of the same name.
+    let x1 = |brand: &str, request: &str| {
+        t.app
+            .refdata_create(
+                &owner,
+                RefdataCreateRequest {
+                    client_request_id: request.into(),
+                    kind: RefKind::VehicleModel,
+                    fields: RefFields {
+                        name: "X1".into(),
+                        brand_id: Some(brand_id(&t, brand)),
+                        vehicle_type: Some(VehicleType::M),
+                        ..Default::default()
+                    },
+                },
+            )
+            .unwrap()
+            .id
+            .unwrap()
+    };
+    let (honda, tvs) = (x1("Honda", "x1-honda"), x1("TVS", "x1-tvs"));
+    let id = new_item(&t, &owner, "ac12", vec![model_fit(honda)]);
 
-    assert!(found_by_model(&t, &owner, ct100, id).is_some());
-    assert_eq!(found_by_model(&t, &owner, king, id), None);
+    assert!(found_by_model(&t, &owner, honda, id).is_some());
+    assert_eq!(found_by_model(&t, &owner, tvs, id), None);
 }
 
 #[test]
