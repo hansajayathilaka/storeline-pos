@@ -30,6 +30,7 @@
 | Component | Behaviour |
 |---|---|
 | Lookup field | Exact code or barcode fills directly; partial text opens a live-filtered list (FTS) showing code, description, make, vehicle, bin, on-hand, price. `Enter` picks. |
+| Multi-select | Chosen values show as chips in the field. Typing filters the list; `↑↓` move; `Enter` adds or removes the highlighted value and keeps the list open; `Backspace` in the empty field removes the last chip; `Esc` closes the list. |
 | Line grid | Spreadsheet-like: `Enter` moves right then down; `Ins` adds a row; `Ctrl+Del` deletes a row; totals update live. |
 | Money input | Right-aligned; accepts `1250` or `1,250.50`. |
 | Date input | Shortcuts per NFR-LOC-002. |
