@@ -59,21 +59,21 @@
 
   const brandColumns: RefColumn[] = [
     {
-      title: t('refdata.brand'),
-      value: (e) => (e.is_active ? e.name : `${e.name} (${t('refdata.inactive')})`),
+      title: t('reflist.brand'),
+      value: (e) => (e.is_active ? e.name : `${e.name} (${t('reflist.inactive')})`),
     },
   ];
   const modelColumns: RefColumn[] = [
-    { title: t('refdata.brand'), value: (e) => e.brand_name ?? '' },
-    { title: t('refdata.name'), value: (e) => e.name },
+    { title: t('reflist.brand'), value: (e) => e.brand_name ?? '' },
+    { title: t('reflist.name'), value: (e) => e.name },
     {
-      title: t('refdata.type'),
-      value: (e) => (e.vehicle_type ? t(`refdata.type.${e.vehicle_type}`) : ''),
+      title: t('reflist.type'),
+      value: (e) => (e.vehicle_type ? t(`reflist.type.${e.vehicle_type}`) : ''),
     },
-    { title: t('refdata.shortCode'), value: (e) => e.short_code ?? '' },
+    { title: t('reflist.shortCode'), value: (e) => e.short_code ?? '' },
     {
-      title: t('refdata.status'),
-      value: (e) => t(e.is_active ? 'refdata.active' : 'refdata.inactive'),
+      title: t('reflist.status'),
+      value: (e) => t(e.is_active ? 'reflist.active' : 'reflist.inactive'),
     },
   ];
 
@@ -142,12 +142,12 @@
     <div class="pane brands">
       <RefTable
         bind:this={brandTable}
-        label={t('refdata.brands')}
+        label={t('reflist.brands')}
         rows={brands}
         columns={brandColumns}
         cursor={brandAt}
         active={side === 'left'}
-        allRow={t('refdata.allBrands')}
+        allRow={t('reflist.allBrands')}
         oncursor={(i) => {
           side = 'left';
           if (i !== brandCursor) modelCursor = 0;
@@ -159,7 +159,7 @@
     <div class="pane">
       <RefTable
         bind:this={modelTable}
-        label={t('refdata.models')}
+        label={t('reflist.models')}
         rows={models}
         columns={modelColumns}
         cursor={modelAt}

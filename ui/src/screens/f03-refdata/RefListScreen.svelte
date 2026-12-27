@@ -35,21 +35,21 @@
   const current = $derived(rows[at]);
 
   const status: RefColumn = {
-    title: t('refdata.status'),
-    value: (e) => t(e.is_active ? 'refdata.active' : 'refdata.inactive'),
+    title: t('reflist.status'),
+    value: (e) => t(e.is_active ? 'reflist.active' : 'reflist.inactive'),
   };
   const columns: RefColumn[] =
     kind === 'MAKE'
-      ? [{ title: t('refdata.name'), value: (e) => e.name }, status]
+      ? [{ title: t('reflist.name'), value: (e) => e.name }, status]
       : [
-          { title: t('refdata.name'), value: (e) => e.name },
-          { title: t('refdata.shortCode'), value: (e) => e.short_code ?? '' },
+          { title: t('reflist.name'), value: (e) => e.name },
+          { title: t('reflist.shortCode'), value: (e) => e.short_code ?? '' },
           {
-            title: t('refdata.parent'),
+            title: t('reflist.parent'),
             value: (e) => list.entries.find((p) => p.id === e.parent_id)?.name ?? '',
           },
           {
-            title: t('refdata.margin'),
+            title: t('reflist.margin'),
             value: (e) => (e.default_margin_bp === null ? '' : formatPct(e.default_margin_bp)),
           },
           status,

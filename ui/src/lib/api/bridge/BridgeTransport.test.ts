@@ -1043,8 +1043,8 @@ describe('BridgeTransport: the session token', () => {
     bridge.setToken('tok-2');
     await bridge.call('refdata_list', {});
 
-    expect(before).toBe(5);
-    expect(seen.filter((s) => s.url.endsWith('/api/refdata_list'))).toHaveLength(10);
+    expect(before).toBe(6);
+    expect(seen.filter((s) => s.url.endsWith('/api/refdata_list'))).toHaveLength(12);
     vi.unstubAllGlobals();
   });
 

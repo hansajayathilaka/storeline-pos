@@ -29,18 +29,18 @@
   <header>
     <h1>{title}</h1>
     <div class="buttons">
-      <button class="btn" onclick={onadd}>{t('refdata.new')} <kbd>Ins</kbd></button>
+      <button class="btn" onclick={onadd}>{t('reflist.new')} <kbd>Ins</kbd></button>
       <button class="btn" onclick={onrefresh}>{t('common.refresh')} <kbd>F5</kbd></button>
     </div>
   </header>
   <div class="filters">
     <label class="grow">
-      <span class="th">{t('refdata.search')}</span>
+      <span class="th">{t('reflist.search')}</span>
       <input bind:this={searchEl} class="input" bind:value={query} />
     </label>
     <label class="chk">
       <input type="checkbox" bind:checked={showInactive} />
-      {t('refdata.showInactive')}
+      {t('reflist.showInactive')}
     </label>
   </div>
   <ErrorPanel message={error} />

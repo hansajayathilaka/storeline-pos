@@ -32,12 +32,12 @@
   function choose(): void {
     const target = targets.find((e) => e.id === targetId);
     if (target) onchoose(target);
-    else error = t('refdata.targetRequired');
+    else error = t('reflist.targetRequired');
   }
 </script>
 
 <Modal
-  label={t('refdata.merge', { name: source.name })}
+  label={t('reflist.merge', { name: source.name })}
   width={460}
   onbackdrop={onclose}
   bindings={[
@@ -52,10 +52,10 @@
       choose();
     }}
   >
-    <h2>{t('refdata.merge', { name: source.name })}</h2>
+    <h2>{t('reflist.merge', { name: source.name })}</h2>
     <p class="muted">{usage}</p>
     <label>
-      <span class="th">{t('refdata.target')}</span>
+      <span class="th">{t('reflist.target')}</span>
       <select class="input" data-autofocus bind:value={targetId}>
         <option value={null}>—</option>
         {#each targets as e (e.id)}<option value={e.id}>{e.name}</option>{/each}

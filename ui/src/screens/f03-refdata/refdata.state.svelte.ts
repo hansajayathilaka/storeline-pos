@@ -10,8 +10,8 @@ export function errorText(e: unknown): string {
 }
 
 export function usageText(usage: RefUsage): string {
-  if (usage.total === 0) return t('refdata.unused');
-  return usage.by_entity.map((e) => `${t(`refdata.usage.${e.entity}`)}: ${e.count}`).join(', ');
+  if (usage.total === 0) return t('reflist.unused');
+  return usage.by_entity.map((e) => `${t(`reflist.usage.${e.entity}`)}: ${e.count}`).join(', ');
 }
 
 /** The entries of one list kind, with the changes the maintenance screens make to them. */
@@ -40,7 +40,7 @@ export class RefList {
       }
       const usage = await api.refdata.usage(key);
       const yes = await ui.confirm(
-        t('refdata.deactivateTitle', { name: entry.name }),
+        t('reflist.deactivateTitle', { name: entry.name }),
         usageText(usage),
       );
       if (yes) await api.refdata.deactivate(key);
@@ -53,7 +53,7 @@ export class RefList {
     await this.change(async () => {
       const usage = await api.refdata.usage(key);
       const yes = await ui.confirm(
-        t('refdata.deleteTitle', { name: entry.name }),
+        t('reflist.deleteTitle', { name: entry.name }),
         usageText(usage),
       );
       if (yes) await api.refdata.delete(key);
@@ -64,12 +64,12 @@ export class RefList {
     await this.change(async () => {
       const usage = await api.refdata.usage({ kind: source.kind, id: source.id });
       const yes = await ui.confirm(
-        t('refdata.mergeTitle', { name: source.name, target: target.name }),
+        t('reflist.mergeTitle', { name: source.name, target: target.name }),
         usageText(usage),
       );
       if (!yes) return;
       await api.refdata.merge({ kind: source.kind, source_id: source.id, target_id: target.id });
-      toasts.show(t('refdata.merged', { name: source.name, target: target.name }), 'success');
+      toasts.show(t('reflist.merged', { name: source.name, target: target.name }), 'success');
     });
   }
 

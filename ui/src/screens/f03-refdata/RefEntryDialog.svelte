@@ -47,14 +47,14 @@
   /** A deactivated entry with the same name, offered for reactivation (F03-BR-007). */
   let inactive = $state.raw<RefListEntry | null>(null);
 
-  const title = $derived(t(`refdata.${initial ? 'edit' : 'add'}.${kind}`));
+  const title = $derived(t(`reflist.${initial ? 'edit' : 'add'}.${kind}`));
   const offered = <T extends RefListEntry>(list: T[], current: number | null): T[] =>
     list.filter((e) => e.is_active || e.id === current);
 
   function fields(): RefFields | null {
     const out: RefFields = { name: name.trim() };
     if (out.name === '') {
-      error = t('refdata.nameRequired');
+      error = t('reflist.nameRequired');
       return null;
     }
     if (kind === 'CATEGORY') {
@@ -70,7 +70,7 @@
     }
     if (kind === 'VEHICLE_MODEL') {
       if (brand === null) {
-        error = t('refdata.brandRequired');
+        error = t('reflist.brandRequired');
         return null;
       }
       out.brand_id = brand;
@@ -138,7 +138,7 @@
     <h2>{title}</h2>
     {#if kind === 'VEHICLE_MODEL'}
       <label>
-        <span class="th">{t('refdata.brand')}</span>
+        <span class="th">{t('reflist.brand')}</span>
         <select class="input" bind:value={brand}>
           <option value={null}>—</option>
           {#each offered(brands, brand) as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
@@ -146,18 +146,18 @@
       </label>
     {/if}
     <label>
-      <span class="th">{t('refdata.name')}</span>
+      <span class="th">{t('reflist.name')}</span>
       <input class="input" data-autofocus bind:value={name} />
     </label>
     {#if kind === 'CATEGORY' || kind === 'VEHICLE_MODEL'}
       <label>
-        <span class="th">{t('refdata.shortCode')}</span>
+        <span class="th">{t('reflist.shortCode')}</span>
         <input class="input mono" bind:value={shortCode} />
       </label>
     {/if}
     {#if kind === 'CATEGORY'}
       <label>
-        <span class="th">{t('refdata.parent')}</span>
+        <span class="th">{t('reflist.parent')}</span>
         <select class="input" bind:value={parent}>
           <option value={null}>—</option>
           {#each offered(parents, parent) as p (p.id)}
@@ -168,16 +168,16 @@
         </select>
       </label>
       <label>
-        <span class="th">{t('refdata.margin')}</span>
+        <span class="th">{t('reflist.margin')}</span>
         <input class="input num" inputmode="decimal" bind:value={margin} />
       </label>
     {/if}
     {#if kind === 'VEHICLE_MODEL'}
       <label>
-        <span class="th">{t('refdata.type')}</span>
+        <span class="th">{t('reflist.type')}</span>
         <select class="input" bind:value={type}>
-          <option value="M">{t('refdata.type.M')}</option>
-          <option value="T">{t('refdata.type.T')}</option>
+          <option value="M">{t('reflist.type.M')}</option>
+          <option value="T">{t('reflist.type.T')}</option>
         </select>
       </label>
     {/if}
@@ -185,7 +185,7 @@
     <div class="buttons">
       {#if inactive}
         <button type="button" class="btn" onclick={reactivate}>
-          {t('refdata.reactivate', { name: inactive.name })}
+          {t('reflist.reactivate', { name: inactive.name })}
         </button>
       {/if}
       <button type="button" class="btn" onclick={onclose}>

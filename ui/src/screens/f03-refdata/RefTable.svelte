@@ -74,7 +74,10 @@
         </tr>
       {/each}
       {#if count === 0}
-        <tr><td colspan={columns.length} class="empty">{t('refdata.empty')}</td></tr>
+        <!-- Focusable, so an empty pane can hold the focus and stay the active one. -->
+        <tr data-row="0" tabindex="0" onfocus={() => oncursor(0)}>
+          <td colspan={columns.length} class="empty">{t('reflist.empty')}</td>
+        </tr>
       {/if}
     </tbody>
   </table>
