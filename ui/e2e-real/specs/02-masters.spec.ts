@@ -218,7 +218,13 @@ test.describe('masters: items, customers, suppliers', () => {
     await expect(added).toHaveCount(0);
 
     await openFromPalette(page, 'items');
-    await page.keyboard.press('Insert');
+    await expect(activeTab(page)).toHaveText(/Items/);
+    await expect(page.getByLabel('Search items')).toBeVisible();
+    // The Items tab is already open: press Insert until its keys are live again.
+    await expect(async () => {
+      await page.keyboard.press('Insert');
+      await expect(dialog(page, 'New item')).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
     await dialog(page, 'New item')
       .getByRole('combobox', { name: /^Make/ })
       .selectOption({ label: make });

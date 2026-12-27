@@ -209,6 +209,11 @@ describe('reference list screens (F03)', () => {
 });
 
 describe('countries, units and banks (F03 §6)', () => {
+  // An earlier test signs in as the cashier.
+  beforeAll(async () => {
+    await session.login('OWNER', '1111');
+  });
+
   it('f03_fr_001 one screen edits all three lists through its selector', async () => {
     const user = await open('lists');
     await add(user, 'New country', 'Narnia');
