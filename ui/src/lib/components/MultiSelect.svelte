@@ -78,8 +78,10 @@
             type="button"
             tabindex="-1"
             aria-label={t('multiSelect.remove', { name: chip.label })}
-            onclick={() => ontoggle(chip.value)}>×</button
+            onclick={() => ontoggle(chip.value)}
           >
+            ×
+          </button>
         {/if}
       </span>
     {/each}
@@ -102,7 +104,13 @@
     />
   </div>
   {#if open}
-    <ul id={listId} role="listbox" aria-label={label} aria-multiselectable="true" bind:this={listEl}>
+    <ul
+      id={listId}
+      role="listbox"
+      aria-label={label}
+      aria-multiselectable="true"
+      bind:this={listEl}
+    >
       {#each matches as o, i (o.value)}
         <!-- svelte-ignore a11y_click_events_have_key_events (the input owns the keys) -->
         <li

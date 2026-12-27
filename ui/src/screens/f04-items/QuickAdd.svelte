@@ -17,8 +17,7 @@
 
   // The form under this dialog stays as typed (F03-FR-006).
   onMount(() => {
-    if (kind === 'CATEGORY')
-      void api.refdata.entries({ kind }).then((e) => (parents = e));
+    if (kind === 'CATEGORY') void api.refdata.entries({ kind }).then((e) => (parents = e));
     if (kind === 'VEHICLE_MODEL')
       void api.refdata.entries({ kind: 'VEHICLE_BRAND' }).then((e) => (brands = e));
   });

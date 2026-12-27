@@ -148,7 +148,9 @@
         <span class="th">{t('reflist.brand')}</span>
         <select class="input" bind:value={brand}>
           <option value={null}>—</option>
-          {#each offered([...brands, ...added], brand) as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+          {#each offered([...brands, ...added], brand) as b (b.id)}<option value={b.id}>
+              {b.name}
+            </option>{/each}
         </select>
       </label>
       {#if allowNewBrand}

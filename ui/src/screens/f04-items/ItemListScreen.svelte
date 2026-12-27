@@ -2,7 +2,13 @@
   import { onMount, tick, untrack } from 'svelte';
   import { api } from '../../lib/api/client';
   import { isApiError } from '../../lib/api/transport';
-  import type { FitmentInput, ItemSearchHit, RefData, RefListEntry, RefListKind } from '../../lib/api/types';
+  import type {
+    FitmentInput,
+    ItemSearchHit,
+    RefData,
+    RefListEntry,
+    RefListKind,
+  } from '../../lib/api/types';
   import { formatMoney, formatQty } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
@@ -418,10 +424,14 @@
   </Modal>
 {/if}
 {#if createOpen && quickAdd}
-  <QuickAdd kind={quickAdd} onsaved={added} onclose={() => {
-    quickAdd = null;
-    void loadRefdata();
-  }} />
+  <QuickAdd
+    kind={quickAdd}
+    onsaved={added}
+    onclose={() => {
+      quickAdd = null;
+      void loadRefdata();
+    }}
+  />
 {/if}
 
 <style>
