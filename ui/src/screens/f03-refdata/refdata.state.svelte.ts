@@ -11,9 +11,7 @@ export function errorText(e: unknown): string {
 
 export function usageText(usage: RefUsage): string {
   if (usage.total === 0) return t('refdata.unused');
-  return usage.by_entity
-    .map((e) => `${t(`refdata.usage.${e.entity}`)}: ${e.count}`)
-    .join(', ');
+  return usage.by_entity.map((e) => `${t(`refdata.usage.${e.entity}`)}: ${e.count}`).join(', ');
 }
 
 /** The entries of one list kind, with the changes the maintenance screens make to them. */

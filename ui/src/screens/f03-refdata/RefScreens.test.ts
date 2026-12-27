@@ -2,14 +2,19 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import type { Component } from 'svelte';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { api as Client } from '../../lib/api/client';
+import type { session as SessionStore } from '../../lib/session/session.svelte';
 import type { ScreenProps } from '../../lib/shell/registry';
 import type { Tab } from '../../lib/shell/tabs.svelte';
+
+type Api = typeof Client;
+type Session = typeof SessionStore;
 
 let RefListScreen: Component<ScreenProps>;
 let VehiclesScreen: Component<ScreenProps>;
 let Confirm: Component;
-let api: typeof import('../../lib/api/client').api;
-let session: typeof import('../../lib/session/session.svelte').session;
+let api: Api;
+let session: Session;
 let detach: () => void;
 
 function tab(name: 'makes' | 'categories' | 'vehicles'): Tab {
@@ -195,8 +200,8 @@ describe('reference list screens (F03)', () => {
     expect(allowed()).toEqual(screens);
     await session.login('CASH', '3333');
     expect(allowed()).toEqual([]);
-    await expect(
-      api.refdata.create({ kind: 'MAKE', fields: { name: 'X' } }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(api.refdata.create({ kind: 'MAKE', fields: { name: 'X' } })).rejects.toMatchObject(
+      { code: 'FORBIDDEN' },
+    );
   });
 });

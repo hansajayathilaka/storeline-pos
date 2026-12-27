@@ -20,16 +20,7 @@
     oncursor: (index: number) => void;
     onopen: () => void;
   }
-  let {
-    label,
-    rows,
-    columns,
-    cursor,
-    active = true,
-    allRow,
-    oncursor,
-    onopen,
-  }: Props = $props();
+  let { label, rows, columns, cursor, active = true, allRow, oncursor, onopen }: Props = $props();
 
   let body: HTMLElement | undefined = $state();
   const offset = $derived(allRow === undefined ? 0 : 1);

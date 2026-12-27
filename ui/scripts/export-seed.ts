@@ -15,7 +15,12 @@ import { COMPANY } from '../src/lib/api/mock/seed/company';
 import { buildCustomers, buildSuppliers } from '../src/lib/api/mock/seed/customers';
 import { buildItems, MARGIN_BP, V } from '../src/lib/api/mock/seed/items';
 import { buildMechanics } from '../src/lib/api/mock/seed/mechanics';
-import { buildRefData } from '../src/lib/api/mock/seed/refdata';
+import {
+  buildRefData,
+  CATEGORIES,
+  MAKES,
+  VEHICLE_MODELS,
+} from '../src/lib/api/mock/seed/refdata';
 import { SEED_USERS } from '../src/lib/api/mock/seed/users';
 
 const OUT = fileURLToPath(new URL('../../fixtures/seed/storeline-seed.v1.json', import.meta.url));
@@ -95,14 +100,14 @@ function buildFixture(generatedFrom: string) {
       tagline: COMPANY.tagline,
       footer: COMPANY.document_footer,
     },
-    categories: refdata.categories.map((c) => ({
+    categories: CATEGORIES.map((c) => ({
       short_code: c.code,
       name: upper(c.name),
       default_margin_bp: must(MARGIN_BP[c.code], `margin for category ${c.code}`),
     })),
-    makes: refdata.makes.map(upper),
-    vehicle_brands: [...new Set(refdata.vehicle_models.map((m) => m.brand))],
-    vehicle_models: refdata.vehicle_models.map((m) => ({
+    makes: MAKES.map(upper),
+    vehicle_brands: [...new Set(VEHICLE_MODELS.map((m) => m.brand))],
+    vehicle_models: VEHICLE_MODELS.map((m) => ({
       brand: m.brand,
       name: upper(m.model),
       short_code: must(modelCodes.get(`${m.brand}|${m.model}`), `model ${m.model}`),
