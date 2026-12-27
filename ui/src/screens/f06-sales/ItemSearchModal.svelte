@@ -183,7 +183,9 @@
         <span class="th">{t('itemSearch.make')}</span>
         <select class="input" bind:value={make}>
           <option value="">{t('itemSearch.all')}</option>
-          {#each refdata?.makes ?? [] as m (m.id)}<option value={String(m.id)}>{m.name}</option>{/each}
+          {#each refdata?.makes ?? [] as m (m.id)}<option value={String(m.id)}>
+              {m.name}
+            </option>{/each}
         </select>
       </label>
       <label>

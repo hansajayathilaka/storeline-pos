@@ -205,7 +205,9 @@
                     {card.item.make} ({t('catalog.inactive')})
                   </option>
                 {/if}
-                {#each refdata?.makes ?? [] as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+                {#each refdata?.makes ?? [] as m (m.id)}<option value={m.id}>
+                    {m.name}
+                  </option>{/each}
               </select>
             </label>
             <label>

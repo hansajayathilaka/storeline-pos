@@ -135,7 +135,10 @@ function usageOf(ctx: Ctx, entry: RefListEntry): RefUsage {
     ],
     MAKE: [['items', items((i) => i.make_id === entry.id)]],
     VEHICLE_BRAND: [
-      ['vehicle_models', ofKind(ctx, 'VEHICLE_MODEL').filter((m) => m.brand_id === entry.id).length],
+      [
+        'vehicle_models',
+        ofKind(ctx, 'VEHICLE_MODEL').filter((m) => m.brand_id === entry.id).length,
+      ],
       ['item_fitments', items((i) => i.fitments.some((f) => f.brand_id === entry.id))],
     ],
     VEHICLE_MODEL: [
@@ -297,7 +300,9 @@ export const refdataHandlers: HandlerTable = {
         if (req.kind === 'VEHICLE_BRAND' && f.brand_id === source.id) f.brand_id = target.id;
         if (req.kind === 'VEHICLE_MODEL' && f.model_id === source.id) f.model_id = target.id;
       }
-      const kept = i.fitments.filter((f, n) => i.fitments.findIndex((o) => sameVehicle(o, f)) === n);
+      const kept = i.fitments.filter(
+        (f, n) => i.fitments.findIndex((o) => sameVehicle(o, f)) === n,
+      );
       removed += i.fitments.length - kept.length;
       i.fitments = kept;
     }

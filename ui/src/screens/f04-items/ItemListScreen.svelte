@@ -202,7 +202,9 @@
       <span class="th">{t('catalog.make')}</span>
       <select class="input" bind:value={list.make} onchange={() => void list.run()}>
         <option value="">{t('catalog.all')}</option>
-        {#each refdata?.makes ?? [] as m (m.id)}<option value={String(m.id)}>{m.name}</option>{/each}
+        {#each refdata?.makes ?? [] as m (m.id)}<option value={String(m.id)}>
+            {m.name}
+          </option>{/each}
       </select>
     </label>
     <label>

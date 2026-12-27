@@ -526,12 +526,12 @@ export function refDataFromEntries(lists: {
       // Models of a deactivated brand are hidden with it (F03-BR-006).
       .filter((e) => active(lists.vehicleBrands).some((b) => b.id === e.brand_id))
       .map((e) => ({
-      id: e.id ?? 0,
-      brand_id: e.brand_id ?? 0,
-      brand: e.brand_name ?? '',
-      model: e.name,
-      kind: e.vehicle_type === 'T' ? 'THREE_WHEELER' : 'MOTORCYCLE',
-    })),
+        id: e.id ?? 0,
+        brand_id: e.brand_id ?? 0,
+        brand: e.brand_name ?? '',
+        model: e.name,
+        kind: e.vehicle_type === 'T' ? 'THREE_WHEELER' : 'MOTORCYCLE',
+      })),
     banks: active(lists.banks).map((e) => e.name),
     units: active(lists.units).map((e) => ({
       code: e.code ?? e.name,
