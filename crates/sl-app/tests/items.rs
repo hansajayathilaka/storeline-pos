@@ -698,7 +698,11 @@ fn all_models(brand: i64) -> ItemFitmentInput {
 }
 
 fn new_item(t: &TestApp, ctx: &Ctx, request: &str, fitments: Vec<ItemFitmentInput>) -> i64 {
-    let mut req = create_req(request, &format!("Vehicle test {request}"), cat_id(t, "CLU"));
+    let mut req = create_req(
+        request,
+        &format!("Vehicle test {request}"),
+        cat_id(t, "CLU"),
+    );
     req.fitments = fitments;
     t.app.items_create(ctx, req).unwrap().item.id
 }
@@ -715,7 +719,11 @@ fn get(t: &TestApp, ctx: &Ctx, id: i64) -> sl_contract::dto::Item {
         .unwrap()
 }
 
-fn update(t: &TestApp, ctx: &Ctx, req: ItemUpdateRequest) -> sl_app::AppResult<sl_contract::dto::Item> {
+fn update(
+    t: &TestApp,
+    ctx: &Ctx,
+    req: ItemUpdateRequest,
+) -> sl_app::AppResult<sl_contract::dto::Item> {
     t.app.items_update(ctx, req).map(|r| r.item)
 }
 
@@ -874,7 +882,9 @@ fn f04_ac_009_all_models_replaces_the_single_model() {
     .unwrap();
     assert_eq!(after.fitments.len(), 1);
     assert_eq!(
-        search(&t, &owner, Some("Vehicle test ac9"))[0].vehicles.as_deref(),
+        search(&t, &owner, Some("Vehicle test ac9"))[0]
+            .vehicles
+            .as_deref(),
         Some("Bajaj (all models)")
     );
 }
@@ -909,7 +919,12 @@ fn f04_br_008_inactive_vehicle_is_kept_but_not_newly_added() {
         ..Default::default()
     };
 
-    update(&t, &owner, set(held, vec![model_fit(ct100), model_fit(king)])).unwrap();
+    update(
+        &t,
+        &owner,
+        set(held, vec![model_fit(ct100), model_fit(king)]),
+    )
+    .unwrap();
     let added = update(&t, &owner, set(other, vec![model_fit(ct100)]));
     assert_eq!(code_of(added), ErrorCode::Validation);
 

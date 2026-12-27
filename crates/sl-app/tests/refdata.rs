@@ -523,7 +523,11 @@ fn f03_ac_004_duplicate_of_inactive_entry_can_be_reactivated() {
         .unwrap();
     assert!(back.is_active);
     assert_eq!(back.name, "NGK");
-    assert!(list(&t, &owner, RefKind::Make, false).iter().any(|e| e.id == ngk.id));
+    assert!(
+        list(&t, &owner, RefKind::Make, false)
+            .iter()
+            .any(|e| e.id == ngk.id)
+    );
     assert_eq!(items_with(&t, "make_id", id), items);
     let audited: i64 = t.sql(|c| {
         c.query_row(
@@ -641,9 +645,18 @@ fn f03_ac_009_cashier_cannot_write_reference_lists() {
                 row_version: None,
             },
         )),
-        code_of(t.app.refdata_deactivate(&cashier, entry_key(RefKind::Make, ngk))),
-        code_of(t.app.refdata_reactivate(&cashier, entry_key(RefKind::Make, ngk))),
-        code_of(t.app.refdata_delete(&cashier, entry_key(RefKind::Make, ngk))),
+        code_of(
+            t.app
+                .refdata_deactivate(&cashier, entry_key(RefKind::Make, ngk)),
+        ),
+        code_of(
+            t.app
+                .refdata_reactivate(&cashier, entry_key(RefKind::Make, ngk)),
+        ),
+        code_of(
+            t.app
+                .refdata_delete(&cashier, entry_key(RefKind::Make, ngk)),
+        ),
         code_of(t.app.refdata_merge(
             &cashier,
             RefdataMergeRequest {

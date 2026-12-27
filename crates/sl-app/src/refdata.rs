@@ -191,14 +191,19 @@ fn check_duplicates(
         let name_dup = same_scope && name_key(&e.name) == v.name_key;
         let code_dup = v.code.is_some() && e.code == v.code;
         // Only category short codes are unique (F03-BR-005).
-        let short_dup = kind == RefKind::Category
-            && v.short_code.is_some()
-            && e.short_code == v.short_code;
+        let short_dup =
+            kind == RefKind::Category && v.short_code.is_some() && e.short_code == v.short_code;
         if name_dup || code_dup || short_dup {
             let (what, message) = if code_dup {
-                ("code", format!("\"{}\" already exists in this list", e.name))
+                (
+                    "code",
+                    format!("\"{}\" already exists in this list", e.name),
+                )
             } else if name_dup {
-                ("name", format!("\"{}\" already exists in this list", e.name))
+                (
+                    "name",
+                    format!("\"{}\" already exists in this list", e.name),
+                )
             } else {
                 (
                     "short_code",

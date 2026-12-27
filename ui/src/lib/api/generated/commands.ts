@@ -448,6 +448,7 @@ export interface Commands {
   refdata_create: { req: RefdataCreateRequest; res: RefEntry; access: 'SESSION' };
   refdata_update: { req: RefdataUpdateRequest; res: RefEntry; access: 'SESSION' };
   refdata_deactivate: { req: RefdataKeyRequest; res: RefEntry; access: 'SESSION' };
+  refdata_reactivate: { req: RefdataKeyRequest; res: RefEntry; access: 'SESSION' };
   refdata_delete: { req: RefdataKeyRequest; res: Empty; access: 'SESSION' };
   refdata_merge: { req: RefdataMergeRequest; res: RefdataMergeResponse; access: 'SESSION' };
   refdata_usage: { req: RefdataKeyRequest; res: RefUsage; access: 'SESSION' };
@@ -745,6 +746,7 @@ export const COMMAND_ACCESS: { readonly [K in CommandName]: Access } = {
   refdata_create: 'SESSION',
   refdata_update: 'SESSION',
   refdata_deactivate: 'SESSION',
+  refdata_reactivate: 'SESSION',
   refdata_delete: 'SESSION',
   refdata_merge: 'SESSION',
   refdata_usage: 'SESSION',

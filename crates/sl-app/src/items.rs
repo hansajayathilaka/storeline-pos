@@ -14,9 +14,10 @@ use crate::ports::{
 use serde_json::json;
 use sl_contract::dto::{
     Item, ItemCard, ItemCodeType, ItemCreateRequest, ItemCreateResponse, ItemEquivalent,
-    ItemFitment, ItemFitmentInput, ItemGenerateBarcodeResponse, ItemGetRequest, ItemIdRequest, ItemSearchHit,
-    ItemSearchRequest, ItemSearchResponse, ItemSuggestCodeRequest, ItemSuggestCodeResponse,
-    ItemUpdateRequest, ItemUpdateResponse, PriceHistoryEntry, RefKind, Warning,
+    ItemFitment, ItemFitmentInput, ItemGenerateBarcodeResponse, ItemGetRequest, ItemIdRequest,
+    ItemSearchHit, ItemSearchRequest, ItemSearchResponse, ItemSuggestCodeRequest,
+    ItemSuggestCodeResponse, ItemUpdateRequest, ItemUpdateResponse, PriceHistoryEntry, RefKind,
+    Warning,
 };
 use sl_contract::permissions::{
     ITEMS_EDIT, ITEMS_EDIT_PRICE, ITEMS_LAST_COST_APPROVE, ITEMS_VIEW_COST,
@@ -635,8 +636,7 @@ impl App {
             let vehicles = match &req.fitments {
                 Some(chosen) => {
                     let new = check_fitments(tx, chosen, &before.fitments)?;
-                    let old: Vec<Vehicle> =
-                        before.fitments.iter().filter_map(vehicle_of).collect();
+                    let old: Vec<Vehicle> = before.fitments.iter().filter_map(vehicle_of).collect();
                     (new != old).then_some(new)
                 }
                 None => None,
@@ -697,8 +697,7 @@ impl App {
             }
 
             if let Some(vehicles) = &vehicles {
-                let fitments: Vec<FitmentInput> =
-                    vehicles.iter().copied().map(to_input).collect();
+                let fitments: Vec<FitmentInput> = vehicles.iter().copied().map(to_input).collect();
                 tx.items().set_fitments(req.id, &fitments)?;
                 patch.touch = true;
             }

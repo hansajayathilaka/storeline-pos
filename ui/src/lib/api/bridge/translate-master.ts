@@ -192,6 +192,7 @@ export function itemUpdateToBackend(
 ): BackendRequest<'items_update'> {
   const out: BackendRequest<'items_update'> = {
     id: req.id,
+    clear_make: false,
     acknowledged_warnings: [],
   };
   if (req.code !== undefined) out.code = req.code;
