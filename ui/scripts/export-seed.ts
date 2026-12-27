@@ -15,12 +15,7 @@ import { COMPANY } from '../src/lib/api/mock/seed/company';
 import { buildCustomers, buildSuppliers } from '../src/lib/api/mock/seed/customers';
 import { buildItems, MARGIN_BP, V } from '../src/lib/api/mock/seed/items';
 import { buildMechanics } from '../src/lib/api/mock/seed/mechanics';
-import {
-  buildRefData,
-  CATEGORIES,
-  MAKES,
-  VEHICLE_MODELS,
-} from '../src/lib/api/mock/seed/refdata';
+import { buildRefData, CATEGORIES, MAKES, VEHICLE_MODELS } from '../src/lib/api/mock/seed/refdata';
 import { SEED_USERS } from '../src/lib/api/mock/seed/users';
 
 const OUT = fileURLToPath(new URL('../../fixtures/seed/storeline-seed.v1.json', import.meta.url));
