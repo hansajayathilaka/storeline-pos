@@ -3,12 +3,16 @@
   import type { RefListEntry } from '../../lib/api/types';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
+  import type { ScreenProps } from '../../lib/shell/registry';
   import RefEntryDialog from './RefEntryDialog.svelte';
   import RefMergeDialog from './RefMergeDialog.svelte';
   import RefPage from './RefPage.svelte';
   import RefTable, { type RefColumn } from './RefTable.svelte';
   import { refKeys } from './refdata.keys';
   import { RefList } from './refdata.state.svelte';
+
+  let { tab }: ScreenProps = $props();
+  const titleKey = $derived(`screen.${tab.screen.slice('refdata.'.length)}`);
 
   const brandList = new RefList('VEHICLE_BRAND');
   const modelList = new RefList('VEHICLE_MODEL');
@@ -126,7 +130,7 @@
 </script>
 
 <RefPage
-  title={t('screen.vehicles')}
+  title={t(titleKey)}
   bind:query
   bind:showInactive
   bind:searchEl

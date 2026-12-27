@@ -41,6 +41,8 @@
   let brand = $state<number | null>(initial?.brand_id ?? untrack(() => brandId));
   let type = $state<'M' | 'T'>(initial?.vehicle_type ?? 'M');
   let error = $state('');
+  // One id per dialog, so a retried create is not applied twice.
+  const requestId = crypto.randomUUID();
   let busy = $state(false);
   /** A deactivated entry with the same name, offered for reactivation (F03-BR-007). */
   let inactive = $state.raw<RefListEntry | null>(null);
@@ -107,7 +109,7 @@
             fields: values,
             row_version: initial.row_version,
           })
-        : api.refdata.create({ kind, fields: values }),
+        : api.refdata.create({ client_request_id: requestId, kind, fields: values }),
     );
   }
 

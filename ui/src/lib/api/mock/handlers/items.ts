@@ -23,7 +23,11 @@ function maskCost(item: Item, cost: boolean): Item {
   return out;
 }
 
-function applyWrite(ctx: Ctx, item: Item, req: ItemsCreateRequest): void {
+function applyWrite(
+  ctx: Ctx,
+  item: Item,
+  req: Omit<ItemsCreateRequest, 'client_request_id' | 'category_id'>,
+): void {
   item.part_no = (req.part_no ?? item.part_no).trim();
   item.description = req.description.trim();
   item.unit = (req.unit ?? item.unit).trim() || 'Nos';
