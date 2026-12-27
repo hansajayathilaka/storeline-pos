@@ -116,8 +116,7 @@ export function buildRefEntries(): RefListEntry[] {
     });
   }
   for (const name of COUNTRIES) add('COUNTRY', name);
-  for (const u of UNITS)
-    add('UNIT', u.name, { code: u.code, allows_decimal: u.allows_decimals });
+  for (const u of UNITS) add('UNIT', u.name, { code: u.code, allows_decimal: u.allows_decimals });
   BANKS.forEach((name, i) => add('BANK', name, { code: `BANK${i + 1}` }));
   return entries;
 }

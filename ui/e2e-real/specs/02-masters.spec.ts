@@ -243,7 +243,7 @@ test.describe('masters: items, customers, suppliers', () => {
     await expect(page.getByRole('row', { name: new RegExp(code) })).toBeVisible();
 
     await list.selectOption('BANK');
-    await expect(page.getByRole('row', { name: /Bank of Ceylon/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /^BOC / })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 });

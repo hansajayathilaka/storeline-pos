@@ -16,7 +16,9 @@
 
   // A model merges only into a model of the same brand (F03-BR-003).
   const targets = $derived(
-    entries.filter((e) => e.is_active && rowKey(e) !== rowKey(source) && e.brand_id === source.brand_id),
+    entries.filter(
+      (e) => e.is_active && rowKey(e) !== rowKey(source) && e.brand_id === source.brand_id,
+    ),
   );
   let targetKey = $state<string | null>(null);
   let usage = $state('');

@@ -15,7 +15,12 @@ import { COMPANY } from '../src/lib/api/mock/seed/company';
 import { buildCustomers, buildSuppliers } from '../src/lib/api/mock/seed/customers';
 import { buildItems, MARGIN_BP, V } from '../src/lib/api/mock/seed/items';
 import { buildMechanics } from '../src/lib/api/mock/seed/mechanics';
-import { buildRefData, CATEGORIES, MAKES, VEHICLE_MODELS } from '../src/lib/api/mock/seed/refdata';
+import {
+  BANKS as MOCK_BANKS,
+  CATEGORIES,
+  MAKES,
+  VEHICLE_MODELS,
+} from '../src/lib/api/mock/seed/refdata';
 import { SEED_USERS } from '../src/lib/api/mock/seed/users';
 
 const OUT = fileURLToPath(new URL('../../fixtures/seed/storeline-seed.v1.json', import.meta.url));
@@ -66,7 +71,6 @@ function must<T>(value: T | undefined, what: string): T {
 const upper = (s: string): string => s.toUpperCase();
 
 function buildFixture(generatedFrom: string) {
-  const refdata = buildRefData();
   const suppliers = buildSuppliers();
   // The date only affects opening stock movements, which are not exported (D5).
   const { items } = buildItems(suppliers.length, '2000-01-01');
@@ -110,7 +114,7 @@ function buildFixture(generatedFrom: string) {
     })),
     countries: COUNTRIES,
     units: UNITS,
-    banks: refdata.banks.map((name) => {
+    banks: MOCK_BANKS.map((name) => {
       const [code, fullName] = must(BANKS[name], `bank ${name}`);
       return { code, name: fullName };
     }),

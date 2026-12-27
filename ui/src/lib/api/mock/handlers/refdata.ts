@@ -205,9 +205,9 @@ function checked(ctx: Ctx, kind: RefListKind, fields: RefFields, self: RefListEn
         ? 'code'
         : nameKey(e.name) === nameKey(name)
           ? 'name'
-        : kind === 'CATEGORY' && short_code !== null && e.short_code === short_code
-          ? 'short_code'
-          : null;
+          : kind === 'CATEGORY' && short_code !== null && e.short_code === short_code
+            ? 'short_code'
+            : null;
     if (field) {
       const message =
         field === 'short_code'
@@ -284,7 +284,8 @@ export const refdataHandlers: HandlerTable = {
     entry.row_version += 1;
     renameOnItems(ctx, entry);
     // Moving a model may leave "all models" next to it (F04-BR-006).
-    for (const i of ctx.db.items) i.fitments = i.fitments.filter((f) => !coveredByAll(i.fitments, f));
+    for (const i of ctx.db.items)
+      i.fitments = i.fitments.filter((f) => !coveredByAll(i.fitments, f));
     writeAudit(ctx, 'UPDATE', 'refdata', entry.name);
     return structuredClone(entry);
   },
@@ -315,8 +316,7 @@ export const refdataHandlers: HandlerTable = {
     requirePermission(ctx, 'items.edit');
     const source = find(ctx, req.kind, req.source_id, req.source_code);
     const target = find(ctx, req.kind, req.target_id, req.target_code);
-    if (source === target)
-      fail('VALIDATION', 'Choose two different entries.', { field: 'target' });
+    if (source === target) fail('VALIDATION', 'Choose two different entries.', { field: 'target' });
     if (!target.is_active)
       fail('VALIDATION', 'Merge into an active entry.', { field: 'target', reason: 'INACTIVE' });
     if (req.kind === 'VEHICLE_MODEL' && source.brand_id !== target.brand_id)

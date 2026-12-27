@@ -35,8 +35,7 @@
   const rows = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return list.entries.filter(
-      (e) =>
-        (showInactive || e.is_active) && `${e.name} ${e.code ?? ''}`.toLowerCase().includes(q),
+      (e) => (showInactive || e.is_active) && `${e.name} ${e.code ?? ''}`.toLowerCase().includes(q),
     );
   });
   // A filter can leave the cursor past the end.

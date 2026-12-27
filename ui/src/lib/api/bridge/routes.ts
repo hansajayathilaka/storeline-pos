@@ -542,7 +542,10 @@ export const MAPPED = {
     return master.refEntryFromBackend(entry);
   }),
   refdata_delete: route('refdata_delete', async (ctx, req) => {
-    await send(ctx.backend, 'refdata_delete', { kind: req.kind, key: refKey(req.kind, req.id, req.code) });
+    await send(ctx.backend, 'refdata_delete', {
+      kind: req.kind,
+      key: refKey(req.kind, req.id, req.code),
+    });
     ctx.refs.clear();
     return null;
   }),

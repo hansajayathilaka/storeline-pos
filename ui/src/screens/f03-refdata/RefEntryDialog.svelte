@@ -172,7 +172,12 @@
     {#if kind === 'UNIT' || kind === 'BANK'}
       <label>
         <span class="th">{t('reflist.code')}</span>
-        <input class="input mono" bind:value={code} readonly={kind === 'UNIT' && initial !== null} />
+        <input
+          class="input mono"
+          data-autofocus={initial === null ? true : undefined}
+          bind:value={code}
+          readonly={kind === 'UNIT' && initial !== null}
+        />
       </label>
     {/if}
     <label>
