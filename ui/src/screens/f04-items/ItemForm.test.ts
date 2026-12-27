@@ -150,7 +150,9 @@ describe('item form vehicles (F04)', () => {
     const brand = (await api.refdata.entries({ kind: 'VEHICLE_BRAND' })).find(
       (b) => b.name === 'Yamaha',
     )!;
-    const [hit] = await api.items.search({ query: '', vehicle_brand_id: brand.id, limit: 1 });
+    // Universal items match every vehicle filter, so take one that names the brand.
+    const hits = await api.items.search({ query: '', vehicle_brand_id: brand.id, limit: 200 });
+    const hit = hits.find((h) => h.vehicles.includes('Yamaha'));
     await api.refdata.deactivate({ kind: 'VEHICLE_BRAND', id: brand.id });
 
     const user = userEvent.setup();
