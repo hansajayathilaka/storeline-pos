@@ -1,0 +1,224 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { api } from '../../lib/api/client';
+  import { isApiError } from '../../lib/api/transport';
+  import type { RefFields, RefListEntry, RefListKind } from '../../lib/api/types';
+  import Modal from '../../lib/components/Modal.svelte';
+  import { formatPct, parsePct } from '../../lib/format';
+  import { t } from '../../lib/i18n';
+  import { errorText } from './refdata.state.svelte';
+
+  interface Props {
+    kind: RefListKind;
+    /** `null` adds a new entry. */
+    entry?: RefListEntry | null;
+    /** Categories that can be a parent. */
+    parents?: RefListEntry[];
+    /** Brands a model can belong to. */
+    brands?: RefListEntry[];
+    brandId?: number | null;
+    onsaved: (entry: RefListEntry) => void;
+    onclose: () => void;
+  }
+  let {
+    kind,
+    entry = null,
+    parents = [],
+    brands = [],
+    brandId = null,
+    onsaved,
+    onclose,
+  }: Props = $props();
+
+  // The dialog is created for one entry; later prop changes do not overwrite what was typed.
+  const initial = untrack(() => entry);
+  let name = $state(initial?.name ?? '');
+  let shortCode = $state(initial?.short_code ?? '');
+  let parent = $state<number | null>(initial?.parent_id ?? null);
+  let margin = $state(
+    initial?.default_margin_bp == null ? '' : formatPct(initial.default_margin_bp),
+  );
+  let brand = $state<number | null>(initial?.brand_id ?? untrack(() => brandId));
+  let type = $state<'M' | 'T'>(initial?.vehicle_type ?? 'M');
+  let error = $state('');
+  let busy = $state(false);
+  /** A deactivated entry with the same name, offered for reactivation (F03-BR-007). */
+  let inactive = $state.raw<RefListEntry | null>(null);
+
+  const title = $derived(t(`refdata.${initial ? 'edit' : 'add'}.${kind}`));
+  const offered = <T extends RefListEntry>(list: T[], current: number | null): T[] =>
+    list.filter((e) => e.is_active || e.id === current);
+
+  function fields(): RefFields | null {
+    const out: RefFields = { name: name.trim() };
+    if (out.name === '') {
+      error = t('refdata.nameRequired');
+      return null;
+    }
+    if (kind === 'CATEGORY') {
+      if (parent !== null) out.parent_id = parent;
+      if (margin.trim() !== '') {
+        const parsed = parsePct(margin);
+        if (!parsed.ok) {
+          error = t(`input.error.${parsed.reason}`);
+          return null;
+        }
+        out.default_margin_bp = parsed.value;
+      }
+    }
+    if (kind === 'VEHICLE_MODEL') {
+      if (brand === null) {
+        error = t('refdata.brandRequired');
+        return null;
+      }
+      out.brand_id = brand;
+      out.vehicle_type = type;
+    }
+    if ((kind === 'CATEGORY' || kind === 'VEHICLE_MODEL') && shortCode.trim() !== '')
+      out.short_code = shortCode.trim();
+    return out;
+  }
+
+  async function run(write: () => Promise<RefListEntry>): Promise<void> {
+    if (busy) return;
+    busy = true;
+    error = '';
+    inactive = null;
+    try {
+      onsaved(await write());
+    } catch (e) {
+      error = errorText(e);
+      const details = isApiError(e) ? e.details : undefined;
+      const existing = details?.existing as RefListEntry | undefined;
+      if (details?.reason === 'DUPLICATE' && existing && !existing.is_active) inactive = existing;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function save(): void {
+    const values = fields();
+    if (!values) return;
+    void run(() =>
+      initial
+        ? api.refdata.update({
+            kind,
+            id: initial.id,
+            fields: values,
+            row_version: initial.row_version,
+          })
+        : api.refdata.create({ kind, fields: values }),
+    );
+  }
+
+  function reactivate(): void {
+    const found = inactive;
+    if (found) void run(() => api.refdata.reactivate({ kind, id: found.id }));
+  }
+</script>
+
+<Modal
+  label={title}
+  width={460}
+  onbackdrop={onclose}
+  bindings={[
+    { keys: 'escape', handler: onclose, legend: 'legend.cancel' },
+    { keys: 'f5', handler: save, legend: 'legend.save' },
+  ]}
+>
+  <form
+    class="dialog-body"
+    onsubmit={(e) => {
+      e.preventDefault();
+      save();
+    }}
+  >
+    <h2>{title}</h2>
+    {#if kind === 'VEHICLE_MODEL'}
+      <label>
+        <span class="th">{t('refdata.brand')}</span>
+        <select class="input" bind:value={brand}>
+          <option value={null}>—</option>
+          {#each offered(brands, brand) as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+        </select>
+      </label>
+    {/if}
+    <label>
+      <span class="th">{t('refdata.name')}</span>
+      <input class="input" data-autofocus bind:value={name} />
+    </label>
+    {#if kind === 'CATEGORY' || kind === 'VEHICLE_MODEL'}
+      <label>
+        <span class="th">{t('refdata.shortCode')}</span>
+        <input class="input mono" bind:value={shortCode} />
+      </label>
+    {/if}
+    {#if kind === 'CATEGORY'}
+      <label>
+        <span class="th">{t('refdata.parent')}</span>
+        <select class="input" bind:value={parent}>
+          <option value={null}>—</option>
+          {#each offered(parents, parent) as p (p.id)}
+            {#if p.id !== initial?.id && p.parent_id === null}
+              <option value={p.id}>{p.name}</option>
+            {/if}
+          {/each}
+        </select>
+      </label>
+      <label>
+        <span class="th">{t('refdata.margin')}</span>
+        <input class="input num" inputmode="decimal" bind:value={margin} />
+      </label>
+    {/if}
+    {#if kind === 'VEHICLE_MODEL'}
+      <label>
+        <span class="th">{t('refdata.type')}</span>
+        <select class="input" bind:value={type}>
+          <option value="M">{t('refdata.type.M')}</option>
+          <option value="T">{t('refdata.type.T')}</option>
+        </select>
+      </label>
+    {/if}
+    <p class="error" role="alert">{error}</p>
+    <div class="buttons">
+      {#if inactive}
+        <button type="button" class="btn" onclick={reactivate}>
+          {t('refdata.reactivate', { name: inactive.name })}
+        </button>
+      {/if}
+      <button type="button" class="btn" onclick={onclose}>
+        {t('common.cancel')} <kbd>Esc</kbd>
+      </button>
+      <button type="submit" class="btn btn-primary" disabled={busy}>
+        {busy ? t('common.wait') : t('common.save')} <kbd>F5</kbd>
+      </button>
+    </div>
+  </form>
+</Modal>
+
+<style>
+  .dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    padding: var(--sp-5);
+  }
+  h2 {
+    font-size: 17px;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+  }
+  .error {
+    min-height: 16px;
+    color: var(--danger);
+    font-size: var(--fs-small);
+  }
+</style>

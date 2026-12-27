@@ -153,6 +153,21 @@ registerScreens([
     load: () => import('./f04-items/ItemListScreen.svelte'),
   },
   {
+    id: 'refdata.makes',
+    titleKey: 'screen.makes',
+    load: () => import('./f03-refdata/RefListScreen.svelte'),
+  },
+  {
+    id: 'refdata.categories',
+    titleKey: 'screen.categories',
+    load: () => import('./f03-refdata/RefListScreen.svelte'),
+  },
+  {
+    id: 'refdata.vehicles',
+    titleKey: 'screen.vehicles',
+    load: () => import('./f03-refdata/VehiclesScreen.svelte'),
+  },
+  {
     id: 'items.card',
     titleKey: 'screen.itemCard',
     multiInstance: true,
