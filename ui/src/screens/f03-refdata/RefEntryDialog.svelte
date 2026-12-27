@@ -3,6 +3,7 @@
   import { api } from '../../lib/api/client';
   import { isApiError } from '../../lib/api/transport';
   import type { RefFields, RefListEntry, RefListKind } from '../../lib/api/types';
+  import Self from './RefEntryDialog.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import { formatPct, parsePct } from '../../lib/format';
   import { t } from '../../lib/i18n';
@@ -17,6 +18,8 @@
     /** Brands a model can belong to. */
     brands?: RefListEntry[];
     brandId?: number | null;
+    /** Offer adding a brand from the model dialog (quick-add on the item form). */
+    allowNewBrand?: boolean;
     onsaved: (entry: RefListEntry) => void;
     onclose: () => void;
   }
@@ -26,6 +29,7 @@
     parents = [],
     brands = [],
     brandId = null,
+    allowNewBrand = false,
     onsaved,
     onclose,
   }: Props = $props();
@@ -46,6 +50,9 @@
   let busy = $state(false);
   /** A deactivated entry with the same name, offered for reactivation (F03-BR-007). */
   let inactive = $state.raw<RefListEntry | null>(null);
+
+  let addingBrand = $state(false);
+  let added = $state.raw<RefListEntry[]>([]);
 
   const title = $derived(t(`reflist.${initial ? 'edit' : 'add'}.${kind}`));
   const offered = <T extends RefListEntry>(list: T[], current: number | null): T[] =>
@@ -141,9 +148,14 @@
         <span class="th">{t('reflist.brand')}</span>
         <select class="input" bind:value={brand}>
           <option value={null}>—</option>
-          {#each offered(brands, brand) as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+          {#each offered([...brands, ...added], brand) as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
         </select>
       </label>
+      {#if allowNewBrand}
+        <button type="button" class="btn" onclick={() => (addingBrand = true)}>
+          {t('reflist.add.VEHICLE_BRAND')}
+        </button>
+      {/if}
     {/if}
     <label>
       <span class="th">{t('reflist.name')}</span>
@@ -197,6 +209,18 @@
     </div>
   </form>
 </Modal>
+
+{#if addingBrand}
+  <Self
+    kind="VEHICLE_BRAND"
+    onsaved={(saved) => {
+      added = [...added, saved];
+      brand = saved.id;
+      addingBrand = false;
+    }}
+    onclose={() => (addingBrand = false)}
+  />
+{/if}
 
 <style>
   .dialog-body {

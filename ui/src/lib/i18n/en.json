@@ -732,11 +732,10 @@
   "catalog.tab.general": "General",
   "catalog.tab.pricing": "Pricing",
   "catalog.tab.stock": "Stock",
-  "catalog.tab.fitments": "Fitments & equivalents",
+  "catalog.tab.fitments": "Equivalents",
   "catalog.tab.barcodes": "Barcodes",
   "catalog.universal": "Universal",
   "catalog.allModels": "all models",
-  "catalog.noFitments": "No fitments recorded.",
   "catalog.equivalents": "Equivalents",
   "catalog.noEquivalents": "No equivalent items.",
   "catalog.noBarcodes": "No barcodes.",
@@ -2770,5 +2769,7 @@
   "reflist.usage.items": "Items",
   "reflist.usage.item_fitments": "Item vehicles",
   "reflist.usage.categories": "Sub-categories",
-  "reflist.usage.vehicle_models": "Vehicle models"
+  "reflist.usage.vehicle_models": "Vehicle models",
+  "multiSelect.remove": "Remove {name}",
+  "multiSelect.none": "Nothing matches."
 }

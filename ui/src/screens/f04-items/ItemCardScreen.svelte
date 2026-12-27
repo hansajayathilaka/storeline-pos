@@ -1,7 +1,15 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { api } from '../../lib/api/client';
-  import type { ItemCard, RefData, Supplier } from '../../lib/api/types';
+  import type {
+    FitmentInput,
+    ItemCard,
+    RefData,
+    RefListEntry,
+    RefListKind,
+    Supplier,
+  } from '../../lib/api/types';
+  import { vehicleValue } from '../../lib/catalog/vehicles';
   import { formatDate, formatMoney, formatQty } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
@@ -14,6 +22,8 @@
   import type { ScreenProps } from '../../lib/shell/registry';
   import { tabs } from '../../lib/shell/tabs.svelte';
   import { toasts } from '../../lib/shell/toasts.svelte';
+  import QuickAdd from './QuickAdd.svelte';
+  import VehiclePicker from './VehiclePicker.svelte';
   import { itemCardKeys } from './card.keys';
   import { ItemCardState } from './card.state.svelte';
 
@@ -38,6 +48,8 @@
   let fDescription = $state('');
   let fMake = $state<number | null>(null);
   let fCategory = $state<number | null>(null);
+  let fVehicles = $state.raw<FitmentInput[]>([]);
+  let quickAdd = $state<RefListKind | null>(null);
   let fUnit = $state('Nos');
   let fDecimals = $state(false);
   let fStock = $state(true);
@@ -52,10 +64,7 @@
 
   onMount(() => {
     void Promise.all([
-      api.refdata
-        .list()
-        .then((r) => (refdata = r))
-        .catch(() => (refdata = null)),
+      loadRefdata(),
       api.suppliers
         .search({ query: '', limit: 200 })
         .then((s) => (suppliers = s))
@@ -81,6 +90,28 @@
     ),
   );
 
+  async function loadRefdata(): Promise<void> {
+    try {
+      refdata = await api.refdata.list();
+    } catch {
+      refdata = null;
+    }
+  }
+
+  async function added(entry: RefListEntry): Promise<void> {
+    quickAdd = null;
+    await loadRefdata();
+    if (entry.kind === 'MAKE') fMake = entry.id;
+    if (entry.kind === 'CATEGORY') fCategory = entry.id;
+    if (entry.kind === 'VEHICLE_MODEL' && entry.brand_id !== null)
+      fVehicles = [
+        ...fVehicles.filter((f) => !f.is_universal),
+        { brand_id: entry.brand_id, model_id: entry.id, is_universal: false },
+      ];
+  }
+
+  const vehicleKeys = (list: FitmentInput[]): string => list.map(vehicleValue).join();
+
   function populate(c: ItemCard): void {
     const i = c.item;
     fCode = i.code;
@@ -88,6 +119,11 @@
     fDescription = i.description;
     fMake = i.make_id;
     fCategory = i.category_id;
+    fVehicles = i.fitments.map(({ brand_id, model_id, is_universal }) => ({
+      brand_id,
+      model_id,
+      is_universal,
+    }));
     fUnit = i.unit;
     fDecimals = i.unit_allows_decimals;
     fStock = i.is_stock;
@@ -115,6 +151,8 @@
       // Sent only when changed, so a deactivated make or category does not block other edits.
       make_id: fMake !== card.item.make_id ? fMake : undefined,
       category_id: fCategory !== card.item.category_id ? (fCategory ?? undefined) : undefined,
+      // Sent only when changed: an update without vehicles leaves them as they are (F04-BR-010).
+      fitments: vehicleKeys(fVehicles) !== vehicleKeys(card.item.fitments) ? fVehicles : undefined,
       unit: fUnit,
       unit_allows_decimals: fDecimals,
       is_stock: fStock,
@@ -224,6 +262,29 @@
                   </option>{/each}
               </select>
             </label>
+            {#if canEdit}
+              <div class="span2 quick">
+                <button type="button" class="btn" onclick={() => (quickAdd = 'CATEGORY')}>
+                  {t('reflist.add.CATEGORY')}
+                </button>
+                <button type="button" class="btn" onclick={() => (quickAdd = 'MAKE')}>
+                  {t('reflist.add.MAKE')}
+                </button>
+                <button type="button" class="btn" onclick={() => (quickAdd = 'VEHICLE_MODEL')}>
+                  {t('reflist.add.VEHICLE_MODEL')}
+                </button>
+              </div>
+            {/if}
+            <div class="span2">
+              <span class="th">{t('catalog.col.vehicles')}</span>
+              <VehiclePicker
+                {refdata}
+                value={fVehicles}
+                held={card.item.fitments}
+                disabled={!canEdit}
+                onchange={(v) => (fVehicles = v)}
+              />
+            </div>
             <label>
               <span class="th">{t('catalog.unit')}</span>
               <select class="input" bind:value={fUnit} disabled={!canEdit}>
@@ -345,17 +406,6 @@
             </div>
           </div>
         {:else if activeTab === 'fitments'}
-          <div class="readonly-list">
-            {#each card.item.fitments as f, i (i)}
-              <div class="line">
-                {f.is_universal
-                  ? t('catalog.universal')
-                  : `${f.brand}${f.model ? ` / ${f.model}` : ` / ${t('catalog.allModels')}`}`}
-              </div>
-            {:else}
-              <p class="muted">{t('catalog.noFitments')}</p>
-            {/each}
-          </div>
           <h3 class="th">{t('catalog.equivalents')}</h3>
           <div class="readonly-list">
             {#each vm.equivalents as eq (eq.id)}
@@ -471,6 +521,17 @@
   {/if}
 </section>
 
+{#if quickAdd}
+  <QuickAdd
+    kind={quickAdd}
+    onsaved={added}
+    onclose={() => {
+      quickAdd = null;
+      void loadRefdata();
+    }}
+  />
+{/if}
+
 <style>
   .card {
     display: flex;
@@ -548,6 +609,11 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+  .quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
   }
   .span2 {
     grid-column: 1 / -1;
