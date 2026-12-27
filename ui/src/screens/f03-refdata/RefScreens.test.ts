@@ -200,8 +200,8 @@ describe('reference list screens (F03)', () => {
     expect(allowed()).toEqual(screens);
     await session.login('CASH', '3333');
     expect(allowed()).toEqual([]);
-    await expect(api.refdata.create({ client_request_id: 'x-1', kind: 'MAKE', fields: { name: 'X' } })).rejects.toMatchObject(
-      { code: 'FORBIDDEN' },
-    );
+    await expect(
+      api.refdata.create({ client_request_id: 'x-1', kind: 'MAKE', fields: { name: 'X' } }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
