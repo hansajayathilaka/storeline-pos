@@ -196,4 +196,54 @@ test.describe('masters: items, customers, suppliers', () => {
     await found(second, 0);
     await found(first, 1);
   });
+
+  test('a make added on the Makes screen is offered on the item form (F03-AC-007)', async ({
+    page,
+  }) => {
+    await signIn(page, DEMO_USERS.owner.code, DEMO_USERS.owner.pin);
+    // Load the pick-lists first, so the add has a cache to drop.
+    await openFromPalette(page, 'items');
+    await expect(page.getByLabel('Search items')).toBeVisible();
+    await page.keyboard.press('Insert');
+    await expect(dialog(page, 'New item').getByRole('combobox', { name: /^Make/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    const make = uniq('MK').toUpperCase();
+    await openFromPalette(page, 'makes');
+    await expect(page.getByRole('table', { name: 'Makes' })).toBeVisible();
+    await page.keyboard.press('Insert');
+    const added = dialog(page, 'New make');
+    await added.getByLabel('Name').fill(make);
+    await page.keyboard.press('F5');
+    await expect(added).toHaveCount(0);
+
+    await openFromPalette(page, 'items');
+    await page.keyboard.press('Insert');
+    await dialog(page, 'New item')
+      .getByRole('combobox', { name: /^Make/ })
+      .selectOption({ label: make });
+  });
+
+  test('countries, units and banks share one screen', async ({ page }) => {
+    await signIn(page, DEMO_USERS.owner.code, DEMO_USERS.owner.pin);
+    await openFromPalette(page, 'countries');
+    await expect(activeTab(page)).toHaveText(/Countries, units and banks/);
+    const list = page.getByRole('combobox', { name: 'List' });
+    await expect(list).toBeVisible();
+
+    const code = uniq('U').slice(-8).toUpperCase();
+    await list.selectOption('UNIT');
+    await expect(page.getByRole('row', { name: /PCS/ })).toBeVisible();
+    await page.keyboard.press('Insert');
+    const unit = dialog(page, 'New unit');
+    await unit.getByLabel('Code').fill(code);
+    await unit.getByLabel('Name').fill(`Unit ${code}`);
+    await page.keyboard.press('F5');
+    await expect(unit).toHaveCount(0);
+    await expect(page.getByRole('row', { name: new RegExp(code) })).toBeVisible();
+
+    await list.selectOption('BANK');
+    await expect(page.getByRole('row', { name: /Bank of Ceylon/ })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
 });

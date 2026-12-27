@@ -446,6 +446,9 @@ pub trait RefRepo {
     /// Give every fitment of `model_id` the brand `brand_id` and refresh their
     /// search rows (F03-BR-004); returns the number of fitments changed.
     fn rebrand_model_fitments(&self, model_id: i64, brand_id: i64) -> AppResult<i64>;
+    /// Drop single-model fitments of a brand on items that also fit all its models
+    /// (F04-BR-006). Returns the number removed.
+    fn remove_covered_fitments(&self, brand_id: i64) -> AppResult<i64>;
     /// Move every reference from `source` to `target` (F03-FR-004); returns
     /// what moved and how many duplicate fitments were dropped instead. Items
     /// that move get a new `row_version`. The caller deactivates `source`.

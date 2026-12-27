@@ -14,6 +14,7 @@ const SCREENS: { query: string; tab: RegExp }[] = [
   { query: 'makes', tab: /Makes/ },
   { query: 'categories', tab: /Categories/ },
   { query: 'vehicles', tab: /Vehicles/ },
+  { query: 'countries', tab: /Countries, units and banks/ },
   { query: 'inventory', tab: /Inventory/ },
   { query: 'goods received', tab: /Goods received/ },
   { query: 'invoices', tab: /Invoices/ },

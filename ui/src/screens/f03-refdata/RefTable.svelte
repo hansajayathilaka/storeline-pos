@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import type { RefListEntry } from '../../lib/api/types';
   import { t } from '../../lib/i18n';
+  import { rowKey } from './refdata.state.svelte';
 
   export interface RefColumn {
     title: string;
@@ -38,7 +39,8 @@
     if (!active) return;
     untrack(() => {
       const el = document.activeElement;
-      if (!(el instanceof HTMLInputElement) && !el?.closest('[role="dialog"]')) void focus();
+      const typing = el instanceof HTMLInputElement || el instanceof HTMLSelectElement;
+      if (!typing && !el?.closest('[role="dialog"]')) void focus();
     });
   });
 </script>
@@ -61,7 +63,7 @@
           <td colspan={columns.length}>{allRow}</td>
         </tr>
       {/if}
-      {#each rows as entry, i (entry.id)}
+      {#each rows as entry, i (rowKey(entry))}
         <tr
           data-row={i + offset}
           tabindex={i + offset === cursor ? 0 : -1}

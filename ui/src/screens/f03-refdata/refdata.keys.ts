@@ -22,11 +22,14 @@ function onControl(e: KeyboardEvent): boolean {
 
 /** Maintenance screen keys (F03 §6). */
 export function refKeys(a: RefKeyActions): BindingSpec[] {
+  // A focused list selector keeps its own arrows, Home and End.
+  const nav = (run: () => void) => (e: KeyboardEvent) =>
+    e.target instanceof HTMLSelectElement ? false : run();
   const specs: BindingSpec[] = [
-    { keys: 'arrowdown', handler: () => a.move(1), legend: 'legend.move', display: '↑↓' },
-    { keys: 'arrowup', handler: () => a.move(-1) },
-    { keys: 'home', handler: () => a.first() },
-    { keys: 'end', handler: () => a.last() },
+    { keys: 'arrowdown', handler: nav(() => a.move(1)), legend: 'legend.move', display: '↑↓' },
+    { keys: 'arrowup', handler: nav(() => a.move(-1)) },
+    { keys: 'home', handler: nav(() => a.first()) },
+    { keys: 'end', handler: nav(() => a.last()) },
     {
       keys: 'enter',
       handler: (e) => (onControl(e) ? false : a.edit()),

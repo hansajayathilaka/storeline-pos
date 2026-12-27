@@ -580,7 +580,14 @@ export interface CommandMap {
   refdata_reactivate: { req: RefEntryKey; res: RefListEntry };
   refdata_delete: { req: RefEntryKey; res: null };
   refdata_merge: {
-    req: { kind: RefListKind; source_id: number; target_id: number };
+    req: {
+      kind: RefListKind;
+      source_id: number;
+      target_id: number;
+      /** Units only. */
+      source_code?: string;
+      target_code?: string;
+    };
     res: RefMergeResult;
   };
   refdata_usage: { req: RefEntryKey; res: RefUsage };

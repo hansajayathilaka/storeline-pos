@@ -168,6 +168,11 @@ registerScreens([
     load: () => import('./f03-refdata/VehiclesScreen.svelte'),
   },
   {
+    id: 'refdata.lists',
+    titleKey: 'screen.lists',
+    load: () => import('./f03-refdata/RefListScreen.svelte'),
+  },
+  {
     id: 'items.card',
     titleKey: 'screen.itemCard',
     multiInstance: true,

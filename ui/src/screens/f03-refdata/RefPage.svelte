@@ -12,6 +12,8 @@
     onadd: () => void;
     onrefresh: () => void;
     children: Snippet;
+    /** A control before the search box (the list selector). */
+    selector?: Snippet;
   }
   let {
     title,
@@ -22,6 +24,7 @@
     onadd,
     onrefresh,
     children,
+    selector,
   }: Props = $props();
 </script>
 
@@ -34,6 +37,7 @@
     </div>
   </header>
   <div class="filters">
+    {@render selector?.()}
     <label class="grow">
       <span class="th">{t('reflist.search')}</span>
       <input bind:this={searchEl} class="input" bind:value={query} />

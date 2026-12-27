@@ -210,12 +210,18 @@ export interface Mechanic {
 }
 
 /** The reference lists that have maintenance screens (F03-FR-008). */
-export type RefListKind = 'CATEGORY' | 'MAKE' | 'VEHICLE_BRAND' | 'VEHICLE_MODEL';
+export type RefListKind =
+  'CATEGORY' | 'MAKE' | 'VEHICLE_BRAND' | 'VEHICLE_MODEL' | 'COUNTRY' | 'UNIT' | 'BANK';
 
 /** One list entry, inactive ones included, as the maintenance screens show it. */
 export interface RefListEntry {
   kind: RefListKind;
+  /** `0` for a unit, which is keyed by `code`. */
   id: number;
+  /** Units and banks. */
+  code: string | null;
+  /** Units. */
+  allows_decimal: boolean | null;
   name: string;
   is_active: boolean;
   parent_id: number | null;
@@ -230,6 +236,8 @@ export interface RefListEntry {
 /** The editable fields. Only the fields the list has are sent. */
 export interface RefFields {
   name: string;
+  code?: string;
+  allows_decimal?: boolean;
   parent_id?: number;
   default_margin_bp?: Bp;
   short_code?: string;
@@ -240,6 +248,8 @@ export interface RefFields {
 export interface RefEntryKey {
   kind: RefListKind;
   id: number;
+  /** Units only. */
+  code?: string;
 }
 
 export interface RefUsage {

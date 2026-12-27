@@ -134,6 +134,14 @@ export const MODULES: MenuModule[] = [
         keywords: ['vehicle model', 'fitment'],
       },
       {
+        screen: 'refdata.lists',
+        titleKey: 'menu.stock.lists',
+        permission: ['items.edit'],
+        slice: 4,
+        phase: 'P0',
+        keywords: ['country', 'unit of measure', 'bank'],
+      },
+      {
         screen: 'stock.inventory',
         titleKey: 'menu.stock.inventory',
         slice: 4,

@@ -397,6 +397,11 @@ impl App {
                 let changed = tx.refdata().rebrand_model_fitments(model, brand)?;
                 diff.field("brand", &before.brand_name, &after.brand_name);
                 diff.set("fitments_changed", &changed);
+                // The move may leave "all models" next to this one (F04-BR-006).
+                let removed = tx.refdata().remove_covered_fitments(brand)?;
+                if removed > 0 {
+                    diff.set("fitments_removed", &removed);
+                }
                 after = load(tx, req.kind, &id)?;
             }
             if !diff.is_empty() {

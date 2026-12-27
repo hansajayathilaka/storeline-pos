@@ -17,7 +17,9 @@ let api: Api;
 let session: Session;
 let detach: () => void;
 
-function tab(name: 'makes' | 'categories' | 'vehicles'): Tab {
+type Screen = 'makes' | 'categories' | 'vehicles' | 'lists';
+
+function tab(name: Screen): Tab {
   return {
     id: `test-${name}`,
     screen: `refdata.${name}`,
@@ -48,7 +50,7 @@ afterAll(() => detach());
 
 type User = ReturnType<typeof userEvent.setup>;
 
-async function open(name: 'makes' | 'categories' | 'vehicles') {
+async function open(name: Screen) {
   const user = userEvent.setup();
   render(Confirm);
   render(name === 'vehicles' ? VehiclesScreen : RefListScreen, { tab: tab(name) });
@@ -203,5 +205,34 @@ describe('reference list screens (F03)', () => {
     await expect(
       api.refdata.create({ client_request_id: 'x-1', kind: 'MAKE', fields: { name: 'X' } }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+});
+
+describe('countries, units and banks (F03 §6)', () => {
+  it('f03_fr_001 one screen edits all three lists through its selector', async () => {
+    const user = await open('lists');
+    await add(user, 'New country', 'Narnia');
+    await noDialog();
+    await waitFor(() => expect(row('Narnia')).toBeTruthy());
+
+    await user.selectOptions(screen.getByLabelText('List'), 'UNIT');
+    await waitFor(() => expect(row('Litre')).toBeTruthy());
+    row('Litre').focus();
+    await user.keyboard('{Insert}');
+    const box = await screen.findByRole('dialog', { name: 'New unit' });
+    await user.type(within(box).getByLabelText('Code'), 'BOX');
+    await user.type(within(box).getByLabelText('Name'), 'Box');
+    await user.keyboard('{F5}');
+    await noDialog();
+    await waitFor(() => expect(row('BOX')).toBeTruthy());
+
+    // A unit is addressed by its code: deactivate the new one.
+    row('BOX').focus();
+    await user.keyboard('{F7}');
+    await confirm(user, 'Deactivate Box?');
+    await waitFor(() => expect(screen.queryByRole('row', { name: /BOX/ })).toBeNull());
+
+    await user.selectOptions(screen.getByLabelText('List'), 'BANK');
+    await waitFor(() => expect(row('Seylan Bank')).toBeTruthy());
   });
 });

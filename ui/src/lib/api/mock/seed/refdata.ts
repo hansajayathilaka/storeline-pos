@@ -60,6 +60,8 @@ export const UNITS: RefData['units'] = [
   { code: 'Hr', name: 'Hour', allows_decimals: true },
 ];
 
+export const COUNTRIES = ['China', 'India', 'Japan', 'Sri Lanka', 'Thailand'];
+
 export const MAKES = [
   'Bajaj Genuine',
   'TVS Genuine',
@@ -88,7 +90,9 @@ export function buildRefEntries(): RefListEntry[] {
     const id = entries.filter((e) => e.kind === kind).length + 1;
     entries.push({
       kind,
-      id,
+      id: kind === 'UNIT' ? 0 : id,
+      code: null,
+      allows_decimal: null,
       name,
       is_active: true,
       parent_id: null,
@@ -111,10 +115,9 @@ export function buildRefEntries(): RefListEntry[] {
       vehicle_type: v.kind === 'THREE_WHEELER' ? 'T' : 'M',
     });
   }
+  for (const name of COUNTRIES) add('COUNTRY', name);
+  for (const u of UNITS)
+    add('UNIT', u.name, { code: u.code, allows_decimal: u.allows_decimals });
+  BANKS.forEach((name, i) => add('BANK', name, { code: `BANK${i + 1}` }));
   return entries;
-}
-
-/** Banks and units, which have no maintenance screen. */
-export function buildRefData(): Pick<RefData, 'banks' | 'units'> {
-  return { banks: BANKS, units: UNITS };
 }

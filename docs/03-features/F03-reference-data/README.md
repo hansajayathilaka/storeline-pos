@@ -36,10 +36,11 @@ Owner, Manager, Storekeeper (edit); all users (read).
 - F03-BR-001 Names unique within a list (case-insensitive); trimmed; stored upper-case for category, make and vehicle model.
 - F03-BR-002 A vehicle model's name is unique within its brand.
 - F03-BR-003 A vehicle model merges only into a model of the same brand. A cross-brand merge is refused with `CONFLICT` (reason `BRAND_MISMATCH`), because a fitment's brand is part of the fitment and must not change by a merge.
-- F03-BR-004 Editing a vehicle model's brand corrects the model itself, so every fitment of that model takes the new brand and the item search is refreshed, in the same transaction. The audit entry records the old and new brand and the number of fitments changed.
+- F03-BR-004 Editing a vehicle model's brand corrects the model itself, so every fitment of that model takes the new brand and the item search is refreshed, in the same transaction. An item that then has both "all models" of a brand and one of its models keeps only "all models" (F04-BR-006); the same applies after two brands are merged. The audit entry records the old and new brand and the number of fitments changed and removed.
 - F03-BR-005 A category short code is unique. A repeated one is refused with `CONFLICT` (reason `DUPLICATE`, field `short_code`) and the entry that holds it.
 - F03-BR-006 Models of a deactivated brand are hidden from pick-lists. The models themselves stay active and return with the brand.
 - F03-BR-007 A new name that matches a deactivated entry is refused as a duplicate. The screen offers to reactivate the existing entry instead.
+- F03-BR-008 A bank named by a cheque or a payment cannot be merged into another, because posted records keep the bank they were recorded with; the merge is refused with `CONFLICT` (reason `IN_HISTORY`). Bank accounts move with a merge. A bank with accounts, cheques or payments is in use.
 
 ## 6. Screens
 **Makes**, **Categories** and **Vehicles** (Stock menu; needs `items.edit`). Each has a search box, a "show inactive" switch and a table; adding and editing open a dialog.
@@ -58,7 +59,7 @@ Owner, Manager, Storekeeper (edit); all users (read).
 | `Ctrl+M` | Merge into another entry |
 | `Alt+F` | Search box |
 
-Deactivate, delete and merge first show how many records use the entry and ask for confirmation. Countries, units and banks share one maintenance screen with a list selector and the same keys.
+Deactivate, delete and merge first show how many records use the entry and ask for confirmation. Countries, units and banks share one maintenance screen (Stock menu; needs `items.edit`) with a list selector and the same keys. Units show code, name and whether decimals are allowed; a unit's code cannot change. Banks show code and name.
 
 ## 7. Data
 `categories` (id, name, short_code NULL UNIQUE, parent_id NULL, default_margin_bp NULL, is_active)

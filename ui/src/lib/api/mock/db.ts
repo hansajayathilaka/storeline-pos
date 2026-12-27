@@ -22,7 +22,6 @@ import type {
   SalesInvoice,
   SalesReturn,
   PrinterProfile,
-  RefData,
   RefListEntry,
   RefListKind,
   Role,
@@ -42,14 +41,14 @@ import { buildItems } from './seed/items';
 import { buildInvoices } from './seed/invoices';
 import { buildGrns, type SeededPriceChange } from './seed/purchasing';
 import { buildMechanics } from './seed/mechanics';
-import { buildRefData, buildRefEntries } from './seed/refdata';
+import { buildRefEntries } from './seed/refdata';
 import { buildRoles } from './seed/roles';
 import { buildSettings } from './seed/settings';
 import { buildP1 } from './seed/p1';
 import { SEED_USERS } from './seed/users';
 
 /** Bump when the seed changes; a different version discards the saved snapshot (plan §7). */
-export const SEED_VERSION = 7;
+export const SEED_VERSION = 8;
 
 export interface StoredUser {
   id: number;
@@ -89,8 +88,7 @@ export interface DbState {
   settings: SettingDef[];
   number_series: NumberSeries[];
   printer_profiles: PrinterProfile[];
-  refdata: Pick<RefData, 'banks' | 'units'>;
-  /** Makes, categories, vehicle brands and models, inactive ones included. */
+  /** Every reference list, inactive entries included. */
   ref_entries: RefListEntry[];
   items: Item[];
   stock_movements: StockMovement[];
@@ -196,7 +194,6 @@ export function buildSeed(today: Ymd = todayColombo()): DbState {
     settings: buildSettings(),
     number_series: buildNumberSeries(),
     printer_profiles: PRINTER_PROFILES.map((p) => ({ ...p })),
-    refdata: buildRefData(),
     ref_entries: linkItems(items, buildRefEntries()),
     items,
     stock_movements: [...movements, ...saleMovements, ...grnSeed.movements],

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import type { RefListEntry } from '../../lib/api/types';
+  import type { RefListEntry, RefListKind } from '../../lib/api/types';
   import { formatPct } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
@@ -13,8 +13,16 @@
   import { RefList } from './refdata.state.svelte';
 
   let { tab }: ScreenProps = $props();
-  const kind = untrack(() => (tab.screen === 'refdata.categories' ? 'CATEGORY' : 'MAKE'));
-  const list = new RefList(kind);
+  /** Countries, units and banks share this screen, with a list selector (F03 §6). */
+  const SHARED = ['COUNTRY', 'UNIT', 'BANK'] as const;
+  const shared = untrack(() => tab.screen === 'refdata.lists');
+  let kind = $state<RefListKind>(
+    untrack(() => {
+      if (shared) return (tab.state.kind as RefListKind | undefined) ?? 'COUNTRY';
+      return tab.screen === 'refdata.categories' ? 'CATEGORY' : 'MAKE';
+    }),
+  );
+  const list = $derived(new RefList(kind));
 
   let query = $state('');
   let showInactive = $state(false);
@@ -24,12 +32,13 @@
   let editing = $state.raw<{ entry: RefListEntry | null } | null>(null);
   let merging = $state.raw<RefListEntry | null>(null);
 
-  const rows = $derived(
-    list.entries.filter(
+  const rows = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    return list.entries.filter(
       (e) =>
-        (showInactive || e.is_active) && e.name.toLowerCase().includes(query.trim().toLowerCase()),
-    ),
-  );
+        (showInactive || e.is_active) && `${e.name} ${e.code ?? ''}`.toLowerCase().includes(q),
+    );
+  });
   // A filter can leave the cursor past the end.
   const at = $derived(Math.max(0, Math.min(cursor, rows.length - 1)));
   const current = $derived(rows[at]);
@@ -38,26 +47,48 @@
     title: t('reflist.status'),
     value: (e) => t(e.is_active ? 'reflist.active' : 'reflist.inactive'),
   };
-  const columns: RefColumn[] =
-    kind === 'MAKE'
-      ? [{ title: t('reflist.name'), value: (e) => e.name }, status]
-      : [
-          { title: t('reflist.name'), value: (e) => e.name },
-          { title: t('reflist.shortCode'), value: (e) => e.short_code ?? '' },
-          {
-            title: t('reflist.parent'),
-            value: (e) => list.entries.find((p) => p.id === e.parent_id)?.name ?? '',
-          },
-          {
-            title: t('reflist.margin'),
-            value: (e) => (e.default_margin_bp === null ? '' : formatPct(e.default_margin_bp)),
-          },
-          status,
-        ];
+  const nameColumn: RefColumn = { title: t('reflist.name'), value: (e) => e.name };
+  const codeColumn: RefColumn = { title: t('reflist.code'), value: (e) => e.code ?? '' };
+  const columns: RefColumn[] = $derived.by(() => {
+    if (kind === 'UNIT') {
+      const decimals: RefColumn = {
+        title: t('reflist.allowsDecimal'),
+        value: (e) => t(e.allows_decimal ? 'common.yes' : 'common.no'),
+      };
+      return [codeColumn, nameColumn, decimals, status];
+    }
+    if (kind === 'BANK') return [codeColumn, nameColumn, status];
+    if (kind !== 'CATEGORY') return [nameColumn, status];
+    return [
+      nameColumn,
+      { title: t('reflist.shortCode'), value: (e) => e.short_code ?? '' },
+      {
+        title: t('reflist.parent'),
+        value: (e) => list.entries.find((p) => p.id === e.parent_id)?.name ?? '',
+      },
+      {
+        title: t('reflist.margin'),
+        value: (e) => (e.default_margin_bp === null ? '' : formatPct(e.default_margin_bp)),
+      },
+      status,
+    ];
+  });
+  const title = $derived(
+    t(shared ? 'screen.lists' : kind === 'MAKE' ? 'screen.makes' : 'screen.categories'),
+  );
+  const tableLabel = $derived(shared ? t(`reflist.kind.${kind}`) : title);
 
   onMount(() => {
     void list.load().then(() => table?.focus());
   });
+
+  function choose(next: RefListKind): void {
+    kind = next;
+    tab.state.kind = next;
+    cursor = 0;
+    query = '';
+    void list.load();
+  }
 
   function move(to: number): void {
     cursor = Math.max(0, Math.min(rows.length - 1, to));
@@ -85,8 +116,22 @@
   );
 </script>
 
+{#snippet selector()}
+  <label class="selector">
+    <span class="th">{t('reflist.list')}</span>
+    <select
+      class="input"
+      value={kind}
+      onchange={(e) => choose(e.currentTarget.value as RefListKind)}
+    >
+      {#each SHARED as k (k)}<option value={k}>{t(`reflist.kind.${k}`)}</option>{/each}
+    </select>
+  </label>
+{/snippet}
+
 <RefPage
-  title={t(kind === 'MAKE' ? 'screen.makes' : 'screen.categories')}
+  {title}
+  selector={shared ? selector : undefined}
   bind:query
   bind:showInactive
   bind:searchEl
@@ -96,7 +141,7 @@
 >
   <RefTable
     bind:this={table}
-    label={t(kind === 'MAKE' ? 'screen.makes' : 'screen.categories')}
+    label={tableLabel}
     {rows}
     {columns}
     cursor={at}
@@ -129,3 +174,11 @@
     onclose={() => (merging = null)}
   />
 {/if}
+
+<style>
+  .selector {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+</style>

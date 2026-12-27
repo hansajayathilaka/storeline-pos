@@ -4,7 +4,7 @@
   import type { RefListEntry } from '../../lib/api/types';
   import Modal from '../../lib/components/Modal.svelte';
   import { t } from '../../lib/i18n';
-  import { errorText, usageText } from './refdata.state.svelte';
+  import { errorText, keyOf, rowKey, usageText } from './refdata.state.svelte';
 
   interface Props {
     source: RefListEntry;
@@ -16,21 +16,21 @@
 
   // A model merges only into a model of the same brand (F03-BR-003).
   const targets = $derived(
-    entries.filter((e) => e.is_active && e.id !== source.id && e.brand_id === source.brand_id),
+    entries.filter((e) => e.is_active && rowKey(e) !== rowKey(source) && e.brand_id === source.brand_id),
   );
-  let targetId = $state<number | null>(null);
+  let targetKey = $state<string | null>(null);
   let usage = $state('');
   let error = $state('');
 
   onMount(() => {
     void api.refdata
-      .usage({ kind: source.kind, id: source.id })
+      .usage(keyOf(source))
       .then((u) => (usage = usageText(u)))
       .catch((e) => (error = errorText(e)));
   });
 
   function choose(): void {
-    const target = targets.find((e) => e.id === targetId);
+    const target = targets.find((e) => rowKey(e) === targetKey);
     if (target) onchoose(target);
     else error = t('reflist.targetRequired');
   }
@@ -56,9 +56,9 @@
     <p class="muted">{usage}</p>
     <label>
       <span class="th">{t('reflist.target')}</span>
-      <select class="input" data-autofocus bind:value={targetId}>
+      <select class="input" data-autofocus bind:value={targetKey}>
         <option value={null}>—</option>
-        {#each targets as e (e.id)}<option value={e.id}>{e.name}</option>{/each}
+        {#each targets as e (rowKey(e))}<option value={rowKey(e)}>{e.name}</option>{/each}
       </select>
     </label>
     <p class="error" role="alert">{error}</p>

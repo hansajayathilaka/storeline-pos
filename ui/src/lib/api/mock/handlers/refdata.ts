@@ -20,8 +20,8 @@ function ofKind(ctx: Ctx, kind: RefListKind): RefListEntry[] {
   return ctx.db.ref_entries.filter((e) => e.kind === kind);
 }
 
-function find(ctx: Ctx, kind: RefListKind, id: number): RefListEntry {
-  const entry = ofKind(ctx, kind).find((e) => e.id === id);
+function find(ctx: Ctx, kind: RefListKind, id: number, code?: string): RefListEntry {
+  const entry = ofKind(ctx, kind).find((e) => (kind === 'UNIT' ? e.code === code : e.id === id));
   if (!entry) fail('NOT_FOUND', 'That entry no longer exists.');
   return entry;
 }
@@ -44,6 +44,13 @@ function chosen(
 function sameVehicle(a: FitmentInput, b: FitmentInput): boolean {
   return (
     a.is_universal === b.is_universal && a.brand_id === b.brand_id && a.model_id === b.model_id
+  );
+}
+
+function coveredByAll(all: Item['fitments'], f: Item['fitments'][number]): boolean {
+  return (
+    f.model_id !== null &&
+    all.some((o) => !o.is_universal && o.model_id === null && o.brand_id === f.brand_id)
   );
 }
 
@@ -122,7 +129,14 @@ function refData(ctx: Ctx): RefData {
           kind: m.vehicle_type === 'T' ? ('THREE_WHEELER' as const) : ('MOTORCYCLE' as const),
         })),
     ),
-    ...structuredClone(ctx.db.refdata),
+    banks: active('BANK').map((e) => e.name),
+    units: ofKind(ctx, 'UNIT')
+      .filter((e) => e.is_active)
+      .map((e) => ({
+        code: e.code ?? e.name,
+        name: e.name,
+        allows_decimals: e.allows_decimal ?? false,
+      })),
   };
 }
 
@@ -144,6 +158,9 @@ function usageOf(ctx: Ctx, entry: RefListEntry): RefUsage {
     VEHICLE_MODEL: [
       ['item_fitments', items((i) => i.fitments.some((f) => f.model_id === entry.id))],
     ],
+    COUNTRY: [],
+    UNIT: [['items', items((i) => i.unit === entry.code)]],
+    BANK: [],
   };
   const by_entity = by[entry.kind]
     .filter(([, count]) => count > 0)
@@ -169,31 +186,40 @@ function renameOnItems(ctx: Ctx, entry: RefListEntry): void {
 }
 
 /** The new values of an entry, checked for repeats (F03-BR-001, BR-005, BR-007). */
-function checked(ctx: Ctx, kind: RefListKind, fields: RefFields, id: number | null) {
+function checked(ctx: Ctx, kind: RefListKind, fields: RefFields, self: RefListEntry | null) {
   const trimmed = fields.name.trim().replace(/\s+/g, ' ');
   const name = UPPER.includes(kind) ? trimmed.toUpperCase() : trimmed;
   if (nameKey(name) === '') fail('VALIDATION', 'Name is required.', { field: 'name' });
   const short_code = fields.short_code?.trim().toUpperCase() || null;
+  const hasCode = kind === 'UNIT' || kind === 'BANK';
+  const typed = hasCode ? (fields.code?.trim() ?? '') : '';
+  if (hasCode && typed === '') fail('VALIDATION', 'A code is required.', { field: 'code' });
+  // A unit keeps the code it was created with.
+  const code = !hasCode ? null : kind === 'UNIT' && self ? self.code : typed.toUpperCase();
   const brand =
     kind === 'VEHICLE_MODEL' ? find(ctx, 'VEHICLE_BRAND', fields.brand_id ?? 0) : undefined;
   for (const e of ofKind(ctx, kind)) {
-    if (e.id === id || (brand && e.brand_id !== brand.id)) continue;
+    if (e === self || (brand && e.brand_id !== brand.id)) continue;
     const field =
-      nameKey(e.name) === nameKey(name)
-        ? 'name'
+      code !== null && e.code?.toUpperCase() === code.toUpperCase()
+        ? 'code'
+        : nameKey(e.name) === nameKey(name)
+          ? 'name'
         : kind === 'CATEGORY' && short_code !== null && e.short_code === short_code
           ? 'short_code'
           : null;
     if (field) {
       const message =
-        field === 'name'
-          ? `"${e.name}" already exists in this list`
-          : `This short code is already used by "${e.name}"`;
+        field === 'short_code'
+          ? `This short code is already used by "${e.name}"`
+          : `"${e.name}" already exists in this list`;
       fail('CONFLICT', message, { reason: 'DUPLICATE', field, existing: structuredClone(e) });
     }
   }
   return {
     name,
+    code,
+    allows_decimal: kind === 'UNIT' ? (fields.allows_decimal ?? false) : null,
     short_code,
     parent_id: fields.parent_id ?? null,
     default_margin_bp: fields.default_margin_bp ?? null,
@@ -203,9 +229,13 @@ function checked(ctx: Ctx, kind: RefListKind, fields: RefFields, id: number | nu
   };
 }
 
-function setActive(ctx: Ctx, kind: RefListKind, id: number, active: boolean): RefListEntry {
+function setActive(
+  ctx: Ctx,
+  key: { kind: RefListKind; id: number; code?: string },
+  active: boolean,
+): RefListEntry {
   requirePermission(ctx, 'items.edit');
-  const entry = find(ctx, kind, id);
+  const entry = find(ctx, key.kind, key.id, key.code);
   if (entry.is_active !== active) {
     entry.is_active = active;
     entry.row_version += 1;
@@ -235,7 +265,7 @@ export const refdataHandlers: HandlerTable = {
     const values = checked(ctx, req.kind, req.fields, null);
     const entry: RefListEntry = {
       kind: req.kind,
-      id: Math.max(0, ...ofKind(ctx, req.kind).map((e) => e.id)) + 1,
+      id: req.kind === 'UNIT' ? 0 : Math.max(0, ...ofKind(ctx, req.kind).map((e) => e.id)) + 1,
       is_active: true,
       row_version: 1,
       ...values,
@@ -247,27 +277,29 @@ export const refdataHandlers: HandlerTable = {
 
   refdata_update(ctx, req) {
     requirePermission(ctx, 'items.edit');
-    const entry = find(ctx, req.kind, req.id);
+    const entry = find(ctx, req.kind, req.id, req.code);
     if (req.row_version !== undefined && req.row_version !== entry.row_version)
       fail('CONFLICT', 'This entry was changed by someone else. Reload and try again.');
-    Object.assign(entry, checked(ctx, req.kind, req.fields, req.id));
+    Object.assign(entry, checked(ctx, req.kind, req.fields, entry));
     entry.row_version += 1;
     renameOnItems(ctx, entry);
+    // Moving a model may leave "all models" next to it (F04-BR-006).
+    for (const i of ctx.db.items) i.fitments = i.fitments.filter((f) => !coveredByAll(i.fitments, f));
     writeAudit(ctx, 'UPDATE', 'refdata', entry.name);
     return structuredClone(entry);
   },
 
   refdata_deactivate(ctx, req) {
-    return setActive(ctx, req.kind, req.id, false);
+    return setActive(ctx, req, false);
   },
 
   refdata_reactivate(ctx, req) {
-    return setActive(ctx, req.kind, req.id, true);
+    return setActive(ctx, req, true);
   },
 
   refdata_delete(ctx, req) {
     requirePermission(ctx, 'items.edit');
-    const entry = find(ctx, req.kind, req.id);
+    const entry = find(ctx, req.kind, req.id, req.code);
     const usage = usageOf(ctx, entry);
     if (usage.total > 0)
       fail('CONFLICT', `"${entry.name}" is in use and cannot be deleted; deactivate it instead`, {
@@ -281,10 +313,10 @@ export const refdataHandlers: HandlerTable = {
 
   refdata_merge(ctx, req) {
     requirePermission(ctx, 'items.edit');
-    if (req.source_id === req.target_id)
+    const source = find(ctx, req.kind, req.source_id, req.source_code);
+    const target = find(ctx, req.kind, req.target_id, req.target_code);
+    if (source === target)
       fail('VALIDATION', 'Choose two different entries.', { field: 'target' });
-    const source = find(ctx, req.kind, req.source_id);
-    const target = find(ctx, req.kind, req.target_id);
     if (!target.is_active)
       fail('VALIDATION', 'Merge into an active entry.', { field: 'target', reason: 'INACTIVE' });
     if (req.kind === 'VEHICLE_MODEL' && source.brand_id !== target.brand_id)
@@ -296,12 +328,15 @@ export const refdataHandlers: HandlerTable = {
     for (const i of ctx.db.items) {
       if (req.kind === 'MAKE' && i.make_id === source.id) i.make_id = target.id;
       if (req.kind === 'CATEGORY' && i.category_id === source.id) i.category_id = target.id;
+      if (req.kind === 'UNIT' && i.unit === source.code) i.unit = target.code ?? i.unit;
       for (const f of i.fitments) {
         if (req.kind === 'VEHICLE_BRAND' && f.brand_id === source.id) f.brand_id = target.id;
         if (req.kind === 'VEHICLE_MODEL' && f.model_id === source.id) f.model_id = target.id;
       }
+      // "All models" of a brand replaces that brand's single models (F04-BR-006).
       const kept = i.fitments.filter(
-        (f, n) => i.fitments.findIndex((o) => sameVehicle(o, f)) === n,
+        (f, n) =>
+          i.fitments.findIndex((o) => sameVehicle(o, f)) === n && !coveredByAll(i.fitments, f),
       );
       removed += i.fitments.length - kept.length;
       i.fitments = kept;
@@ -326,6 +361,6 @@ export const refdataHandlers: HandlerTable = {
 
   refdata_usage(ctx, req) {
     requireSession(ctx);
-    return usageOf(ctx, find(ctx, req.kind, req.id));
+    return usageOf(ctx, find(ctx, req.kind, req.id, req.code));
   },
 };

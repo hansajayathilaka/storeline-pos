@@ -7,7 +7,7 @@
   import Modal from '../../lib/components/Modal.svelte';
   import { formatPct, parsePct } from '../../lib/format';
   import { t } from '../../lib/i18n';
-  import { errorText } from './refdata.state.svelte';
+  import { errorText, keyOf } from './refdata.state.svelte';
 
   interface Props {
     kind: RefListKind;
@@ -38,6 +38,8 @@
   const initial = untrack(() => entry);
   let name = $state(initial?.name ?? '');
   let shortCode = $state(initial?.short_code ?? '');
+  let code = $state(initial?.code ?? '');
+  let decimals = $state(initial?.allows_decimal ?? false);
   let parent = $state<number | null>(initial?.parent_id ?? null);
   let margin = $state(
     initial?.default_margin_bp == null ? '' : formatPct(initial.default_margin_bp),
@@ -64,6 +66,14 @@
       error = t('reflist.nameRequired');
       return null;
     }
+    if (kind === 'UNIT' || kind === 'BANK') {
+      if (code.trim() === '') {
+        error = t('reflist.codeRequired');
+        return null;
+      }
+      out.code = code.trim();
+    }
+    if (kind === 'UNIT') out.allows_decimal = decimals;
     if (kind === 'CATEGORY') {
       if (parent !== null) out.parent_id = parent;
       if (margin.trim() !== '') {
@@ -111,10 +121,10 @@
     void run(() =>
       initial
         ? api.refdata.update({
-            kind,
-            id: initial.id,
+            ...keyOf(initial),
             fields: values,
-            row_version: initial.row_version,
+            // Units have no row version.
+            ...(kind === 'UNIT' ? {} : { row_version: initial.row_version }),
           })
         : api.refdata.create({ client_request_id: requestId, kind, fields: values }),
     );
@@ -122,7 +132,7 @@
 
   function reactivate(): void {
     const found = inactive;
-    if (found) void run(() => api.refdata.reactivate({ kind, id: found.id }));
+    if (found) void run(() => api.refdata.reactivate(keyOf(found)));
   }
 </script>
 
@@ -159,6 +169,12 @@
         </button>
       {/if}
     {/if}
+    {#if kind === 'UNIT' || kind === 'BANK'}
+      <label>
+        <span class="th">{t('reflist.code')}</span>
+        <input class="input mono" bind:value={code} readonly={kind === 'UNIT' && initial !== null} />
+      </label>
+    {/if}
     <label>
       <span class="th">{t('reflist.name')}</span>
       <input class="input" data-autofocus bind:value={name} />
@@ -167,6 +183,12 @@
       <label>
         <span class="th">{t('reflist.shortCode')}</span>
         <input class="input mono" bind:value={shortCode} />
+      </label>
+    {/if}
+    {#if kind === 'UNIT'}
+      <label class="chk">
+        <input type="checkbox" bind:checked={decimals} />
+        {t('reflist.allowsDecimal')}
       </label>
     {/if}
     {#if kind === 'CATEGORY'}
@@ -238,6 +260,11 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+  label.chk {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--sp-2);
   }
   .buttons {
     display: flex;

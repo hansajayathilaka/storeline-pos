@@ -68,6 +68,8 @@ export function refEntryFromBackend(e: RefEntry): RefListEntry {
   return {
     kind: e.kind as RefListKind,
     id: e.id ?? 0,
+    code: e.code,
+    allows_decimal: e.allows_decimal,
     name: e.name,
     is_active: e.is_active,
     parent_id: e.parent_id,

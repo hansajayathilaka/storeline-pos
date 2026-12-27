@@ -120,8 +120,11 @@ fn references(kind: RefKind) -> &'static [(&'static str, &'static str, &'static 
         RefKind::VehicleModel => &[("item_fitments", "item_fitments", "vehicle_model_id")],
         RefKind::Country => &[("items", "items", "country_id")],
         RefKind::Unit => &[("items", "items", "unit")],
-        // Cheques and deposits (F11) reference banks from M5.
-        RefKind::Bank => &[],
+        RefKind::Bank => &[
+            ("bank_accounts", "bank_accounts", "bank_id"),
+            ("cheques", "cheques", "bank_id"),
+            ("sales_tenders", "sales_tenders", "bank_id"),
+        ],
     }
 }
 
@@ -349,6 +352,22 @@ impl RefRepo for SqlTx<'_> {
         Ok(i64::try_from(n).unwrap_or(i64::MAX))
     }
 
+    fn remove_covered_fitments(&self, brand_id: i64) -> AppResult<i64> {
+        let n = self
+            .conn
+            .execute(
+                "DELETE FROM item_fitments
+                 WHERE vehicle_brand_id = ?1 AND vehicle_model_id IS NOT NULL
+                   AND item_id IN (SELECT item_id FROM item_fitments
+                                   WHERE vehicle_brand_id = ?1
+                                     AND vehicle_model_id IS NULL AND is_universal = 0)",
+                [brand_id],
+            )
+            .app()?;
+        self.refresh_search(RefKind::VehicleBrand, &RefId::Id(brand_id))?;
+        Ok(i64::try_from(n).unwrap_or(i64::MAX))
+    }
+
     fn merge(
         &self,
         kind: RefKind,
@@ -408,6 +427,25 @@ impl RefRepo for SqlTx<'_> {
                     "reason": "NAME_COLLISION",
                     "names": names,
                 })));
+            }
+        }
+        // Cheques and tenders keep the bank they were recorded with: history is
+        // never rewritten, so a bank they name cannot be merged away (F03-BR-008).
+        if kind == RefKind::Bank {
+            let used: bool = self
+                .conn
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM cheques WHERE bank_id = ?1)
+                         OR EXISTS (SELECT 1 FROM sales_tenders WHERE bank_id = ?1)",
+                    [&src],
+                    |r| r.get(0),
+                )
+                .app()?;
+            if used {
+                return Err(AppError::conflict(
+                    "Cheques or payments name this bank, so it cannot be merged; deactivate it instead",
+                )
+                .with_details(serde_json::json!({ "reason": "IN_HISTORY" })));
             }
         }
         // An item that already fits the target must not get a second, identical
@@ -476,6 +514,9 @@ impl RefRepo for SqlTx<'_> {
                     count: i64::try_from(n).unwrap_or(i64::MAX),
                 });
             }
+        }
+        if let (RefKind::VehicleBrand, RefId::Id(brand)) = (kind, target) {
+            duplicates += self.remove_covered_fitments(*brand)?;
         }
         self.refresh_search(kind, target)?;
         Ok(RefMerge {

@@ -68,6 +68,11 @@ async function unitAllowsDecimals(ctx: BridgeContext, unit: string): Promise<boo
   return units.find((u) => u.code === unit)?.allows_decimal ?? false;
 }
 
+/** A unit is keyed by its code, every other list by id (F03 §7). */
+function refKey(kind: string, id: number, code?: string): { id?: number; code?: string } {
+  return kind === 'UNIT' ? { code } : { id };
+}
+
 async function refEntries(ctx: BridgeContext, kind: RefKind): Promise<RefEntry[]> {
   return ctx.refs.entries(kind);
 }
@@ -513,7 +518,7 @@ export const MAPPED = {
   refdata_update: route('refdata_update', async (ctx, req) => {
     const entry = await send(ctx.backend, 'refdata_update', {
       kind: req.kind,
-      key: { id: req.id },
+      key: refKey(req.kind, req.id, req.code),
       fields: req.fields,
       ...(req.row_version !== undefined ? { row_version: req.row_version } : {}),
     });
@@ -523,7 +528,7 @@ export const MAPPED = {
   refdata_deactivate: route('refdata_deactivate', async (ctx, req) => {
     const entry = await send(ctx.backend, 'refdata_deactivate', {
       kind: req.kind,
-      key: { id: req.id },
+      key: refKey(req.kind, req.id, req.code),
     });
     ctx.refs.clear();
     return master.refEntryFromBackend(entry);
@@ -531,27 +536,27 @@ export const MAPPED = {
   refdata_reactivate: route('refdata_reactivate', async (ctx, req) => {
     const entry = await send(ctx.backend, 'refdata_reactivate', {
       kind: req.kind,
-      key: { id: req.id },
+      key: refKey(req.kind, req.id, req.code),
     });
     ctx.refs.clear();
     return master.refEntryFromBackend(entry);
   }),
   refdata_delete: route('refdata_delete', async (ctx, req) => {
-    await send(ctx.backend, 'refdata_delete', { kind: req.kind, key: { id: req.id } });
+    await send(ctx.backend, 'refdata_delete', { kind: req.kind, key: refKey(req.kind, req.id, req.code) });
     ctx.refs.clear();
     return null;
   }),
   refdata_merge: route('refdata_merge', async (ctx, req) => {
     const res = await send(ctx.backend, 'refdata_merge', {
       kind: req.kind,
-      source: { id: req.source_id },
-      target: { id: req.target_id },
+      source: refKey(req.kind, req.source_id, req.source_code),
+      target: refKey(req.kind, req.target_id, req.target_code),
     });
     ctx.refs.clear();
     return { ...res, target: master.refEntryFromBackend(res.target) };
   }),
   refdata_usage: route('refdata_usage', async (ctx, req) =>
-    send(ctx.backend, 'refdata_usage', { kind: req.kind, key: { id: req.id } }),
+    send(ctx.backend, 'refdata_usage', { kind: req.kind, key: refKey(req.kind, req.id, req.code) }),
   ),
 
   // F04 — items
