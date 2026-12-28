@@ -53,6 +53,7 @@ The owner is not an expert in the old system. When a business meaning is unclear
 - Command names: `<area>_<entity>_<action>` in snake_case (`sales_invoice_create`).
 - Migrations: new numbered SQL file only; never edit an applied migration.
 - Errors: `thiserror` in libraries, `anyhow` only in `sl-cli` and `xtask`. No `unwrap()`/`expect()` outside tests and start-up wiring.
+- Commit messages and PR titles: Conventional Commits `<type>(<scope>): <summary>`; types and version bumps in [CONTRIBUTING.md](CONTRIBUTING.md). Squash merge only.
 - All UI text goes through `t()` (`ui/src/lib/i18n/en.json`).
 - Before finishing: `cargo xtask ci` (or the narrower commands in [dev-environment.md](docs/04-plan/dev-environment.md)).
 

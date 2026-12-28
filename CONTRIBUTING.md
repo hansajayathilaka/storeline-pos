@@ -9,8 +9,46 @@ Read [CLAUDE.md](CLAUDE.md) first: it holds the rules that must never break (cor
   - `slice/<n>-<topic>` for a build slice from the backend plan (`slice/7-ci-release`)
   - `feat/Fnn-<topic>` for a feature (`feat/F04-item-search`)
   - `fix/<topic>` for a bug fix
-- **Squash merge only.** The PR title becomes the commit message on `main`; write it as one imperative line.
+- **Squash merge only.** The PR title becomes the commit message on `main`, so it follows the format below.
 - A change that alters behaviour updates the spec in `docs/` in the same PR (see the `edit-spec` rules in CLAUDE.md).
+
+## Commit messages and PR titles
+
+Both use [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+<type>(<scope>): <summary>
+```
+
+- **Summary:** imperative ("add", not "added"), starts lower case, no final full stop. Keep the whole line within 72 characters.
+- **Scope** (optional): the feature id (`F04`) or the area (`ui`, `core`, `db`, `import`, `ci`, `deps`).
+- **One PR, one type.** If a PR needs two, split it. If it cannot be split, use the type with the larger version bump.
+
+| Type | Use for | Version bump |
+|---|---|---|
+| `feat` | New behaviour a user can see | minor |
+| `fix` | Bug fix | patch |
+| `perf` | Faster, same behaviour | patch |
+| `refactor` | Code change, same behaviour | none |
+| `docs` | Documentation and specs only | none |
+| `test` | Tests only | none |
+| `build` | Build, packaging, dependencies | none |
+| `ci` | GitHub Actions workflows | none |
+| `chore` | Anything else | none |
+| `revert` | Undo an earlier change | patch |
+
+**Breaking changes** add `!` after the type or scope and a `BREAKING CHANGE:` line in the body saying what the user or installer must do. Examples: a database an older version cannot open, a removed command, a changed setting.
+
+Examples:
+
+```
+feat(F04): add vehicle multi-select to the item card
+fix(ui): open payment only after invoice totals are current
+refactor(core): move rounding into one module
+feat(db)!: store quantities in thousandths
+```
+
+The PR description says what changed and why. Commits inside a branch use the same format.
 
 ## Required checks
 
@@ -32,7 +70,8 @@ Run the same checks locally before pushing: `cargo xtask ci`.
 
 - The single version source is `[workspace.package] version` in the root `Cargo.toml` (SemVer, starting at `0.1.0`). `sl-server --version` prints `<version>+<git short sha>`.
 - **Every merge to `main`** publishes a **pre-release** named `v<version>-main.<run_number>` (for example `v0.1.0-main.42`) with the Linux and Windows archives and `SHA256SUMS`. Only the 10 newest pre-releases are kept.
-- **A full release is manual.** Bump `version` in `Cargo.toml` in a PR, merge it, then tag the merge commit and push the tag:
+- **Choosing the next version:** take the largest bump among the PR titles merged since the last full release (table above). Before `1.0.0`, a breaking change bumps the minor number; from `1.0.0` it bumps the major number. If every change is "none", there is nothing to release.
+- **A full release is manual.** Bump `version` in `Cargo.toml` in a PR titled `chore: release <version>`, merge it, then tag the merge commit and push the tag:
 
   ```
   git tag v0.2.0 <merge-commit>
