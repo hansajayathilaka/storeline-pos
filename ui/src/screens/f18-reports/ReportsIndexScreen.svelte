@@ -132,7 +132,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .count {
     color: var(--text-muted);
@@ -192,7 +192,7 @@
     cursor: default;
   }
   .soon {
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }

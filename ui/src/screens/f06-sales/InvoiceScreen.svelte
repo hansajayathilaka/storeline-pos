@@ -25,6 +25,7 @@
   import { openScreen } from '../../lib/shell/navigation';
   import { tabs } from '../../lib/shell/tabs.svelte';
   import { toasts } from '../../lib/shell/toasts.svelte';
+  import MechanicDialog from '../f15-mechanics/MechanicDialog.svelte';
   import CustomerSearchModal from './CustomerSearchModal.svelte';
   import { invoiceKeys } from './invoice.keys';
   import { InvoiceState } from './invoice.state.svelte';
@@ -53,6 +54,7 @@
   let itemOpen = $state(false);
   let customerOpen = $state(false);
   let mechanicOpen = $state(false);
+  let mechanicNew = $state(false);
   let paymentOpen = $state(false);
   let approvalOpen = $state(false);
   let preview = $state.raw<PrintPreviewResult | null>(null);
@@ -246,6 +248,12 @@
     approvalOpen = false;
     invoice.applyApproval(token);
     void openPayment();
+  }
+
+  async function mechanicAdded(m: Mechanic): Promise<void> {
+    mechanicNew = false;
+    mechanics = [...mechanics, m];
+    await chooseMechanic(m);
   }
 
   function mechKey(e: KeyboardEvent): void {
@@ -479,7 +487,12 @@
     width={520}
     top
     onbackdrop={() => (mechanicOpen = false)}
-    bindings={[{ keys: 'escape', handler: () => (mechanicOpen = false), legend: 'legend.close' }]}
+    bindings={[
+      { keys: 'escape', handler: () => (mechanicOpen = false), legend: 'legend.close' },
+      ...(session.can('mechanics.manage')
+        ? [{ keys: 'insert', handler: () => (mechanicNew = true), legend: 'legend.new' }]
+        : []),
+    ]}
   >
     <div class="mech">
       <h2>{t('invoice.mechanic')}</h2>
@@ -516,8 +529,17 @@
           </button>
         {/each}
       </div>
+      {#if session.can('mechanics.manage')}
+        <button class="btn" onclick={() => (mechanicNew = true)}>
+          {t('mech.new')} <kbd>Ins</kbd>
+        </button>
+      {/if}
     </div>
   </Modal>
+{/if}
+
+{#if mechanicNew}
+  <MechanicDialog onsaved={(m) => void mechanicAdded(m)} onclose={() => (mechanicNew = false)} />
 {/if}
 
 {#if paymentOpen}
@@ -728,7 +750,7 @@
     padding: var(--sp-4);
   }
   .mech h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .mechlist {
     display: flex;

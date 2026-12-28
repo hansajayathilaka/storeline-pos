@@ -3,6 +3,28 @@ import { addDays } from '../../../format/date';
 import { fail, requirePermission, type HandlerTable } from './context';
 
 export const mechanicHandlers: HandlerTable = {
+  mechanics_create(ctx, req) {
+    requirePermission(ctx, 'mechanics.manage');
+    const code = req.code.trim().toUpperCase();
+    const name = req.name.trim();
+    if (code === '') fail('VALIDATION', 'Enter the mechanic code.', { field: 'code' });
+    if (name === '') fail('VALIDATION', 'Enter the mechanic name.', { field: 'name' });
+    if (ctx.db.mechanics.some((m) => m.code === code)) {
+      fail('CONFLICT', `Mechanic code ${code} is already used`);
+    }
+    const mechanic = {
+      id: Math.max(0, ...ctx.db.mechanics.map((m) => m.id)) + 1,
+      code,
+      name,
+      garage_name: (req.garage_name ?? '').trim(),
+      mobile: (req.mobile ?? '').trim(),
+      commission_bp: 0,
+      is_active: true,
+    };
+    ctx.db.mechanics.push(mechanic);
+    return structuredClone(mechanic);
+  },
+
   mechanics_overview(ctx) {
     requirePermission(ctx, 'mechanics.manage');
     return ctx.db.mechanics

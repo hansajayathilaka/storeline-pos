@@ -163,7 +163,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .actions {
     display: flex;
@@ -199,7 +199,7 @@
     border-top-color: var(--primary);
   }
   .val {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
     font-weight: 650;
   }
   .small {

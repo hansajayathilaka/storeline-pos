@@ -2,13 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { api } from '../../lib/api/client';
   import { isApiError } from '../../lib/api/transport';
-  import type {
-    FitmentInput,
-    ItemSearchHit,
-    RefData,
-    RefListEntry,
-    RefListKind,
-  } from '../../lib/api/types';
+  import type { FitmentInput, ItemSearchHit, RefData } from '../../lib/api/types';
   import { formatMoney, formatQty } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
@@ -22,7 +16,6 @@
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
-  import QuickAdd from './QuickAdd.svelte';
   import VehiclePicker from './VehiclePicker.svelte';
   import { itemListKeys } from './items.keys';
   import { ItemsState, type ItemColumn } from './items.state.svelte';
@@ -44,7 +37,6 @@
   let newMake = $state<number | null>(null);
   let newRequestId = '';
   let newVehicles = $state.raw<FitmentInput[]>([]);
-  let quickAdd = $state<RefListKind | null>(null);
   let newUnit = $state('');
   let newStock = $state(true);
   let newPrice = $state(0);
@@ -91,18 +83,6 @@
     } catch {
       refdata = null;
     }
-  }
-
-  async function added(entry: RefListEntry): Promise<void> {
-    quickAdd = null;
-    await loadRefdata();
-    if (entry.kind === 'MAKE') newMake = entry.id;
-    if (entry.kind === 'CATEGORY') newCategory = entry.id;
-    if (entry.kind === 'VEHICLE_MODEL' && entry.brand_id !== null)
-      newVehicles = [
-        ...newVehicles.filter((f) => !f.is_universal),
-        { brand_id: entry.brand_id, model_id: entry.id, is_universal: false },
-      ];
   }
 
   async function focusRow(): Promise<void> {
@@ -359,17 +339,6 @@
             {#each refdata?.makes ?? [] as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
           </select>
         </label>
-        <div class="span2 quick">
-          <button type="button" class="btn" onclick={() => (quickAdd = 'CATEGORY')}>
-            {t('reflist.add.CATEGORY')}
-          </button>
-          <button type="button" class="btn" onclick={() => (quickAdd = 'MAKE')}>
-            {t('reflist.add.MAKE')}
-          </button>
-          <button type="button" class="btn" onclick={() => (quickAdd = 'VEHICLE_MODEL')}>
-            {t('reflist.add.VEHICLE_MODEL')}
-          </button>
-        </div>
         <div class="span2">
           <span class="th">{t('catalog.col.vehicles')}</span>
           <VehiclePicker {refdata} value={newVehicles} onchange={(v) => (newVehicles = v)} />
@@ -423,16 +392,6 @@
     </div>
   </Modal>
 {/if}
-{#if createOpen && quickAdd}
-  <QuickAdd
-    kind={quickAdd}
-    onsaved={added}
-    onclose={() => {
-      quickAdd = null;
-      void loadRefdata();
-    }}
-  />
-{/if}
 
 <style>
   .list {
@@ -449,7 +408,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .actions {
     display: flex;
@@ -558,13 +517,8 @@
     padding: var(--sp-5);
     overflow: auto;
   }
-  .quick {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
   .dialog h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .grid {
     display: grid;

@@ -58,7 +58,7 @@
     border-bottom: 1px solid var(--border);
   }
   h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .cols {
     display: grid;

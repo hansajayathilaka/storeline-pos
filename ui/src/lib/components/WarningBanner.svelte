@@ -83,7 +83,7 @@
   }
   .d {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
   }
   .ack {
     flex: none;

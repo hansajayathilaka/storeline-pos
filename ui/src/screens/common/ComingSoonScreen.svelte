@@ -38,7 +38,7 @@
     color: var(--text-muted);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .lead {
     font-weight: 600;

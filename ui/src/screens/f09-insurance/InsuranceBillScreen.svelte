@@ -497,10 +497,10 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .meta,
   .row,
@@ -620,7 +620,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     font-family: var(--font-mono, monospace);
-    font-size: 12px;
+    font-size: calc(12px * var(--fs-scale));
     background: var(--surface);
   }
   .actions {

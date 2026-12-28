@@ -103,7 +103,7 @@
   }
   .idx {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: calc(10px * var(--fs-scale));
     color: var(--text-faint);
   }
   .dot {

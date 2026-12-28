@@ -169,7 +169,12 @@ describe('reference list screens (F03)', () => {
   it('f03_ac_010 vehicles: arrows change pane, models stay within their brand', async () => {
     const user = await open('vehicles');
 
-    await add(user, 'New vehicle brand', 'Zongshen');
+    // One popup: the brand is not in the list, so it is added with its first model.
+    await user.keyboard('{Insert}');
+    const first = await screen.findByRole('dialog', { name: 'New vehicle model' });
+    await user.type(within(first).getByLabelText('Brand'), 'Zongshen');
+    await user.type(within(first).getByLabelText('Name'), 'zs 100');
+    await user.keyboard('{F5}');
     await noDialog();
     (await screen.findByRole('row', { name: /^Zongshen$/ })).focus();
 
@@ -185,7 +190,7 @@ describe('reference list screens (F03)', () => {
     const options = within(merge)
       .getAllByRole('option')
       .map((o) => o.textContent);
-    expect(options).toEqual(['—', 'ZS 150']);
+    expect(options).toEqual(['—', 'ZS 100', 'ZS 150']);
     await user.keyboard('{Escape}');
     await noDialog();
 

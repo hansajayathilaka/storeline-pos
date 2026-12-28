@@ -314,7 +314,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .tablewrap {
     flex: 1;
@@ -360,7 +360,7 @@
     border-radius: 3px;
     background: var(--surface-3);
     color: var(--text-muted);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     font-weight: 700;
     text-transform: uppercase;
   }
@@ -386,7 +386,7 @@
     padding: var(--sp-5);
   }
   .dialog h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .grid {
     display: grid;

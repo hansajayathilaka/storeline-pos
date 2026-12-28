@@ -639,7 +639,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .actions {
     display: flex;
@@ -660,7 +660,7 @@
     gap: 1px;
   }
   .big {
-    font-size: 18px;
+    font-size: calc(18px * var(--fs-scale));
     font-weight: 650;
   }
   .neg {
@@ -672,7 +672,7 @@
     border-radius: 3px;
     background: var(--warning-bg);
     color: var(--warning);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     font-weight: 700;
   }
   .panels {
@@ -738,7 +738,7 @@
     padding: var(--sp-5);
   }
   .dialog h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .row {
     display: grid;

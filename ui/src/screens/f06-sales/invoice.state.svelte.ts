@@ -376,7 +376,9 @@ export class InvoiceState {
       if (seq !== this.validateSeq) return;
       this.totals = res.totals;
       this.warnings = res.warnings;
-      this.errors = res.errors;
+      // An invoice with no lines yet is not a mistake to report; posting it is still refused.
+      this.errors =
+        draft.lines.length === 0 ? res.errors.filter((e) => e.code !== 'NO_LINES') : res.errors;
       const byNo = new Map(res.lines.map((l) => [l.line_no, l]));
       if (this.draft) {
         for (const l of this.draft.lines) {

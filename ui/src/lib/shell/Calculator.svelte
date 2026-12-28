@@ -82,7 +82,7 @@
     padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: var(--surface-2);
-    font-size: 26px;
+    font-size: calc(26px * var(--fs-scale));
     font-weight: 600;
     min-height: 48px;
   }

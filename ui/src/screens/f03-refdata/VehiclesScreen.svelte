@@ -101,8 +101,9 @@
     void (next === 'left' ? brandTable : modelTable)?.focus();
   }
 
+  /** One popup for both: a brand that is not in the list is added with its first model. */
   function add(): void {
-    editing = { list, entry: null };
+    editing = { list: modelList, entry: null };
   }
 
   function edit(): void {
@@ -184,7 +185,10 @@
       editing = null;
       void load();
     }}
-    onclose={() => (editing = null)}
+    onclose={() => {
+      editing = null;
+      void load();
+    }}
   />
 {/if}
 {#if merging}

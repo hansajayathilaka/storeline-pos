@@ -267,7 +267,7 @@
     border-bottom: 1px solid var(--border);
   }
   h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .row {
     display: flex;
@@ -321,7 +321,7 @@
     box-shadow: inset 3px 0 0 var(--focus);
   }
   .code {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--fs-scale));
   }
   .name,
   .meta {
@@ -330,7 +330,7 @@
     white-space: nowrap;
   }
   .meta {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     color: var(--text-muted);
   }
   .hold {

@@ -71,12 +71,11 @@ Mock depth: **I** = interactive (reads and writes mock data), **D** = display-on
 ```
 Login ─► Shell ─┬─ Dashboard (home tab, pinned)
                 ├─ Sales      Alt+S : New invoice (F2) · Parked drafts · Invoices · Daily summary · Cash-up · [Quotations, Returns P1]
-                ├─ Stock      Alt+K : Items · Inventory · Stock history · [Labels P1]
+                ├─ Stock      Alt+K : Inventory · Stock history · Counts · Adjustments · [Labels P1]
                 ├─ Purchasing Alt+P : GRNs · New GRN
-                ├─ Customers  Alt+C : Customers · [Cheques P1]
-                ├─ Suppliers  Alt+U : Suppliers
-                ├─ Mechanics  Alt+M : [P1]                 (Alt+M = mechanic field on the invoice tab, PA-02)
-                ├─ Accounts   Alt+A : greyed "coming in M5"
+                ├─ Master data Alt+M : Items · Categories · Makes · Vehicles · Lists · Customers · Suppliers · Mechanics
+                │                      (inside an invoice, Alt+M is the mechanic field, PA-02)
+                ├─ Accounts   Alt+A : bank, books, vouchers · [Cheques P1]
                 ├─ Reports    Alt+R : Reports index → viewer
                 └─ Settings   Alt+T : Company · Settings · Number series · Users · Roles · [Backup, Printers, Audit P1]
 ```

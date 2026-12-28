@@ -185,7 +185,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 24px;
+    font-size: calc(24px * var(--fs-scale));
   }
   .staticnote {
     max-width: 320px;
@@ -232,7 +232,7 @@
   }
   .val {
     margin-top: auto;
-    font-size: 26px;
+    font-size: calc(26px * var(--fs-scale));
     font-weight: 650;
     text-align: left;
     letter-spacing: -0.01em;
@@ -298,7 +298,7 @@
     border-radius: 3px;
     background: var(--success-bg, #e5f4ec);
     color: var(--success);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     font-weight: 700;
   }
   .pill.void {

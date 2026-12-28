@@ -87,6 +87,7 @@ import type {
   ItemSearchHit,
   ItemsSearchRequest,
   Mechanic,
+  MechanicCreateInput,
   RefData,
   RefEntryKey,
   RefFields,
@@ -383,6 +384,7 @@ export const COMMAND_NAMES = [
   'customers_update',
   'customers_card',
   'mechanics_list',
+  'mechanics_create',
   'ar_ledger',
   'ar_open_items',
   'ar_ageing',
@@ -616,6 +618,7 @@ export interface CommandMap {
   customers_create: { req: CustomersCreateRequest; res: Customer };
   customers_update: { req: CustomersUpdateRequest; res: Customer };
   mechanics_list: { req: Record<string, never>; res: Mechanic[] };
+  mechanics_create: { req: MechanicCreateInput; res: Mechanic };
   suppliers_search: { req: SuppliersSearchRequest; res: Supplier[] };
   suppliers_get: { req: { id: number }; res: Supplier };
   suppliers_card: { req: { id: number }; res: SupplierCard };

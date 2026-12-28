@@ -209,6 +209,15 @@ export interface Mechanic {
   is_active: boolean;
 }
 
+/** A new mechanic (F15-FR-001). A commission scheme is not chosen here. */
+export interface MechanicCreateInput {
+  client_request_id: string;
+  code: string;
+  name: string;
+  garage_name?: string;
+  mobile?: string;
+}
+
 /** The reference lists that have maintenance screens (F03-FR-008). */
 export type RefListKind =
   'CATEGORY' | 'MAKE' | 'VEHICLE_BRAND' | 'VEHICLE_MODEL' | 'COUNTRY' | 'UNIT' | 'BANK';

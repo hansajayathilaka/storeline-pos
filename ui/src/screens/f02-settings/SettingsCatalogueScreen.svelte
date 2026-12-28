@@ -7,8 +7,9 @@
   import PercentInput from '../../lib/components/PercentInput.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { toasts } from '../../lib/shell/toasts.svelte';
+  import { TEXT_SIZES, theme, type TextSize } from '../../lib/theme/theme.svelte';
   import { settingsKeys } from './settings.keys';
-  import { SettingsState } from './settings.state.svelte';
+  import { GENERAL, SettingsState } from './settings.state.svelte';
 
   let { tab: _tab }: ScreenProps = $props();
   const vm = new SettingsState();
@@ -71,6 +72,24 @@
         </tr>
       </thead>
       <tbody>
+        {#if vm.activeModule === GENERAL}
+          <tr>
+            <td class="key">{t('cfg.textSize')}</td>
+            <td class="muted">{t('cfg.textSizeHint')}</td>
+            <td class="value">
+              <select
+                class="input"
+                aria-label={t('cfg.textSize')}
+                value={theme.textSize}
+                onchange={(e) => theme.setTextSize(e.currentTarget.value as TextSize)}
+              >
+                {#each TEXT_SIZES as size (size)}
+                  <option value={size}>{t(`textSize.${size}`)}</option>
+                {/each}
+              </select>
+            </td>
+          </tr>
+        {/if}
         {#each vm.visible as s (s.key)}
           <tr class:dirty={vm.dirty[s.key]}>
             <td class="mono key">
@@ -148,7 +167,9 @@
             </td>
           </tr>
         {:else}
-          <tr><td colspan="3" class="empty">{vm.loading ? t('common.loading') : '—'}</td></tr>
+          {#if vm.activeModule !== GENERAL}
+            <tr><td colspan="3" class="empty">{vm.loading ? t('common.loading') : '—'}</td></tr>
+          {/if}
         {/each}
       </tbody>
     </table>
@@ -171,7 +192,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .tabs {
     display: flex;
@@ -232,7 +253,7 @@
     border-radius: 3px;
     background: var(--warning-bg);
     color: var(--warning);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     font-weight: 700;
     font-family: var(--font-ui);
   }

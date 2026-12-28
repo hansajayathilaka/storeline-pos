@@ -72,7 +72,7 @@
     padding: var(--sp-5);
   }
   h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   fieldset {
     display: flex;

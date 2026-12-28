@@ -67,7 +67,7 @@
     gap: var(--sp-3);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .buttons {
     display: flex;

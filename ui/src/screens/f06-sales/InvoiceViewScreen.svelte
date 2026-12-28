@@ -290,7 +290,7 @@
     gap: 2px;
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .actions {
     display: flex;
@@ -306,7 +306,7 @@
     border-radius: 3px;
     background: var(--success-bg, #e5f4ec);
     color: var(--success);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     font-weight: 700;
     letter-spacing: 0.06em;
   }
@@ -421,7 +421,7 @@
     white-space: nowrap;
   }
   .big {
-    font-size: 27px;
+    font-size: calc(27px * var(--fs-scale));
     font-weight: 650;
     letter-spacing: -0.01em;
     white-space: nowrap;
@@ -446,7 +446,7 @@
     padding: var(--sp-5);
   }
   .dialog h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .dialog label {
     display: flex;

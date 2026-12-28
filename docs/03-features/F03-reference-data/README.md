@@ -29,7 +29,7 @@ Owner, Manager, Storekeeper (edit); all users (read).
 | F03-FR-005 | Duplicate warning when a new name matches an existing one, ignoring case, spaces and punctuation. | S |
 | F03-FR-006 | Quick-add from the item screen: a make, category, vehicle brand or vehicle model can be added without leaving the item form. The new entry is selected and nothing already typed is lost. | S |
 | F03-FR-007 | Reactivate a deactivated entry. It returns to pick-lists with its name and references unchanged. | M |
-| F03-FR-008 | Makes, Categories and Vehicles each have their own maintenance screen in the Stock menu. The Vehicles screen maintains brands and their models together. | M |
+| F03-FR-008 | Makes, Categories and Vehicles each have their own maintenance screen in the Master data menu. The Vehicles screen maintains brands and their models together: one Add dialog takes the brand and the model, and a brand not yet in the list is created with that model. | M |
 | F03-FR-009 | A change to a list shows in pick-lists on the same PC the next time a screen opens, without signing in again. | M |
 
 ## 5. Business rules
@@ -43,7 +43,7 @@ Owner, Manager, Storekeeper (edit); all users (read).
 - F03-BR-008 A bank named by a cheque or a payment cannot be merged into another, because posted records keep the bank they were recorded with; the merge is refused with `CONFLICT` (reason `IN_HISTORY`). Bank accounts move with a merge. A bank with accounts, cheques or payments is in use.
 
 ## 6. Screens
-**Makes**, **Categories** and **Vehicles** (Stock menu; needs `items.edit`). Each has a search box, a "show inactive" switch and a table; adding and editing open a dialog.
+**Makes**, **Categories** and **Vehicles** (Master data menu; needs `items.edit`). Each has a search box, a "show inactive" switch and a table; adding and editing open a dialog.
 
 - Makes: name, status.
 - Categories: name, short code, parent, default margin %, status.
@@ -51,7 +51,7 @@ Owner, Manager, Storekeeper (edit); all users (read).
 
 | Key | Action |
 |---|---|
-| `Ins` | Add |
+| `Ins` | Add (on Vehicles, always a model; typing a new brand name adds the brand too) |
 | `Enter` | Edit the selected entry |
 | `F5` | Save in a dialog; refresh on the list |
 | `F7` | Deactivate or reactivate |
@@ -59,7 +59,7 @@ Owner, Manager, Storekeeper (edit); all users (read).
 | `Ctrl+M` | Merge into another entry |
 | `Alt+F` | Search box |
 
-Deactivate, delete and merge first show how many records use the entry and ask for confirmation. Countries, units and banks share one maintenance screen (Stock menu; needs `items.edit`) with a list selector and the same keys. Units show code, name and whether decimals are allowed; a unit's code cannot change. Banks show code and name.
+Deactivate, delete and merge first show how many records use the entry and ask for confirmation. Countries, units and banks share one maintenance screen (Master data menu; needs `items.edit`) with a list selector and the same keys. Units show code, name and whether decimals are allowed; a unit's code cannot change. Banks show code and name.
 
 ## 7. Data
 `categories` (id, name, short_code NULL UNIQUE, parent_id NULL, default_margin_bp NULL, is_active)

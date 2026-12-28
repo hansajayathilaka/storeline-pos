@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import Boxes from '@lucide/svelte/icons/boxes';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import Factory from '@lucide/svelte/icons/factory';
+  import Database from '@lucide/svelte/icons/database';
   import Landmark from '@lucide/svelte/icons/landmark';
   import ChartColumn from '@lucide/svelte/icons/chart-column';
   import Moon from '@lucide/svelte/icons/moon';
@@ -11,8 +11,6 @@
   import ShoppingCart from '@lucide/svelte/icons/shopping-cart';
   import Sun from '@lucide/svelte/icons/sun';
   import Truck from '@lucide/svelte/icons/truck';
-  import Users from '@lucide/svelte/icons/users';
-  import Wrench from '@lucide/svelte/icons/wrench';
   import type { Component } from 'svelte';
   import { t } from '../i18n';
   import { keys } from '../keyboard/manager.svelte';
@@ -29,9 +27,7 @@
     sales: ShoppingCart,
     stock: Boxes,
     purchasing: Truck,
-    customers: Users,
-    suppliers: Factory,
-    mechanics: Wrench,
+    master: Database,
     accounts: Landmark,
     reports: ChartColumn,
     settings: Settings,
@@ -300,7 +296,7 @@
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
   }
   .modules {
     list-style: none;
@@ -361,7 +357,7 @@
     flex: 1;
   }
   .alt {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     color: var(--sidebar-muted);
     font-family: var(--font-mono);
   }
@@ -398,7 +394,7 @@
   }
   .flyout-title {
     padding: var(--sp-1) var(--sp-4);
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--sidebar-muted);
@@ -425,7 +421,7 @@
     flex: 1;
   }
   .soon {
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--sidebar-muted);

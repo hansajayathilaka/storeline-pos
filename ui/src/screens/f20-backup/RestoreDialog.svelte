@@ -192,7 +192,7 @@
     overflow: auto;
   }
   h2 {
-    font-size: 18px;
+    font-size: calc(18px * var(--fs-scale));
   }
   .steps {
     display: flex;

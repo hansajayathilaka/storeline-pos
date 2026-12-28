@@ -90,7 +90,7 @@
     gap: 2px;
   }
   .result {
-    font-size: 20px;
+    font-size: calc(20px * var(--fs-scale));
     font-weight: 700;
   }
   .actions {

@@ -279,7 +279,7 @@
     border-radius: 2px;
     background: var(--warning-bg);
     color: var(--warning);
-    font-size: 9.5px;
+    font-size: calc(9.5px * var(--fs-scale));
     font-weight: 700;
   }
   .empty td {

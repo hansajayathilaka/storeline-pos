@@ -592,7 +592,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .small {
     font-size: var(--fs-small);
@@ -695,7 +695,7 @@
     padding: var(--sp-5);
   }
   .dialog h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .dialog label {
     display: flex;

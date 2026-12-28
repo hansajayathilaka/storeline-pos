@@ -6,12 +6,16 @@
   import { keys } from '../../lib/keyboard/manager.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
+  import { session } from '../../lib/session/session.svelte';
+  import MechanicDialog from './MechanicDialog.svelte';
   import { mechanicKeys } from './mechanics.keys';
   import { MechanicsState } from './mechanics.state.svelte';
 
   let { tab }: ScreenProps = $props();
   const vm = new MechanicsState(untrack(() => tab.state));
   let tableEl: HTMLElement | undefined = $state();
+  let creating = $state(false);
+  const canCreate = $derived(session.can('mechanics.manage'));
 
   onMount(() => {
     void vm.run();
@@ -37,6 +41,7 @@
         open: () => void vm.open(),
         back: () => vm.back(),
         run: () => void vm.run(),
+        create: () => (creating = canCreate),
         formOpen: () => vm.formOpen,
         closeForm: () => vm.closeForm(),
         openForm: (form) => void vm.openForm(form),
@@ -73,7 +78,16 @@
         <h1>{t('mech.title')}</h1>
         <p class="muted">{t('mech.subtitle')}</p>
       </div>
-      <button class="btn" onclick={() => void vm.run()}>{t('common.refresh')} <kbd>F5</kbd></button>
+      <div class="tools">
+        {#if canCreate}
+          <button class="btn" onclick={() => (creating = true)}>
+            {t('mech.new')} <kbd>Ins</kbd>
+          </button>
+        {/if}
+        <button class="btn" onclick={() => void vm.run()}>
+          {t('common.refresh')} <kbd>F5</kbd>
+        </button>
+      </div>
     </header>
 
     <ErrorPanel message={vm.error} />
@@ -292,6 +306,16 @@
   <p class="muted loading">{t('common.loading')}</p>
 {/if}
 
+{#if creating}
+  <MechanicDialog
+    onsaved={() => {
+      creating = false;
+      void vm.run();
+    }}
+    onclose={() => (creating = false)}
+  />
+{/if}
+
 <style>
   .page {
     display: flex;
@@ -308,7 +332,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .tools {
     display: flex;
@@ -372,7 +396,7 @@
     border-radius: var(--radius);
   }
   .big {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
     font-weight: 650;
   }
   .small {

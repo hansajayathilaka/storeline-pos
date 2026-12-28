@@ -23,4 +23,4 @@
   });
 </script>
 
-<RefEntryDialog {kind} {parents} {brands} allowNewBrand {onsaved} {onclose} />
+<RefEntryDialog {kind} {parents} {brands} {onsaved} {onclose} />

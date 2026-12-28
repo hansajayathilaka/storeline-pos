@@ -140,7 +140,7 @@
     border: 0;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
     outline: none;
   }
   .q:focus-visible {
@@ -178,7 +178,7 @@
   .kind {
     flex: none;
     width: 58px;
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
