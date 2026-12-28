@@ -9,6 +9,7 @@ import {
   setCommentsRemote,
   writeLocalComments,
   type BuildCommentInput,
+  type CommentRecord,
   type CommentsRemote,
   type ComposerContext,
 } from './comments.svelte';
@@ -155,7 +156,7 @@ describe('localStorage fallback', () => {
     writeLocalComments([localPending]);
     setCommentsRemote({
       list: async () => [remoteComment],
-      add: async () => 'remote-2',
+      add: async () => undefined,
       update: async () => undefined,
       remove: async () => undefined,
     });
@@ -164,6 +165,83 @@ describe('localStorage fallback', () => {
 
     expect(comments.comments.map((c) => c.id)).toEqual(['local-1', 'remote-1']);
     expect(comments.error).toBe('');
+  });
+
+  it('keeps a comment on the device while the Firestore write never settles', async () => {
+    setCommentsRemote({ ...offlineRemote(), add: () => new Promise<void>(() => undefined) });
+    comments.startComposer(context());
+    void comments.add('Written while blocked');
+
+    expect(readLocalComments()).toMatchObject([{ text: 'Written while blocked', pending: true }]);
+
+    await comments.load();
+    expect(comments.comments.map((c) => c.text)).toEqual(['Written while blocked']);
+  });
+
+  it('sends pending comments again, under the same id, once Firestore answers', async () => {
+    writeLocalComments([buildCommentRecord(input({ id: 'local-3', pending: true }))]);
+    const sent: string[] = [];
+    setCommentsRemote({
+      ...offlineRemote(),
+      list: async () => [],
+      add: async (record) => {
+        sent.push(record.id);
+      },
+    });
+
+    await comments.load();
+
+    await waitFor(() => expect(readLocalComments()[0]?.pending).toBe(false));
+    expect(sent).toEqual(['local-3']);
+    expect(comments.comments.map((c) => c.id)).toEqual(['local-3']);
+  });
+
+  it('keeps a comment that was synced while an older list was still loading', async () => {
+    let answer: (list: CommentRecord[]) => void = () => undefined;
+    setCommentsRemote({
+      ...offlineRemote(),
+      list: () => new Promise<CommentRecord[]>((resolve) => (answer = resolve)),
+      add: async () => undefined,
+    });
+    const loading = comments.load();
+    comments.startComposer(context());
+    await comments.add('Added during load');
+    answer([]);
+    await loading;
+
+    expect(comments.comments.map((c) => c.text)).toEqual(['Added during load']);
+    expect(readLocalComments()).toHaveLength(1);
+  });
+
+  it('drops a synced comment that was deleted elsewhere', async () => {
+    writeLocalComments([buildCommentRecord(input({ id: 'gone' }))]);
+    setCommentsRemote({ ...offlineRemote(), list: async () => [] });
+
+    await comments.load();
+
+    expect(comments.comments).toHaveLength(0);
+    expect(readLocalComments()).toHaveLength(0);
+  });
+
+  it('deletes the remote copy when the comment was removed during the write', async () => {
+    let finish: () => void = () => undefined;
+    const removed: string[] = [];
+    setCommentsRemote({
+      ...offlineRemote(),
+      add: () => new Promise<void>((resolve) => (finish = resolve)),
+      remove: async (id) => {
+        removed.push(id);
+      },
+    });
+    comments.startComposer(context());
+    const adding = comments.add('Changed my mind');
+    const record = comments.comments[0]!;
+    await comments.remove(record);
+    finish();
+    await adding;
+
+    expect(removed).toEqual([record.id]);
+    expect(comments.comments).toHaveLength(0);
   });
 
   it('resolve and remove update the local copy even when Firestore is down', async () => {
