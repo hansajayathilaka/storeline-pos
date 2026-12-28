@@ -2,11 +2,18 @@
   import { onMount, tick, untrack } from 'svelte';
   import { api } from '../../lib/api/client';
   import { isApiError } from '../../lib/api/transport';
-  import type { ItemSearchHit, RefData } from '../../lib/api/types';
+  import type {
+    FitmentInput,
+    ItemSearchHit,
+    RefData,
+    RefListEntry,
+    RefListKind,
+  } from '../../lib/api/types';
   import { formatMoney, formatQty } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
+  import { vehicleFilterOptions } from '../../lib/catalog/vehicles';
   import { defaultLineTaxCode, lineTaxCodeChoices } from '../../lib/tax/partyTax';
   import { taxFields } from '../../lib/tax/taxFields.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
@@ -15,6 +22,8 @@
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
+  import QuickAdd from './QuickAdd.svelte';
+  import VehiclePicker from './VehiclePicker.svelte';
   import { itemListKeys } from './items.keys';
   import { ItemsState, type ItemColumn } from './items.state.svelte';
 
@@ -31,8 +40,11 @@
   let createBusy = $state(false);
   let newCode = $state('');
   let newDescription = $state('');
-  let newCategory = $state('');
-  let newMake = $state('');
+  let newCategory = $state<number | null>(null);
+  let newMake = $state<number | null>(null);
+  let newRequestId = '';
+  let newVehicles = $state.raw<FitmentInput[]>([]);
+  let quickAdd = $state<RefListKind | null>(null);
   let newUnit = $state('');
   let newStock = $state(true);
   let newPrice = $state(0);
@@ -44,10 +56,7 @@
   onMount(() => {
     void list.run();
     void taxFields.load();
-    void api.refdata
-      .list()
-      .then((r) => (refdata = r))
-      .catch(() => (refdata = null));
+    void loadRefdata();
     queueMicrotask(() => searchEl?.focus());
   });
 
@@ -76,6 +85,26 @@
     ),
   );
 
+  async function loadRefdata(): Promise<void> {
+    try {
+      refdata = await api.refdata.list();
+    } catch {
+      refdata = null;
+    }
+  }
+
+  async function added(entry: RefListEntry): Promise<void> {
+    quickAdd = null;
+    await loadRefdata();
+    if (entry.kind === 'MAKE') newMake = entry.id;
+    if (entry.kind === 'CATEGORY') newCategory = entry.id;
+    if (entry.kind === 'VEHICLE_MODEL' && entry.brand_id !== null)
+      newVehicles = [
+        ...newVehicles.filter((f) => !f.is_universal),
+        { brand_id: entry.brand_id, model_id: entry.id, is_universal: false },
+      ];
+  }
+
   async function focusRow(): Promise<void> {
     await tick();
     tableEl?.querySelector<HTMLElement>(`[data-row="${list.cursor}"]`)?.focus();
@@ -93,8 +122,12 @@
     }
     newCode = '';
     newDescription = '';
-    newCategory = '';
-    newMake = '';
+    newCategory = null;
+    newMake = null;
+    newVehicles = [];
+    // The lists may have changed since this screen opened (F03-FR-009).
+    void loadRefdata();
+    newRequestId = crypto.randomUUID();
     // The first unit the backend lists (PCS in the seed). A hard-coded code is not always a real unit.
     newUnit = refdata?.units[0]?.code ?? '';
     newStock = true;
@@ -111,7 +144,7 @@
       createError = t('catalog.createRequired');
       return;
     }
-    if (newCategory === '') {
+    if (newCategory === null) {
       createError = t('catalog.categoryRequired');
       return;
     }
@@ -121,8 +154,10 @@
       const item = await api.items.create({
         code: newCode.trim(),
         description: newDescription.trim(),
-        category: newCategory,
-        make: newMake.trim(),
+        client_request_id: newRequestId,
+        category_id: newCategory,
+        make_id: newMake,
+        fitments: newVehicles,
         unit: newUnit,
         is_stock: newStock,
         selling_price: newPrice,
@@ -189,7 +224,7 @@
       <span class="th">{t('catalog.category')}</span>
       <select class="input" bind:value={list.category} onchange={() => void list.run()}>
         <option value="">{t('catalog.all')}</option>
-        {#each refdata?.categories ?? [] as c (c.code)}<option value={c.name}>
+        {#each refdata?.categories ?? [] as c (c.id)}<option value={String(c.id)}>
             {c.name}
           </option>{/each}
       </select>
@@ -198,15 +233,17 @@
       <span class="th">{t('catalog.make')}</span>
       <select class="input" bind:value={list.make} onchange={() => void list.run()}>
         <option value="">{t('catalog.all')}</option>
-        {#each refdata?.makes ?? [] as m (m)}<option value={m}>{m}</option>{/each}
+        {#each refdata?.makes ?? [] as m (m.id)}<option value={String(m.id)}>
+            {m.name}
+          </option>{/each}
       </select>
     </label>
     <label>
       <span class="th">{t('catalog.vehicle')}</span>
       <select class="input" bind:value={list.vehicle} onchange={() => void list.run()}>
         <option value="">{t('catalog.all')}</option>
-        {#each refdata?.vehicle_models ?? [] as v (`${v.brand} ${v.model}`)}
-          <option value={v.model}>{v.brand} {v.model}</option>
+        {#each vehicleFilterOptions(refdata, t('catalog.allModels')) as v (v.value)}
+          <option value={v.value}>{v.label}</option>
         {/each}
       </select>
     </label>
@@ -309,16 +346,34 @@
         <label>
           <span class="th">{t('catalog.category')}</span>
           <select class="input" bind:value={newCategory}>
-            <option value="">—</option>
-            {#each refdata?.categories ?? [] as c (c.code)}<option value={c.name}>
+            <option value={null}>—</option>
+            {#each refdata?.categories ?? [] as c (c.id)}<option value={c.id}>
                 {c.name}
               </option>{/each}
           </select>
         </label>
         <label>
           <span class="th">{t('catalog.make')}</span>
-          <input class="input" bind:value={newMake} />
+          <select class="input" bind:value={newMake}>
+            <option value={null}>—</option>
+            {#each refdata?.makes ?? [] as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+          </select>
         </label>
+        <div class="span2 quick">
+          <button type="button" class="btn" onclick={() => (quickAdd = 'CATEGORY')}>
+            {t('reflist.add.CATEGORY')}
+          </button>
+          <button type="button" class="btn" onclick={() => (quickAdd = 'MAKE')}>
+            {t('reflist.add.MAKE')}
+          </button>
+          <button type="button" class="btn" onclick={() => (quickAdd = 'VEHICLE_MODEL')}>
+            {t('reflist.add.VEHICLE_MODEL')}
+          </button>
+        </div>
+        <div class="span2">
+          <span class="th">{t('catalog.col.vehicles')}</span>
+          <VehiclePicker {refdata} value={newVehicles} onchange={(v) => (newVehicles = v)} />
+        </div>
         <label>
           <span class="th">{t('catalog.unit')}</span>
           <select class="input" bind:value={newUnit}>
@@ -367,6 +422,16 @@
       </div>
     </div>
   </Modal>
+{/if}
+{#if createOpen && quickAdd}
+  <QuickAdd
+    kind={quickAdd}
+    onsaved={added}
+    onclose={() => {
+      quickAdd = null;
+      void loadRefdata();
+    }}
+  />
 {/if}
 
 <style>
@@ -491,6 +556,12 @@
     flex-direction: column;
     gap: var(--sp-3);
     padding: var(--sp-5);
+    overflow: auto;
+  }
+  .quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
   }
   .dialog h2 {
     font-size: 17px;

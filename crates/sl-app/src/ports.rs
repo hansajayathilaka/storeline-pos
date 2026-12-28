@@ -443,6 +443,12 @@ pub trait RefRepo {
     ) -> AppResult<()>;
     fn delete(&self, kind: RefKind, id: &RefId) -> AppResult<()>;
     fn usage(&self, kind: RefKind, id: &RefId) -> AppResult<RefUsage>;
+    /// Give every fitment of `model_id` the brand `brand_id` and refresh their
+    /// search rows (F03-BR-004); returns the number of fitments changed.
+    fn rebrand_model_fitments(&self, model_id: i64, brand_id: i64) -> AppResult<i64>;
+    /// Drop single-model fitments of a brand on items that also fit all its models
+    /// (F04-BR-006). Returns the number removed.
+    fn remove_covered_fitments(&self, brand_id: i64) -> AppResult<i64>;
     /// Move every reference from `source` to `target` (F03-FR-004); returns
     /// what moved and how many duplicate fitments were dropped instead. Items
     /// that move get a new `row_version`. The caller deactivates `source`.
@@ -592,6 +598,11 @@ pub struct ItemPatch {
     pub part_no: Option<String>,
     pub description: Option<String>,
     pub make_id: Option<i64>,
+    /// Set the make to none; `make_id` is then `None`.
+    pub clear_make: bool,
+    /// Something outside the item row changed (vehicles): raise `row_version`
+    /// even when no column does.
+    pub touch: bool,
     pub category_id: Option<i64>,
     pub country_id: Option<i64>,
     pub tax_code_id: Option<i64>,

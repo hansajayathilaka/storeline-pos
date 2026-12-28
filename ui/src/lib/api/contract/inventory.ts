@@ -1,6 +1,6 @@
 // Inventory and item-card DTOs for slice 4 (F04 §5–§7, F05 §4). Shaped like the ts-rs output (PA-15).
 import type { Cents, Iso, Milli, Warning, Ymd } from './common';
-import type { Item, StockMovement } from './master';
+import type { FitmentInput, Item, StockMovement } from './master';
 
 export interface ItemPriceChange {
   changed_at: Iso;
@@ -44,8 +44,6 @@ export interface ItemsWriteFields {
   code: string;
   part_no?: string;
   description: string;
-  make: string;
-  category: string;
   unit: string;
   unit_allows_decimals?: boolean;
   is_stock?: boolean;
@@ -60,11 +58,22 @@ export interface ItemsWriteFields {
   is_active?: boolean;
 }
 
-export type ItemsCreateRequest = ItemsWriteFields;
+export interface ItemsCreateRequest extends ItemsWriteFields {
+  /** Made once per dialog and reused on a retry (CLAUDE.md rule 9). */
+  client_request_id: string;
+  category_id: number;
+  make_id?: number | null;
+  fitments?: FitmentInput[];
+}
 
+/** Make, category and vehicles are sent only when changed (F04-BR-010). */
 export interface ItemsUpdateRequest extends ItemsWriteFields {
   id: number;
   row_version?: number;
+  category_id?: number;
+  /** `null` clears the make (F04-FR-017). */
+  make_id?: number | null;
+  fitments?: FitmentInput[];
 }
 
 export interface ItemSuggestCodeRequest {

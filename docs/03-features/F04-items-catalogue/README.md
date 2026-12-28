@@ -25,6 +25,9 @@ Storekeeper, Manager, Owner (edit); Cashier (search; sees selling price and on-h
 | F04-FR-013 | Item import/export in CSV format. | S |
 | F04-FR-014 | Deactivated items cannot be sold or received; a warning is shown if the item still has stock. | M |
 | F04-FR-015 | Duplicate check on the same part number + make, or a barcode already in use. | S |
+| F04-FR-016 | The item form (new and edit) has a **Vehicles** multi-select. It takes any number of models, "all models" of a brand, or Universal. Leaving it empty is allowed and means the vehicles are not recorded. | M |
+| F04-FR-017 | Make and category are chosen from their lists, not typed freely. Make is optional and can be cleared on an existing item. | M |
+| F04-FR-018 | Vehicles read the same everywhere: `Bajaj CT100, TVS KING`; `Bajaj (all models)`; `Universal`. | S |
 
 ## 4. Business rules
 - F04-BR-001 Item code: 1–20 characters, upper-case, spaces allowed, unique.
@@ -32,9 +35,16 @@ Storekeeper, Manager, Owner (edit); Cashier (search; sees selling price and on-h
 - F04-BR-003 Last cost changes only through goods receiving, purchase returns and the opening stock count; a manual change needs Owner approval: an approval of action `items.last_cost.approve` (held by the Owner role only), issued for that item to the user making the change. An Owner makes the change directly.
 - F04-BR-004 Selling price 0 means the price is entered at sale time.
 - F04-BR-005 Non-stock items never create stock movements.
+- F04-BR-006 Vehicles on an item are stored without overlap. A repeated vehicle is kept once; Universal replaces every other vehicle; "all models" of a brand replaces that brand's single models. The saved item shows the result.
+- F04-BR-007 A model always goes with its own brand. A model sent with another brand is refused with `VALIDATION` (reason `BRAND_MISMATCH`).
+- F04-BR-008 A deactivated make, category or vehicle cannot be newly put on an item. One that is already on the item stays and does not block other edits.
+- F04-BR-009 The order in which vehicles are chosen is kept. The first model is the one printed on labels (F14).
+- F04-BR-010 An update that does not mention vehicles leaves them unchanged. Changes to make, category and vehicles are recorded in the audit trail with old and new values.
 
 ## 5. Screens
-Item list (search, filters, column chooser, export) · Item edit (tabs: General, Pricing, Fitments & Equivalents, Barcodes, Stock) · Item search popup · Bulk price update.
+Item list (search, filters, column chooser, export) · Item edit (tabs: General, with make, category and vehicles; Pricing; Equivalents; Barcodes; Stock) · Item search popup · Bulk price update.
+
+The vehicle filter in the item list and the search popup is single-select. It selects one exact vehicle, so two brands that share a model name do not mix.
 
 ## 6. Data
 `items`
@@ -57,7 +67,7 @@ Item list (search, filters, column chooser, export) · Item edit (tabs: General,
 | notes | TEXT | |
 
 `item_barcodes` (id, item_id, barcode UNIQUE, kind, is_primary)
-`item_fitments` (item_id, vehicle_brand_id, vehicle_model_id NULL = all models, is_universal)
+`item_fitments` (item_id, vehicle_brand_id, vehicle_model_id NULL = all models, is_universal; each vehicle once per item)
 `item_equivalents` (item_id_a, item_id_b, note)
 `item_price_history` (item_id, changed_at, changed_by, field, old_value, new_value, source)
 `items_fts` (FTS5: code, part_no, description, make, category, vehicles, bin_location, barcodes)
@@ -71,3 +81,11 @@ Item list (search, filters, column chooser, export) · Item edit (tabs: General,
 - F04-AC-003 An item fitted to "Bajaj / all models" appears when filtering by any Bajaj model.
 - F04-AC-004 A cashier's item card hides cost and margin.
 - F04-AC-005 Two items cannot share a barcode.
+- F04-AC-006 Create an item with vehicles Bajaj CT100 and TVS KING: the item search popup finds it when filtered by either one and shows `Bajaj CT100, TVS KING`.
+- F04-AC-007 Remove one of two vehicles on an existing item and save: the search no longer finds it by the removed vehicle, and the audit trail shows the old and new vehicles.
+- F04-AC-008 Changing only the bin location leaves the vehicles unchanged.
+- F04-AC-009 Choosing "Bajaj (all models)" after Bajaj CT100 leaves one vehicle: `Bajaj (all models)`.
+- F04-AC-010 An item whose make was deactivated can still have its description edited; choosing that make on another item is refused.
+- F04-AC-011 Clearing the make on an existing item and saving leaves it without a make.
+- F04-AC-012 With models Honda X1 and TVS X1, filtering by TVS X1 does not list an item fitted only to Honda X1.
+- F04-AC-013 Vehicles can be added and removed on the item form without a mouse.

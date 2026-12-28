@@ -68,6 +68,11 @@ async function unitAllowsDecimals(ctx: BridgeContext, unit: string): Promise<boo
   return units.find((u) => u.code === unit)?.allows_decimal ?? false;
 }
 
+/** A unit is keyed by its code, every other list by id (F03 §7). */
+function refKey(kind: string, id: number, code?: string): { id?: number; code?: string } {
+  return kind === 'UNIT' ? { code } : { id };
+}
+
 async function refEntries(ctx: BridgeContext, kind: RefKind): Promise<RefEntry[]> {
   return ctx.refs.entries(kind);
 }
@@ -479,46 +484,87 @@ export const MAPPED = {
 
   // F03 — reference lists (the UI gets one composite; the backend returns one kind per call)
   refdata_list: route('refdata_list', async (ctx) => {
-    const [makes, categories, vehicleModels, banks, units] = await Promise.all([
+    const [makes, categories, vehicleBrands, vehicleModels, banks, units] = await Promise.all([
       refEntries(ctx, 'MAKE'),
       refEntries(ctx, 'CATEGORY'),
+      refEntries(ctx, 'VEHICLE_BRAND'),
       refEntries(ctx, 'VEHICLE_MODEL'),
       refEntries(ctx, 'BANK'),
       refEntries(ctx, 'UNIT'),
     ]);
-    return master.refDataFromEntries({ makes, categories, vehicleModels, banks, units });
+    return master.refDataFromEntries({
+      makes,
+      categories,
+      vehicleBrands,
+      vehicleModels,
+      banks,
+      units,
+    });
   }),
+
+  // F03 — maintenance. Lists are read fresh; every write drops the cached pick-lists (F03-FR-009).
+  refdata_entries: route('refdata_entries', async (ctx, req) => {
+    const res = await send(ctx.backend, 'refdata_list', {
+      kind: req.kind,
+      include_inactive: true,
+    });
+    return res.entries.map(master.refEntryFromBackend);
+  }),
+  refdata_create: route('refdata_create', async (ctx, req) => {
+    const entry = await send(ctx.backend, 'refdata_create', req);
+    ctx.refs.clear();
+    return master.refEntryFromBackend(entry);
+  }),
+  refdata_update: route('refdata_update', async (ctx, req) => {
+    const entry = await send(ctx.backend, 'refdata_update', {
+      kind: req.kind,
+      key: refKey(req.kind, req.id, req.code),
+      fields: req.fields,
+      ...(req.row_version !== undefined ? { row_version: req.row_version } : {}),
+    });
+    ctx.refs.clear();
+    return master.refEntryFromBackend(entry);
+  }),
+  refdata_deactivate: route('refdata_deactivate', async (ctx, req) => {
+    const entry = await send(ctx.backend, 'refdata_deactivate', {
+      kind: req.kind,
+      key: refKey(req.kind, req.id, req.code),
+    });
+    ctx.refs.clear();
+    return master.refEntryFromBackend(entry);
+  }),
+  refdata_reactivate: route('refdata_reactivate', async (ctx, req) => {
+    const entry = await send(ctx.backend, 'refdata_reactivate', {
+      kind: req.kind,
+      key: refKey(req.kind, req.id, req.code),
+    });
+    ctx.refs.clear();
+    return master.refEntryFromBackend(entry);
+  }),
+  refdata_delete: route('refdata_delete', async (ctx, req) => {
+    await send(ctx.backend, 'refdata_delete', {
+      kind: req.kind,
+      key: refKey(req.kind, req.id, req.code),
+    });
+    ctx.refs.clear();
+    return null;
+  }),
+  refdata_merge: route('refdata_merge', async (ctx, req) => {
+    const res = await send(ctx.backend, 'refdata_merge', {
+      kind: req.kind,
+      source: refKey(req.kind, req.source_id, req.source_code),
+      target: refKey(req.kind, req.target_id, req.target_code),
+    });
+    ctx.refs.clear();
+    return { ...res, target: master.refEntryFromBackend(res.target) };
+  }),
+  refdata_usage: route('refdata_usage', async (ctx, req) =>
+    send(ctx.backend, 'refdata_usage', { kind: req.kind, key: refKey(req.kind, req.id, req.code) }),
+  ),
 
   // F04 — items
   items_search: route('items_search', async (ctx, req) => {
-    const [categories, makes, models, brands] = await Promise.all([
-      refEntries(ctx, 'CATEGORY'),
-      refEntries(ctx, 'MAKE'),
-      refEntries(ctx, 'VEHICLE_MODEL'),
-      refEntries(ctx, 'VEHICLE_BRAND'),
-    ]);
-    const categoryId = nameId(categories, req.category);
-    const makeId = nameId(makes, req.make);
-    // A vehicle filter is a model name or, failing that, a brand name.
-    const vehicleText = req.vehicle?.trim() ?? '';
-    const model = vehicleText === '' ? undefined : anyByName(models, vehicleText);
-    const brand = vehicleText === '' || model ? undefined : anyByName(brands, vehicleText);
-    const vehicleModelId = model?.id ?? undefined;
-    const vehicleBrandId = brand?.id ?? undefined;
-    // A filter name that matches nothing: no item can match, so no backend call.
-    if (categoryId === null || makeId === null || (vehicleText !== '' && !model && !brand)) {
-      return [];
-    }
-    const res = await send(
-      ctx.backend,
-      'items_search',
-      master.itemsSearchToBackend(req, {
-        categoryId,
-        makeId,
-        vehicleModelId,
-        vehicleBrandId,
-      }),
-    );
+    const res = await send(ctx.backend, 'items_search', master.itemsSearchToBackend(req));
     const equivalents = await equivalentItems(ctx, res.hits);
     return res.hits.map((h) => master.searchHitFromBackend(h, equivalents));
   }),
@@ -531,43 +577,11 @@ export const MAPPED = {
     return master.itemCardFromBackend(card, await unitAllowsDecimals(ctx, card.item.unit));
   }),
   items_create: route('items_create', async (ctx, req) => {
-    const categoryId = nameId(await refEntries(ctx, 'CATEGORY'), req.category, true);
-    if (categoryId === undefined || categoryId === null) {
-      throw fieldFault('category', `The category "${req.category}" is not in the active list.`);
-    }
-    let makeId: number | undefined;
-    if (req.make.trim() !== '') {
-      const id = nameId(await refEntries(ctx, 'MAKE'), req.make, true);
-      if (id === null || id === undefined)
-        throw fieldFault('make', `The make "${req.make}" is not in the active list.`);
-      makeId = id;
-    }
-    const res = await send(
-      ctx.backend,
-      'items_create',
-      master.itemCreateToBackend(
-        req,
-        { categoryId, ...(makeId !== undefined ? { makeId } : {}) },
-        ctx.newId,
-      ),
-    );
+    const res = await send(ctx.backend, 'items_create', master.itemCreateToBackend(req));
     return master.itemFromBackend(res.item, await unitAllowsDecimals(ctx, res.item.unit));
   }),
   items_update: route('items_update', async (ctx, req) => {
-    const ids: master.ItemRefIds = {};
-    if (req.category !== undefined && req.category.trim() !== '') {
-      const id = nameId(await refEntries(ctx, 'CATEGORY'), req.category, true);
-      if (id === null || id === undefined)
-        throw fieldFault('category', `The category "${req.category}" is not in the active list.`);
-      ids.categoryId = id;
-    }
-    if (req.make !== undefined && req.make.trim() !== '') {
-      const id = nameId(await refEntries(ctx, 'MAKE'), req.make, true);
-      if (id === null || id === undefined)
-        throw fieldFault('make', `The make "${req.make}" is not in the active list.`);
-      ids.makeId = id;
-    }
-    const res = await send(ctx.backend, 'items_update', master.itemUpdateToBackend(req, ids));
+    const res = await send(ctx.backend, 'items_update', master.itemUpdateToBackend(req));
     let item = res.item;
     // The backend deactivates through its own command. `is_active: true` is ignored: the backend
     // has no reactivation yet, and the reply shows the item's real state.

@@ -11,6 +11,10 @@ import {
 /** Key screens reached only by keyboard (palette, then Escape closes the tab). Each must fit 1366 x 728. */
 const SCREENS: { query: string; tab: RegExp }[] = [
   { query: 'items', tab: /Items/ },
+  { query: 'makes', tab: /Makes/ },
+  { query: 'categories', tab: /Categories/ },
+  { query: 'vehicles', tab: /Vehicles/ },
+  { query: 'countries', tab: /Countries, units and banks/ },
   { query: 'inventory', tab: /Inventory/ },
   { query: 'goods received', tab: /Goods received/ },
   { query: 'invoices', tab: /Invoices/ },

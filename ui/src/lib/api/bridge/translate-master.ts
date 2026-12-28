@@ -9,8 +9,11 @@ import type {
   Customer,
   CustomersCreateRequest,
   CustomersUpdateRequest,
+  FitmentInput,
   Item,
   ItemsSearchRequest,
+  RefListEntry,
+  RefListKind,
   Mechanic,
   RefData,
   Supplier,
@@ -50,10 +53,33 @@ type BStatement = BackendResponse<'commission_statement'>;
 type BPayment = BackendResponse<'commission_payment_post'>;
 type BSettlement = BackendResponse<'commission_tier_settle'>;
 
-/** Resolved ids for the names in an item or search request. */
-export interface ItemRefIds {
-  categoryId?: number;
-  makeId?: number;
+type BFitment = NonNullable<BackendRequest<'items_update'>['fitments']>[number];
+
+/** A model is sent without its brand: the backend fills it in, so a stale brand cannot mismatch. */
+function fitmentToBackend(f: FitmentInput): BFitment {
+  if (f.is_universal) return { is_universal: true };
+  if (f.model_id !== null) return { vehicle_model_id: f.model_id, is_universal: false };
+  return f.brand_id === null
+    ? { is_universal: false }
+    : { vehicle_brand_id: f.brand_id, is_universal: false };
+}
+
+export function refEntryFromBackend(e: RefEntry): RefListEntry {
+  return {
+    kind: e.kind as RefListKind,
+    id: e.id ?? 0,
+    code: e.code,
+    allows_decimal: e.allows_decimal,
+    name: e.name,
+    is_active: e.is_active,
+    parent_id: e.parent_id,
+    default_margin_bp: e.default_margin_bp,
+    short_code: e.short_code,
+    brand_id: e.brand_id,
+    brand_name: e.brand_name,
+    vehicle_type: e.vehicle_type,
+    row_version: e.row_version ?? 0,
+  };
 }
 
 export function itemFromBackend(i: BItem, unitAllowsDecimals: boolean): Item {
@@ -62,7 +88,9 @@ export function itemFromBackend(i: BItem, unitAllowsDecimals: boolean): Item {
     code: i.code,
     part_no: i.part_no ?? '',
     description: i.description,
+    make_id: i.make_id,
     make: i.make_name ?? '',
+    category_id: i.category_id,
     category: i.category_name ?? '',
     unit: i.unit,
     unit_allows_decimals: unitAllowsDecimals,
@@ -81,6 +109,8 @@ export function itemFromBackend(i: BItem, unitAllowsDecimals: boolean): Item {
     tax_code_id: i.tax_code_id ?? null,
     barcodes: i.barcodes,
     fitments: i.fitments.map((f) => ({
+      brand_id: f.vehicle_brand_id,
+      model_id: f.vehicle_model_id,
       brand: f.vehicle_brand_name ?? '',
       model: f.vehicle_model_name,
       is_universal: f.is_universal,
@@ -148,23 +178,19 @@ export function itemCardFromBackend(c: BItemCard, unitAllowsDecimals: boolean): 
   return card;
 }
 
-/** `items_create`: the UI names become ids; a blank code lets the server suggest one. */
-export function itemCreateToBackend(
-  req: ItemsCreateRequest,
-  ids: { categoryId: number; makeId?: number },
-  newId: () => string,
-): BackendRequest<'items_create'> {
+/** `items_create`: a blank code lets the server suggest one. */
+export function itemCreateToBackend(req: ItemsCreateRequest): BackendRequest<'items_create'> {
   const out: BackendRequest<'items_create'> = {
-    client_request_id: newId(),
+    client_request_id: req.client_request_id,
     description: req.description,
-    category_id: ids.categoryId,
+    category_id: req.category_id,
     unit: req.unit,
     is_stock: req.is_stock ?? true,
-    fitments: [],
+    fitments: (req.fitments ?? []).map(fitmentToBackend),
     acknowledged_warnings: [],
   };
   if (req.code.trim() !== '') out.code = req.code.trim();
-  if (ids.makeId !== undefined) out.make_id = ids.makeId;
+  if (req.make_id !== undefined && req.make_id !== null) out.make_id = req.make_id;
   if (req.part_no) out.part_no = req.part_no;
   if (req.bin_location) out.bin_location = req.bin_location;
   if (req.selling_price !== undefined) out.selling_price = req.selling_price;
@@ -181,23 +207,22 @@ export function itemCreateToBackend(
 }
 
 /**
- * `items_update` (master fields and prices). A make or category name is resolved by the route.
+ * `items_update` (master fields, prices and vehicles). `make_id: null` clears the make.
  * `min_price` and `preferred_supplier_id` cannot be cleared through this contract (null means
  * "no change" here), so a null from the UI is left out. `is_active` is not part of the update
  * request; the route sends `items_deactivate` for it.
  */
-export function itemUpdateToBackend(
-  req: ItemsUpdateRequest,
-  ids: ItemRefIds,
-): BackendRequest<'items_update'> {
+export function itemUpdateToBackend(req: ItemsUpdateRequest): BackendRequest<'items_update'> {
   const out: BackendRequest<'items_update'> = {
     id: req.id,
+    clear_make: req.make_id === null,
     acknowledged_warnings: [],
   };
   if (req.code !== undefined) out.code = req.code;
   if (req.description !== undefined) out.description = req.description;
-  if (ids.categoryId !== undefined) out.category_id = ids.categoryId;
-  if (ids.makeId !== undefined) out.make_id = ids.makeId;
+  if (req.category_id !== undefined) out.category_id = req.category_id;
+  if (req.make_id !== undefined && req.make_id !== null) out.make_id = req.make_id;
+  if (req.fitments !== undefined) out.fitments = req.fitments.map(fitmentToBackend);
   if (req.unit !== undefined) out.unit = req.unit;
   if (req.part_no !== undefined) out.part_no = req.part_no;
   if (req.is_stock !== undefined) out.is_stock = req.is_stock;
@@ -216,22 +241,16 @@ export function itemUpdateToBackend(
   return out;
 }
 
-/**
- * `items_search`. Names the route could not resolve (`unknownFilter`) mean no item can match,
- * so the route answers `[]` without calling the backend. This builder assumes resolvable filters.
- */
-export function itemsSearchToBackend(
-  req: ItemsSearchRequest,
-  ids: { categoryId?: number; makeId?: number; vehicleModelId?: number; vehicleBrandId?: number },
-): BackendRequest<'items_search'> {
+/** `items_search`: filters are ids, so two brands sharing a model name do not mix. */
+export function itemsSearchToBackend(req: ItemsSearchRequest): BackendRequest<'items_search'> {
   const out: BackendRequest<'items_search'> = { include_inactive: false };
   if (req.query.trim() !== '') out.query = req.query.trim();
   if (req.in_stock_only !== undefined) out.in_stock_only = req.in_stock_only;
   if (req.limit !== undefined) out.limit = req.limit;
-  if (ids.categoryId !== undefined) out.category_id = ids.categoryId;
-  if (ids.makeId !== undefined) out.make_id = ids.makeId;
-  if (ids.vehicleModelId !== undefined) out.vehicle_model_id = ids.vehicleModelId;
-  if (ids.vehicleBrandId !== undefined) out.vehicle_brand_id = ids.vehicleBrandId;
+  if (req.category_id !== undefined) out.category_id = req.category_id;
+  if (req.make_id !== undefined) out.make_id = req.make_id;
+  if (req.vehicle_model_id !== undefined) out.vehicle_model_id = req.vehicle_model_id;
+  if (req.vehicle_brand_id !== undefined) out.vehicle_brand_id = req.vehicle_brand_id;
   return out;
 }
 
@@ -491,22 +510,30 @@ export function mechanicSummaryFromCard(c: BMechanicCard): MechanicSummary {
 export function refDataFromEntries(lists: {
   makes: RefEntry[];
   categories: RefEntry[];
+  vehicleBrands: RefEntry[];
   vehicleModels: RefEntry[];
   banks: RefEntry[];
   units: RefEntry[];
 }): RefData {
   const active = (list: RefEntry[]) => list.filter((e) => e.is_active);
   return {
-    makes: active(lists.makes).map((e) => e.name),
+    makes: active(lists.makes).map((e) => ({ id: e.id ?? 0, name: e.name })),
     categories: active(lists.categories).map((e) => ({
+      id: e.id ?? 0,
       code: e.short_code ?? e.name,
       name: e.name,
     })),
-    vehicle_models: active(lists.vehicleModels).map((e) => ({
-      brand: e.brand_name ?? '',
-      model: e.name,
-      kind: e.vehicle_type === 'T' ? 'THREE_WHEELER' : 'MOTORCYCLE',
-    })),
+    vehicle_brands: active(lists.vehicleBrands).map((e) => ({ id: e.id ?? 0, name: e.name })),
+    vehicle_models: active(lists.vehicleModels)
+      // Models of a deactivated brand are hidden with it (F03-BR-006).
+      .filter((e) => active(lists.vehicleBrands).some((b) => b.id === e.brand_id))
+      .map((e) => ({
+        id: e.id ?? 0,
+        brand_id: e.brand_id ?? 0,
+        brand: e.brand_name ?? '',
+        model: e.name,
+        kind: e.vehicle_type === 'T' ? 'THREE_WHEELER' : 'MOTORCYCLE',
+      })),
     banks: active(lists.banks).map((e) => e.name),
     units: active(lists.units).map((e) => ({
       code: e.code ?? e.name,

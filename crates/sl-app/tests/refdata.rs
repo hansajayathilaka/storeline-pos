@@ -492,3 +492,321 @@ fn f03_fr_004_model_merge_does_not_duplicate_fitments() {
     assert_eq!(left_on_source, 0);
     sl_testkit::assert_integrity(&t.db).unwrap();
 }
+
+// ── Reactivate, brand move, short code, permission (F03-AC-004…009) ──────────
+
+fn entry_key(kind: RefKind, id: Option<i64>) -> RefdataKeyRequest {
+    RefdataKeyRequest { kind, key: key(id) }
+}
+
+#[test]
+fn f03_ac_004_duplicate_of_inactive_entry_can_be_reactivated() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let ngk = find(&t, &owner, RefKind::Make, "NGK");
+    let id = ngk.id.unwrap();
+    let items = items_with(&t, "make_id", id);
+    t.app
+        .refdata_deactivate(&owner, entry_key(RefKind::Make, ngk.id))
+        .unwrap();
+
+    let err = create(&t, &owner, RefKind::Make, "ngk-again", named("ngk")).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    let details = err.details.unwrap();
+    assert_eq!(details["reason"], "DUPLICATE");
+    assert_eq!(details["existing"]["id"], id);
+    assert_eq!(details["existing"]["is_active"], false);
+
+    let back = t
+        .app
+        .refdata_reactivate(&owner, entry_key(RefKind::Make, ngk.id))
+        .unwrap();
+    assert!(back.is_active);
+    assert_eq!(back.name, "NGK");
+    assert!(
+        list(&t, &owner, RefKind::Make, false)
+            .iter()
+            .any(|e| e.id == ngk.id)
+    );
+    assert_eq!(items_with(&t, "make_id", id), items);
+    let audited: i64 = t.sql(|c| {
+        c.query_row(
+            "SELECT count(*) FROM audit_log WHERE action = 'refdata.reactivated'",
+            [],
+            |r| r.get(0),
+        )
+    });
+    assert_eq!(audited, 1);
+}
+
+#[test]
+fn f03_ac_005_moving_a_model_to_another_brand_rebrands_its_fitments() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let tvs = find(&t, &owner, RefKind::VehicleBrand, "TVS").id.unwrap();
+    let bajaj = find(&t, &owner, RefKind::VehicleBrand, "Bajaj").id.unwrap();
+    let model = model_in(&t, &owner, "m-move", tvs, "Zest").id.unwrap();
+    let items: Vec<i64> = t.sql(|c| {
+        let mut stmt = c.prepare("SELECT id FROM items ORDER BY id LIMIT 3")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        rows.collect()
+    });
+    for item in &items {
+        t.sql(|c| {
+            c.execute("DELETE FROM item_fitments WHERE item_id = ?1", [item])?;
+            c.execute(
+                "INSERT INTO item_fitments (item_id, vehicle_brand_id, vehicle_model_id)
+                 VALUES (?1, ?2, ?3)",
+                rusqlite::params![item, tvs, model],
+            )
+        });
+    }
+
+    t.app
+        .refdata_update(
+            &owner,
+            RefdataUpdateRequest {
+                kind: RefKind::VehicleModel,
+                key: key(Some(model)),
+                fields: RefFields {
+                    name: "Zest".into(),
+                    brand_id: Some(bajaj),
+                    vehicle_type: Some(VehicleType::M),
+                    ..Default::default()
+                },
+                row_version: None,
+            },
+        )
+        .unwrap();
+
+    let rebranded: i64 = t.sql(|c| {
+        c.query_row(
+            "SELECT count(*) FROM item_fitments
+             WHERE vehicle_model_id = ?1 AND vehicle_brand_id = ?2",
+            [model, bajaj],
+            |r| r.get(0),
+        )
+    });
+    assert_eq!(rebranded, 3);
+    let indexed: Vec<String> = t.sql(|c| {
+        let mut stmt = c.prepare("SELECT vehicles FROM items_fts WHERE rowid IN (?1, ?2, ?3)")?;
+        let rows = stmt.query_map([items[0], items[1], items[2]], |r| r.get(0))?;
+        rows.collect()
+    });
+    assert_eq!(indexed, vec!["Bajaj ZEST"; 3]);
+    let diff: String = t.sql(|c| {
+        c.query_row(
+            "SELECT diff_json FROM audit_log WHERE action = 'refdata.updated'
+             ORDER BY id DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+    });
+    let diff: serde_json::Value = serde_json::from_str(&diff).unwrap();
+    assert_eq!(diff["brand"], serde_json::json!(["TVS", "Bajaj"]));
+    assert_eq!(diff["fitments_changed"], 3);
+}
+
+#[test]
+fn f03_ac_008_repeated_category_short_code_names_the_holder() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let fields = RefFields {
+        name: "Brake fluids".into(),
+        short_code: Some("brk".into()),
+        ..Default::default()
+    };
+
+    let err = create(&t, &owner, RefKind::Category, "brk2", fields).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    assert!(err.message.contains("BRAKES"), "{}", err.message);
+    let details = err.details.unwrap();
+    assert_eq!(details["field"], "short_code");
+    assert_eq!(details["existing"]["name"], "BRAKES");
+}
+
+#[test]
+fn f03_ac_009_cashier_cannot_write_reference_lists() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    t.create_user(&owner, "CASH9", "CASHIER", "1111");
+    let cashier = t.login("CASH9", "1111").unwrap();
+    let ngk = find(&t, &owner, RefKind::Make, "NGK").id;
+    let other = find(&t, &owner, RefKind::Make, "MOTUL").id;
+
+    let codes = [
+        code_of(create(&t, &cashier, RefKind::Make, "c9", named("X MAKE"))),
+        code_of(t.app.refdata_update(
+            &cashier,
+            RefdataUpdateRequest {
+                kind: RefKind::Make,
+                key: key(ngk),
+                fields: named("NGK 2"),
+                row_version: None,
+            },
+        )),
+        code_of(
+            t.app
+                .refdata_deactivate(&cashier, entry_key(RefKind::Make, ngk)),
+        ),
+        code_of(
+            t.app
+                .refdata_reactivate(&cashier, entry_key(RefKind::Make, ngk)),
+        ),
+        code_of(
+            t.app
+                .refdata_delete(&cashier, entry_key(RefKind::Make, ngk)),
+        ),
+        code_of(t.app.refdata_merge(
+            &cashier,
+            RefdataMergeRequest {
+                kind: RefKind::Make,
+                source: key(ngk),
+                target: key(other),
+            },
+        )),
+    ];
+    assert_eq!(codes, [ErrorCode::Forbidden; 6]);
+}
+
+/// The vehicles of an item as `(brand, model)`.
+fn fitments_of(t: &TestApp, item: i64) -> Vec<(i64, Option<i64>)> {
+    t.sql(|c| {
+        let mut stmt = c.prepare(
+            "SELECT vehicle_brand_id, vehicle_model_id FROM item_fitments
+             WHERE item_id = ?1 ORDER BY id",
+        )?;
+        let rows = stmt.query_map([item], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
+    })
+}
+
+/// Give the first item exactly these vehicles.
+fn fit_first_item(t: &TestApp, rows: &[(i64, Option<i64>)]) -> i64 {
+    let item: i64 = t.sql(|c| c.query_row("SELECT min(id) FROM items", [], |r| r.get(0)));
+    t.sql(|c| c.execute("DELETE FROM item_fitments WHERE item_id = ?1", [item]));
+    for (brand, model) in rows {
+        t.sql(|c| {
+            c.execute(
+                "INSERT INTO item_fitments (item_id, vehicle_brand_id, vehicle_model_id)
+                 VALUES (?1, ?2, ?3)",
+                rusqlite::params![item, brand, model],
+            )
+        });
+    }
+    item
+}
+
+#[test]
+fn f04_br_006_moving_a_model_drops_it_where_all_models_are_fitted() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let from = vehicle_brand_named(&t, &owner, "b-from", "Zeta Motors")
+        .id
+        .unwrap();
+    let to = vehicle_brand_named(&t, &owner, "b-to", "Omega Cycles")
+        .id
+        .unwrap();
+    let model = model_in(&t, &owner, "m-cover", from, "Zest").id.unwrap();
+    let item = fit_first_item(&t, &[(to, None), (from, Some(model))]);
+
+    t.app
+        .refdata_update(
+            &owner,
+            RefdataUpdateRequest {
+                kind: RefKind::VehicleModel,
+                key: key(Some(model)),
+                fields: RefFields {
+                    name: "Zest".into(),
+                    brand_id: Some(to),
+                    vehicle_type: Some(VehicleType::M),
+                    ..Default::default()
+                },
+                row_version: None,
+            },
+        )
+        .unwrap();
+
+    assert_eq!(fitments_of(&t, item), vec![(to, None)]);
+}
+
+#[test]
+fn f04_br_006_merging_brands_drops_models_covered_by_all_models() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let from = vehicle_brand_named(&t, &owner, "b-from", "Zeta Motors")
+        .id
+        .unwrap();
+    let to = vehicle_brand_named(&t, &owner, "b-to", "Omega Cycles")
+        .id
+        .unwrap();
+    let model = model_in(&t, &owner, "m-merge", from, "Zest").id.unwrap();
+    let item = fit_first_item(&t, &[(to, None), (from, Some(model))]);
+
+    let merged = t
+        .app
+        .refdata_merge(
+            &owner,
+            RefdataMergeRequest {
+                kind: RefKind::VehicleBrand,
+                source: key(Some(from)),
+                target: key(Some(to)),
+            },
+        )
+        .unwrap();
+
+    assert_eq!(merged.duplicate_fitments_removed, 1);
+    assert_eq!(fitments_of(&t, item), vec![(to, None)]);
+}
+
+fn bank(t: &TestApp, ctx: &Ctx, id: &str, code: &str, name: &str) -> i64 {
+    let fields = RefFields {
+        name: name.into(),
+        code: Some(code.into()),
+        ..Default::default()
+    };
+    create(t, ctx, RefKind::Bank, id, fields)
+        .unwrap()
+        .id
+        .unwrap()
+}
+
+#[test]
+fn f03_br_008_a_bank_with_an_account_is_not_deleted_and_merges_with_it() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let used = bank(&t, &owner, "bank-a", "TESTA", "Test Bank A");
+    let target = bank(&t, &owner, "bank-b", "TESTB", "Test Bank B");
+    let inserted = t.sql(|c| {
+        c.execute(
+            "INSERT INTO bank_accounts (name, bank_id, account_no, gl_account_id,
+                                        created_at, created_by)
+             SELECT 'Test account', ?1, '1', id, '2026-01-01T00:00:00Z', 1 FROM gl_accounts
+             WHERE id NOT IN (SELECT gl_account_id FROM bank_accounts) ORDER BY id LIMIT 1",
+            [used],
+        )
+    });
+    assert_eq!(inserted, 1);
+
+    let refused = t.app.refdata_delete(
+        &owner,
+        RefdataKeyRequest {
+            kind: RefKind::Bank,
+            key: key(Some(used)),
+        },
+    );
+    assert_eq!(code_of(refused), ErrorCode::Conflict);
+
+    let merged = t
+        .app
+        .refdata_merge(
+            &owner,
+            RefdataMergeRequest {
+                kind: RefKind::Bank,
+                source: key(Some(used)),
+                target: key(Some(target)),
+            },
+        )
+        .unwrap();
+    assert_eq!(merged.moved.total, 1);
+}

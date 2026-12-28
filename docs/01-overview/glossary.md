@@ -28,7 +28,7 @@
 | Mechanic | Mechanic or garage that refers customers; may earn commission. |
 | Reorder level / quantity | Stock level at which to reorder; quantity to order. |
 | Bin location | Shelf or rack location of an item. |
-| Fitment | Vehicle brand/model a part fits. |
+| Fitment | Vehicle brand/model a part fits. Shown on screen as "Vehicles"; an item can have several. |
 | Equivalent item | Alternative part that can replace another. |
 | Insurance claim bill | Priced statement of parts for an insurance claim; no stock or accounting effect. |
 | Quotation / proforma invoice | Price offer; no stock or accounting effect. |

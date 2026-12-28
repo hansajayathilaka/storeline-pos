@@ -30,8 +30,8 @@ function bridge(backend: FakeBackend): BridgeTransport {
 const NEW_ITEM = {
   code: 'BRK-0101',
   description: 'Brake shoe',
-  category: 'BRK',
-  make: '',
+  client_request_id: 'req-item-1',
+  category_id: 2,
   unit: 'Nos',
   is_stock: true,
   selling_price: 0,
@@ -45,24 +45,16 @@ describe('F17-FR-004 item default tax code (translation)', () => {
   });
 
   it('f17_fr_004_item_create_sends_the_tax_code_only_when_chosen', () => {
-    const withCode = itemCreateToBackend(
-      { ...NEW_ITEM, tax_code_id: 3 },
-      { categoryId: 2 },
-      () => 'id-1',
-    );
+    const withCode = itemCreateToBackend({ ...NEW_ITEM, tax_code_id: 3 });
     expect(withCode.tax_code_id).toBe(3);
-    const without = itemCreateToBackend(
-      { ...NEW_ITEM, tax_code_id: null },
-      { categoryId: 2 },
-      () => 'id-2',
-    );
+    const without = itemCreateToBackend({ ...NEW_ITEM, tax_code_id: null });
     expect(without).not.toHaveProperty('tax_code_id');
   });
 
   it('f17_fr_004_item_update_sends_a_changed_tax_code_and_leaves_an_unset_one_out', () => {
     // Only the id and the tax code matter here; the other fields are not part of the check.
     const update = (over: Partial<ItemsUpdateRequest>) =>
-      itemUpdateToBackend({ id: 5, ...over } as ItemsUpdateRequest, {});
+      itemUpdateToBackend({ id: 5, ...over } as ItemsUpdateRequest);
     expect(update({ tax_code_id: 4 }).tax_code_id).toBe(4);
     expect(update({})).not.toHaveProperty('tax_code_id');
     expect(update({ tax_code_id: null })).not.toHaveProperty('tax_code_id');

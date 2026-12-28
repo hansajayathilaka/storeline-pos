@@ -88,6 +88,12 @@ import type {
   ItemsSearchRequest,
   Mechanic,
   RefData,
+  RefEntryKey,
+  RefFields,
+  RefListEntry,
+  RefListKind,
+  RefMergeResult,
+  RefUsage,
   Supplier,
   SuppliersSearchRequest,
 } from './master';
@@ -326,6 +332,14 @@ export const COMMAND_NAMES = [
   'printer_profiles_list',
   // F03
   'refdata_list',
+  'refdata_entries',
+  'refdata_create',
+  'refdata_update',
+  'refdata_deactivate',
+  'refdata_reactivate',
+  'refdata_delete',
+  'refdata_merge',
+  'refdata_usage',
   // F04
   'items_search',
   'items_get',
@@ -553,6 +567,30 @@ export interface CommandMap {
   number_series_update: { req: NumberSeriesUpdateRequest; res: NumberSeries };
   printer_profiles_list: { req: Record<string, never>; res: PrinterProfile[] };
   refdata_list: { req: Record<string, never>; res: RefData };
+  refdata_entries: { req: { kind: RefListKind }; res: RefListEntry[] };
+  refdata_create: {
+    req: { client_request_id: string; kind: RefListKind; fields: RefFields };
+    res: RefListEntry;
+  };
+  refdata_update: {
+    req: RefEntryKey & { fields: RefFields; row_version?: number };
+    res: RefListEntry;
+  };
+  refdata_deactivate: { req: RefEntryKey; res: RefListEntry };
+  refdata_reactivate: { req: RefEntryKey; res: RefListEntry };
+  refdata_delete: { req: RefEntryKey; res: null };
+  refdata_merge: {
+    req: {
+      kind: RefListKind;
+      source_id: number;
+      target_id: number;
+      /** Units only. */
+      source_code?: string;
+      target_code?: string;
+    };
+    res: RefMergeResult;
+  };
+  refdata_usage: { req: RefEntryKey; res: RefUsage };
   items_search: { req: ItemsSearchRequest; res: ItemSearchHit[] };
   items_get: { req: { id: number }; res: Item };
   items_card: { req: { id: number }; res: ItemCard };

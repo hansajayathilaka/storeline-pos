@@ -54,6 +54,34 @@ pub fn suggest_code(
     }
 }
 
+/// One vehicle an item fits: every vehicle, every model of a brand, or one
+/// model (F04-FR-005).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Vehicle {
+    Universal,
+    AllModels { brand_id: i64 },
+    Model { brand_id: i64, model_id: i64 },
+}
+
+/// F04-BR-006: no overlap. A repeated vehicle is kept once, Universal replaces
+/// every other vehicle and "all models" of a brand replaces that brand's single
+/// models. The chosen order is kept (F04-BR-009).
+#[must_use]
+pub fn normalise_vehicles(chosen: &[Vehicle]) -> Vec<Vehicle> {
+    if chosen.contains(&Vehicle::Universal) {
+        return vec![Vehicle::Universal];
+    }
+    let mut out: Vec<Vehicle> = Vec::with_capacity(chosen.len());
+    for &v in chosen {
+        let covered = matches!(v, Vehicle::Model { brand_id, .. }
+            if chosen.contains(&Vehicle::AllModels { brand_id }));
+        if !covered && !out.contains(&v) {
+            out.push(v);
+        }
+    }
+    out
+}
+
 /// F04-BR-002: selling price ≥ 0; minimum price ≤ selling price when set.
 pub fn validate_prices(
     selling_price: Money,
@@ -86,6 +114,44 @@ mod tests {
         );
         // General type with no model drops the model segment.
         assert_eq!(suggest_code(VehicleType::General, "BRK", "", 7), "GBRK 07");
+    }
+
+    const CT100: Vehicle = Vehicle::Model {
+        brand_id: 1,
+        model_id: 10,
+    };
+    const KING: Vehicle = Vehicle::Model {
+        brand_id: 2,
+        model_id: 20,
+    };
+    const ALL_BAJAJ: Vehicle = Vehicle::AllModels { brand_id: 1 };
+
+    #[test]
+    fn f04_br_006_repeated_vehicle_is_kept_once() {
+        assert_eq!(normalise_vehicles(&[CT100, KING, CT100]), [CT100, KING]);
+        assert_eq!(normalise_vehicles(&[ALL_BAJAJ, ALL_BAJAJ]), [ALL_BAJAJ]);
+        assert_eq!(normalise_vehicles(&[]), []);
+    }
+
+    #[test]
+    fn f04_br_006_universal_replaces_every_vehicle() {
+        assert_eq!(
+            normalise_vehicles(&[CT100, Vehicle::Universal, ALL_BAJAJ, Vehicle::Universal]),
+            [Vehicle::Universal]
+        );
+    }
+
+    #[test]
+    fn f04_br_006_all_models_replaces_that_brands_models_only() {
+        assert_eq!(
+            normalise_vehicles(&[CT100, KING, ALL_BAJAJ]),
+            [KING, ALL_BAJAJ]
+        );
+    }
+
+    #[test]
+    fn f04_br_009_chosen_order_is_kept() {
+        assert_eq!(normalise_vehicles(&[KING, CT100]), [KING, CT100]);
     }
 
     #[test]

@@ -84,14 +84,14 @@ The UI transport is chosen in `ui/src/lib/api/runtime.ts` (`selectTransport`):
 
 Inside the Tauri webview the transport is `tauri` even without the variable. The desktop app keeps the session in Rust, so the UI never holds a token in that mode. A production build with no `VITE_TRANSPORT` uses `http`, never the mock; the mock module is left out of production bundles.
 
-**The bridge** (`ui/src/lib/api/bridge/`). Screens call `api.<area>.<method>` with the UI's names and shapes. `BridgeTransport` (Tauri) and `HttpBridgeTransport` (HTTP, keeps the bearer token) translate each UI command to the sl-contract command and DTO (`routes.ts`, `translate-admin.ts`, `translate-master.ts`). Every UI command is either mapped or listed in `UNMAPPED` with the reason; the compile-time check and `coverage.test.ts` enforce that. A command that is not wired fails with `NOT_IMPLEMENTED` and sends nothing. Names the UI sends (make, category, unit, vehicle) are resolved to ids through a cached `refdata_list`; a create or update with an unknown name fails with `VALIDATION` on that field.
+**The bridge** (`ui/src/lib/api/bridge/`). Screens call `api.<area>.<method>` with the UI's names and shapes. `BridgeTransport` (Tauri) and `HttpBridgeTransport` (HTTP, keeps the bearer token) translate each UI command to the sl-contract command and DTO (`routes.ts`, `translate-admin.ts`, `translate-master.ts`). Every UI command is either mapped or listed in `UNMAPPED` with the reason; the compile-time check and `coverage.test.ts` enforce that. A command that is not wired fails with `NOT_IMPLEMENTED` and sends nothing. Items take make, category and vehicle ids from the pick-lists; units are still resolved by code through the cached `refdata_list`, and the stock screens still filter by make and category name. Every reference list write drops that cache.
 
 **Wired so far** (real backend, verified against `sl-server` with the seed fixture; slices 1 to 8):
 
 - Session: `auth_login`, `auth_logout`, `auth_session` (restore), `auth_approve`.
 - Admin (F01, F02): users (list, create, update, deactivate, reset secret), roles (list, update), permission catalogue, company (get, update), settings (get all, update), number series (list, update), printer profiles (list). Audit search (F21).
-- Reference lists: `refdata_list` (one composed list from five backend calls).
-- Items (F04): search (with category, make and vehicle filters), get, card, create, update (with deactivate through `items_deactivate`), suggest code.
+- Reference lists (F03): `refdata_list` (one composed pick-list from six backend calls), and for the Makes, Categories and Vehicles screens the entry list, create, update, deactivate, reactivate, delete, merge and usage commands.
+- Items (F04): search (with category, make and vehicle filters by id), get, card, create and update (make, category and vehicles; update deactivates through `items_deactivate`), suggest code.
 - Customers (F10): search, get, card, create, update.
 - Suppliers (F12): search, get, card.
 - Mechanics (F15): list, overview, card.

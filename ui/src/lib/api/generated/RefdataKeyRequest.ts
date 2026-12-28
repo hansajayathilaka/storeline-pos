@@ -3,6 +3,6 @@ import type { RefKey } from "./RefKey";
 import type { RefKind } from "./RefKind";
 
 /**
- * `refdata_deactivate`, `refdata_delete`, `refdata_usage`.
+ * `refdata_deactivate`, `refdata_reactivate`, `refdata_delete`, `refdata_usage`.
  */
 export type RefdataKeyRequest = { kind: RefKind, key: RefKey, };

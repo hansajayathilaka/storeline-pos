@@ -308,6 +308,7 @@ export function createClient(t: CommandTransport) {
       create: bind(t, 'refdata_create'),
       update: bind(t, 'refdata_update'),
       deactivate: bind(t, 'refdata_deactivate'),
+      reactivate: bind(t, 'refdata_reactivate'),
       delete: bind(t, 'refdata_delete'),
       merge: bind(t, 'refdata_merge'),
       usage: bind(t, 'refdata_usage'),

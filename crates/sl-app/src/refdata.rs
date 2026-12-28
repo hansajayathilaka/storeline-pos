@@ -190,12 +190,28 @@ fn check_duplicates(
         let same_scope = kind != RefKind::VehicleModel || e.brand_id == v.brand_id;
         let name_dup = same_scope && name_key(&e.name) == v.name_key;
         let code_dup = v.code.is_some() && e.code == v.code;
-        if name_dup || code_dup {
-            let what = if code_dup { "code" } else { "name" };
-            return Err(
-                AppError::conflict(format!("\"{}\" already exists in this list", e.name))
-                    .with_details(json!({ "reason": "DUPLICATE", "field": what, "existing": e })),
-            );
+        // Only category short codes are unique (F03-BR-005).
+        let short_dup =
+            kind == RefKind::Category && v.short_code.is_some() && e.short_code == v.short_code;
+        if name_dup || code_dup || short_dup {
+            let (what, message) = if code_dup {
+                (
+                    "code",
+                    format!("\"{}\" already exists in this list", e.name),
+                )
+            } else if name_dup {
+                (
+                    "name",
+                    format!("\"{}\" already exists in this list", e.name),
+                )
+            } else {
+                (
+                    "short_code",
+                    format!("This short code is already used by \"{}\"", e.name),
+                )
+            };
+            return Err(AppError::conflict(message)
+                .with_details(json!({ "reason": "DUPLICATE", "field": what, "existing": e })));
         }
     }
     Ok(())
@@ -371,8 +387,23 @@ impl App {
             check_links(tx, req.kind, &values, Some(&id))?;
             tx.refdata()
                 .update(req.kind, &id, &values, &at, actor.user_id)?;
-            let after = load(tx, req.kind, &id)?;
-            let diff = entry_diff(&before, &after);
+            let mut after = load(tx, req.kind, &id)?;
+            let mut diff = entry_diff(&before, &after);
+            // Moving a model to another brand re-brands its fitments (F03-BR-004).
+            if req.kind == RefKind::VehicleModel
+                && before.brand_id != after.brand_id
+                && let (Some(model), Some(brand)) = (after.id, after.brand_id)
+            {
+                let changed = tx.refdata().rebrand_model_fitments(model, brand)?;
+                diff.field("brand", &before.brand_name, &after.brand_name);
+                diff.set("fitments_changed", &changed);
+                // The move may leave "all models" next to this one (F04-BR-006).
+                let removed = tx.refdata().remove_covered_fitments(brand)?;
+                if removed > 0 {
+                    diff.set("fitments_removed", &removed);
+                }
+                after = load(tx, req.kind, &id)?;
+            }
             if !diff.is_empty() {
                 let mut rec = self.audit_record(
                     ctx,
@@ -405,6 +436,33 @@ impl App {
                     ctx,
                     actor.user_id,
                     "refdata.deactivated",
+                    &entity_type(req.kind),
+                );
+                rec.entity_id = before.id;
+                rec.entity_code = entry_code(&before);
+                rec.diff_json = diff.to_json();
+                tx.audit().insert(&rec)?;
+            }
+            load(tx, req.kind, &id)
+        })
+    }
+
+    /// F03-FR-007: back in the pick-lists, name and references unchanged.
+    pub fn refdata_reactivate(&self, ctx: &Ctx, req: RefdataKeyRequest) -> AppResult<RefEntry> {
+        let actor = self.authorize(ctx, Some(REFDATA_EDIT))?;
+        let id = ref_id(req.kind, &req.key)?;
+        let at = self.now_iso();
+        self.write(|tx| {
+            let before = load(tx, req.kind, &id)?;
+            if !before.is_active {
+                tx.refdata()
+                    .set_active(req.kind, &id, true, &at, actor.user_id)?;
+                let mut diff = Diff::default();
+                diff.field("is_active", &false, &true);
+                let mut rec = self.audit_record(
+                    ctx,
+                    actor.user_id,
+                    "refdata.reactivated",
                     &entity_type(req.kind),
                 );
                 rec.entity_id = before.id;

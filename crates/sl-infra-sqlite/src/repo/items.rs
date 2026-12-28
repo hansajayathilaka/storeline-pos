@@ -55,11 +55,12 @@ fn row_item(r: &Row<'_>) -> rusqlite::Result<ItemRow> {
     })
 }
 
-/// The vehicles display string of one item (brand + model per fitment).
+/// The vehicles display string of one item (F04-FR-018), in saved order.
 fn vehicles_sql() -> &'static str {
     "(SELECT group_concat(
               CASE WHEN f.is_universal = 1 THEN 'Universal'
-                   ELSE b.name || ' ' || COALESCE(v.name, '') END, ' ')
+                   WHEN f.vehicle_model_id IS NULL THEN b.name || ' (all models)'
+                   ELSE b.name || ' ' || v.name END, ', ' ORDER BY f.id)
      FROM item_fitments f
      LEFT JOIN vehicle_brands b ON b.id = f.vehicle_brand_id
      LEFT JOIN vehicle_models v ON v.id = f.vehicle_model_id
@@ -325,6 +326,9 @@ impl ItemRepo for SqlTx<'_> {
         field!("part_no", patch.part_no.clone());
         field!("description", patch.description.clone());
         field!("make_id", patch.make_id);
+        if patch.clear_make {
+            sets.push("make_id = NULL".to_string());
+        }
         field!("category_id", patch.category_id);
         field!("country_id", patch.country_id);
         field!("tax_code_id", patch.tax_code_id);
@@ -342,7 +346,7 @@ impl ItemRepo for SqlTx<'_> {
         field!("reorder_qty", patch.reorder_qty);
         field!("notes", patch.notes.clone());
 
-        if !sets.is_empty() {
+        if !sets.is_empty() || patch.touch {
             sets.push("updated_at = ?".to_string());
             sets.push("updated_by = ?".to_string());
             sets.push("row_version = row_version + 1".to_string());

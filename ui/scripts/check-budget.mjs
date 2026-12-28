@@ -1,4 +1,6 @@
-// Bundle budget (architecture §5): < 575 KB gzip of JS + CSS + HTML, fonts excluded.
+// Bundle budget (architecture §5): < 600 KB gzip of JS + CSS + HTML, fonts excluded.
+// Raised from 575 KB (owner decision) for the F03 Makes, Categories and Vehicles screens and the item attribute
+// work: the build went from 569.6 KB to 578.9 KB with the screens (about 9 KB gz).
 // Raised from 570 KB for the F01 first-run Owner set-up (the set-up form, recovery code panel, strings and bridge
 // mapping took the build from 566.4 KB to 569.6 KB, about 3.2 KB gz; a fresh install cannot sign in without it).
 // Raised from 510 KB in the F10/F12 notes slice: the notes, write-off and card screens took the
@@ -13,7 +15,7 @@ import { join, extname } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-const BUDGET_KB = 575;
+const BUDGET_KB = 600;
 const BUDGET = BUDGET_KB * 1024;
 // `node scripts/check-budget.mjs dist-tauri` checks the desktop build; default is `dist`.
 const outDir = process.argv[2] ?? 'dist';

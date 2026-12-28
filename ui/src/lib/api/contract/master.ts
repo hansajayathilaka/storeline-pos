@@ -1,9 +1,15 @@
 import type { Bp, Cents, Milli, Ymd } from './common';
 
-export interface Fitment {
-  brand: string;
-  model: string | null; // null = all models of the brand
+/** A vehicle chosen for an item: universal, all models of a brand, or one model. */
+export interface FitmentInput {
+  brand_id: number | null;
+  model_id: number | null; // null = all models of the brand
   is_universal: boolean;
+}
+
+export interface Fitment extends FitmentInput {
+  brand: string;
+  model: string | null;
 }
 
 /** F17-FR-004: a registered party carries its tax number; the other statuses carry none. */
@@ -14,7 +20,9 @@ export interface Item {
   code: string;
   part_no: string;
   description: string;
+  make_id: number | null;
   make: string;
+  category_id: number | null;
   category: string;
   unit: string;
   unit_allows_decimals: boolean;
@@ -64,9 +72,10 @@ export interface ItemsSearchRequest {
   query: string;
   limit?: number;
   in_stock_only?: boolean;
-  category?: string;
-  make?: string;
-  vehicle?: string;
+  category_id?: number;
+  make_id?: number;
+  vehicle_model_id?: number;
+  vehicle_brand_id?: number;
 }
 
 export interface StockMovement {
@@ -140,10 +149,18 @@ export interface SuppliersSearchRequest {
   limit?: number;
 }
 
+/** Pick-list contents: active entries only, and no models of an inactive brand (F03-BR-006). */
 export interface RefData {
-  makes: string[];
-  categories: { code: string; name: string }[];
-  vehicle_models: { brand: string; model: string; kind: 'MOTORCYCLE' | 'THREE_WHEELER' }[];
+  makes: { id: number; name: string }[];
+  categories: { id: number; code: string; name: string }[];
+  vehicle_brands: { id: number; name: string }[];
+  vehicle_models: {
+    id: number;
+    brand_id: number;
+    brand: string;
+    model: string;
+    kind: 'MOTORCYCLE' | 'THREE_WHEELER';
+  }[];
   banks: string[];
   units: { code: string; name: string; allows_decimals: boolean }[];
 }
@@ -190,4 +207,58 @@ export interface Mechanic {
   mobile: string;
   commission_bp: Bp;
   is_active: boolean;
+}
+
+/** The reference lists that have maintenance screens (F03-FR-008). */
+export type RefListKind =
+  'CATEGORY' | 'MAKE' | 'VEHICLE_BRAND' | 'VEHICLE_MODEL' | 'COUNTRY' | 'UNIT' | 'BANK';
+
+/** One list entry, inactive ones included, as the maintenance screens show it. */
+export interface RefListEntry {
+  kind: RefListKind;
+  /** `0` for a unit, which is keyed by `code`. */
+  id: number;
+  /** Units and banks. */
+  code: string | null;
+  /** Units. */
+  allows_decimal: boolean | null;
+  name: string;
+  is_active: boolean;
+  parent_id: number | null;
+  default_margin_bp: Bp | null;
+  short_code: string | null;
+  brand_id: number | null;
+  brand_name: string | null;
+  vehicle_type: 'M' | 'T' | null;
+  row_version: number;
+}
+
+/** The editable fields. Only the fields the list has are sent. */
+export interface RefFields {
+  name: string;
+  code?: string;
+  allows_decimal?: boolean;
+  parent_id?: number;
+  default_margin_bp?: Bp;
+  short_code?: string;
+  brand_id?: number;
+  vehicle_type?: 'M' | 'T';
+}
+
+export interface RefEntryKey {
+  kind: RefListKind;
+  id: number;
+  /** Units only. */
+  code?: string;
+}
+
+export interface RefUsage {
+  total: number;
+  by_entity: { entity: string; count: number }[];
+}
+
+export interface RefMergeResult {
+  moved: RefUsage;
+  duplicate_fitments_removed: number;
+  target: RefListEntry;
 }

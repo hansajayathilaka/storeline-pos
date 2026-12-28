@@ -225,9 +225,7 @@
           <span class="th">{t('stockCount.make')}</span>
           <select class="input" bind:value={vm.setup.make} disabled={vm.setup.mode === 'OPENING'}>
             <option value="">{t('stockCount.allMakes')}</option>
-            {#each refdata?.makes ?? [] as m (m)}
-              <option value={m}>{m}</option>
-            {/each}
+            {#each refdata?.makes ?? [] as m (m.id)}<option value={m.name}>{m.name}</option>{/each}
           </select>
         </label>
         <label>
