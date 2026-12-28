@@ -259,7 +259,7 @@
     flex-wrap: wrap;
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .tools {
     display: flex;

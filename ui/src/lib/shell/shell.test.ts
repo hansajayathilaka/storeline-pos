@@ -18,7 +18,7 @@ describe('menu by role (F01-AC-002, plan §3)', () => {
   it('f01_ac_002_cashier_never_sees_settings', () => {
     const v = visibleModules('CASHIER');
     expect(v).not.toContain('settings');
-    expect(v).toEqual(expect.arrayContaining(['sales', 'stock', 'customers', 'reports']));
+    expect(v).toEqual(expect.arrayContaining(['sales', 'stock', 'master', 'reports']));
     expect(v).not.toContain('purchasing');
   });
   it('owner sees every module, accounts included (F16 screens are live)', () => {
@@ -35,16 +35,17 @@ describe('menu by role (F01-AC-002, plan §3)', () => {
       'accounts.receipt',
       'accounts.transfer',
       'accounts.journal',
+      'cheques.register',
     ]);
   });
-  it('storekeeper gets purchasing and suppliers but no reports', () => {
+  it('storekeeper gets purchasing and master data but no reports', () => {
     const v = visibleModules('STOREKEEPER');
-    expect(v).toEqual(expect.arrayContaining(['purchasing', 'suppliers']));
+    expect(v).toEqual(expect.arrayContaining(['purchasing', 'master']));
     expect(v).not.toContain('reports');
   });
   it('module keys are unique (PA-01)', () => {
     expect(new Set(MODULES.map((m) => m.altKey)).size).toBe(MODULES.length);
-    expect(MODULES.map((m) => m.altKey).join('')).toBe('skpcumart');
+    expect(MODULES.map((m) => m.altKey).join('')).toBe('skpmart');
   });
 });
 

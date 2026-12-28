@@ -69,12 +69,12 @@
     box-shadow: inset 0 0 0 3px rgb(255 255 255 / 14%);
   }
   h1 {
-    font-size: 34px;
+    font-size: calc(34px * var(--fs-scale));
     letter-spacing: 0.02em;
   }
   .tag {
     color: var(--sidebar-muted);
-    font-size: 16px;
+    font-size: calc(16px * var(--fs-scale));
   }
   ul {
     margin: var(--sp-4) 0 0;
@@ -111,7 +111,7 @@
     border-radius: 6px;
   }
   h2 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .sub {
     margin: var(--sp-1) 0 var(--sp-4);

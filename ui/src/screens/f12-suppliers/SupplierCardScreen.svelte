@@ -296,7 +296,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .summary {
     display: grid;
@@ -313,7 +313,7 @@
     gap: 1px;
   }
   .big {
-    font-size: 18px;
+    font-size: calc(18px * var(--fs-scale));
     font-weight: 650;
   }
   .owed {

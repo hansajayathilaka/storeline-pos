@@ -9,6 +9,7 @@ export interface MechanicKeyActions {
   open: () => void;
   back: () => void;
   run: () => void;
+  create: () => void;
   formOpen: () => boolean;
   closeForm: () => void;
   openForm: (form: Exclude<MechanicForm, 'none'>) => void;
@@ -36,6 +37,11 @@ export function mechanicKeys(a: MechanicKeyActions): BindingSpec[] {
       handler: () => (a.mode() === 'list' ? (a.open(), true) : false),
       legend: 'legend.open',
       allowInInput: true,
+    },
+    {
+      keys: 'insert',
+      handler: () => (a.mode() === 'list' ? (a.create(), true) : false),
+      legend: 'legend.new',
     },
     { keys: 'f5', handler: () => (a.run(), true), legend: 'legend.refresh' },
     { keys: 'alt+t', handler: onCard(() => a.openForm('settle')), legend: 'mech.key.settle' },

@@ -543,7 +543,7 @@
     border-radius: 3px;
     background: var(--success-bg, #e5f4ec);
     color: var(--success);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     font-weight: 700;
   }
   .body {
@@ -649,7 +649,7 @@
     padding: var(--sp-5);
   }
   .dialog h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .extras {
     width: 100%;

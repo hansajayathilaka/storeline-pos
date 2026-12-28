@@ -262,7 +262,7 @@
     border-bottom: 1px solid var(--border);
   }
   h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   .filters {
     display: flex;
@@ -318,7 +318,7 @@
     padding-left: 52px;
   }
   .code {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--fs-scale));
   }
   .desc,
   .meta {
@@ -327,7 +327,7 @@
     white-space: nowrap;
   }
   .meta {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     color: var(--text-muted);
   }
   .price {

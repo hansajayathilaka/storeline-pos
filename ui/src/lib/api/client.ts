@@ -333,6 +333,7 @@ export function createApi(tr: Transport) {
     },
     mechanics: {
       list: () => invoke(tr, 'mechanics_list', none),
+      create: (req: CommandMap['mechanics_create']['req']) => invoke(tr, 'mechanics_create', req),
       overview: () => invoke(tr, 'mechanics_overview', none),
       card: (id: number) => invoke(tr, 'mechanics_card', { id }),
       /** Settle a TIERED mechanic's month (F15-FR-025). */

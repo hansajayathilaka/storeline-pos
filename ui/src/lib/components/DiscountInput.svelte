@@ -117,7 +117,7 @@
     position: absolute;
     right: 4px;
     bottom: -17px;
-    font-size: 10px;
+    font-size: calc(10px * var(--fs-scale));
     color: var(--text-muted);
     white-space: nowrap;
   }
@@ -130,7 +130,7 @@
     border-radius: 3px;
     background: var(--danger-bg);
     color: var(--danger);
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     white-space: nowrap;
   }
 </style>

@@ -3,18 +3,21 @@ import { isApiError } from '../../lib/api/transport';
 import type { SettingDef, SettingValue } from '../../lib/api/types';
 import { t } from '../../lib/i18n';
 
+/** The tab of this device's own preferences. They are not catalogue settings: no save, no audit. */
+export const GENERAL = 'general';
+
 /** Settings catalogue state (S28, F02-FR-003). Typed editors write only changed keys. */
 export class SettingsState {
   draft = $state<SettingDef[]>([]);
   lists = $state<Record<string, string>>({});
   dirty = $state<Record<string, boolean>>({});
-  activeModule = $state('');
+  activeModule = $state(GENERAL);
   loading = $state(true);
   saving = $state(false);
   error = $state('');
 
   get modules(): string[] {
-    return [...new Set(this.draft.map((s) => s.module))];
+    return [GENERAL, ...new Set(this.draft.map((s) => s.module))];
   }
 
   get visible(): SettingDef[] {
@@ -33,7 +36,7 @@ export class SettingsState {
       this.draft = structuredClone(all);
       this.resetEditing();
       if (!this.modules.includes(this.activeModule)) {
-        this.activeModule = this.modules[0] ?? '';
+        this.activeModule = GENERAL;
       }
     } catch (e) {
       this.error = isApiError(e) ? e.message : t('common.loadFailed');
@@ -102,7 +105,7 @@ export class SettingsState {
       this.draft = await api.admin.updateSettings({ values });
       this.resetEditing();
       if (!this.modules.includes(this.activeModule)) {
-        this.activeModule = this.modules[0] ?? '';
+        this.activeModule = GENERAL;
       }
       return true;
     } catch (e) {

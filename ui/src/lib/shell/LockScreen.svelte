@@ -58,7 +58,7 @@
     color: var(--primary);
   }
   h2 {
-    font-size: 20px;
+    font-size: calc(20px * var(--fs-scale));
   }
   p {
     margin: var(--sp-1) 0 var(--sp-4);

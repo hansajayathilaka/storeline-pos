@@ -124,16 +124,11 @@ test.describe('masters: items, customers, suppliers', () => {
     await openFromPalette(page, 'vehicles');
     await expect(activeTab(page)).toHaveText(/Vehicles/);
     await expect(page.getByRole('table', { name: 'Vehicle brands' })).toBeVisible();
-    await page.keyboard.press('Insert');
-    const newBrand = dialog(page, 'New vehicle brand');
-    await newBrand.getByLabel('Name').fill(brand);
-    await page.keyboard.press('F5');
-    await expect(newBrand).toHaveCount(0);
-    await page.getByRole('row', { name: brand, exact: true }).focus();
-    await page.keyboard.press('ArrowRight');
+    // One popup: a brand that is not in the list is added with its first model.
     for (const model of [first, second]) {
       await page.keyboard.press('Insert');
       const newModel = dialog(page, 'New vehicle model');
+      await newModel.getByLabel('Brand').fill(brand);
       await newModel.getByLabel('Name').fill(model);
       await page.keyboard.press('F5');
       await expect(newModel).toHaveCount(0);
@@ -174,6 +169,8 @@ test.describe('masters: items, customers, suppliers', () => {
     };
     await openFromPalette(page, 'new invoice');
     await expect(page.getByLabel('Item', { exact: true })).toBeVisible();
+    // A fresh invoice shows no error for having no lines yet.
+    await expect(page.getByText('Add at least one line')).toHaveCount(0);
     await found(first, 1);
     await found(second, 1);
 

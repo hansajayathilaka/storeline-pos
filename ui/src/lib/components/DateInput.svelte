@@ -120,7 +120,7 @@
     border-radius: 3px;
     background: var(--danger-bg);
     color: var(--danger);
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     white-space: nowrap;
   }
 </style>

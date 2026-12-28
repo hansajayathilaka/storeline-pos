@@ -728,6 +728,9 @@ export const MAPPED = {
     const res = await send(ctx.backend, 'mechanics_search', { include_inactive: false });
     return res.mechanics.map(master.mechanicFromBackend);
   }),
+  mechanics_create: route('mechanics_create', async (ctx, req) =>
+    master.mechanicFromBackend(await send(ctx.backend, 'mechanics_create', req)),
+  ),
   mechanics_overview: route('mechanics_overview', async (ctx) => {
     const list = await send(ctx.backend, 'mechanics_search', { include_inactive: false });
     const cards = await Promise.all(

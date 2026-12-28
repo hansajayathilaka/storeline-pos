@@ -8,6 +8,8 @@
   --fs-small: 13px;
   --fs-xs: 12px;
   --fs-total: 34px;
+  /* Multiplies the one-off sizes that have no token of their own. */
+  --fs-scale: 1;
 
   /* 4 px spacing scale */
   --sp-1: 4px;
@@ -28,6 +30,28 @@
   --z-menu: 20;
   --z-modal: 100;
   --z-toast: 200;
+}
+
+/* Text size setting: per device, set on <html> by the theme store. */
+:root[data-text-size='large'] {
+  --fs-scale: 1.15;
+  --fs-base: 17px;
+  --fs-counter: 20px;
+  --fs-small: 15px;
+  --fs-xs: 13.5px;
+  --fs-total: 40px;
+  --row-h: 36px;
+  --input-h: 36px;
+}
+:root[data-text-size='xlarge'] {
+  --fs-scale: 1.3;
+  --fs-base: 19px;
+  --fs-counter: 23px;
+  --fs-small: 17px;
+  --fs-xs: 15px;
+  --fs-total: 46px;
+  --row-h: 40px;
+  --input-h: 40px;
 }
 
 :root,

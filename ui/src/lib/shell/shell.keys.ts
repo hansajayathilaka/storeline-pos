@@ -96,10 +96,10 @@ export function shellBindings(): BindingSpec[] {
       },
     });
   }
-  // One help row for all nine module keys.
+  // One help row for all the module keys.
   list.push({
     keys: 'alt+s',
-    display: 'Alt+S K P C U M A R T',
+    display: 'Alt+S K P M A R T',
     help: 'legend.modules',
     handler: () => false,
   });

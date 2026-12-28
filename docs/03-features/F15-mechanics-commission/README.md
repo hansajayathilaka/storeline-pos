@@ -15,6 +15,7 @@ Cashier (tags the invoice with a mechanic), Manager/Accountant (bulk assignment,
 |---|---|---|
 | F15-FR-001 | Fields: code (e.g. `A-01`), name, garage name, area, mobile, NIC (optional), commission scheme (optional), linked customer account (if the mechanic also buys on credit), notes, active. | M |
 | F15-FR-002 | Mechanic card: attributed sales (period), commission earned, paid, balance due, invoices. | M |
+| F15-FR-003 | A new mechanic (code, name, garage, mobile) can be added with `Ins` on the mechanics list, and from the mechanic picker on the invoice, which then selects it. Needs `mechanics.manage`. | M |
 
 ### 3.2 Attribution
 | ID | Requirement | Pri |

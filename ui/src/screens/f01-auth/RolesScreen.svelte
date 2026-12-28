@@ -136,7 +136,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .tablewrap {
     flex: 1;
@@ -207,7 +207,7 @@
     background: transparent;
     cursor: pointer;
     color: var(--success);
-    font-size: 15px;
+    font-size: calc(15px * var(--fs-scale));
     font-weight: 700;
   }
   .cell.on {

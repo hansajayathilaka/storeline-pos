@@ -226,7 +226,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .actions {
     display: flex;
@@ -287,7 +287,7 @@
     border-radius: 3px;
     background: var(--warning-bg);
     color: var(--warning);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     font-weight: 700;
   }
   .empty {

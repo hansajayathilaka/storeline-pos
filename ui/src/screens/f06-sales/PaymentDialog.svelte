@@ -261,7 +261,7 @@
     padding: var(--sp-4) var(--sp-4) 0;
   }
   h2 {
-    font-size: 18px;
+    font-size: calc(18px * var(--fs-scale));
   }
   .due {
     display: flex;
@@ -269,7 +269,7 @@
     align-items: flex-end;
   }
   .big {
-    font-size: 26px;
+    font-size: calc(26px * var(--fs-scale));
     font-weight: 650;
   }
   .quick {
@@ -342,7 +342,7 @@
   }
   .change b {
     color: var(--primary);
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   footer {
     display: flex;

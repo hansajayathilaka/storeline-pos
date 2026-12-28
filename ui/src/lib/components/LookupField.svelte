@@ -196,8 +196,8 @@
     left: 0;
     top: calc(100% + 2px);
     z-index: 30;
-    width: max(460px, 100%);
-    max-height: 300px;
+    width: max(min(calc(620px * var(--fs-scale)), 75vw), 100%);
+    max-height: calc(300px * var(--fs-scale));
     overflow-y: auto;
     margin: 0;
     padding: var(--sp-1) 0;
@@ -209,7 +209,7 @@
   }
   li {
     display: grid;
-    grid-template-columns: 130px 1fr auto auto auto;
+    grid-template-columns: calc(130px * var(--fs-scale)) 1fr auto auto auto;
     gap: var(--sp-2);
     align-items: center;
     min-height: 28px;
@@ -222,7 +222,7 @@
     box-shadow: inset 3px 0 0 var(--focus);
   }
   .code {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--fs-scale));
   }
   .desc {
     overflow: hidden;
@@ -232,7 +232,7 @@
   .meta,
   .qty,
   .price {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     color: var(--text-muted);
     white-space: nowrap;
   }

@@ -510,7 +510,7 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .filters {
     display: flex;

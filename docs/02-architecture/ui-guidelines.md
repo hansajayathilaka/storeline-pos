@@ -2,7 +2,8 @@
 
 ## 1. Layout
 
-- Left: collapsible module menu (Sales, Stock, Purchasing, Customers, Suppliers, Mechanics, Accounts, Reports, Settings). `Alt+<letter>` opens a module.
+- Left: collapsible module menu (Sales, Stock, Purchasing, Master data, Accounts, Reports, Settings). `Alt+<letter>` opens a module.
+- Master data holds the records other screens pick from: items, categories, makes, vehicle models, countries/units/banks, customers, suppliers and mechanics. Cheques are under Accounts.
 - Command palette (`Ctrl+K`): type the name of any screen or action.
 - Bottom status bar: user, role, business date, printer status, backup status, and the key legend for the current screen.
 - Screens open as tabs (`Ctrl+Tab` to switch). Draft documents survive tab switching.
@@ -41,6 +42,7 @@
 ## 4. Visual
 
 - High contrast; base font 15 px (counter screen 17 px); light and dark themes.
+- Text size (Settings, General tab): normal, large or extra large. Kept per device, not a shop setting.
 - Numbers in tabular figures, right-aligned; negative amounts in red.
 - Cost and profit hidden without permission.
 

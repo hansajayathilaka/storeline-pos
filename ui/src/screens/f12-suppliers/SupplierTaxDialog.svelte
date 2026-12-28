@@ -78,7 +78,7 @@
     padding: var(--sp-4);
   }
   h2 {
-    font-size: 18px;
+    font-size: calc(18px * var(--fs-scale));
   }
   .grid {
     display: grid;

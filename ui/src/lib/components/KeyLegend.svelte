@@ -31,7 +31,7 @@
     color: var(--text-muted);
   }
   .compact kbd {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     padding: 0 5px;
   }
 </style>

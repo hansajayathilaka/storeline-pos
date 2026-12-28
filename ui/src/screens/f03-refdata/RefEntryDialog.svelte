@@ -3,7 +3,6 @@
   import { api } from '../../lib/api/client';
   import { isApiError } from '../../lib/api/transport';
   import type { RefFields, RefListEntry, RefListKind } from '../../lib/api/types';
-  import Self from './RefEntryDialog.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import { formatPct, parsePct } from '../../lib/format';
   import { t } from '../../lib/i18n';
@@ -18,8 +17,6 @@
     /** Brands a model can belong to. */
     brands?: RefListEntry[];
     brandId?: number | null;
-    /** Offer adding a brand from the model dialog (quick-add on the item form). */
-    allowNewBrand?: boolean;
     onsaved: (entry: RefListEntry) => void;
     onclose: () => void;
   }
@@ -29,7 +26,6 @@
     parents = [],
     brands = [],
     brandId = null,
-    allowNewBrand = false,
     onsaved,
     onclose,
   }: Props = $props();
@@ -44,21 +40,37 @@
   let margin = $state(
     initial?.default_margin_bp == null ? '' : formatPct(initial.default_margin_bp),
   );
-  let brand = $state<number | null>(initial?.brand_id ?? untrack(() => brandId));
+  /** Typed brand name; `null` until the user edits it, so a late brand list still fills it in. */
+  let typedBrand = $state<string | null>(null);
   let type = $state<'M' | 'T'>(initial?.vehicle_type ?? 'M');
   let error = $state('');
   // One id per dialog, so a retried create is not applied twice.
   const requestId = crypto.randomUUID();
+  const brandListId = `brands-${requestId}`;
   let busy = $state(false);
   /** A deactivated entry with the same name, offered for reactivation (F03-BR-007). */
   let inactive = $state.raw<RefListEntry | null>(null);
 
-  let addingBrand = $state(false);
+  /** Brands created from this dialog, kept so a retry after a failed model save reuses them. */
   let added = $state.raw<RefListEntry[]>([]);
+  const brandRequestIds: Record<string, string> = {};
 
   const title = $derived(t(`reflist.${initial ? 'edit' : 'add'}.${kind}`));
   const offered = <T extends RefListEntry>(list: T[], current: number | null): T[] =>
     list.filter((e) => e.is_active || e.id === current);
+
+  const ownBrandId = initial?.brand_id ?? untrack(() => brandId);
+  // A brand created or reactivated here replaces the stale copy in the list passed in.
+  const allBrands = $derived([
+    ...brands.filter((b) => !added.some((a) => a.id === b.id)),
+    ...added,
+  ]);
+  const brandName = $derived(
+    typedBrand ?? allBrands.find((b) => b.id === ownBrandId)?.name ?? initial?.brand_name ?? '',
+  );
+  const brandMatch = $derived(
+    allBrands.find((b) => b.name.toLowerCase() === brandName.trim().toLowerCase()),
+  );
 
   function fields(): RefFields | null {
     const out: RefFields = { name: name.trim() };
@@ -86,11 +98,15 @@
       }
     }
     if (kind === 'VEHICLE_MODEL') {
-      if (brand === null) {
+      if (brandName.trim() === '') {
         error = t('reflist.brandRequired');
         return null;
       }
-      out.brand_id = brand;
+      if (brandMatch && !brandMatch.is_active && brandMatch.id !== ownBrandId) {
+        error = t('reflist.brandInactive', { name: brandMatch.name });
+        inactive = brandMatch;
+        return null;
+      }
       out.vehicle_type = type;
     }
     if ((kind === 'CATEGORY' || kind === 'VEHICLE_MODEL') && shortCode.trim() !== '')
@@ -115,24 +131,48 @@
     }
   }
 
+  /** The id of the typed brand, creating the brand first when it is not in the list. */
+  async function brandIdFor(typed: string): Promise<number> {
+    if (brandMatch) return brandMatch.id;
+    const created = await api.refdata.create({
+      client_request_id: (brandRequestIds[typed.toLowerCase()] ??= crypto.randomUUID()),
+      kind: 'VEHICLE_BRAND',
+      fields: { name: typed },
+    });
+    added = [...added, created];
+    return created.id;
+  }
+
   function save(): void {
+    inactive = null;
     const values = fields();
     if (!values) return;
-    void run(() =>
-      initial
+    void run(async () => {
+      if (kind === 'VEHICLE_MODEL') values.brand_id = await brandIdFor(brandName.trim());
+      return initial
         ? api.refdata.update({
             ...keyOf(initial),
             fields: values,
             // Units have no row version.
             ...(kind === 'UNIT' ? {} : { row_version: initial.row_version }),
           })
-        : api.refdata.create({ client_request_id: requestId, kind, fields: values }),
-    );
+        : api.refdata.create({ client_request_id: requestId, kind, fields: values });
+    });
   }
 
-  function reactivate(): void {
+  async function reactivate(): Promise<void> {
     const found = inactive;
-    if (found) void run(() => api.refdata.reactivate(keyOf(found)));
+    if (!found) return;
+    if (found.kind === kind) return run(() => api.refdata.reactivate(keyOf(found)));
+    // An inactive brand: reactivate it and stay, so the model can still be saved.
+    try {
+      const active = await api.refdata.reactivate(keyOf(found));
+      added = [...added, active];
+      inactive = null;
+      error = '';
+    } catch (e) {
+      error = errorText(e);
+    }
   }
 </script>
 
@@ -156,17 +196,23 @@
     {#if kind === 'VEHICLE_MODEL'}
       <label>
         <span class="th">{t('reflist.brand')}</span>
-        <select class="input" bind:value={brand}>
-          <option value={null}>—</option>
-          {#each offered([...brands, ...added], brand) as b (b.id)}<option value={b.id}>
-              {b.name}
-            </option>{/each}
-        </select>
+        <input
+          class="input"
+          list={brandListId}
+          autocomplete="off"
+          data-autofocus={initial === null && brandId === null ? true : undefined}
+          value={brandName}
+          oninput={(e) => {
+            typedBrand = e.currentTarget.value;
+            inactive = null;
+          }}
+        />
+        <datalist id={brandListId}>
+          {#each offered(allBrands, ownBrandId) as b (b.id)}<option value={b.name}></option>{/each}
+        </datalist>
       </label>
-      {#if allowNewBrand}
-        <button type="button" class="btn" onclick={() => (addingBrand = true)}>
-          {t('reflist.add.VEHICLE_BRAND')}
-        </button>
+      {#if brandName.trim() !== '' && !brandMatch}
+        <p class="muted hint">{t('reflist.brandNew', { name: brandName.trim() })}</p>
       {/if}
     {/if}
     {#if kind === 'UNIT' || kind === 'BANK'}
@@ -182,7 +228,13 @@
     {/if}
     <label>
       <span class="th">{t('reflist.name')}</span>
-      <input class="input" data-autofocus bind:value={name} />
+      <input
+        class="input"
+        data-autofocus={kind !== 'VEHICLE_MODEL' || initial !== null || brandId !== null
+          ? true
+          : undefined}
+        bind:value={name}
+      />
     </label>
     {#if kind === 'CATEGORY' || kind === 'VEHICLE_MODEL'}
       <label>
@@ -239,18 +291,6 @@
   </form>
 </Modal>
 
-{#if addingBrand}
-  <Self
-    kind="VEHICLE_BRAND"
-    onsaved={(saved) => {
-      added = [...added, saved];
-      brand = saved.id;
-      addingBrand = false;
-    }}
-    onclose={() => (addingBrand = false)}
-  />
-{/if}
-
 <style>
   .dialog-body {
     display: flex;
@@ -259,7 +299,7 @@
     padding: var(--sp-5);
   }
   h2 {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
   }
   label {
     display: flex;
@@ -275,6 +315,9 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--sp-2);
+  }
+  .hint {
+    font-size: var(--fs-small);
   }
   .error {
     min-height: 16px;

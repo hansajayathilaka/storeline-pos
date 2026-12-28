@@ -85,7 +85,7 @@
     overflow-y: auto;
   }
   h2 {
-    font-size: 15px;
+    font-size: calc(15px * var(--fs-scale));
   }
   .context {
     display: flex;

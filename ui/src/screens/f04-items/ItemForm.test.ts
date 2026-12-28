@@ -117,21 +117,23 @@ describe('item form vehicles (F04)', () => {
 
   it('f03_fr_006 quick-add selects the new make and keeps what was typed', async () => {
     const user = userEvent.setup();
-    const dialog = await openCreate(user);
-    const code = within(dialog).getByLabelText(en['catalog.col.code']);
-    await user.type(code, 'T-KEEP');
+    const [hit] = await api.items.search({ query: 'MBRK CT100 01', limit: 1 });
+    await openCard(hit!.id);
+    const bin = screen.getByLabelText(en['catalog.bin']);
+    await user.clear(bin);
+    await user.type(bin, 'T-KEEP');
 
-    await user.click(within(dialog).getByRole('button', { name: en['reflist.add.MAKE'] }));
+    await user.click(screen.getByRole('button', { name: en['reflist.add.MAKE'] }));
     const add = await screen.findByRole('dialog', { name: en['reflist.add.MAKE'] });
     await user.type(within(add).getByLabelText(en['reflist.name']), 'quickmake');
     await user.keyboard('{F5}');
 
     // F03-AC-007: the new make is chosen on the item form in the same session.
-    const make = within(dialog).getByRole('combobox', { name: en['catalog.make'] });
+    const make = screen.getByRole('combobox', { name: en['catalog.make'] });
     await waitFor(() =>
       expect((make as HTMLSelectElement).selectedOptions[0]?.textContent?.trim()).toBe('QUICKMAKE'),
     );
-    expect(code).toHaveValue('T-KEEP');
+    expect(bin).toHaveValue('T-KEEP');
   });
 
   it('f04_ac_008 saving another change sends no vehicles', async () => {

@@ -284,7 +284,7 @@
     gap: var(--sp-4);
   }
   h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
   }
   .filters {
     display: flex;
@@ -356,7 +356,7 @@
     display: inline-block;
     padding: 0 6px;
     border-radius: 3px;
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--fs-scale));
     font-weight: 700;
     letter-spacing: 0.05em;
   }

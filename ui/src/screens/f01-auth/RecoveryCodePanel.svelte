@@ -64,7 +64,7 @@
     padding: var(--sp-3);
     border: 1px dashed var(--border-strong);
     border-radius: var(--radius);
-    font-size: 20px;
+    font-size: calc(20px * var(--fs-scale));
     font-weight: 700;
     letter-spacing: 0.08em;
     text-align: center;
