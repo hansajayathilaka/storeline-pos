@@ -341,7 +341,25 @@ export class InvoiceState {
 
   private schedule(): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.validate(), 120);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.validate();
+    }, 120);
+  }
+
+  /**
+   * Validate until the totals belong to the draft as it stands. A single `validate()` returns
+   * without totals when a newer one (such as the delayed one after a quantity edit) overtakes it.
+   */
+  async settle(): Promise<void> {
+    let seq: number;
+    do {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      const run = this.validate();
+      seq = this.validateSeq;
+      await run;
+    } while (seq !== this.validateSeq || this.timer !== undefined);
   }
 
   private snapshot(): InvoiceDraft | null {
