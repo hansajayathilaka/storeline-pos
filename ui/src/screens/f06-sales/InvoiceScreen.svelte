@@ -177,7 +177,8 @@
   }
 
   async function openPayment(): Promise<void> {
-    await invoice.validate();
+    // The dialog pre-fills cash from the totals, so they must be current.
+    await invoice.settle();
     if (invoice.approval) {
       approvalOpen = true;
       return;

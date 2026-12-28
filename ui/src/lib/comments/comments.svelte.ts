@@ -22,7 +22,7 @@ export interface CommentRecord {
   selector: string;
   element_text: string;
   status: CommentStatus;
-  /** Local-only: true when the comment could not be written to Firestore. */
+  /** Local-only: true until Firestore has confirmed the comment. */
   pending?: boolean;
 }
 
@@ -57,7 +57,8 @@ export interface ComposerState {
 
 export interface CommentsRemote {
   list(): Promise<CommentRecord[]>;
-  add(record: CommentRecord): Promise<string>;
+  /** Must be safe to repeat: the record keeps its own id. May never settle while offline. */
+  add(record: CommentRecord): Promise<void>;
   update(id: string, patch: Partial<CommentRecord>): Promise<void>;
   remove(id: string): Promise<void>;
 }
@@ -136,10 +137,19 @@ export function removeLocalComment(id: string): void {
   writeLocalComments(readLocalComments().filter((c) => c.id !== id));
 }
 
-function mergeComments(remote: CommentRecord[], local: CommentRecord[]): CommentRecord[] {
-  const pending = local.filter((c) => c.pending);
+/**
+ * The server list wins. A local comment missing from it is kept, unless it was already synced
+ * before the list was requested: then it was deleted elsewhere.
+ */
+function mergeComments(
+  remote: CommentRecord[],
+  local: CommentRecord[],
+  syncedBefore: Set<string>,
+): CommentRecord[] {
   const seen = new Set(remote.map((c) => c.id));
-  return [...remote, ...pending.filter((c) => !seen.has(c.id))].sort(byNewest);
+  return [...remote, ...local.filter((c) => !seen.has(c.id) && !syncedBefore.has(c.id))].sort(
+    byNewest,
+  );
 }
 
 function textField(data: Record<string, unknown>, key: string, fallback = ''): string {
@@ -194,20 +204,21 @@ function querySelectorSafe(selector: string): HTMLElement | null {
 const firebaseRemote: CommentsRemote = {
   async list(): Promise<CommentRecord[]> {
     const db = await getDb();
-    const { collection, getDocs, orderBy, query } = await import('firebase/firestore');
-    const snapshot = await getDocs(
+    const { collection, getDocsFromServer, orderBy, query } = await import('firebase/firestore');
+    // Plain getDocs answers with an empty list while offline, which would wipe the device cache.
+    const snapshot = await getDocsFromServer(
       query(collection(db, 'comments'), orderBy('created_at', 'desc')),
     );
     return snapshot.docs.map((entry) => fromRemote(entry.id, entry.data()));
   },
 
-  async add(record: CommentRecord): Promise<string> {
+  async add(record: CommentRecord): Promise<void> {
     const db = await getDb();
-    const { addDoc, collection } = await import('firebase/firestore');
+    const { doc, setDoc } = await import('firebase/firestore');
     const payload: Record<string, unknown> = { ...record };
     delete payload.pending;
-    const ref = await addDoc(collection(db, 'comments'), payload);
-    return ref.id;
+    // Written under the record's own id, so a retry cannot create a duplicate.
+    await setDoc(doc(db, 'comments', record.id), payload);
   },
 
   async update(id: string, patch: Partial<CommentRecord>): Promise<void> {
@@ -241,16 +252,20 @@ class CommentStore {
   panelOpen = $state(false);
   composer = $state<ComposerState | null>(null);
   focusId = $state<string | null>(null);
+  /** Ids with a write under way, so a refresh does not send them again. */
+  readonly #sending = new Set<string>();
 
   async load(): Promise<void> {
     this.loading = true;
     const cached = readLocalComments();
     if (cached.length > 0) this.comments = cached;
+    const syncedBefore = new Set(cached.filter((c) => !c.pending).map((c) => c.id));
     try {
       const remoteComments = await remote.list();
-      this.comments = mergeComments(remoteComments, readLocalComments());
+      this.comments = mergeComments(remoteComments, readLocalComments(), syncedBefore);
       writeLocalComments(this.comments);
       this.error = '';
+      for (const comment of this.comments) if (comment.pending) void this.#send(comment);
     } catch (e) {
       this.comments = readLocalComments();
       this.error = t('comments.loadFailed', { message: messageOf(e) });
@@ -286,28 +301,43 @@ class CommentStore {
     const body = text.trim();
     if (!context || !body) return;
 
-    const localId = newCommentId();
     const record = buildCommentRecord({
       ...context,
-      id: localId,
       text: body,
       user_code: session.user?.code ?? 'GUEST',
       user_name: session.user?.full_name ?? t('comments.guest'),
+      pending: true,
     });
+    // Keep it on this device first: a Firestore write never settles while the network is blocked.
     this.comments = [record, ...this.comments];
+    upsertLocalComment(record);
     this.composer = null;
+    await this.#send(record);
+  }
 
+  /** Write a pending comment to Firestore, then apply what the user did to it meanwhile. */
+  async #send(record: CommentRecord): Promise<void> {
+    if (this.#sending.has(record.id)) return;
+    this.#sending.add(record.id);
+    const sent: CommentRecord = { ...record };
     try {
-      const remoteId = await remote.add(record);
-      const saved: CommentRecord = { ...record, id: remoteId, pending: false };
-      this.comments = this.comments.map((c) => (c.id === localId ? saved : c));
+      await remote.add(sent);
+      const current = this.comments.find((c) => c.id === sent.id);
+      if (!current) {
+        await remote.remove(sent.id);
+        return;
+      }
+      if (current.status !== sent.status) {
+        await remote.update(sent.id, { status: current.status });
+      }
+      const saved: CommentRecord = { ...current, pending: false };
+      this.comments = this.comments.map((c) => (c.id === saved.id ? saved : c));
       upsertLocalComment(saved);
       this.error = '';
     } catch (e) {
-      const pendingRecord: CommentRecord = { ...record, pending: true };
-      this.comments = this.comments.map((c) => (c.id === localId ? pendingRecord : c));
-      upsertLocalComment(pendingRecord);
       this.error = t('comments.saveFailed', { message: messageOf(e) });
+    } finally {
+      this.#sending.delete(sent.id);
     }
   }
 
