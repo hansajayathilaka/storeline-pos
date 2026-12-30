@@ -75,6 +75,7 @@ migration_set!(
     "0042_journal_scheduled_reversals.sql",
     "0043_masters_import_permission.sql",
     "0044_item_fitments_unique.sql",
+    "0045_deactivate_customer_suppliers.sql",
 );
 
 /// The `migrations/CHECKSUMS` file as compiled into this crate.

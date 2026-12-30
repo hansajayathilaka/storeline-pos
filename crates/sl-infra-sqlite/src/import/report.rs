@@ -204,9 +204,7 @@ fn counts_section(out: &mut String, plan: &Plan) {
             .filter(|g| g.kind == kind::SUPPLIER && g.outcome == o && g.file == file)
             .count()
     };
-    let from_list = supplier_gaps("supplier_list", outcome::CREATED);
     let from_balances = supplier_gaps("AP-OS.DAT", outcome::CREATED);
-    let list_merged = supplier_gaps("supplier_list", outcome::MERGED);
     let rows: Vec<[String; 6]> = vec![
         row(
             "STOCK.DAT (items)",
@@ -267,22 +265,11 @@ fn counts_section(out: &mut String, plan: &Plan) {
         row(
             "AP-MST.DAT (suppliers)",
             read("supplier"),
-            plan.suppliers.len() - from_list - from_balances,
+            plan.suppliers.len() - from_balances,
             plan.missing_count(kind::SUPPLIER),
-            plan.check_count(kind::SUPPLIER) - from_list - from_balances - list_merged,
+            plan.check_count(kind::SUPPLIER) - from_balances,
             &format!(
-                "plus {} created from other lists (below); duplicates removed listed below",
-                from_list + from_balances
-            ),
-        ),
-        row(
-            "supplier_list (legacy supplier list)",
-            read("supplier_list"),
-            from_list,
-            0,
-            from_list,
-            &format!(
-                "created when not in the master by code or name; {list_merged} already in the master (merged)"
+                "plus {from_balances} created from open balances (below); duplicates removed listed below"
             ),
         ),
         row(

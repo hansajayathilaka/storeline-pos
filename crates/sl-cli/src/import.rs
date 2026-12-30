@@ -286,8 +286,8 @@ fn print_summary(plan: &Plan, written: Option<&import::Written>) {
         check(import::plan::kind::CUSTOMER),
     );
     line(
-        "suppliers (AP-MST + lists)",
-        read("supplier") + read("supplier_list"),
+        "suppliers (AP-MST)",
+        read("supplier"),
         imported("suppliers"),
         missing(import::plan::kind::SUPPLIER),
         check(import::plan::kind::SUPPLIER),

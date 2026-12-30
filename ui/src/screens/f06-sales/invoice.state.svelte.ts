@@ -31,6 +31,13 @@ export interface ApprovalNeeded {
   floor: number;
 }
 
+/** The permission a supervisor approves for each approvable posting error (F06-FR-004, F06-FR-007, F05-FR-003). */
+const APPROVAL_ACTIONS: Record<string, string> = {
+  PRICE_BELOW_COST: 'sales.invoice.price_below_cost',
+  DISCOUNT_ABOVE_MAX: 'sales.invoice.discount_above_max',
+  NEGATIVE_STOCK_BLOCKED: 'stock.adjust.approve',
+};
+
 export type PostResult =
   | { ok: true; invoice: SalesInvoice }
   | { ok: false; reason: 'warnings' | 'errors' | 'approval' | 'error' };
@@ -115,8 +122,18 @@ export class InvoiceState {
     return this.draft !== null && (this.draft.lines.length > 0 || this.draft.notes !== '');
   }
 
+  /** Warnings the cashier has not accepted yet. The server refuses the post while there are any. */
+  get pendingWarnings(): Warning[] {
+    return this.warnings.filter((w) => !this.acknowledged.includes(w.key));
+  }
+
+  /** The item code of a line, for a warning that names the item by its id. */
+  itemCode(itemId: number): string | undefined {
+    return this.draft?.lines.find((l) => l.item_id === itemId)?.item_code;
+  }
+
   private persist(): void {
-    if (this.draft) {
+    if (this.draft && !this.posted) {
       this.saved.draft = $state.snapshot(this.draft);
       this.saved.customer = this.customer ? $state.snapshot(this.customer) : null;
       this.saved.mechanic = this.mechanic ? $state.snapshot(this.mechanic) : null;
@@ -401,13 +418,22 @@ export class InvoiceState {
       this.error = t('common.loadFailed');
       return;
     }
-    if (e.code === 'APPROVAL_REQUIRED' && e.details) {
+    if (e.code === 'APPROVAL_REQUIRED') {
+      const details = e.details ?? {};
+      // The server names the refused rule and line in `errors`; it does not name the action.
+      const refused = (details['errors'] as FieldError[] | undefined)?.[0];
+      const lineNo = Number(details['line_no'] ?? refused?.line_no ?? 1);
+      const line = this.line(lineNo);
       this.approval = {
-        action: String(e.details['action'] ?? 'sales.invoice.price_below_cost'),
-        line_no: Number(e.details['line_no'] ?? 1),
-        item: String(e.details['item'] ?? ''),
-        price: Number(e.details['price'] ?? 0),
-        floor: Number(e.details['floor'] ?? 0),
+        action: String(
+          details['action'] ??
+            APPROVAL_ACTIONS[refused?.code ?? ''] ??
+            'sales.invoice.price_below_cost',
+        ),
+        line_no: lineNo,
+        item: String(details['item'] ?? line?.item_code ?? ''),
+        price: Number(details['price'] ?? line?.net_unit_price ?? 0),
+        floor: Number(details['floor'] ?? 0),
       };
       this.error = '';
       return;
@@ -445,12 +471,18 @@ export class InvoiceState {
     this.errors = [];
     try {
       this.postRequestId ??= newUuid();
+      const approvalToken = draft.lines.find((l) => l.approval_token)?.approval_token;
       const invoice = await api.sales.post({
         draft,
         acknowledged_warnings: [...this.acknowledged],
         client_request_id: this.postRequestId,
+        ...(approvalToken ? { approval_token: approvalToken } : {}),
       });
       this.posted = invoice;
+      // The draft is an invoice now: a tab restored after a restart must start a new one.
+      delete this.saved.draft;
+      delete this.saved.client_request_id;
+      this.onChange();
       this.errors = [];
       this.warnings = [];
       return { ok: true, invoice };

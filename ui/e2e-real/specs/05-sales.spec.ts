@@ -47,6 +47,24 @@ test.describe('point of sale', () => {
     await expectProductionUi(page);
   });
 
+  test('sale without stock: F5 says it is not saved, Enter accepts the warning and posts', async ({
+    page,
+  }) => {
+    await signIn(page, DEMO_USERS.owner.code, DEMO_USERS.owner.pin);
+    await openFromPalette(page, 'new invoice');
+    await addLine(page, 'MBRK PLT 01', 1); // no spec receives this item
+
+    await page.keyboard.press('F5');
+    const pay = page.getByRole('dialog', { name: 'Payment' });
+    await expect(pay.getByLabel('Amount for Cash')).toHaveValue('880.00');
+    await page.keyboard.press('F5');
+    await expect(pay.getByText(/Invoice not saved yet/)).toBeVisible();
+    await expect(pay.getByRole('button', { name: /Accept warnings and post/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/Invoice INV-\d{6} saved/)).toBeVisible();
+    await closePrintPreview(page);
+  });
+
   test('on-account sale to a customer: the balance lands on the customer card', async ({
     page,
   }) => {

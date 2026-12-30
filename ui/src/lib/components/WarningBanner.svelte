@@ -1,21 +1,33 @@
 <script lang="ts">
   import AlertTriangle from '@lucide/svelte/icons/triangle-alert';
   import type { Warning } from '../api/types';
-  import { formatAmount } from '../format';
+  import { formatAmount, formatQty } from '../format';
   import { t } from '../i18n';
 
   interface Props {
     warnings: Warning[];
     onacknowledge?: () => void;
+    /** The code of an item the warning names by id only. */
+    itemCode?: (itemId: number) => string | undefined;
   }
-  let { warnings, onacknowledge }: Props = $props();
-
-  function detail(label: string, value: string | number | undefined): string {
-    if (value === undefined || value === '') return '';
-    return `${label} ${value}`;
-  }
+  let { warnings, onacknowledge, itemCode }: Props = $props();
 
   const moneyKeys = new Set(['limit', 'balance', 'new_amount', 'overdue']);
+  const qtyKeys = new Set(['on_hand', 'qty', 'shortfall']);
+  const labels: Record<string, string> = {
+    on_hand: t('warning.onHand'),
+    shortfall: t('warning.shortfall'),
+  };
+
+  function detail(key: string, value: string | number | undefined): string {
+    if (value === undefined || value === '') return '';
+    if (key === 'item_id') return itemCode?.(Number(value)) ?? `${key} ${value}`;
+    const label = labels[key] ?? key;
+    if (typeof value !== 'number') return `${label} ${value}`;
+    if (moneyKeys.has(key)) return `${label} ${formatAmount(value)}`;
+    if (qtyKeys.has(key)) return `${label} ${formatQty(value)}`;
+    return `${label} ${value}`;
+  }
 </script>
 
 {#if warnings.length > 0}
@@ -27,11 +39,7 @@
           <span>{w.message}</span>
           <span class="details">
             {#each Object.entries(w.details) as [k, v] (k)}
-              <span class="d">
-                {moneyKeys.has(k) && typeof v === 'number'
-                  ? detail(k, formatAmount(v))
-                  : detail(k, v)}
-              </span>
+              <span class="d">{detail(k, v)}</span>
             {/each}
           </span>
         </li>
