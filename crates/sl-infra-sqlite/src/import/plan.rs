@@ -123,7 +123,7 @@ pub struct Gap {
     pub kind: &'static str,
     /// What the importer did (see [`outcome`]).
     pub outcome: &'static str,
-    /// The legacy file (`STOCK.DAT`, `supplier_list`, ...).
+    /// The legacy file (`STOCK.DAT`, `AP-MST.DAT`, ...).
     pub file: &'static str,
     pub record_no: Option<i64>,
     /// The cleaned code or name of the record. No personal names.
@@ -863,78 +863,11 @@ impl Builder {
         }
     }
 
-    /// Suppliers that the master lacks but that are known from other legacy lists:
-    /// the supplier list (`supplier_list`, merged by code or name) and the supplier
-    /// open items (created, so the balance can be confirmed and entered).
+    /// Suppliers that the master lacks but that have an open item: created, so the
+    /// balance can be confirmed and entered. The extract's `supplier_list` table
+    /// (SET-SUPP.DAT) is not read: despite its name, the legacy system writes it from the
+    /// customer master (AR-MST.DAT).
     fn supplier_extras(&mut self, x: &Extract) {
-        let mut by_name: BTreeMap<String, String> = self
-            .suppliers
-            .iter()
-            .filter(|s| !name_key(&s.name).is_empty())
-            .map(|s| (name_key(&s.name), s.code.clone()))
-            .collect();
-
-        let list_file = "supplier_list";
-        for row in &x.supplier_list {
-            let Some(code) = self.code(list_file, row.rec, "code", &row.code, CodeKind::Supplier)
-            else {
-                self.gap(
-                    kind::SUPPLIER,
-                    outcome::SKIPPED,
-                    list_file,
-                    Some(row.rec),
-                    row.code.trim(),
-                    "code",
-                    "code cannot be used",
-                    "not imported: add the supplier by hand if you still use it",
-                );
-                continue;
-            };
-            if self.supplier_codes.contains(&code) {
-                self.gap(
-                    kind::SUPPLIER,
-                    outcome::MERGED,
-                    list_file,
-                    Some(row.rec),
-                    &code,
-                    "code",
-                    "already in the supplier master (same code)",
-                    "kept as the master record",
-                );
-                continue;
-            }
-            let name = self.text(list_file, row.rec, "name", &row.name);
-            let name_k = name_key(&name);
-            if let Some(existing) = by_name.get(&name_k).cloned() {
-                self.gap(
-                    kind::SUPPLIER,
-                    outcome::MERGED,
-                    list_file,
-                    Some(row.rec),
-                    &code,
-                    "name",
-                    format!("same name as supplier {existing} (ignoring case and punctuation)"),
-                    "kept as the master record",
-                );
-                continue;
-            }
-            let display = if name.is_empty() { code.clone() } else { name };
-            self.gap(
-                kind::SUPPLIER,
-                outcome::CREATED,
-                list_file,
-                Some(row.rec),
-                &code,
-                "code",
-                "not in the supplier master: created from the legacy supplier list (no balance, no contact details)",
-                "check it is a real supplier you still use; delete it in suppliers if not",
-            );
-            if !name_k.is_empty() {
-                by_name.insert(name_k, code.clone());
-            }
-            self.add_supplier(code, display);
-        }
-
         for row in &x.supplier_outstanding {
             let file = "AP-OS.DAT";
             if row.flag.trim() != "1" {

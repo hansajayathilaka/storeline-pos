@@ -36,7 +36,7 @@
 | Money input | Right-aligned; accepts `1250` or `1,250.50`. |
 | Date input | Shortcuts per NFR-LOC-002. |
 | Confirm | Single-key `Y`/`N` with the safe default highlighted. |
-| Warning banner | Lists non-blocking warnings (negative stock, credit limit); `Ctrl+Enter` acknowledges and continues. |
+| Warning banner | Lists non-blocking warnings (negative stock, credit limit); `Ctrl+Enter` acknowledges and continues. When a post is refused for warnings, the screen says that the document is not saved and moves the focus to the button that accepts them. |
 | Approval dialog | Approver code + PIN + reason. |
 
 ## 4. Visual

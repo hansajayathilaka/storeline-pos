@@ -799,7 +799,7 @@ pub fn negative_warning(item_id: i64, on_hand: i64, shortfall: i64, key: String)
     Warning {
         code: NEGATIVE_STOCK.to_string(),
         key,
-        message: "This issue takes stock below zero".to_string(),
+        message: "Not enough stock: this takes the item below zero".to_string(),
         details: BTreeMap::from([
             ("item_id".to_string(), json!(item_id)),
             ("on_hand".to_string(), json!(on_hand)),

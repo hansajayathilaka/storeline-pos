@@ -7,7 +7,7 @@ How to load the shop's master data into a new Storeline database with `sl-cli im
 **The default is a clean go-live: masters only.** The run imports:
 
 - items (with fitments), categories, makes, vehicle brands and models;
-- customers, suppliers (including the legacy supplier list), mechanics.
+- customers, suppliers, mechanics.
 
 It does **not** import any balance or history: no open customer items, no post-dated cheques, no supplier balances, no sales, no stock quantities. The new system starts from the beginning. Opening stock comes from a physical count (F05).
 
@@ -81,7 +81,7 @@ One row per record the owner may need to act on. Columns:
 | `kind` | Item, Customer, Supplier, Mechanic, Category, Make, Vehicle brand, Vehicle model, Customer open item, Post-dated cheque, Supplier balance. |
 | `outcome` | What the importer did (see the table below). |
 | `missing` | `yes` when the record is not in the new database (removed, skipped or not imported). `no` when it was imported and needs a check. |
-| `source_file` | The legacy file (`STOCK.DAT`, `AR-MST.DAT`, `supplier_list`, ...). |
+| `source_file` | The legacy file (`STOCK.DAT`, `AR-MST.DAT`, `AP-MST.DAT`, ...). |
 | `record_no` | The legacy record number, to find the row in the legacy system. |
 | `code` | The cleaned code or name of the record. |
 | `field` | The field concerned. |
@@ -96,7 +96,7 @@ One row per record the owner may need to act on. Columns:
 | Skipped (--include-opening) | yes | Not imported even with `--include-opening`, for example a customer not in the master. |
 | Listed, not imported | yes | A supplier balance, listed for confirmation. |
 | Merged (same name) | no | Differs from an existing entry only by case, spaces or punctuation: merged into it. |
-| Created | no | Not in a reference list, created from a legacy record (for example a make found only on items, or a supplier from the supplier list). Check the spelling or delete it. |
+| Created | no | Not in a reference list, created from a legacy record (for example a make found only on items, or a supplier known only from an open balance). Check the spelling or delete it. |
 | Auto-filled | no | A placeholder or default was used (`UNKNOWN` make, `UNCATEGORISED` category, `NOCODE-<record>` item code, the code as a name). |
 | Set to 0 | no | A blank, negative or invalid value was set to 0. |
 | Imported at 0 | no | A zero price or cost: imported as 0 and must be entered. |
@@ -126,7 +126,7 @@ Never edit the legacy data to fix a row. Fix the Storeline record.
 | Categories (`SET-CAT`), makes, vehicle brands and models (`SET-VMOD` and item fields) | Reference lists | Merged case-insensitively; the kept spelling is used and merges are listed. Values found only on items are created (listed). Generic brands (`NONE`, `ALL MODEL*`) are universal and not created. |
 | Customers (`AR-MST`) | Customers | All rows. Duplicate codes after cleaning: first kept, others removed (listed). Blank name → the code is used (listed). No phone, mobile or address → left blank (listed). Credit limit from the legacy field (negative → 0, listed). Credit days from the legacy period. Fax, discount group and sales/receipt totals are not stored. |
 | Suppliers (`AP-MST`) | Suppliers | All rows. Duplicate codes: first kept, others removed (listed). Blank name → the code is used (listed). No phone or address → left blank (listed). |
-| Legacy supplier list (`supplier_list`, when present) | Suppliers | A row whose code or name is already in the master is merged (listed). Any other row is created as a supplier (listed) so you can check it. |
+| `supplier_list` (`SET-SUPP.DAT`) | None | **Not read.** The legacy system fills this file from the customer master, so its rows are customers. Packages made before this rule hold them as suppliers: make a new package. Migration `0045` deactivates those copies in a database that already has them, unless they are in use. |
 | Supplier open items (`AP-OS`) for a supplier not in the master | Suppliers | Created so the balance can be confirmed (listed). |
 | Sales reps (`SLSREP`) | Mechanics | Every rep with a usable code is imported as a mechanic. Codes without a dash and inactive reps are listed to check. Blank names → the code (listed). No user accounts are created. Commission schemes are not set (F15). |
 | Open customer items (`AR-OS`) | Opening receivables | **Clean go-live: not imported** (listed, with per-customer totals in the report). With `--include-opening`: imported as `OPENING` / `OPENING_CREDIT`, reconciled per customer. |
@@ -139,7 +139,6 @@ Never edit the legacy data to fix a row. Fix the Storeline record.
 
 - **Duplicates removed**: 9 item codes in the current extract. Check each pair in the report's duplicate table before deleting anything; the kept record is the first one.
 - **Balances**: in the clean go-live the open customer items, pending cheques and supplier balances are not in the new system. The report has the figures.
-- **Supplier list**: entries created from `supplier_list` have no balance and no contact details. Check each one is a supplier you still use.
 - **Mechanics**: codes without a dash are imported because they may be mechanics; check them in F15.
 - **Integrity check IC-3** (receivables control against the sub-ledger) reports differences only after `--include-opening`, until the opening journal entry is posted.
 - **Equivalent codes**: an `equal_to` value that is not an item code in the import is kept in the issues only.

@@ -227,11 +227,10 @@ fn synthetic_source(dir: &Path) -> PathBuf {
         .unwrap();
     }
 
-    // The legacy supplier list: one code the master has, one name it has, one new.
+    // `supplier_list` (SET-SUPP.DAT) holds customers, despite its name.
     for (code, name) in [
-        ("SUP001", "OTHER NAME"),
-        ("SL01", "test supplier"),
-        ("SL02", "NEW LIST SUPPLIER"),
+        ("A0001", "FIRST LIST CUSTOMER"),
+        ("SL02", "SECOND LIST CUSTOMER"),
     ] {
         conn.execute(
             "INSERT INTO supplier_list (code, name) VALUES (?1, ?2)",
@@ -533,17 +532,16 @@ fn f22_fr_003_parties_and_mechanics_map_fixed_width_fields() {
     let blank = plan.customers.iter().find(|c| c.code == "A0003").unwrap();
     assert_eq!(blank.name, "A0003", "a blank name falls back to the code");
 
-    // The supplier list adds SL02 (new). SUP001 merges by code and SL01 by name. XX9 has an
-    // open supplier balance and is created so the balance can be confirmed.
+    // The customers of `supplier_list` are not suppliers. XX9 has an open supplier balance
+    // and is created so the balance can be confirmed.
     let suppliers: Vec<&str> = plan.suppliers.iter().map(|s| s.code.as_str()).collect();
-    assert_eq!(suppliers, ["SUP001", "S-9", "SL02", "XX9"]);
-    assert_eq!(gaps(&plan, kind::SUPPLIER, outcome::MERGED).len(), 2);
+    assert_eq!(suppliers, ["SUP001", "S-9", "XX9"]);
     assert_eq!(
         gaps(&plan, kind::SUPPLIER, outcome::CREATED)
             .iter()
             .map(|g| g.code.as_str())
             .collect::<Vec<_>>(),
-        ["SL02", "XX9"]
+        ["XX9"]
     );
     assert!(has_issue(&plan, Severity::Info, "code changed"));
     let s9 = plan.suppliers.iter().find(|s| s.code == "S-9").unwrap();
@@ -724,7 +722,7 @@ fn f22_fr_002_fresh_import_writes_everything_and_a_rerun_is_refused() {
     let written = import::apply(&db, &plan, &run_info(&path)).unwrap();
     assert_eq!(written.stored["items"], 6);
     assert_eq!(written.stored["customers"], 4);
-    assert_eq!(written.stored["suppliers"], 4);
+    assert_eq!(written.stored["suppliers"], 3);
     assert_eq!(written.stored["mechanics"], 3);
     assert_eq!(written.stored["cheques"], 2);
     assert_eq!(

@@ -109,6 +109,7 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 - Receivables: an on-account sale writes an `ar_entries` row. Credit checks (F06-FR-024) run only for on-account sales. Receipts and allocation are built in slice 13 (F10); a void after an allocation is refused with `ALLOCATED`.
 - Cheques: a cheque tender writes a minimal `cheques` row (F11, status `RECEIVED`, or `PDC` when the cheque date is after the business date). Deposit, clearing and return are not built. A void with a deposited cheque is refused with `CHEQUE_DEPOSITED`.
 - Void (F06-FR-033): same business day only, reason required, reverses stock, receivable and journal. The number is not reused.
+- Refused post: the payment dialog says "Invoice not saved yet", lists the warnings (item code, on hand, shortfall) and moves the focus to **Accept warnings and post**. After a post, a message shows the invoice number. Tests: `ui/src/screens/f06-sales/PaymentDialog.test.ts`.
 - Reprint (F06-FR-034): `printed_count` increases; copy 2 and later are marked COPY.
 - Decision: negative quantities are refused on the invoice (F06-BR-002), not treated as returns. This is recorded for owner confirmation.
 - Business date: a user without `documents.backdate` posts on today's date (F06-BR-006).

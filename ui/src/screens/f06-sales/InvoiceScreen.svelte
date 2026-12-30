@@ -82,6 +82,14 @@
   );
   const focusedMeta = $derived(focused ? (invoice.meta[focused.item_id] ?? {}) : {});
   const mechanic = $derived(invoice.mechanic);
+  const approvalAction = $derived(invoice.approval?.action ?? 'sales.invoice.price_below_cost');
+  const approvalLabel = $derived(
+    approvalAction === 'sales.invoice.discount_above_max'
+      ? t('approval.action.discountAboveMax')
+      : approvalAction === 'stock.adjust.approve'
+        ? t('approval.action.negativeStock')
+        : t('approval.action.priceBelowCost'),
+  );
   const filteredMechanics = $derived(
     mechanics.filter((m) =>
       `${m.code} ${m.name} ${m.garage_name} ${m.mobile}`
@@ -210,11 +218,13 @@
     paymentOpen = false;
     tabs.setTitle(tab.id, posted.number);
     tabs.setDirty(tab.id, false);
+    toasts.show(t('invoice.saved', { number: posted.number }), 'success');
     const p = await invoice.print('DOT_MATRIX');
     if (p) {
       printFlow = true;
       preview = p;
     } else {
+      toasts.show(t('invoice.savedNotPrinted', { number: posted.number }), 'warning');
       await startNew();
     }
   }
@@ -328,7 +338,11 @@
           </button>
         </div>
 
-        <WarningBanner warnings={invoice.warnings} onacknowledge={() => invoice.acknowledge()} />
+        <WarningBanner
+          warnings={invoice.pendingWarnings}
+          itemCode={(id) => invoice.itemCode(id)}
+          onacknowledge={() => invoice.acknowledge()}
+        />
         <ErrorPanel errors={invoice.errors} message={invoice.error} />
 
         <div class="gridwrap">
@@ -553,9 +567,9 @@
 
 {#if approvalOpen}
   <ApprovalDialog
-    action="sales.invoice.price_below_cost"
-    actionLabel={t('approval.action.priceBelowCost')}
-    details={invoice.approval
+    action={approvalAction}
+    actionLabel={approvalLabel}
+    details={invoice.approval && approvalAction === 'sales.invoice.price_below_cost'
       ? `${invoice.approval.item} ${formatMoney(invoice.approval.price)} / ${formatMoney(invoice.approval.floor)}`
       : ''}
     onapproved={approved}

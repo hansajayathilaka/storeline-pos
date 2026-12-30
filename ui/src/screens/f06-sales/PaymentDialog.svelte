@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { SalesInvoice, Tender } from '../../lib/api/types';
   import { formatMoney } from '../../lib/format';
   import { t } from '../../lib/i18n';
@@ -19,6 +19,9 @@
   let { invoice, onclose, onposted, onapproval }: Props = $props();
 
   let busy = $state(false);
+  /** The last post was refused: say so, since the dialog otherwise looks the same as before. */
+  let notSaved = $state(false);
+  let postButton: HTMLButtonElement | undefined = $state();
 
   onMount(() => {
     void invoice.prefillCash();
@@ -30,6 +33,7 @@
   const net = $derived(totals?.net_total ?? 0);
   const change = $derived(totals?.change_given ?? 0);
   const onAccount = $derived(totals?.on_account ?? 0);
+  const pending = $derived(invoice.pendingWarnings);
 
   async function add(kind: Tender['kind']): Promise<void> {
     await invoice.addTender(kind);
@@ -42,10 +46,20 @@
   async function post(): Promise<void> {
     if (busy) return;
     busy = true;
+    notSaved = false;
     const res = await invoice.post();
     busy = false;
-    if (res.ok) onposted(res.invoice, invoice);
-    else if (res.reason === 'approval') onapproval();
+    if (res.ok) {
+      onposted(res.invoice, invoice);
+      return;
+    }
+    notSaved = true;
+    if (res.reason === 'approval') onapproval();
+    else if (res.reason === 'warnings') {
+      // Enter now accepts the warnings and posts.
+      await tick();
+      postButton?.focus();
+    }
   }
 
   async function acknowledge(): Promise<void> {
@@ -223,19 +237,37 @@
       <span class="change">{t('payment.change')} <b class="num">{formatMoney(change)}</b></span>
     </div>
 
-    <WarningBanner warnings={invoice.warnings} onacknowledge={() => void acknowledge()} />
+    {#if notSaved}
+      <p class="notsaved" role="alert">
+        {pending.length > 0 ? t('payment.notSavedWarnings') : t('payment.notSaved')}
+      </p>
+    {/if}
+    <WarningBanner warnings={pending} itemCode={(id) => invoice.itemCode(id)} />
     <ErrorPanel errors={invoice.errors} message={invoice.error} />
 
     <footer>
       <span class="muted hint">
-        {t('payment.hint')} · <kbd>F5</kbd>
-        {t('payment.post')} · <kbd>Ctrl+Enter</kbd>
-        {t('payment.acknowledge')}
+        {#if pending.length === 0}
+          {t('payment.hint')} · <kbd>F5</kbd>
+          {t('payment.post')} · <kbd>Ctrl+Enter</kbd>
+          {t('payment.acknowledge')}
+        {/if}
       </span>
       <div class="actions">
         <button class="btn" onclick={onclose}>{t('payment.back')} <kbd>Esc</kbd></button>
-        <button class="btn btn-primary" disabled={busy} onclick={() => void post()}>
-          {busy ? t('common.wait') : t('payment.post')} <kbd>F5</kbd>
+        <button
+          bind:this={postButton}
+          class="btn btn-primary"
+          disabled={busy}
+          onclick={() => void (pending.length > 0 ? acknowledge() : post())}
+        >
+          {#if busy}
+            {t('common.wait')}
+          {:else if pending.length > 0}
+            {t('payment.acceptAndPost')} <kbd>Ctrl+Enter</kbd>
+          {:else}
+            {t('payment.post')} <kbd>F5</kbd>
+          {/if}
         </button>
       </div>
     </footer>
@@ -271,6 +303,11 @@
   .big {
     font-size: calc(26px * var(--fs-scale));
     font-weight: 650;
+  }
+  .notsaved {
+    margin: 0 var(--sp-4);
+    color: var(--danger);
+    font-weight: 600;
   }
   .quick {
     display: flex;
