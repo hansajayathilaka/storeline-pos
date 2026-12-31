@@ -108,6 +108,8 @@
   onMount(() => {
     tabs.setTitle(tab.id, `${t('screen.invoice')} · NEW`);
     void invoice.init().then(() => {
+      // Resuming this draft from the drafts list then returns to this tab, not to a second copy.
+      if (invoice.draft) tabs.setDocument(tabId, invoice.draft.draft_id);
       recorded = {
         mechanic: (invoice.draft?.mechanic_id ?? null) !== null,
         vehicle: (invoice.draft?.vehicle_no ?? '') !== '',

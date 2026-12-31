@@ -162,6 +162,27 @@ async function salesTenders(ctx: BridgeContext, tenders: Tender[]) {
   );
 }
 
+/** The last call that writes each invoice draft, per backend. */
+const invoiceQueues = new WeakMap<Transport, Map<string, Promise<unknown>>>();
+
+/**
+ * Runs the calls that write one invoice draft one after another, in the order they were asked for.
+ * Save, validate and post each make several backend calls on the one stored draft; overlapping calls
+ * could store an older draft last and answer with totals of another state of the invoice.
+ */
+function inInvoiceOrder<T>(ctx: BridgeContext, draftId: string, job: () => Promise<T>): Promise<T> {
+  const queues = invoiceQueues.get(ctx.backend) ?? new Map<string, Promise<unknown>>();
+  invoiceQueues.set(ctx.backend, queues);
+  const run = (queues.get(draftId) ?? Promise.resolve()).then(job);
+  const settled = run
+    .catch(() => undefined) // The caller gets the failure; the next call still runs.
+    .then(() => {
+      if (queues.get(draftId) === settled) queues.delete(draftId);
+    });
+  queues.set(draftId, settled);
+  return run;
+}
+
 /** Saves a UI invoice draft to its backend draft (the backend keeps one draft per invoice). */
 async function saveInvoiceDraft(ctx: BridgeContext, draft: InvoiceDraft) {
   return send(ctx.backend, 'sales_invoice_save_draft', {
@@ -985,10 +1006,12 @@ export const MAPPED = {
     });
     return sales.draftFromBackend(res);
   }),
-  sales_invoice_save_draft: route('sales_invoice_save_draft', async (ctx, req) => {
-    const saved = await saveInvoiceDraft(ctx, req.draft);
-    return sales.savedDraftFromBackend(saved, new Date().toISOString());
-  }),
+  sales_invoice_save_draft: route('sales_invoice_save_draft', (ctx, req) =>
+    inInvoiceOrder(ctx, req.draft.draft_id, async () => {
+      const saved = await saveInvoiceDraft(ctx, req.draft);
+      return sales.savedDraftFromBackend(saved, new Date().toISOString());
+    }),
+  ),
   sales_invoice_list_drafts: route('sales_invoice_list_drafts', async (ctx) => {
     const { drafts } = await send(ctx.backend, 'sales_invoice_list_drafts', NONE);
     const now = new Date().toISOString();
@@ -1001,44 +1024,48 @@ export const MAPPED = {
       ),
     );
   }),
-  sales_invoice_validate: route('sales_invoice_validate', async (ctx, req) => {
-    const saved = await saveInvoiceDraft(ctx, req.draft);
-    const res = await send(ctx.backend, 'sales_invoice_validate', { invoice_id: saved.id });
-    return sales.validateResult(saved, res);
-  }),
-  sales_invoice_post: route('sales_invoice_post', async (ctx, req) => {
-    const { draft } = req;
-    const id = sales.invoiceIdOf(draft.draft_id);
-    const current = await send(ctx.backend, 'sales_invoice_get', { invoice_id: id });
-    // A draft is saved and validated first, so the approval token can be given to the one rule the
-    // backend reports. A posted invoice (a retry after a lost reply) is not saved again: the same
-    // request id gets the stored result from the backend.
-    let approvals: Partial<
-      Record<'price_approval_token' | 'discount_approval_token' | 'stock_approval_token', string>
-    > = {};
-    if (current.status === 'DRAFT') {
-      await saveInvoiceDraft(ctx, draft);
-      if (req.approval_token) {
-        const checked = await send(ctx.backend, 'sales_invoice_validate', { invoice_id: id });
-        const kind = sales.approvalKindFor(checked.errors);
-        if (kind === 'MANY') {
-          throw fieldFault(
-            'approval_token',
-            'More than one approval is needed for this invoice. Ask for each approval separately.',
-          );
+  sales_invoice_validate: route('sales_invoice_validate', (ctx, req) =>
+    inInvoiceOrder(ctx, req.draft.draft_id, async () => {
+      const saved = await saveInvoiceDraft(ctx, req.draft);
+      const res = await send(ctx.backend, 'sales_invoice_validate', { invoice_id: saved.id });
+      return sales.validateResult(saved, res);
+    }),
+  ),
+  sales_invoice_post: route('sales_invoice_post', (ctx, req) =>
+    inInvoiceOrder(ctx, req.draft.draft_id, async () => {
+      const { draft } = req;
+      const id = sales.invoiceIdOf(draft.draft_id);
+      const current = await send(ctx.backend, 'sales_invoice_get', { invoice_id: id });
+      // A draft is saved and validated first, so the approval token can be given to the one rule the
+      // backend reports. A posted invoice (a retry after a lost reply) is not saved again: the same
+      // request id gets the stored result from the backend.
+      let approvals: Partial<
+        Record<'price_approval_token' | 'discount_approval_token' | 'stock_approval_token', string>
+      > = {};
+      if (current.status === 'DRAFT') {
+        await saveInvoiceDraft(ctx, draft);
+        if (req.approval_token) {
+          const checked = await send(ctx.backend, 'sales_invoice_validate', { invoice_id: id });
+          const kind = sales.approvalKindFor(checked.errors);
+          if (kind === 'MANY') {
+            throw fieldFault(
+              'approval_token',
+              'More than one approval is needed for this invoice. Ask for each approval separately.',
+            );
+          }
+          if (kind) approvals = sales.approvalTokenField(kind, req.approval_token);
         }
-        if (kind) approvals = sales.approvalTokenField(kind, req.approval_token);
       }
-    }
-    const res = await send(ctx.backend, 'sales_invoice_post', {
-      client_request_id: req.client_request_id,
-      invoice_id: id,
-      acknowledged_warnings: req.acknowledged_warnings,
-      tax_invoice: false,
-      ...approvals,
-    });
-    return sales.invoiceFromBackend(res.invoice);
-  }),
+      const res = await send(ctx.backend, 'sales_invoice_post', {
+        client_request_id: req.client_request_id,
+        invoice_id: id,
+        acknowledged_warnings: req.acknowledged_warnings,
+        tax_invoice: false,
+        ...approvals,
+      });
+      return sales.invoiceFromBackend(res.invoice);
+    }),
+  ),
   sales_invoice_get: route('sales_invoice_get', async (ctx, req) => {
     if (req.id !== undefined) {
       return sales.invoiceFromBackend(await postedInvoice(ctx, req.id));

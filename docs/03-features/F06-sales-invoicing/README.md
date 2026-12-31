@@ -110,6 +110,10 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 - Cheques: a cheque tender writes a minimal `cheques` row (F11, status `RECEIVED`, or `PDC` when the cheque date is after the business date). Deposit, clearing and return are not built. A void with a deposited cheque is refused with `CHEQUE_DEPOSITED`.
 - Void (F06-FR-033): same business day only, reason required, reverses stock, receivable and journal. The number is not reused.
 - Refused post: the payment dialog says "Invoice not saved yet", lists the warnings (item code, on hand, shortfall) and moves the focus to **Accept warnings and post**. After a post, a message shows the invoice number. Tests: `ui/src/screens/f06-sales/PaymentDialog.test.ts`.
+- Totals while editing: the save, check and post calls of one draft run one after another, and an answer from before the latest edit is ignored, so the net total always belongs to the lines shown.
+- Going back from payment (`Esc`): payments without an amount and cash for exactly the amount due are dropped; payment pre-fills cash for the new total when it opens again. Other typed payments stay, and an on-account payment becomes the rest of the new total. Payments are part of a check only while the payment dialog is open.
+- A discount typed as a percent stays a percent when the price or quantity changes or the field is visited again.
+- Resuming a draft that is already open goes to its tab (F06-FR-010). Tests: `ui/src/screens/f06-sales/invoice.state.test.ts`, `ui/e2e-real/specs/05-sales.spec.ts`.
 - Reprint (F06-FR-034): `printed_count` increases; copy 2 and later are marked COPY.
 - Decision: negative quantities are refused on the invoice (F06-BR-002), not treated as returns. This is recorded for owner confirmation.
 - Business date: a user without `documents.backdate` posts on today's date (F06-BR-006).

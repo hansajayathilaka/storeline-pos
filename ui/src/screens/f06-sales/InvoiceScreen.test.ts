@@ -91,4 +91,20 @@ describe('invoice screen (S05, plan §11 A1)', () => {
     await fireEvent.keyDown(document.body, { key: 'F6', bubbles: true });
     await waitFor(() => expect(toasts.items.at(-1)?.text).toBe('Draft parked'));
   });
+
+  it('opening the draft again from the drafts list returns to the tab that has it', async () => {
+    const { tabs } = await import('../../lib/shell/tabs.svelte');
+    tabs.setUser(3);
+    const opened = tabs.open('sales.invoice.new');
+    if (!opened.ok) throw new Error('no tab');
+    const own = tabs.all.find((x) => x.id === opened.tab.id)!;
+    render(InvoiceScreen, { tab: own });
+    await waitFor(() => expect(own.params.id).toBeTruthy());
+
+    const again = tabs.open('sales.invoice.new', { id: own.params.id, draft: {} });
+    expect(again.ok && again.tab.id).toBe(own.id);
+    const fresh = tabs.open('sales.invoice.new');
+    expect(fresh.ok && fresh.tab.id).not.toBe(own.id);
+    tabs.reset();
+  });
 });

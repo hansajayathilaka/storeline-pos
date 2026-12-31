@@ -175,6 +175,13 @@ class TabsStore {
     this.persist();
   }
 
+  /** Name the document a tab holds, so opening the same document again finds this tab. */
+  setDocument(id: string, documentId: string): void {
+    const tab = this.all.find((x) => x.id === id);
+    if (tab) tab.params.id = documentId;
+    this.persist();
+  }
+
   /** Test helper. */
   reset(): void {
     this.all = [];

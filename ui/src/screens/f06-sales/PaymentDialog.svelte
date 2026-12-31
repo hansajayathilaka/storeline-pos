@@ -25,7 +25,8 @@
   let postButton: HTMLButtonElement | undefined = $state();
 
   onMount(() => {
-    void invoice.prefillCash();
+    void invoice.openPayment();
+    return () => void invoice.closePayment();
   });
 
   const draft = $derived(invoice.draft);

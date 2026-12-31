@@ -117,6 +117,17 @@ describe('PercentInput and DiscountInput', () => {
     await fireEvent.blur(input);
     expect(onchange).toHaveBeenLastCalledWith(0, 5000);
   });
+
+  it('a percent stays a percent when the field is visited again', async () => {
+    const onchange = vi.fn();
+    // The server worked out the amount (19.50) from the percent.
+    render(DiscountInput, { bp: 1000, amount: 1950, onchange, label: 'Discount' });
+    const input = screen.getByLabelText('Discount') as HTMLInputElement;
+    expect(input.value).toContain('%');
+    await fireEvent.focus(input);
+    await fireEvent.blur(input);
+    expect(onchange).toHaveBeenLastCalledWith(1000, 0);
+  });
 });
 
 describe('DateInput (NFR-LOC-002)', () => {

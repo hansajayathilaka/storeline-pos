@@ -1002,3 +1002,63 @@ describe('day summary and cash-up are wired', () => {
     expect(backend.sent()).toEqual(['sales_day_summary', 'cash_up_create', 'cash_up_post']);
   });
 });
+
+describe('overlapping calls on one invoice draft', () => {
+  it('run one after another, so the last draft sent is the one stored and totalled', async () => {
+    const order: string[] = [];
+    let stored = 0;
+    const slowFirst = [30, 0];
+    const backend = new FakeBackend()
+      .on('sales_invoice_save_draft', (req) => {
+        stored = req.lines[0]?.qty ?? 0;
+        order.push(`save ${stored}`);
+        return savedDraftDetail();
+      })
+      .on('sales_invoice_validate', () => {
+        order.push(`validate ${stored}`);
+        return {
+          totals: backendSalesTotals({ net_total: stored }),
+          warnings: [],
+          errors: [],
+        };
+      });
+    const call = backend.call.bind(backend);
+    backend.call = async (cmd, req) => {
+      if (cmd === 'sales_invoice_save_draft') {
+        await new Promise((resolve) => setTimeout(resolve, slowFirst.shift() ?? 0));
+      }
+      return call(cmd, req);
+    };
+    const b = bridge(backend);
+    const check = (qty: number) =>
+      b.call<unknown, { totals: { net_total: number } }>('sales_invoice_validate', {
+        draft: draft({ lines: [line({ qty })] }),
+      });
+
+    const [first, second] = await Promise.all([check(1000), check(5000)]);
+
+    expect(order).toEqual(['save 1000', 'validate 1000', 'save 5000', 'validate 5000']);
+    expect([first.totals.net_total, second.totals.net_total]).toEqual([1000, 5000]);
+  });
+
+  it('a refused save does not block the next call', async () => {
+    let calls = 0;
+    const backend = new FakeBackend()
+      .on('sales_invoice_save_draft', () => {
+        calls += 1;
+        if (calls === 1) throw backendError('VALIDATION', 'Refused');
+        return savedDraftDetail();
+      })
+      .on('sales_invoice_validate', () => ({
+        totals: backendSalesTotals(),
+        warnings: [],
+        errors: [],
+      }));
+    const b = bridge(backend);
+    const first = b.call('sales_invoice_validate', { draft: draft() });
+    const second = b.call('sales_invoice_validate', { draft: draft() });
+
+    await expect(first).rejects.toBeInstanceOf(ApiFault);
+    await expect(second).resolves.toBeDefined();
+  });
+});
