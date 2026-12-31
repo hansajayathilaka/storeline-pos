@@ -1,6 +1,7 @@
 <script lang="ts">
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import { onMount } from 'svelte';
+  import { prototypeTools } from '../api/client';
   import { t } from '../i18n';
   import { session } from '../session/session.svelte';
   import { tabs } from '../shell/tabs.svelte';
@@ -54,7 +55,8 @@
       viewport_w: window.innerWidth,
       viewport_h: window.innerHeight,
       selector: target ? cssPath(target) : '',
-      element_text: target ? elementText(target) : '',
+      // A shipped app never captures what is on the screen: it can be customer data.
+      element_text: prototypeTools && target ? elementText(target) : '',
       screen: currentScreen,
       tab_title: session.user ? (tabs.active?.title ?? t('screen.area')) : t('login.title'),
       url: location.href,
@@ -70,7 +72,12 @@
   onMount(() => {
     void comments.load();
     window.addEventListener('contextmenu', onContextMenu, true);
-    return () => window.removeEventListener('contextmenu', onContextMenu, true);
+    return () => {
+      window.removeEventListener('contextmenu', onContextMenu, true);
+      // Switched off in Settings: do not reopen a panel or a half-written comment when it comes back.
+      comments.closePanel();
+      comments.cancelComposer();
+    };
   });
 </script>
 

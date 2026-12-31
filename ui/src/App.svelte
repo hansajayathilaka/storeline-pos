@@ -1,10 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import CommentLayer from './lib/comments/CommentLayer.svelte';
+  import { commentsSwitch } from './lib/comments/commentsSwitch.svelte';
   import { keys } from './lib/keyboard/manager.svelte';
   import { session } from './lib/session/session.svelte';
   import Shell from './lib/shell/Shell.svelte';
   import LoginScreen from './screens/f01-auth/LoginScreen.svelte';
+
+  /** Feedback comments, loaded only while they are switched on (Settings, General tab; F02-FR-010). */
+  const loadCommentLayer = () => import('./lib/comments/CommentLayer.svelte');
 
   let ready = $state(false);
 
@@ -27,5 +30,9 @@
   {:else}
     <LoginScreen />
   {/if}
-  <CommentLayer />
+  {#if commentsSwitch.on}
+    {#await loadCommentLayer() then { default: CommentLayer }}
+      <CommentLayer />
+    {/await}
+  {/if}
 {/if}

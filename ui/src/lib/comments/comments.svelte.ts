@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { session } from '../session/session.svelte';
 import { getDb } from './firebase';
+import { shopRemote } from './shopRemote';
 
 export type CommentStatus = 'OPEN' | 'RESOLVED';
 
@@ -56,7 +57,8 @@ export interface ComposerState {
 }
 
 export interface CommentsRemote {
-  list(): Promise<CommentRecord[]>;
+  /** `null` when the comments cannot be read back: the device's own copy is then the list. */
+  list(): Promise<CommentRecord[] | null>;
   /** Must be safe to repeat: the record keeps its own id. May never settle while offline. */
   add(record: CommentRecord): Promise<void>;
   update(id: string, patch: Partial<CommentRecord>): Promise<void>;
@@ -237,14 +239,16 @@ const firebaseRemote: CommentsRemote = {
   },
 };
 
-let remote: CommentsRemote = firebaseRemote;
+/** Written out in full so a shipped build folds it and drops the Firebase SDK. */
+let remote: CommentsRemote =
+  import.meta.env.VITE_PROTOTYPE !== 'false' ? firebaseRemote : shopRemote;
 
 /** Test seam: replace the Firebase adapter so unit tests never reach the network. */
 export function setCommentsRemote(next: CommentsRemote): void {
   remote = next;
 }
 
-/** Comment store for the prototype feedback layer (plan §7 demo tooling). */
+/** Comment store for the feedback layer. */
 class CommentStore {
   comments = $state<CommentRecord[]>([]);
   loading = $state(false);
@@ -262,7 +266,9 @@ class CommentStore {
     const syncedBefore = new Set(cached.filter((c) => !c.pending).map((c) => c.id));
     try {
       const remoteComments = await remote.list();
-      this.comments = mergeComments(remoteComments, readLocalComments(), syncedBefore);
+      this.comments = remoteComments
+        ? mergeComments(remoteComments, readLocalComments(), syncedBefore)
+        : readLocalComments();
       writeLocalComments(this.comments);
       this.error = '';
       for (const comment of this.comments) if (comment.pending) void this.#send(comment);

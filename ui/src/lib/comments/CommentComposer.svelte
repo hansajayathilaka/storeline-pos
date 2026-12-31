@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { prototypeTools } from '../api/client';
   import { t } from '../i18n';
   import { keys } from '../keyboard/manager.svelte';
   import { comments, type ComposerContext } from './comments.svelte';
@@ -52,10 +53,12 @@
       {t('comments.element')}: {context.element_text}
     </p>
   {/if}
+  {#if !prototypeTools}<p class="hint">{t('comments.privacy')}</p>{/if}
   <textarea
     bind:this={area}
     bind:value={text}
     rows={4}
+    maxlength={5000}
     aria-label={t('comments.placeholder')}
     placeholder={t('comments.placeholder')}></textarea>
   <div class="actions">

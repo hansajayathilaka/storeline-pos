@@ -1,10 +1,11 @@
 import type { Firestore } from 'firebase/firestore';
+import { API_KEY, PROJECT_ID } from './project';
 
 /** Public web config for the prototype Firebase project (safe to ship in the browser bundle). */
 export const firebaseConfig = {
-  apiKey: 'AIzaSyBbZKxh1DRzg9H-m-vxXHQ1mpVFAI_zjjQ',
+  apiKey: API_KEY,
   authDomain: 'inventory-management-44d6c.firebaseapp.com',
-  projectId: 'inventory-management-44d6c',
+  projectId: PROJECT_ID,
   storageBucket: 'inventory-management-44d6c.firebasestorage.app',
   messagingSenderId: '113326789169',
   appId: '1:113326789169:web:8a4bf75c73470ad5cbbb10',

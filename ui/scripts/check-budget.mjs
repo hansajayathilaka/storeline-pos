@@ -29,9 +29,17 @@ function walk(dir) {
 }
 
 let total = 0;
+const withSdk = [];
 for (const f of walk(root)) {
   if (!['.js', '.css', '.html'].includes(extname(f))) continue;
-  total += gzipSync(readFileSync(f)).length;
+  const content = readFileSync(f);
+  total += gzipSync(content).length;
+  // Only the prototype's comment store uses the Firebase SDK; a shipped app sends with plain fetch.
+  if (content.includes('firebaseapp.com')) withSdk.push(f);
+}
+if (withSdk.length > 0) {
+  console.error(`The prototype comment store is in the build (${withSdk.join(', ')})`);
+  process.exit(1);
 }
 const kb = (total / 1024).toFixed(1);
 if (total > BUDGET) {
