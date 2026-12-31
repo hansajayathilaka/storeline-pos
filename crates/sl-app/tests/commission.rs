@@ -16,8 +16,8 @@ use sl_contract::dto::{
     CommissionRuleInput, CommissionSchemeCreateRequest, CommissionSchemeIdRequest,
     CommissionSchemeListRequest, CommissionSchemeUpdateRequest, CommissionStatementRequest,
     CommissionSummaryRequest, MechanicBulkAssignRequest, MechanicCreateRequest, MechanicIdRequest,
-    ReceiptRequest, ReceiptTenderInput, ReceiptTenderKind, ReturnCondition, ReturnReasonCode,
-    ReturnRefundMethod, SalesInvoiceHeaderInput, SalesReturnFromInvoiceRequest,
+    MechanicUpdateRequest, ReceiptRequest, ReceiptTenderInput, ReceiptTenderKind, ReturnCondition,
+    ReturnReasonCode, ReturnRefundMethod, SalesInvoiceHeaderInput, SalesReturnFromInvoiceRequest,
     SalesReturnLineInput, SalesReturnPostRequest, SalesReturnSaveDraftRequest,
     SalesSaveDraftRequest, SalesTenderInput, SalesVoidRequest,
 };
@@ -1101,4 +1101,81 @@ fn posting_writes_audit_rows_for_the_commission_events() {
         "{actions:?}"
     );
     assert_eq!(rows(&f, inv)[0].0, "ACCRUAL");
+}
+
+#[test]
+fn f15_br_006_no_new_mechanic_while_mechanics_are_off() {
+    let f = fx();
+    // On by default.
+    let old = mechanic(&f, "M-01", None);
+    set_setting(&f, "modules.mechanics", serde_json::json!(false));
+    let create = || {
+        f.t.app.mechanics_create(
+            &f.owner,
+            MechanicCreateRequest {
+                client_request_id: "mech-off".into(),
+                code: "M-02".into(),
+                name: "New Mechanic".into(),
+                garage_name: None,
+                area: None,
+                mobile: None,
+                nic: None,
+                scheme_id: None,
+                customer_id: None,
+                notes: None,
+            },
+        )
+    };
+    let err = create().unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+    let details = err.details.unwrap();
+    assert_eq!(details["errors"][0]["code"], "MODULE_DISABLED");
+    // Existing data stays readable.
+    let got =
+        f.t.app
+            .mechanics_get(&f.owner, MechanicIdRequest { id: old })
+            .unwrap();
+    assert_eq!(got.code, "TM-01");
+
+    set_setting(&f, "modules.mechanics", serde_json::json!(true));
+    assert_eq!(create().unwrap().code, "M-02");
+}
+
+#[test]
+fn f15_br_006_a_sale_needs_no_mechanic_while_mechanics_are_off() {
+    let f = fx();
+    set_setting(&f, "sales.require_mechanic", serde_json::json!(true));
+    set_setting(&f, "modules.mechanics", serde_json::json!(false));
+    // Posts although the shop asks for a mechanic on every sale.
+    let (_, number) = cash_sale(&f, "mech-off-sale", None, 2_000, 5_000);
+    assert!(!number.is_empty());
+}
+
+#[test]
+fn f21_fr_001_a_change_of_only_the_mechanic_scheme_is_audited() {
+    let f = fx();
+    let s = flat(&f, 500);
+    let m = mechanic(&f, "AU-1", None);
+    f.t.app
+        .mechanics_update(
+            &f.owner,
+            MechanicUpdateRequest {
+                id: m,
+                scheme_id: Some(s),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let diff: String = f.t.sql(|c| {
+        c.query_row(
+            "SELECT diff_json FROM audit_log
+             WHERE action = 'mechanic.updated' AND entity_id = ?1 ORDER BY id DESC LIMIT 1",
+            [m],
+            |r| r.get(0),
+        )
+    });
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&diff).unwrap(),
+        serde_json::json!({ "scheme_id": [null, s] })
+    );
 }

@@ -20,6 +20,27 @@ export class CustomersState {
     if (typeof saved.cursor === 'number') this.cursor = saved.cursor;
   }
 
+  /** Null until read. After that a customer without a row owes nothing: zero balances are left out. */
+  private balances: Map<number, { balance: number; overdue: number }> | null = null;
+
+  /** What each customer owes. The search rows carry no balance (F10-FR-001). */
+  async loadBalances(): Promise<void> {
+    try {
+      const res = await api.direct('ar_balances', {});
+      this.balances = new Map(
+        res.rows.map((r) => [r.customer_id, { balance: r.balance, overdue: r.overdue }]),
+      );
+      this.rows = this.rows.map((c) => this.withBalance(c));
+    } catch {
+      // No receivables permission, or the demo backend: the rows keep what the search gave.
+    }
+  }
+
+  private withBalance(c: Customer): Customer {
+    if (!this.balances) return c;
+    return { ...c, ...(this.balances.get(c.id) ?? { balance: 0, overdue: 0 }) };
+  }
+
   private persist(): void {
     this.saved.query = this.query;
     this.saved.group = this.group;
@@ -30,11 +51,12 @@ export class CustomersState {
     this.loading = true;
     this.error = '';
     try {
-      this.rows = await api.customers.search({
+      const rows = await api.customers.search({
         query: this.query.trim(),
         group: this.group === 'ALL' ? undefined : this.group,
         limit: 200,
       });
+      this.rows = rows.map((c) => this.withBalance(c));
       this.cursor = Math.min(this.cursor, Math.max(0, this.rows.length - 1));
       this.persist();
     } catch (e) {

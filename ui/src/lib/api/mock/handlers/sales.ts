@@ -745,6 +745,10 @@ export const salesHandlers: HandlerTable = {
       if (!grn) fail('NOT_FOUND', 'That GRN no longer exists.');
       return renderGrnPreview(grn, ctx.db.company, req.kind ?? 'DOT_MATRIX');
     }
+    // An id of another document type must never show an invoice.
+    if (req.doc_type !== 'SALES_INVOICE') {
+      fail('NOT_IMPLEMENTED', 'The demo cannot show this document.');
+    }
     const invoice = ctx.db.sales_invoices.find((i) => i.id === req.doc_id);
     if (!invoice) fail('NOT_FOUND', 'That invoice no longer exists.');
     return renderPrint(ctx, invoice, req.kind ?? 'DOT_MATRIX', null);

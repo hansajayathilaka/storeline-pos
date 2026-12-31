@@ -11,7 +11,9 @@
   import Modal from '../../lib/components/Modal.svelte';
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
   import { formatDate, formatMoney, todayColombo } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
+  import { RequestIds } from '../../lib/util/requestId';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
@@ -35,6 +37,8 @@
   let detail = $state<BankReconciliationDetail | null>(null);
   let cursor = $state(0);
   let error = $state('');
+
+  const ids = new RequestIds();
 
   // Setup form
   let bankAccountId = $state<number | null>(null);
@@ -89,6 +93,7 @@
   }
 
   async function start(): Promise<void> {
+    if (!inputsReady()) return;
     error = '';
     if (bankAccountId === null) {
       error = t('ledger.rec.pickAccount');
@@ -99,12 +104,14 @@
       return;
     }
     try {
-      detail = await api.bankRec.start({
-        client_request_id: crypto.randomUUID(),
+      const body = {
         bank_account_id: bankAccountId,
         statement_date: statementDate,
         statement_balance: statementBalance,
-      });
+      };
+      detail = await ids.send('start', body, (id) =>
+        api.bankRec.start({ client_request_id: id, ...body }),
+      );
       cursor = 0;
       list = (await api.bankRec.list({})).reconciliations;
     } catch (e) {
@@ -159,20 +166,22 @@
   }
 
   async function saveAdjust(): Promise<void> {
-    if (!detail) return;
+    if (!detail || !inputsReady()) return;
     if (!adjustmentAmountIsValid(adjAmount)) {
       dialogError = t('ledger.rec.amountPositive');
       return;
     }
     try {
-      detail = await api.bankRec.addAdjustment({
-        client_request_id: crypto.randomUUID(),
+      const body = {
         reconciliation_id: detail.reconciliation.id,
         kind: adjKind,
         amount: adjAmount,
         business_date: adjDate,
         description: adjDescription.trim() || undefined,
-      });
+      };
+      detail = await ids.send('adjust', body, (id) =>
+        api.bankRec.addAdjustment({ client_request_id: id, ...body }),
+      );
       dialog = null;
       toasts.show(t('ledger.rec.adjusted'));
     } catch (e) {
@@ -195,11 +204,13 @@
   async function finish(documented: string | undefined): Promise<void> {
     if (!detail) return;
     try {
-      detail = await api.bankRec.finish({
-        client_request_id: crypto.randomUUID(),
+      const body = {
         reconciliation_id: detail.reconciliation.id,
         difference_reason: documented,
-      });
+      };
+      detail = await ids.send('finish', body, (id) =>
+        api.bankRec.finish({ client_request_id: id, ...body }),
+      );
       dialog = null;
       toasts.show(t('ledger.rec.finished'));
       list = (await api.bankRec.list({})).reconciliations;

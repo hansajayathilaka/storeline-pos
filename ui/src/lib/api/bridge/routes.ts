@@ -3,10 +3,12 @@
 // The compile-time check at the bottom fails the build when a UI command is in neither list.
 // Nothing is sent for an unlisted or unwired command: the bridge answers NOT_IMPLEMENTED.
 import type { CommandMap, ImplementedCommand } from '../types';
+import { DIRECT_COMMANDS, type DirectCommand } from '../contract/direct';
 import type { ApiFault, Transport } from '../transport';
 import type { RefEntry } from '../generated/RefEntry';
 import type { RefKind } from '../generated/RefKind';
 import { anyByName, activeByName, type RefCache } from './refs';
+import type { RequestIds } from '../../util/requestId';
 import { bridgeFault, fieldFault, notImplemented, send, type BackendResponse } from './backend';
 import type { Empty } from '../generated/Empty';
 import * as admin from './translate-admin';
@@ -34,6 +36,8 @@ export interface BridgeContext {
   backend: Transport;
   refs: RefCache;
   newId: () => string;
+  /** For writes whose UI command carries no request id: a retry of the same request keeps its id. */
+  ids: RequestIds;
 }
 
 export type Route<C extends ImplementedCommand> = (
@@ -44,6 +48,17 @@ export type Route<C extends ImplementedCommand> = (
 /** Declares a route with its UI command, so `req` is typed from that command's `CommandMap` entry. */
 function route<C extends ImplementedCommand>(_cmd: C, fn: Route<C>): Route<C> {
   return fn;
+}
+
+/** The commands sent as they are (../contract/direct): same name, same request, same response. */
+function directRoutes(): { [K in DirectCommand]: Route<K> } {
+  const pass =
+    <K extends DirectCommand>(cmd: K): Route<K> =>
+    (ctx, req) =>
+      ctx.backend.call(cmd, req);
+  return Object.fromEntries(DIRECT_COMMANDS.map((cmd) => [cmd, pass(cmd)])) as {
+    [K in DirectCommand]: Route<K>;
+  };
 }
 
 /** The empty request body (`{}`) for commands that take no arguments. */
@@ -201,7 +216,8 @@ async function depositCheques(ctx: BridgeContext, req: ChequeActionRequest) {
       ctx.backend,
       'bank_deposit_create',
       recv.depositCreateToBackend({
-        clientRequestId: ctx.newId(),
+        // Open until the deposit is posted: a retry finds the same draft, not a second one.
+        clientRequestId: ctx.ids.idFor('deposit', [req.bank_account_id, req.business_date, ids]),
         bankAccountId: req.bank_account_id,
         ...(req.business_date !== undefined ? { depositDate: req.business_date } : {}),
         chequeIds: ids,
@@ -227,6 +243,7 @@ async function depositCheques(ctx: BridgeContext, req: ChequeActionRequest) {
     'bank_deposit_post',
     recv.depositPostToBackend(depositId, req.approval_token),
   );
+  ctx.ids.done('deposit');
   return recv.chequeFromDeposit(posted, req.cheque_id);
 }
 
@@ -368,6 +385,7 @@ async function documentNumber(ctx: BridgeContext, doc: PrintDocType, id: number)
   if (doc === 'SALES_INVOICE') {
     return (await send(ctx.backend, 'sales_invoice_get', { invoice_id: id })).number ?? '';
   }
+  if (doc === 'GL_VOUCHER' || doc === 'GL_JOURNAL') return `#${id}`;
   return '';
 }
 
@@ -375,6 +393,7 @@ async function documentNumber(ctx: BridgeContext, doc: PrintDocType, id: number)
  * Commands the bridge translates to the real backend. Each entry is one UI command.
  */
 export const MAPPED = {
+  ...directRoutes(),
   // F01 — first run (Public: no session yet). The backend answers setup_required while no Owner exists.
   app_status: route('app_status', (ctx) => send(ctx.backend, 'app_status', NONE)),
   auth_setup_owner: route('auth_setup_owner', async (ctx, req) => {
@@ -747,32 +766,38 @@ export const MAPPED = {
   }),
   mechanics_tier_settle: route('mechanics_tier_settle', async (ctx, req) =>
     master.settlementFromBackend(
-      await send(ctx.backend, 'commission_tier_settle', {
-        client_request_id: ctx.newId(),
-        mechanic_id: req.mechanic_id,
-        month: req.month,
-      }),
+      await ctx.ids.send('tier_settle', req, (id) =>
+        send(ctx.backend, 'commission_tier_settle', {
+          client_request_id: id,
+          mechanic_id: req.mechanic_id,
+          month: req.month,
+        }),
+      ),
     ),
   ),
   mechanics_pay: route('mechanics_pay', async (ctx, req) =>
     master.paymentFromBackend(
-      await send(ctx.backend, 'commission_payment_post', {
-        client_request_id: ctx.newId(),
-        mechanic_id: req.mechanic_id,
-        method: req.method,
-        // Every payable entry of the mechanic is paid; the account is the one the method needs.
-        ...(req.cash_account_id !== null ? { cash_account_id: req.cash_account_id } : {}),
-        ...(req.bank_account_id !== null ? { bank_account_id: req.bank_account_id } : {}),
-      }),
+      await ctx.ids.send('mechanics_pay', req, (id) =>
+        send(ctx.backend, 'commission_payment_post', {
+          client_request_id: id,
+          mechanic_id: req.mechanic_id,
+          method: req.method,
+          // Every payable entry of the mechanic is paid; the account is the one the method needs.
+          ...(req.cash_account_id !== null ? { cash_account_id: req.cash_account_id } : {}),
+          ...(req.bank_account_id !== null ? { bank_account_id: req.bank_account_id } : {}),
+        }),
+      ),
     ),
   ),
   mechanics_payment_reverse: route('mechanics_payment_reverse', async (ctx, req) =>
     master.paymentFromBackend(
-      await send(ctx.backend, 'commission_payment_reverse', {
-        client_request_id: ctx.newId(),
-        payment_id: req.payment_id,
-        reason: req.reason,
-      }),
+      await ctx.ids.send('mechanics_payment_reverse', req, (id) =>
+        send(ctx.backend, 'commission_payment_reverse', {
+          client_request_id: id,
+          payment_id: req.payment_id,
+          reason: req.reason,
+        }),
+      ),
     ),
   ),
 
@@ -1059,11 +1084,12 @@ export const MAPPED = {
   // F07 — sales returns. A return from an invoice is a backend draft (`return_id`); the screen sends it
   // back as `draft.return_id`. Each line names its invoice line, so the backend takes item and price.
   sales_return_from_invoice: route('sales_return_from_invoice', async (ctx, req) => {
-    // The screen sends no request id for this call: a fresh one per call (no replay protection).
-    const res = await send(ctx.backend, 'sales_return_from_invoice', {
-      client_request_id: ctx.newId(),
-      invoice_id: req.invoice_id,
-    });
+    const res = await ctx.ids.send('sales_return', req.invoice_id, (id) =>
+      send(ctx.backend, 'sales_return_from_invoice', {
+        client_request_id: id,
+        invoice_id: req.invoice_id,
+      }),
+    );
     return sales.returnDraftFromBackend(
       res,
       await unitsFor(
@@ -1279,15 +1305,18 @@ export const MAPPED = {
         if (req.bank_account_id === undefined) {
           throw fieldFault('bank_account_id', 'Choose the bank account to deposit to.');
         }
-        const res = await send(
-          ctx.backend,
-          'cheque_redeposit',
-          recv.redepositToBackend({
-            clientRequestId: ctx.newId(),
-            chequeId: req.cheque_id,
-            bankAccountId: req.bank_account_id,
-            ...(req.business_date !== undefined ? { businessDate: req.business_date } : {}),
-          }),
+        const bankAccountId = req.bank_account_id;
+        const res = await ctx.ids.send('redeposit', req, (id) =>
+          send(
+            ctx.backend,
+            'cheque_redeposit',
+            recv.redepositToBackend({
+              clientRequestId: id,
+              chequeId: req.cheque_id,
+              bankAccountId,
+              ...(req.business_date !== undefined ? { businessDate: req.business_date } : {}),
+            }),
+          ),
         );
         return recv.chequeFromDetail(res.cheque);
       }
@@ -1604,13 +1633,15 @@ export const MAPPED = {
     // A template with an id is changed in place (versioned by the backend); without one it is new.
     const res =
       req.id === null
-        ? await send(ctx.backend, 'label_templates_create', {
-            client_request_id: ctx.newId(),
-            name: req.name,
-            kind: req.kind,
-            layout: req.layout,
-            is_default: req.is_default,
-          })
+        ? await ctx.ids.send('label_template', req, (id) =>
+            send(ctx.backend, 'label_templates_create', {
+              client_request_id: id,
+              name: req.name,
+              kind: req.kind,
+              layout: req.layout,
+              is_default: req.is_default,
+            }),
+          )
         : await send(ctx.backend, 'label_templates_update', {
             id: req.id,
             name: req.name,
@@ -1635,13 +1666,22 @@ export const MAPPED = {
     return labelSheet(ctx, req.source, job, template, req.start_position ?? 0);
   }),
   labels_sheet_print: route('labels_sheet_print', async (ctx, req) => {
-    // Each print is a new job (its own request id), so a reprint is a new record, not a replay.
-    const job = await labelJobFor(ctx, req.source, req.template_id, ctx.newId());
-    const res = await send(ctx.backend, 'labels_print', {
-      client_request_id: ctx.newId(),
-      job_id: job.id,
-      ...(req.start_position > 0 ? { start_position: req.start_position } : {}),
-    });
+    // Each print is a new job (its own request id), so a reprint is a new record, not a replay. Only a
+    // retry of a print that got no answer keeps its ids: the job's stays open until the print worked.
+    const job = await labelJobFor(
+      ctx,
+      req.source,
+      req.template_id,
+      ctx.ids.idFor('labels_job', req),
+    );
+    const res = await ctx.ids.send('labels_print', req, (id) =>
+      send(ctx.backend, 'labels_print', {
+        client_request_id: id,
+        job_id: job.id,
+        ...(req.start_position > 0 ? { start_position: req.start_position } : {}),
+      }),
+    );
+    ctx.ids.done('labels_job');
     return labels.labelsPrintFromBackend(res, new Date().toISOString());
   }),
   labels_decode: route('labels_decode', async (ctx, req) => {
@@ -1679,10 +1719,8 @@ export const MAPPED = {
   // that is to be the default is set so by a second call, since create takes no default flag.
   template_save: route('template_save', async (ctx, req) => {
     if (req.id === null) {
-      const created = await send(
-        ctx.backend,
-        'document_templates_create',
-        printing.templateCreateToBackend(req, ctx.newId()),
+      const created = await ctx.ids.send('template', req, (id) =>
+        send(ctx.backend, 'document_templates_create', printing.templateCreateToBackend(req, id)),
       );
       if (!req.is_default) return printing.templateFromBackend(created);
       const made = await send(
@@ -1774,13 +1812,14 @@ export const MAPPED = {
   ),
   report_presets_save: route('report_presets_save', async (ctx, req) =>
     reports.presetFromBackend(
-      await send(ctx.backend, 'report_presets_save', {
-        // The UI names no request id; the bridge gives each save its own, so a retry is safe.
-        client_request_id: ctx.newId(),
-        report_id: reports.reportIdToBackend(req.report_id),
-        name: req.name,
-        filters: reports.filtersToBackend(req.filters),
-      }),
+      await ctx.ids.send('report_preset', req, (id) =>
+        send(ctx.backend, 'report_presets_save', {
+          client_request_id: id,
+          report_id: reports.reportIdToBackend(req.report_id),
+          name: req.name,
+          filters: reports.filtersToBackend(req.filters),
+        }),
+      ),
     ),
   ),
   // F08 — quotations and proforma invoices. The screen keeps the whole draft; the draft carries the
@@ -1801,12 +1840,14 @@ export const MAPPED = {
   quotation_save: route('quotation_save', async (ctx, req) => {
     let id = quotations.quotationIdOf(req.draft, req.quotation_id);
     if (id === undefined) {
+      // Open until the save worked: a retry fills the same draft, not a second one.
       const created = await send(ctx.backend, 'quotation_new_draft', {
-        client_request_id: ctx.newId(),
+        client_request_id: ctx.ids.idFor('quotation_draft', req.draft),
       });
       id = created.id;
     }
     const saved = await send(ctx.backend, 'quotation_save', quotations.saveRequest(id, req.draft));
+    ctx.ids.done('quotation_draft');
     return quotations.quotationFromBackend(saved);
   }),
   quotation_list: route('quotation_list', async (ctx, req) => {
@@ -1821,7 +1862,7 @@ export const MAPPED = {
     );
     return quotations.quotationFromBackend(res);
   }),
-  // The UI has no Issue action, so a saved quotation is still a DRAFT here. The backend converts only
+  // A saved quotation may still be a DRAFT here (Issue is a separate action). The backend converts only
   // an ISSUED quotation, so a DRAFT is issued first (quotation_issue, which validates it and numbers
   // it). Issue errors and convert errors come back unchanged. Expired quotations are not re-priced
   // here: `reprice` is passed through as the caller set it, and the backend refuses an expired one
@@ -1831,10 +1872,12 @@ export const MAPPED = {
     if (current.status === 'DRAFT') {
       await send(ctx.backend, 'quotation_issue', { quotation_id: req.id });
     }
-    const res = await send(ctx.backend, 'quotation_convert_to_invoice', {
-      client_request_id: ctx.newId(),
-      ...quotations.convertRequest(req),
-    });
+    const res = await ctx.ids.send('quotation_convert', req, (id) =>
+      send(ctx.backend, 'quotation_convert_to_invoice', {
+        client_request_id: id,
+        ...quotations.convertRequest(req),
+      }),
+    );
     return quotations.convertResult(res);
   }),
   dashboard_get: route('dashboard_get', async (ctx) => {

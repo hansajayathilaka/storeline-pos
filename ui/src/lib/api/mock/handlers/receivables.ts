@@ -344,6 +344,7 @@ export const receivablesHandlers: HandlerTable = {
         : null,
       last_receipt: lastReceipt
         ? {
+            id: lastReceipt.id,
             number: lastReceipt.number,
             business_date: lastReceipt.business_date,
             total: lastReceipt.total,

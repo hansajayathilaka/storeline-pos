@@ -36,6 +36,8 @@ export interface User {
   role_codes: string[];
   is_active: boolean;
   last_login_at: Iso | null;
+  /** Set while too many failed sign-ins keep the user out (SEC-003). */
+  locked_until?: Iso | null;
 }
 
 export interface Role {

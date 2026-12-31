@@ -16,3 +16,4 @@ export * from './commands';
 export * from './ledger';
 export * from './vouchers';
 export * from './tax';
+export * from './direct';

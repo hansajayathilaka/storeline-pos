@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { api } from '../../lib/api/client';
+  import { isApiError } from '../../lib/api/transport';
   import type {
     ArEntry,
     ArOpenItem,
@@ -9,6 +11,8 @@
     TaxStatus,
   } from '../../lib/api/types';
   import { formatDate, formatMoney } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
+  import { documentText } from '../../lib/print/documentText';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -18,10 +22,14 @@
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import { customerCardKeys } from './card.keys';
+  import ReasonDialog from '../../lib/components/ReasonDialog.svelte';
+  import TextPrintDialog from '../../lib/components/TextPrintDialog.svelte';
+  import { ui } from '../../lib/shell/ui.svelte';
   import CustomerNoteDialog from './CustomerNoteDialog.svelte';
   import { CustomerCardState } from './card.state.svelte';
 
@@ -78,6 +86,46 @@
     ),
   );
 
+  const canReverse = $derived(session.can('receivables.receipt.reverse'));
+  let reversing = $state(false);
+  let printed = $state.raw<{ id: number; number: string; content: string } | null>(null);
+
+  async function printReceipt(id: number, number: string): Promise<void> {
+    try {
+      printed = { id, number, content: await documentText('RECEIPT', id) };
+    } catch (e) {
+      toasts.show(isApiError(e) ? e.message : t('form.failed'), 'danger');
+    }
+  }
+
+  async function reverseReceipt(reason: string): Promise<void> {
+    const last = card?.last_receipt;
+    if (!last) return;
+    await api.direct('receipt_reverse', { receipt_id: last.id, reason });
+    reversing = false;
+    toasts.show(t('card.receiptReversed', { number: last.number }), 'success');
+    void vm.load();
+  }
+
+  async function deactivate(): Promise<void> {
+    const c = card?.customer;
+    if (!c) return;
+    const yes = await ui.confirm(
+      t('card.deactivateTitle'),
+      t('card.deactivateMessage', { name: c.name }),
+      false,
+    );
+    if (!yes) return;
+    try {
+      await api.direct('customers_deactivate', { id: c.id });
+      editOpen = false;
+      toasts.show(t('card.deactivated', { name: c.name }), 'success');
+      void vm.load();
+    } catch (e) {
+      editError = isApiError(e) ? e.message : t('form.failed');
+    }
+  }
+
   function openReceipt(): void {
     if (!canReceipt) {
       toasts.show(t('menu.noAccess'), 'warning');
@@ -120,6 +168,7 @@
   }
 
   async function postReceipt(): Promise<void> {
+    if (!inputsReady()) return;
     if (receiptAmount <= 0) {
       receiptError = t('card.receiptAmountRequired');
       return;
@@ -157,6 +206,7 @@
   }
 
   async function saveEdit(): Promise<void> {
+    if (!inputsReady()) return;
     if (editName.trim() === '') {
       editError = t('customer.createNameRequired');
       return;
@@ -293,6 +343,19 @@
         <span class="th">{t('card.lastReceipt')}</span><span class="mono">
           {card.last_receipt?.number ?? t('card.none')}
         </span>
+        {#if card.last_receipt}
+          {@const last = card.last_receipt}
+          <span class="mini">
+            {#if canReceipt}
+              <button class="btn" onclick={() => void printReceipt(last.id, last.number)}>
+                {t('print.print')}
+              </button>
+            {/if}
+            {#if canReverse}
+              <button class="btn" onclick={() => (reversing = true)}>{t('form.reverse')}</button>
+            {/if}
+          </span>
+        {/if}
       </div>
     </div>
 
@@ -460,6 +523,28 @@
   {/if}
 </section>
 
+{#if reversing && card?.last_receipt}
+  <ReasonDialog
+    title={t('card.reverseTitle')}
+    intro={t('card.reverseIntro', {
+      number: card.last_receipt.number,
+      total: formatMoney(card.last_receipt.total),
+    })}
+    onsubmit={reverseReceipt}
+    onclose={() => (reversing = false)}
+  />
+{/if}
+
+{#if printed}
+  <TextPrintDialog
+    title={printed.number}
+    content={printed.content}
+    docType="RECEIPT"
+    docId={printed.id}
+    onclose={() => (printed = null)}
+  />
+{/if}
+
 {#if noteOpen && card}
   <CustomerNoteDialog
     {customerId}
@@ -585,7 +670,11 @@
           <span class="th">{t('card.group')}</span>
           <select class="input" bind:value={editGroup} aria-label={t('card.group')}>
             <option value="RETAIL">{t('group.RETAIL')}</option>
-            <option value="MECHANIC">{t('group.MECHANIC')}</option>
+            {#if moduleOn('mechanics') || card?.customer.group === 'MECHANIC'}<option
+                value="MECHANIC"
+              >
+                {t('group.MECHANIC')}
+              </option>{/if}
             <option value="TRADE">{t('group.TRADE')}</option>
             <option value="OTHER">{t('group.OTHER')}</option>
           </select>
@@ -612,6 +701,9 @@
       </div>
       <p class="error" role="alert">{editError}</p>
       <div class="actions">
+        {#if card?.customer.is_active}
+          <button class="btn" onclick={() => void deactivate()}>{t('card.deactivate')}</button>
+        {/if}
         <button class="btn" onclick={() => (editOpen = false)}>
           {t('common.cancel')} <kbd>Esc</kbd>
         </button>
@@ -624,6 +716,11 @@
 {/if}
 
 <style>
+  .mini {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+  }
   .card {
     display: flex;
     flex-direction: column;

@@ -47,9 +47,18 @@ Cashier (tags the invoice with a mechanic), Manager/Accountant (bulk assignment,
 - F15-BR-003 Paid entries cannot be reassigned. A return after payment creates a negative entry that is deducted from the next payment. A payment reversal is the one exception: it makes its entries payable again (they are released, not edited). A reversal is refused when the payment's cheque has cleared, when the set-off credit has been applied to invoices, and when the payment is already reversed.
 - F15-BR-004 Tiered schemes are measured per mechanic and calendar month on the attributed net sales (the sale and return rows dated in the month). Each posted invoice earns a provisional amount at the rate of the band that the month's running total sits in after the invoice. The month-end settlement computes the tier total of the month (each band's rate on the part of the month inside the band, plus each band's fixed amount once the month is above its start), subtracts what the month's entries already carry, and posts one `TIER_ADJUST` entry for the difference, dated on the settlement day. A settlement with no change posts nothing, so re-running it is safe. A tiered scheme takes the sales base only, with no non-stock switch, no rules and no default rate.
 - F15-BR-005 A set-off credits the mechanic's customer account with an AR credit item (`COMMISSION_SETOFF`). The credit is not allocated automatically; it is applied to invoices with the usual credit application (F10-FR-025). A reversal of a set-off posts a debit item (`COMMISSION_SETOFF_VOID`) allocated against that credit.
+- F15-BR-006 While `modules.mechanics` is off, a new mechanic is refused (`VALIDATION`, field `modules.mechanics`, code `MODULE_DISABLED`), and `sales.require_mechanic` has no effect. Existing mechanics and their commission history are kept. The screens and the invoice field are hidden (F02 §4.1). `commission.enabled` stays a separate setting (F15-FR-020).
 
 ## 5. Screens
 Mechanic list / edit / card · Commission schemes · Bulk assignment · Commission payment · Statements and reports.
+
+| Screen | Keys |
+|---|---|
+| Mechanic list | `Ins` new, `Enter` open, `Alt+C` commission schemes, `F5` refresh |
+| Mechanic card | `Alt+E` edit (needs `mechanics.manage`), `Alt+T` settle a month, `Alt+P` pay, `Alt+V` reverse the latest payment, `Esc` back |
+| Commission schemes | `Ins` new; an Edit button on each row (needs `commission.schemes`) |
+
+The scheme dialog creates flat % schemes: name, rate, base, when the commission is payable, and whether non-stock lines count. On a scheme of another type it changes the name, when the commission is payable, the non-stock switch and the active switch; its rules and bands are kept.
 
 ## 6. Data
 `mechanics` (id, code UNIQUE, name, garage_name, area, mobile, nic, scheme_id NULL, customer_id NULL, notes, is_active)
@@ -83,6 +92,7 @@ Mechanic list / edit / card · Commission schemes · Bulk assignment · Commissi
 - F15-AC-006 A tiered scheme with bands of 0–Rs 10,000 at 2 % and above at 4 % plus a Rs 50 bonus: three Rs 4,000 sales in a month give provisional entries of 80, 80 and 160; the month-end settlement posts +10 so the month totals Rs 330.
 - F15-AC-007 Reversing a payment of Rs 5 makes its entry payable again, restores the commission payable (2200) and the statement balance, and a second payment takes the next `CP-` number.
 - F15-AC-008 A set-off of Rs 5 against the mechanic's customer account lowers the customer's balance by Rs 5, moves 2200 and the receivables control (1200) together, and marks the entry paid; the reversal puts the balance back.
+- F15-AC-009 With `modules.mechanics` off and `sales.require_mechanic` on, an invoice without a mechanic posts, and a new mechanic is refused with `MODULE_DISABLED`.
 
 ## 10. Implementation status (slices 16 and 18)
 - Built (slice 16): migration `0026_commission.sql` (scheme columns, `commission_rules`, `commission_entries` with the append-only and status triggers, `commission_payments`, `cheques` source `COMMISSION_PAYMENT`, the posted-invoice rule that allows a mechanic change only while no entry is PAID, the owner-only `commission.schemes` permission, and built-in voucher layouts). The `CP-` series is seeded in `0002`. Domain rules in `sl_domain::commission`; services in `sl_app::commission`; DTOs in `sl_contract::commission`.
@@ -101,6 +111,6 @@ Mechanic list / edit / card · Commission schemes · Bulk assignment · Commissi
   - the set-off credit is not applied to invoices automatically (apply it with the usual credit application, F10-FR-025);
   - a payment reversal is dated today (no back-dating), and a tier settlement is dated on the settlement day;
   - tiered schemes do not split by category, make or item, and their base is the net sales only (GROSS_PROFIT is refused);
-  - the scheme editor is not in the UI yet, and cheque payments are not in the UI (the card pays in cash, bank transfer or set-off);
+  - the scheme editor creates flat % schemes only (rules, fixed amounts and bands have no screen), and cheque payments are not in the UI (the card pays in cash, bank transfer or set-off);
   - the card reverses the latest payment shown on it: the payments list and the `CP-` number of an older payment are not shown;
   - the demo mode (mock transport) has no handlers for the three new commands, so they answer "not available yet" there.

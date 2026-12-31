@@ -2,9 +2,10 @@
 
 ## 1. Layout
 
-- Left: collapsible module menu (Sales, Stock, Purchasing, Master data, Accounts, Reports, Settings). `Alt+<letter>` opens a module.
-- Master data holds the records other screens pick from: items, categories, makes, vehicle models, countries/units/banks, customers, suppliers and mechanics. Cheques are under Accounts.
-- Command palette (`Ctrl+K`): type the name of any screen or action.
+- Left: collapsible module menu (Sales, Stock, Purchasing, Master data, Accounts, Reports, Settings). `Alt+<letter>` opens a module, unless the open screen uses the same key: the screen wins, and `Ctrl+K` still opens any screen.
+- Master data holds the records other screens pick from: items, categories, makes, vehicle models, countries/units/banks, customers, suppliers and mechanics. Cheques and the chart of accounts are under Accounts.
+- Menus, fields, filters, reports and shortcuts of a module that is switched off are not shown (F02 §4.1).
+- Command palette (`Ctrl+K`): type the name of any screen or action. Changing your own password or PIN is an action here.
 - Bottom status bar: user, role, business date, printer status, backup status, and the key legend for the current screen.
 - Screens open as tabs (`Ctrl+Tab` to switch). Draft documents survive tab switching.
 
@@ -26,6 +27,8 @@
 | `↑ ↓` | Move between rows / fields |
 | `Ctrl+L` | Lock screen (quick PIN switch) |
 
+Common keys on list and card screens: `Ins` new, `Enter` open, `F5` refresh, `Alt+E` edit the open customer, supplier or mechanic. Other `Alt` keys belong to one screen and are listed in its feature spec.
+
 ## 3. Components
 
 | Component | Behaviour |
@@ -38,6 +41,7 @@
 | Confirm | Single-key `Y`/`N` with the safe default highlighted. |
 | Warning banner | Lists non-blocking warnings (negative stock, credit limit); `Ctrl+Enter` acknowledges and continues. When a post is refused for warnings, the screen says that the document is not saved and moves the focus to the button that accepts them. |
 | Approval dialog | Approver code + PIN + reason. |
+| Form dialog | `Enter` moves to the next field, `F5` saves, `Esc` cancels. When the save is refused for warnings, `Ctrl+Enter` accepts them and sends the form again. |
 
 ## 4. Visual
 

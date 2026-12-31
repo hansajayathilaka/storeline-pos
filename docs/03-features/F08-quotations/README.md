@@ -22,7 +22,20 @@ Cashier, Manager.
 - F08-BR-002 Price-floor and stock checks are shown for information only.
 
 ## 5. Screens
-Quotation entry (laid out like an invoice) · List · View (Print, Convert, Revise, Cancel).
+Quotation entry (laid out like an invoice) · List · View (Print, Convert, Duplicate, Cancel).
+
+| Key | Action |
+|---|---|
+| `↑` `↓` `Home` `End` | Move in the list |
+| `Enter` | Open the selected quotation |
+| `F2` | New quotation |
+| `F3` / `F4` | Find item / customer while editing |
+| `F5` | List: refresh. Editing: save. View: convert to an invoice |
+| `F8` | Print (view) |
+| `Alt+I` | Issue a draft (view) |
+| `Alt+D` | Duplicate; the new draft opens for editing (view) |
+| `Alt+X` | Cancel with a reason (view; issued or expired only) |
+| `Esc` | Back |
 
 ## 6. Data
 `quotations` (id, number, kind QUOTE/PROFORMA, revision, business_date, valid_until, status, customer_id NULL, customer snapshot, salesperson_user_id, mechanic_id NULL, gross, discount, net_total, notes, superseded_by, cancel and print fields). Migration 0030. No tax column: quotations carry no tax in this build (F17 applies on the invoice).
@@ -55,4 +68,4 @@ Built: `quotation_new_draft`, `quotation_validate`, `quotation_save`, `quotation
 - F08-AC-003 A quotation past its valid-until date shows as Expired.
 
 ## 9. Status
-Backend and bridge wiring built in slice 6 (see §6 and §7). Not built: the quotation report in the F18 catalogue, the expired-quotation re-price prompt in the screen (the UI sends `reprice` only when a caller sets it), and the warnings display (the UI contract has no warnings field for quotations yet).
+Backend and bridge wiring built in slice 6 (see §6 and §7). Print, duplicate and cancel are on the quotation screen (§5). Not built: a Revise action on the screen (the command exists), the quotation report in the F18 catalogue, the expired-quotation re-price prompt in the screen (the UI sends `reprice` only when a caller sets it), and the warnings display (the UI contract has no warnings field for quotations yet).

@@ -8,6 +8,7 @@
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import PrintPreview from '../../lib/components/PrintPreview.svelte';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import { InvoiceViewState } from './invoiceView.state.svelte';
@@ -130,11 +131,18 @@
         <div class="meta">
           <div><span class="th">{t('view.customer')}</span><span>{inv.customer_name}</span></div>
           <div><span class="th">{t('view.salesperson')}</span><span>{inv.posted_by}</span></div>
-          <div>
-            <span class="th">{t('view.mechanic')}</span>
-            <span>{inv.mechanic_id === null ? t('invoice.none') : `#${inv.mechanic_id}`}</span>
-          </div>
-          <div><span class="th">{t('view.vehicle')}</span><span>{inv.vehicle_no || '—'}</span></div>
+          <!-- With the module off, what an old invoice recorded is still shown. -->
+          {#if moduleOn('mechanics') || inv.mechanic_id !== null}
+            <div>
+              <span class="th">{t('view.mechanic')}</span>
+              <span>{inv.mechanic_id === null ? t('invoice.none') : `#${inv.mechanic_id}`}</span>
+            </div>
+          {/if}
+          {#if moduleOn('vehicles') || inv.vehicle_no}
+            <div>
+              <span class="th">{t('view.vehicle')}</span><span>{inv.vehicle_no || '—'}</span>
+            </div>
+          {/if}
           <div><span class="th">{t('view.printed')}</span><span>{inv.printed_count}</span></div>
           {#if inv.approved_by}
             <div><span class="th">{t('view.approvedBy')}</span><span>{inv.approved_by}</span></div>

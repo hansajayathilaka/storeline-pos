@@ -4,6 +4,7 @@
   import { isApiError } from '../../lib/api/transport';
   import type { SalesInvoice, SalesReturn, ReturnReason } from '../../lib/api/types';
   import { formatDate, formatMoney, formatQty } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -105,6 +106,7 @@
   }
 
   async function post(): Promise<void> {
+    if (!inputsReady()) return;
     const posted = await vm.post();
     if (posted) toasts.show(t('ret.posted', { number: posted.number }), 'success');
   }

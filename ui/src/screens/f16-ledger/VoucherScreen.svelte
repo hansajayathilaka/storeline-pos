@@ -6,10 +6,12 @@
   import { api } from '../../lib/api/client';
   import type { CashAccount, BankAccount, GlAccount } from '../../lib/api/types';
   import type { GlVoucher } from '../../lib/api/contract/vouchers';
-  import type { PrintPreviewResult } from '../../lib/api/contract/documents';
+  import type { PrintKind, PrintPreviewResult } from '../../lib/api/contract/documents';
   import { isApiError } from '../../lib/api/transport';
   import { formatDate, formatMoney, todayColombo } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
+  import { RequestIds } from '../../lib/util/requestId';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import DateInput from '../../lib/components/DateInput.svelte';
@@ -27,12 +29,10 @@
     linesTotal,
     methodFor,
     methodsFor,
-    nextAttempt,
     postableAccounts,
     reversalReasonProblem,
     sideOptions,
     voucherRequest,
-    type PostAttempt,
     type VoucherDraft,
     type VoucherKind,
   } from './voucher.logic';
@@ -61,7 +61,7 @@
       today,
     ),
   );
-  let attempt = $state<PostAttempt | null>(null);
+  const ids = new RequestIds();
 
   let reverseTarget = $state<GlVoucher | null>(null);
   let reverseReason = $state('');
@@ -113,14 +113,14 @@
 
   function clearForm(): void {
     draft = emptyVoucherDraft(kind, today);
-    attempt = null;
+    ids.done('post');
     error = '';
     notice = '';
   }
 
   /** The draft's problems are shown before any round trip; the backend still has the last word. */
   async function post(): Promise<void> {
-    if (!canVoucher) return;
+    if (!canVoucher || !inputsReady()) return;
     error = '';
     notice = '';
     const problem = checkVoucher(draft);
@@ -129,10 +129,10 @@
       return;
     }
     const body = voucherRequest(draft, '');
-    attempt = nextAttempt(attempt, body, () => crypto.randomUUID());
     try {
-      const posted = await api.vouchers.post({ ...body, client_request_id: attempt.id });
-      attempt = null;
+      const posted = await ids.send('post', body, (id) =>
+        api.vouchers.post({ ...body, client_request_id: id }),
+      );
       draft = emptyVoucherDraft(kind, today);
       notice = t('voucher.posted', { number: posted.number });
       toasts.show(t('voucher.posted', { number: posted.number }));
@@ -172,18 +172,25 @@
     }
   }
 
-  /** F19: the selected voucher as a print preview (each print is logged). */
+  /** F19: sends the selected voucher to the printer (each print is logged). */
   async function printVoucher(): Promise<PrintPreviewResult> {
     const row = selected;
     if (!row) throw new Error('no voucher selected');
     return api.gl.printVoucher({ voucher_id: row.id });
   }
 
+  /** The same voucher on screen only: nothing is printed or counted. */
+  async function previewVoucher(printKind?: PrintKind): Promise<PrintPreviewResult> {
+    const row = selected;
+    if (!row) throw new Error('no voucher selected');
+    return api.sales.preview({ doc_type: 'GL_VOUCHER', doc_id: row.id, kind: printKind });
+  }
+
   async function openPreview(): Promise<void> {
     if (!selected) return;
     error = '';
     try {
-      preview = await printVoucher();
+      preview = await previewVoucher();
     } catch (e) {
       error = failure(e);
     }
@@ -439,7 +446,7 @@
   <PrintPreview
     {preview}
     onprint={printVoucher}
-    onpreview={printVoucher}
+    onpreview={previewVoucher}
     onclose={() => (preview = null)}
   />
 {/if}

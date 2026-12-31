@@ -9,6 +9,7 @@
     ChequeStatus,
   } from '../../lib/api/types';
   import { formatDate, formatMoney, todayColombo } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import ApprovalDialog from '../../lib/components/ApprovalDialog.svelte';
@@ -135,6 +136,7 @@
   }
 
   async function submitDeposit(): Promise<void> {
+    if (!inputsReady()) return;
     const targets = vm.depositTargets();
     if (bankId === null) {
       dialogError = t('cheques.bankRequired');
@@ -213,6 +215,7 @@
   }
 
   async function submitReturn(): Promise<void> {
+    if (!inputsReady()) return;
     const cheque = vm.current();
     if (!cheque) return;
     const outcome = await vm.perform({
@@ -242,6 +245,7 @@
   }
 
   async function submitRedeposit(): Promise<void> {
+    if (!inputsReady()) return;
     const cheque = vm.current();
     if (!cheque || bankId === null) {
       dialogError = t('cheques.bankRequired');

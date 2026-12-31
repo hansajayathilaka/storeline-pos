@@ -868,3 +868,17 @@ fn f01_br_004_wildcard_cannot_grant_owner_only_permission() {
         .unwrap();
     assert_eq!(stored.permissions, ["items.edit"], "stored grant unchanged");
 }
+
+#[test]
+fn f02_fr_008_module_switches_default_on_and_can_be_turned_off() {
+    let t = TestApp::new();
+    let (owner, setup) = t.setup_owner();
+    for key in ["modules.vehicles", "modules.mechanics", "modules.insurance"] {
+        assert_eq!(setup.session.settings[key], json!(true), "{key}");
+        set(&t, &owner, key, json!(false)).unwrap();
+        let all = t.app.settings_get_all(&owner, Empty {}).unwrap().settings;
+        let def = all.iter().find(|s| s.key == key).unwrap();
+        assert_eq!(def.value, json!(false), "{key}");
+        assert_eq!(def.default, json!(true), "{key}");
+    }
+}

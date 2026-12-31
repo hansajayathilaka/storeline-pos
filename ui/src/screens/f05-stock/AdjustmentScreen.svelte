@@ -3,6 +3,7 @@
   import { api } from '../../lib/api/client';
   import type { AdjustmentReason, Item, RefData } from '../../lib/api/types';
   import { formatDate } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -73,6 +74,7 @@
       message = t('adjustment.noPermission');
       return;
     }
+    if (!inputsReady()) return;
     if (await vm.save()) toasts.show(t('adjustment.saved'), 'success');
   }
 
@@ -90,7 +92,7 @@
       message = t('adjustment.postNeedsApprove');
       return;
     }
-    if (!vm.isDraft) return;
+    if (!vm.isDraft || !inputsReady()) return;
     const yes = await ui.confirm(t('adjustment.postTitle'), t('adjustment.postQuestion'));
     if (!yes) return;
     await attemptPost();

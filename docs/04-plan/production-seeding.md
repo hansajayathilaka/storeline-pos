@@ -11,7 +11,7 @@ How to load the shop's master data into a new Storeline database with `sl-cli im
 
 It does **not** import any balance or history: no open customer items, no post-dated cheques, no supplier balances, no sales, no stock quantities. The new system starts from the beginning. Opening stock comes from a physical count (F05).
 
-Balances are not lost. Every one is listed in the report and in the missing-pieces CSV with its amount, so the owner can decide how each is handled. **Note:** this build has no screen or command to enter an opening customer or supplier balance by hand, so the figures are a record to work from, not something the app can post. If the owner needs them in the system, use the optional `--include-opening` run (section 2), which imports the open customer items and pending cheques.
+Balances are not lost. Every one is listed in the report and in the missing-pieces CSV with its amount, so the owner can decide how each is handled. A balance the owner wants in the system is entered by hand against account 3900 "Opening balance equity" ([new-shop-setup.md](new-shop-setup.md) step 9). The optional `--include-opening` run (section 2) imports the open customer items and pending cheques instead. Use one of the two for customer balances, never both.
 
 `--include-opening` is optional. It is for a run that must bring the customer open items and pending post-dated cheques across. Supplier balances are never imported.
 
@@ -147,8 +147,8 @@ Never edit the legacy data to fix a row. Fix the Storeline record.
 
 1. Review the report and the missing-pieces CSV with the owner; fix each row (section 3.2) or record the decision.
 2. Physical stock count by bin location; enter it as the opening stock count (F05). Stock quantities are not imported.
-3. Decide how each customer open balance is carried forward (the report lists them per customer). Enter them with the owner's approval; if the owner wants them in the system, the optional `--include-opening` run is the only automated route in this build.
-4. Confirm each supplier balance with the supplier; record it as the owner decides.
+3. Decide how each customer open balance is carried forward (the report lists them per customer). With the owner's approval, enter each as a debit note to account 3900 (F10-BR-006), unless the run used `--include-opening`.
+4. Confirm each supplier balance with the supplier, then enter it as a supplier bill to account 3900 (F12-BR-004).
 5. Enter cash in hand, bank balances and capital; post the opening journal entry (F16).
 6. Run the integrity checks (`sl-cli check`). Without `--include-opening`, IC-3 should pass; with it, IC-3 passes after the opening journal entry is posted.
 7. Take the first backup.
@@ -163,7 +163,7 @@ Never edit the legacy data to fix a row. Fix the Storeline record.
 
 - The importer reads the **decoded** database (`buddhika.db`), not the raw `.DAT` files. The raw layout reader in F22 §3 is not built.
 - Reports are Markdown and CSV only (no PDF or XLSX).
-- There is no command or screen to enter an opening customer or supplier balance by hand. The clean go-live therefore leaves those balances out of the system; the report and CSV hold the figures.
+- The clean go-live leaves customer and supplier balances out of the import; the report and CSV hold the figures, and they are entered by hand (section 6).
 - The app's Import screen loads masters only (section 9). The package carries no gzip, no opening balances and no unit or bank data beyond the app's defaults; legacy unit data is absent, so units default to PCS and barcodes are blank.
 - The CSV archive of the old data folder (F22-FR-006) and the archive viewer (F22-FR-007) are not built.
 - F22-AC-001 (counts): items, customers, suppliers and mechanics match the source, with only the true duplicate item codes removed. F22-AC-002 (receivables equal the legacy total) does not apply to the clean go-live, which carries no receivables; with `--include-opening` it holds except for the customer items that are listed as skipped (unknown customer).
@@ -191,9 +191,9 @@ cargo run -p sl-cli -- export-masters --source <extract.db> --output <folder>/ma
 
 **Rules.**
 
-- The import only adds or updates master data. Existing company details are kept.
+- The import only adds or updates master data. The company name is taken from the file; the other company details are kept. Check the name on the Company profile screen afterwards.
 - A repeat import of the same file changes nothing and reports every row as unchanged. Replaying the same request id returns the first result and writes nothing.
-- The import is refused once the database holds any posted document (a sale, purchase, stock movement and so on). The screen then says why and offers no import. Import into a fresh database.
+- The import is refused once the database holds a posted sale, a posted goods received note or any stock movement. The screen then says why and offers no import. Import into a fresh database.
 - Only the Owner may import.
 
 **Format.** `storeline-seed` version 1 (`fixtures/seed/schema.json`). Six fields are optional and were added for the import: supplier address lines 1 to 3 and phone, and customer contact person and email. Older files without them still load. Gzip is not supported: the file is plain JSON.

@@ -3,8 +3,22 @@
   import { prototypeTools } from '../../lib/api/client';
   import { t } from '../../lib/i18n';
   import { session } from '../../lib/session/session.svelte';
+  import { applyBusinessType, businessTypeNotSaved } from './businessType';
   import OwnerSetupForm from './OwnerSetupForm.svelte';
+  import RecoverOwnerDialog from './RecoverOwnerDialog.svelte';
   import RecoveryCodePanel from './RecoveryCodePanel.svelte';
+
+  let recovering = $state(false);
+  let newCode = $state('');
+  let typeSaved: Promise<boolean> = Promise.resolve(true);
+
+  /** A business type that was not saved is said on the dashboard, where the notice can be read. */
+  function finishSetup(): void {
+    session.completeSetup();
+    void typeSaved.then((ok) => {
+      if (!ok) businessTypeNotSaved();
+    });
+  }
 </script>
 
 <main class="login">
@@ -24,14 +38,19 @@
   <section class="panel">
     {#if session.pendingSetup}
       <!-- F01-FR-001: the one-time recovery code, before the Owner's dashboard opens. -->
-      <RecoveryCodePanel
-        code={session.pendingSetup.recoveryCode}
-        onContinue={() => session.completeSetup()}
-      />
+      <RecoveryCodePanel code={session.pendingSetup.recoveryCode} onContinue={finishSetup} />
+    {:else if newCode}
+      <RecoveryCodePanel code={newCode} onContinue={() => (newCode = '')} />
     {:else if session.setupRequired === true}
       <h2>{t('setup.title')}</h2>
       <p class="muted sub">{t('setup.subtitle')}</p>
-      <OwnerSetupForm onsubmit={(req) => session.setupOwner(req)} />
+      <OwnerSetupForm
+        onsubmit={async (req, type) => {
+          await session.setupOwner(req);
+          // Saved at once: closing the app at the recovery code must not lose it.
+          typeSaved = applyBusinessType(type);
+        }}
+      />
     {:else}
       <h2>{t('login.title')}</h2>
       <p class="muted sub">{t('login.subtitle')}</p>
@@ -41,11 +60,29 @@
         submitLabel={t('login.submit')}
         onsubmit={(code, secret) => session.login(code, secret)}
       />
+      <button class="btn forgot" type="button" onclick={() => (recovering = true)}>
+        {t('recover.open')}
+      </button>
     {/if}
   </section>
 </main>
 
+{#if recovering}
+  <RecoverOwnerDialog
+    userCode={session.lastUserCode}
+    onclose={() => (recovering = false)}
+    onrecovered={(code) => {
+      recovering = false;
+      newCode = code;
+    }}
+  />
+{/if}
+
 <style>
+  .forgot {
+    align-self: flex-start;
+    margin-top: 12px;
+  }
   .login {
     display: grid;
     grid-template-columns: minmax(300px, 5fr) minmax(420px, 6fr);

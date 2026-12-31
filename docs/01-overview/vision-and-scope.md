@@ -8,6 +8,8 @@ The first shop to use Storeline sells spare parts, lubricants and accessories fo
 
 A fast, keyboard-first desktop POS and accounting system. Every sale, purchase, payment and stock movement is recorded once, completely and correctly. Stock, customer and supplier balances and the general ledger always agree with each other.
 
+Storeline is not tied to one trade. The vehicle, mechanic and insurance parts are modules that a shop can switch off (F02 §4.1), so other retail and trade shops can use the same system. Each shop has its own installation and database.
+
 ## 3. Goals
 
 | # | Goal | Measure |
@@ -41,7 +43,7 @@ A fast, keyboard-first desktop POS and accounting system. Every sale, purchase, 
 ## 5. Scope
 
 ### In scope (v1)
-Users and roles; company settings; reference lists; item catalogue with barcodes; inventory ledger with FIFO, stock count and adjustments; counter invoicing (cash, cheque, card/bank transfer, credit, mixed); sales returns; quotations and proforma invoices; insurance claim bills; customers and receivables (receipts, advances, credit/debit notes, statements, ageing); cheque management (post-dated, deposit, clearing, returned, issued); suppliers and payables (payments, credit notes); goods receiving with margin-based pricing; purchase returns; price tags and barcode labels; mechanics and commission; general ledger with cash and bank books, bank reconciliation, period and year close, trial balance, profit and loss, balance sheet; tax engine (off); reports with print, PDF, XLSX and CSV output; printing on dot-matrix, thermal and A4/A5 printers; backup and restore; audit trail; data import and go-live.
+Users and roles; company settings; reference lists; item catalogue with barcodes; inventory ledger with FIFO, stock count and adjustments; counter invoicing (cash, cheque, card/bank transfer, credit, mixed); sales returns; quotations and proforma invoices; insurance claim bills; customers and receivables (receipts, advances, credit/debit notes, statements, ageing); cheque management (post-dated, deposit, clearing, returned, issued); suppliers and payables (payments, credit notes); goods receiving with margin-based pricing; purchase returns; price tags and barcode labels; mechanics and commission; general ledger with cash and bank books, bank reconciliation, period and year close, trial balance, profit and loss, balance sheet; tax engine (off); reports with print, PDF, XLSX and CSV output; printing on dot-matrix, thermal and A4/A5 printers; backup and restore; audit trail; data import and go-live; module switches for shops outside the vehicle trade; CSV import of items, customers and suppliers for a new shop.
 
 ### Out of scope (v1)
 Purchase orders · multiple stores or locations · Sinhala UI (all text is UTF-8 and translatable) · historical transaction import · e-commerce, SMS and mobile app · payroll · loyalty points.

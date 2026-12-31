@@ -539,6 +539,20 @@ impl Importer<'_> {
         Ok(())
     }
 
+    /// F10-FR-005: an active customer with a balance or a held cheque (RECEIVED or PDC)
+    /// cannot be made inactive, here as in `customers_deactivate`.
+    fn customer_must_stay_active(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM customers WHERE id = ?1 AND is_active = 1)
+                AND ((SELECT COALESCE(SUM(amount), 0) FROM ar_entries WHERE customer_id = ?1) <> 0
+                     OR EXISTS (SELECT 1 FROM cheques
+                                WHERE customer_id = ?1 AND direction = 'IN'
+                                  AND status IN ('RECEIVED', 'PDC')))",
+            [id],
+            |r| r.get(0),
+        )?)
+    }
+
     fn customers(&mut self, file: &SeedFile) -> Result<()> {
         for c in &file.customers {
             let group: i64 = self.conn.query_row(
@@ -547,6 +561,19 @@ impl Importer<'_> {
                 |r| r.get(0),
             )?;
             let existing = self.id_by_code("customers", &c.code)?;
+            if let Some(id) = existing
+                && !c.is_active
+                && self.customer_must_stay_active(id)?
+            {
+                self.reject(
+                    "customers",
+                    format!(
+                        "customer {}: cannot be made inactive with a balance or a cheque not deposited yet; the row was skipped",
+                        c.code
+                    ),
+                );
+                continue;
+            }
             let columns = vec![
                 ("code", text(&c.code)),
                 ("name", text(&c.name)),

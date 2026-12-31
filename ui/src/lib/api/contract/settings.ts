@@ -65,4 +65,13 @@ export interface PrinterProfile {
   /** Null for a printer that is not text-based (A4, A5, PDF). */
   columns: number | null;
   is_default: boolean;
+  /** The rest of the profile, for the edit form. Absent in the prototype's demo data. */
+  details?: {
+    os_printer_name: string;
+    lines_per_page: number | null;
+    condensed: boolean;
+    cut_paper: boolean;
+    drawer_kick: boolean;
+    is_active: boolean;
+  };
 }

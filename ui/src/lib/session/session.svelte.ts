@@ -53,6 +53,19 @@ class SessionStore {
     return v === undefined ? fallback : (v as T);
   }
 
+  /** Settings just saved take effect at once, without a new sign-in. */
+  applySettings(values: readonly { key: string; value: unknown }[]): void {
+    const saved = (s: Session): Session => {
+      const settings = { ...s.settings };
+      for (const v of values) settings[v.key] = v.value;
+      return { ...s, settings };
+    };
+    if (this.current) this.current = saved(this.current);
+    else if (this.pendingSetup) {
+      this.pendingSetup = { ...this.pendingSetup, session: saved(this.pendingSetup.session) };
+    }
+  }
+
   private adopt(s: Session): void {
     this.current = s;
     this.locked = false;

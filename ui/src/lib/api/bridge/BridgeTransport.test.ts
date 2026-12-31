@@ -165,6 +165,7 @@ describe('BridgeTransport: users, roles, company, settings (F01, F02)', () => {
         role_codes: ['CASHIER'],
         is_active: true,
         last_login_at: null,
+        locked_until: null,
       },
     ]);
   });
@@ -376,7 +377,14 @@ describe('BridgeTransport: users, roles, company, settings (F01, F02)', () => {
     );
 
     expect(rows).toEqual([
-      { id: 7, name: 'Counter dot matrix', kind: 'DOT_MATRIX', columns: 80, is_default: true },
+      {
+        id: 7,
+        name: 'Counter dot matrix',
+        kind: 'DOT_MATRIX',
+        columns: 80,
+        is_default: true,
+        details: expect.objectContaining({ is_active: true }),
+      },
     ]);
   });
 });
@@ -840,6 +848,7 @@ describe('BridgeTransport: customers, suppliers, mechanics (F10, F12, F15)', () 
       is_active: true,
       tax_status: 'UNREGISTERED',
       tax_no: '',
+      details: expect.objectContaining({ address1: '', email: '', row_version: 1 }),
     });
     expect(supplier.name).toBe('Lanka Spares');
     expect(card).toMatchObject({
@@ -871,6 +880,8 @@ describe('BridgeTransport: customers, suppliers, mechanics (F10, F12, F15)', () 
       mobile: '',
       commission_bp: 500,
       is_active: true,
+      scheme_id: 1,
+      row_version: 1,
     });
   });
 
@@ -983,7 +994,7 @@ describe('BridgeTransport: errors and unwired commands', () => {
   it('a backend-only command name is not reachable through the bridge (only UI names are routed)', async () => {
     const backend = new FakeBackend();
     const err = await bridgeOver(backend)
-      .call('users_unlock', {})
+      .call('posting_map_get', {})
       .catch((e: unknown) => e);
 
     expect(err).toMatchObject({ code: 'NOT_IMPLEMENTED' });

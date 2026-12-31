@@ -3,6 +3,7 @@
   import { api } from '../../lib/api/client';
   import type { Item, RefData, StockCountVariance } from '../../lib/api/types';
   import { formatDate, formatMoney, formatQty } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -94,7 +95,7 @@
 
   /** Saves the changed lines; an opening recount stops at the approval the backend asks for. */
   async function save(): Promise<boolean> {
-    if (!vm.count) return false;
+    if (!vm.count || !inputsReady()) return false;
     const outcome = await vm.save(tokens);
     if (outcome.ok) {
       if (dirtyCount === 0) toasts.show(t('stockCount.saved'), 'success');
@@ -115,14 +116,14 @@
 
   async function scan(): Promise<void> {
     const code = scanText.trim();
-    if (code === '' || !vm.count) return;
+    if (code === '' || !vm.count || !inputsReady()) return;
     // The re-read after a scan resets typed quantities, so the changed lines are saved first.
     if (vm.dirty && !(await save())) return;
     if (await vm.scan(code, undefined)) scanText = '';
   }
 
   async function openVariance(): Promise<void> {
-    if (!vm.count) return;
+    if (!vm.count || !inputsReady()) return;
     if (vm.dirty && !(await save())) return;
     if (await vm.loadVariance()) {
       variance = vm.variance;
@@ -136,6 +137,7 @@
       message = t('stockCount.postNeedsApprove');
       return;
     }
+    if (!inputsReady()) return;
     if (vm.dirty && !(await save())) return;
     postOpen = true;
   }

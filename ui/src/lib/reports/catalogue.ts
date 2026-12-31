@@ -1,4 +1,5 @@
 import type { ReportGroup, ReportId } from '../api/types';
+import type { ShopModule } from '../shell/menu';
 
 /**
  * F18 §4 catalogue. `available` reports are implemented in this prototype; the rest are shown
@@ -126,6 +127,12 @@ export const REPORTS: ReportDef[] = [
   def('import_report', 'system', ['settings.view'], true),
   def('integrity_check_report', 'system', ['settings.view'], true),
 ];
+
+/** The shop module a report belongs to: hidden from the list while that module is off. */
+export function reportModule(def: ReportDef): ShopModule | undefined {
+  if (def.group === 'mechanics') return 'mechanics';
+  return def.id === 'insurance_bills' ? 'insurance' : undefined;
+}
 
 export function findReport(id: string): ReportDef | undefined {
   return REPORTS.find((r) => r.id === id);

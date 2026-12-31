@@ -9,13 +9,25 @@ use crate::error::{AppError, AppResult};
 use crate::number_series::allocate_number;
 use crate::ports::{InsuranceBillRow, InsuranceSearch, PricedLine, Tx};
 use crate::quotations::{PriceOpts, doc_line_of, price_lines, refuse_first};
+use crate::settings::require_module;
 use sl_contract::common::FieldError;
 use sl_contract::dto::*;
 use sl_contract::permissions::{SALES_INSURANCE_BILL_ALL, SALES_QUOTATION_ALL};
 use sl_domain::date::DateYmd;
+use sl_domain::settings::SettingKey;
 
 /// The document type of an insurance bill in the number series (`INS-`).
 const SERIES: &str = "INS";
+
+/// F09-BR-001: no new bill while the insurance module is off. Existing bills are
+/// not affected.
+fn require_insurance(tx: &dyn Tx) -> AppResult<()> {
+    require_module(
+        tx,
+        SettingKey::ModulesInsurance,
+        "Insurance claim bills are switched off",
+    )
+}
 
 fn trimmed(s: Option<&str>) -> Option<String> {
     s.map(str::trim)
@@ -346,6 +358,7 @@ impl App {
                 actor.user_id,
                 &at,
                 || {
+                    require_insurance(tx)?;
                     let (values, errors) = resolve_header(tx, &req.header, actor.user_id, today)?;
                     refuse_first(&errors)?;
                     let priced = price_lines(
@@ -572,6 +585,7 @@ impl App {
                 actor.user_id,
                 &at,
                 || {
+                    require_insurance(tx)?;
                     let invoice = tx
                         .sales()
                         .invoice(req.invoice_id)?

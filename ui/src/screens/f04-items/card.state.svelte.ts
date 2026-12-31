@@ -30,6 +30,30 @@ export class ItemCardState {
     }
   }
 
+  /**
+   * F04-FR-004: adds the item's internal barcode and returns it, or null with `error` set. Only the
+   * barcode list is refreshed: the row version stays, so a later save still notices other changes.
+   */
+  async generateBarcode(): Promise<string | null> {
+    this.busy = true;
+    this.error = '';
+    try {
+      const { barcode } = await api.direct('items_generate_barcode', { id: this.itemId });
+      const card = this.card;
+      if (card && !card.item.barcodes.includes(barcode))
+        this.card = {
+          ...card,
+          item: { ...card.item, barcodes: [...card.item.barcodes, barcode] },
+        };
+      return barcode;
+    } catch (e) {
+      this.error = isApiError(e) ? e.message : t('catalog.barcodeFailed');
+      return null;
+    } finally {
+      this.busy = false;
+    }
+  }
+
   async update(req: ItemsUpdateRequest): Promise<string | null> {
     this.busy = true;
     this.error = '';

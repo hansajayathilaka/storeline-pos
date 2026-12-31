@@ -27,7 +27,10 @@
     if (bp !== lastBp || amount !== lastAmount) {
       lastBp = bp;
       lastAmount = amount;
-      if (!editing) text = display();
+      if (!editing) {
+        text = display();
+        error = '';
+      }
     }
   });
 
@@ -57,7 +60,8 @@
   }
 
   function onkeydown(e: KeyboardEvent): void {
-    if (e.key === 'Enter') {
+    // Ctrl+Enter belongs to the dialog: it accepts warnings.
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (apply()) onenter?.();
     } else if (e.key === 'Escape') {
@@ -78,6 +82,7 @@
     data-testid={testid}
     aria-label={label}
     aria-invalid={error !== '' ? 'true' : undefined}
+    data-typed={error !== '' ? 'bad' : 'ok'}
     {disabled}
     inputmode="decimal"
     autocomplete="off"
@@ -86,7 +91,7 @@
     placeholder={t('input.discountPlaceholder')}
     onfocus={() => {
       editing = true;
-      text = display();
+      if (error === '') text = display();
     }}
     oninput={(e) => {
       text = (e.currentTarget as HTMLInputElement).value;

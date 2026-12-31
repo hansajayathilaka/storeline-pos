@@ -14,6 +14,7 @@ Accountant, Manager, Owner; Storekeeper (creates suppliers while receiving goods
 | F12-FR-001 | Fields: code, name, address (3 lines), city, contact person, mobile, phone, email, payment terms (days), bank name and account no. (for transfers), notes, active. | M |
 | F12-FR-002 | Supplier card: balance, overdue, open invoices, last GRN, last payment, items supplied, ledger. | M |
 | F12-FR-003 | Duplicate warning on name or phone. | S |
+| F12-FR-004 | Suppliers for a new shop can be loaded from a CSV file on the masters import screen (F22-FR-010). The file holds no balances; opening balances are entered as in F12-BR-004. | S |
 
 ### 3.2 Payables ledger
 | ID | Requirement | Pri |
@@ -44,9 +45,20 @@ Supplier balances · overdue · outstanding invoices · ageing · supplier state
 - F12-BR-001 A positive balance means the shop owes the supplier.
 - F12-BR-002 Due date = supplier invoice date + supplier terms (default `payables.default_terms_days`).
 - F12-BR-003 Allocations only link items of the same supplier.
+- F12-BR-004 The opening balance owed to a supplier in a new shop is a supplier bill to account 3900 "Opening balance equity", one bill per open invoice or one for the total. An opening advance is a supplier credit note to the same account. The payables ledger and the control account stay equal (IC-4).
 
 ## 5. Screens
 Supplier list / edit / card · Supplier bill · Supplier payment · Credit/debit note · Reports.
+
+| Screen | Keys |
+|---|---|
+| Supplier list (shows each balance) | `↑` `↓` `Home` `End` move, `Enter` open, `Ins` new, `F5` refresh |
+| Supplier card | `Alt+P` payment, `Alt+B` bill, `Alt+N` note, `Alt+E` edit, `Alt+T` tax status (when tax is on), `F5` refresh |
+
+- **Edit:** the code is fixed once the supplier exists. The dialog has an active switch.
+- **Bill** (needs `payables.adjust`): supplier invoice no., amount, description, GL account, date, due date (empty = supplier terms) and notes. The dialog takes one line. Control, cash and bank accounts are not listed.
+- **Payment** (needs `payables.payment`): amount (starts at the balance), method (cash, cheque or bank transfer), account, cheque number and date, date and notes. A tick confirms an advance. It pays the oldest items first, and the voucher opens for printing after posting.
+- The card shows the last payment with Print and Reverse. Reverse needs a reason. An older payment cannot be printed or reversed from the card.
 
 ## 6. Data
 `suppliers` (id, code UNIQUE, name, short_name, address1..3, city, contact_person, mobile, phone, email, terms_days, bank_name, bank_account_no, notes, is_active). `short_name` is shown on price-tag line 3 (F14) and defaults to the first 8 characters of the code.
@@ -72,6 +84,7 @@ Supplier list / edit / card · Supplier bill · Supplier payment · Credit/debit
 - F12-AC-001 GRN of 50,000 from a supplier on 30-day terms → payable due in 30 days; balance +50,000.
 - F12-AC-002 Cheque payment of 30,000 allocated to it → 20,000 open; issued cheque recorded; bank credited in the ledger.
 - F12-AC-003 Supplier credit note of 5 % on 20,000 → 1,000 allocated; 19,000 open; Discount received 1,000.
+- F12-AC-004 A supplier bill of 8,000 to account 3900 on a new supplier → balance 8,000, payables control +8,000, account 3900 debited 8,000.
 
 ## 10. Implementation status (slice 14)
 - Built: migration `0024_cheques_payables.sql` (`ap_entries.due_date`, `ap_allocations` owed/settle links, `supplier_payments`, `supplier_bills`, `supplier_notes` and their lines). Domain rules in `sl_domain::payables` (due date, open amount, oldest-first allocation, ageing buckets, percentages). Services in `sl_app::payables`; DTOs in `sl_contract::payables`.
@@ -80,7 +93,7 @@ Supplier list / edit / card · Supplier bill · Supplier payment · Credit/debit
 - IC-4 is Σ `ap_entries.amount` = the payables control account. IC-8 covers the SB, SP, DEP, SCN and SDN series.
 - Supplier notes (F12-FR-030/031): `supplier_note_post` posts `SCN-` and `SDN-` notes, with the `payables.adjust` permission and idempotency on `client_request_id`. A credit note takes each line either as an amount or as a percentage of a chosen open invoice (basis points), and defaults to Discount received when no invoice is given. Journal: a credit note debits AP and credits the chosen account; a debit note debits the chosen account and credits AP.
 - Supplier card (F12-FR-002): `suppliers_card` returns the balance, overdue (due date passed, reversed GRNs excluded), open items, the ledger (last 100 lines), the last GRN and payment, and items supplied (last 20). Needs `payables.payment` or `payables.adjust`.
-- Screens: the supplier card has Note (Alt+N), which opens the supplier note dialog.
+- Screens: supplier list, card, edit, bill, payment and note are built (§5).
 - Tests: `crates/sl-app/tests/payables.rs` (f12_ac_001..003, f12_fr_020..023, f12_fr_030..031, f12_fr_002, f12_br_idempotent_payment_post_posts_once); the supplier card balance is checked against the AP control (IC-4) and the live run is in [dev-environment](../../04-plan/dev-environment.md).
 - Payment proposal (F12-FR-024): `ap_payment_proposal` and the `payment_proposal` report list the owed items due by the chosen date, oldest due date first, each with its open amount as the suggestion. The proposal creates no payment; the payment is entered through `supplier_payment_post`. Checked in slice 18 with no change.
-- Deferred: settlement discount on a payment (the discount is taken with a credit note only); bank transfer payments have no separate reference screen; supplier payment and bill screens; payment proposal does not create payments; the reversal of a supplier note is not built (a correcting note is posted instead).
+- Deferred: settlement discount on a payment (the discount is taken with a credit note only); bank transfer payments have no separate reference screen; the allocation grid on the payment screen and several lines on the bill screen (the commands accept both); payment proposal does not create payments; the reversal of a supplier note is not built (a correcting note is posted instead).

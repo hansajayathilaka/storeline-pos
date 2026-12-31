@@ -3,6 +3,7 @@
   import { api } from '../../lib/api/client';
   import type { DaySummaryUser } from '../../lib/api/types';
   import { formatMoney } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -53,7 +54,7 @@
   );
 
   async function post(): Promise<void> {
-    if (!cash.draft) return;
+    if (!cash.draft || !inputsReady()) return;
     if (cash.difference !== 0) {
       approvalOpen = true;
       return;

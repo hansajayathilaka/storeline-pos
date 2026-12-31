@@ -48,6 +48,9 @@ test.describe('first run on a fresh database', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type(OWNER.name);
     await page.keyboard.press('Enter');
+    // The business type keeps its default, a vehicle parts shop (F01-FR-012).
+    await expect(page.getByLabel('Business type')).toBeFocused();
+    await page.keyboard.press('Enter');
 
     // A short password and a short PIN are refused on the spot, with the reason on the field.
     await page.keyboard.type('123');

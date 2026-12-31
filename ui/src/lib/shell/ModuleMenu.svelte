@@ -18,6 +18,7 @@
   import { theme } from '../theme/theme.svelte';
   import { MODULES, type MenuEntry, type MenuModule } from './menu';
   import { openModuleOrExplain } from './actions';
+  import { entryVisible } from './modules';
   import { openScreen } from './navigation';
   import { isRegistered } from './registry';
   import { focusScreen, ui } from './ui.svelte';
@@ -35,12 +36,10 @@
 
   const visible = $derived(
     MODULES.filter(
-      (m) =>
-        session.can(m.permission) &&
-        (m.disabled || m.entries.some((e) => session.can(e.permission))),
+      (m) => session.can(m.permission) && (m.disabled || m.entries.some(entryVisible)),
     ),
   );
-  const entriesOf = (m: MenuModule) => m.entries.filter((e) => session.can(e.permission));
+  const entriesOf = (m: MenuModule) => m.entries.filter(entryVisible);
 
   let nav: HTMLElement | undefined = $state();
   let navFocused = $state(false);

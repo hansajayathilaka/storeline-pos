@@ -2,7 +2,7 @@
 
 Storeline is a keyboard-first desktop POS, inventory and double-entry accounting system for retail and trade shops. The first customer is a motorcycle and three-wheeler spare-parts shop in Sri Lanka that today runs a 1998 QuickBASIC DOS system. Storeline replaces that system.
 
-**Status:** requirements final, tech stack planned, no code yet. Next step is milestone M0 (see [docs/04-plan/roadmap.md](docs/04-plan/roadmap.md)).
+**Status:** requirements final; features of milestones M0–M6 largely built (backend, UI, desktop shell, CI). Still to do: Windows installer and printer checks on real hardware, and go-live. Open gaps per feature are in the feature specs and [docs/04-plan/roadmap.md](docs/04-plan/roadmap.md).
 
 ## Where things are
 
@@ -14,7 +14,7 @@ Storeline is a keyboard-first desktop POS, inventory and double-entry accounting
 | `docs/03-features/Fnn-*/README.md` | One full spec per feature (F01–F22) |
 | `docs/04-plan/` | Tech stack, roadmap, dev environment |
 | `legacy/` | Old system: original archive, live data files, SQLite/CSV extracts, decoded source, as-built SRS. **Read-only.** See [legacy/README.md](legacy/README.md) |
-| `crates/`, `src-tauri/`, `ui/`, `xtask/` | Code (planned layout in [tech-stack.md](docs/04-plan/tech-stack.md) §2) |
+| `crates/`, `src-tauri/`, `ui/`, `xtask/` | Code (layout in [tech-stack.md](docs/04-plan/tech-stack.md) §2) |
 
 ## Stack
 

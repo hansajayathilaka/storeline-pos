@@ -7,6 +7,7 @@ data comes from the F22 importer. All names and numbers are fictional; nothing i
 | File | What |
 |---|---|
 | `storeline-seed.v1.json` | The fixture. Generated: do not edit by hand |
+| `csv-import.v1.json` | The package the UI makes from CSV files. Written by `csv.convert.test.ts` (`npx vitest run -u` in `ui/`) and imported by `masters_import.rs` |
 | `schema.json` | JSON Schema of the file. The Rust model is `sl-app::seed::SeedFile` |
 
 ## Produce and check

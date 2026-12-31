@@ -4,6 +4,7 @@
   import { isApiError } from '../../lib/api/transport';
   import type { FitmentInput, ItemSearchHit, RefData } from '../../lib/api/types';
   import { formatMoney, formatQty } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -13,6 +14,7 @@
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
@@ -27,6 +29,7 @@
   let refdata = $state.raw<RefData | null>(null);
   const canEdit = $derived(session.can(['items.edit']));
   const canSeeCost = $derived(session.can('items.view_cost'));
+  const showVehicles = $derived(moduleOn('vehicles'));
 
   let createOpen = $state(false);
   let createError = $state('');
@@ -119,7 +122,7 @@
   }
 
   async function create(): Promise<void> {
-    if (createBusy) return;
+    if (createBusy || !inputsReady()) return;
     if (newCode.trim() === '' || newDescription.trim() === '') {
       createError = t('catalog.createRequired');
       return;
@@ -170,7 +173,7 @@
         <summary class="btn">{t('catalog.columns')}</summary>
         <div class="colmenu">
           {#each COLUMN_ORDER as column (column)}
-            {#if column !== 'cost' || canSeeCost}
+            {#if (column !== 'cost' || canSeeCost) && (column !== 'vehicles' || showVehicles)}
               <label class="chk">
                 <input
                   type="checkbox"
@@ -218,15 +221,15 @@
           </option>{/each}
       </select>
     </label>
-    <label>
-      <span class="th">{t('catalog.vehicle')}</span>
-      <select class="input" bind:value={list.vehicle} onchange={() => void list.run()}>
-        <option value="">{t('catalog.all')}</option>
-        {#each vehicleFilterOptions(refdata, t('catalog.allModels')) as v (v.value)}
-          <option value={v.value}>{v.label}</option>
-        {/each}
-      </select>
-    </label>
+    {#if showVehicles}<label>
+        <span class="th">{t('catalog.vehicle')}</span>
+        <select class="input" bind:value={list.vehicle} onchange={() => void list.run()}>
+          <option value="">{t('catalog.all')}</option>
+          {#each vehicleFilterOptions(refdata, t('catalog.allModels')) as v (v.value)}
+            <option value={v.value}>{v.label}</option>
+          {/each}
+        </select>
+      </label>{/if}
     <label class="chk">
       <input type="checkbox" bind:checked={list.inStock} onchange={() => void list.run()} />
       {t('catalog.inStock')}
@@ -242,7 +245,7 @@
           <th>{t('catalog.col.code')}</th>
           <th>{t('catalog.col.description')}</th>
           {#if list.columns.make}<th>{t('catalog.col.make')}</th>{/if}
-          {#if list.columns.vehicles}<th>{t('catalog.col.vehicles')}</th>{/if}
+          {#if list.columns.vehicles && showVehicles}<th>{t('catalog.col.vehicles')}</th>{/if}
           {#if list.columns.bin}<th>{t('catalog.col.bin')}</th>{/if}
           {#if list.columns.on_hand}<th class="num">{t('catalog.col.on_hand')}</th>{/if}
           {#if list.columns.price}<th class="num">{t('catalog.col.price')}</th>{/if}
@@ -267,7 +270,7 @@
             <td class="mono">{item.code}</td>
             <td>{item.description}</td>
             {#if list.columns.make}<td>{item.make}</td>{/if}
-            {#if list.columns.vehicles}<td class="muted">{item.vehicles}</td>{/if}
+            {#if list.columns.vehicles && showVehicles}<td class="muted">{item.vehicles}</td>{/if}
             {#if list.columns.bin}<td class="mono">{item.bin_location || '—'}</td>{/if}
             {#if list.columns.on_hand}
               <td class="num mono" class:neg={item.on_hand < 0}>{formatQty(item.on_hand)}</td>
@@ -339,10 +342,10 @@
             {#each refdata?.makes ?? [] as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
           </select>
         </label>
-        <div class="span2">
-          <span class="th">{t('catalog.col.vehicles')}</span>
-          <VehiclePicker {refdata} value={newVehicles} onchange={(v) => (newVehicles = v)} />
-        </div>
+        {#if showVehicles}<div class="span2">
+            <span class="th">{t('catalog.col.vehicles')}</span>
+            <VehiclePicker {refdata} value={newVehicles} onchange={(v) => (newVehicles = v)} />
+          </div>{/if}
         <label>
           <span class="th">{t('catalog.unit')}</span>
           <select class="input" bind:value={newUnit}>

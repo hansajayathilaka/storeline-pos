@@ -171,6 +171,27 @@ const ROWS: Row[] = [
     default: 60,
     description: 'Idle lock for other roles (minutes)',
   },
+  {
+    key: 'modules.vehicles',
+    module: 'modules',
+    type: 'bool',
+    default: true,
+    description: 'This shop sells parts by vehicle',
+  },
+  {
+    key: 'modules.mechanics',
+    module: 'modules',
+    type: 'bool',
+    default: true,
+    description: 'This shop works with mechanics',
+  },
+  {
+    key: 'modules.insurance',
+    module: 'modules',
+    type: 'bool',
+    default: true,
+    description: 'This shop makes insurance claim bills',
+  },
 ];
 
 export function buildSettings(): SettingDef[] {

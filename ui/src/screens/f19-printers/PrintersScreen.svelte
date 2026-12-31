@@ -1,6 +1,12 @@
 ﻿<script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import type { PrintKind } from '../../lib/api/types';
+  import { api } from '../../lib/api/client';
+  import { isApiError } from '../../lib/api/transport';
+  import type { DocumentPrinterMap, PrinterProfile, PrintKind } from '../../lib/api/types';
+  import { session } from '../../lib/session/session.svelte';
+  import { toasts } from '../../lib/shell/toasts.svelte';
+  import PrinterMapDialog from './PrinterMapDialog.svelte';
+  import PrinterProfileDialog from './PrinterProfileDialog.svelte';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
@@ -13,6 +19,31 @@
   let { tab }: ScreenProps = $props();
   const vm = new PrintersState(untrack(() => tab.state));
   let listEl: HTMLElement | undefined = $state();
+
+  const canEdit = $derived(session.can('settings.*'));
+  let profileDialog = $state.raw<{ profile?: PrinterProfile } | null>(null);
+  let mapDialog = $state.raw<{ current?: DocumentPrinterMap } | null>(null);
+  let testing = $state(false);
+
+  function saved(): void {
+    profileDialog = null;
+    mapDialog = null;
+    toasts.show(t('printers.form.saved'), 'success');
+    void vm.run();
+  }
+
+  async function test(profile: PrinterProfile): Promise<void> {
+    if (testing) return;
+    testing = true;
+    try {
+      const res = await api.direct('printer_test', { printer_profile_id: profile.id });
+      toasts.show(t('printers.form.tested', { to: res.destination }), 'success');
+    } catch (e) {
+      toasts.show(isApiError(e) ? e.message : t('form.failed'), 'danger');
+    } finally {
+      testing = false;
+    }
+  }
 
   onMount(() => {
     void vm.run();
@@ -41,6 +72,8 @@
           if (tpl) vm.openEditor(tpl.id);
         },
         add: () => vm.openEditor(null),
+        addPrinter: () => (profileDialog = canEdit ? {} : null),
+        map: () => (mapDialog = canEdit ? {} : null),
       }),
     ),
   );
@@ -80,6 +113,14 @@
       <p class="muted">{t('printers.subtitle')}</p>
     </div>
     <div class="head-actions">
+      {#if canEdit}
+        <button class="btn btn-primary" onclick={() => (profileDialog = {})}>
+          {t('printers.form.new')} <kbd>Alt+P</kbd>
+        </button>
+        <button class="btn" onclick={() => (mapDialog = {})}>
+          {t('printers.form.map')} <kbd>Alt+D</kbd>
+        </button>
+      {/if}
       <button class="btn" onclick={() => vm.openEditor(null)}>
         {t('printers.tpl.new')} <kbd>Alt+N</kbd>
       </button>
@@ -100,6 +141,7 @@
               <th>{t('printers.kind')}</th>
               <th class="num">{t('printers.columns')}</th>
               <th>{t('printers.default')}</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -109,6 +151,16 @@
                 <td>{t(`printers.kind.${profile.kind}`)}</td>
                 <td class="num">{profile.columns || '—'}</td>
                 <td>{profile.is_default ? t('common.yes') : ''}</td>
+                <td class="rowactions">
+                  {#if canEdit}
+                    <button class="btn" onclick={() => (profileDialog = { profile })}>
+                      {t('legend.edit')}
+                    </button>
+                    <button class="btn" disabled={testing} onclick={() => void test(profile)}>
+                      {t('printers.form.test')}
+                    </button>
+                  {/if}
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -123,6 +175,7 @@
               <th>{t('printers.document')}</th>
               <th>{t('printers.printer')}</th>
               <th class="num">{t('printers.copies')}</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -131,6 +184,13 @@
                 <td>{docLabel(map.doc_type)}</td>
                 <td>{profileName(map.printer_profile_id)}</td>
                 <td class="num">{map.copies}</td>
+                <td class="rowactions">
+                  {#if canEdit}
+                    <button class="btn" onclick={() => (mapDialog = { current: map })}>
+                      {t('legend.edit')}
+                    </button>
+                  {/if}
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -219,6 +279,23 @@
   </p>
 </section>
 
+{#if profileDialog}
+  <PrinterProfileDialog
+    profile={profileDialog.profile}
+    onclose={() => (profileDialog = null)}
+    onsaved={saved}
+  />
+{/if}
+
+{#if mapDialog && vm.setup}
+  <PrinterMapDialog
+    profiles={vm.setup.profiles}
+    current={mapDialog.current}
+    onclose={() => (mapDialog = null)}
+    onsaved={saved}
+  />
+{/if}
+
 {#if vm.editor}
   <TemplateEditorDialog
     templates={vm.templates()}
@@ -238,6 +315,10 @@
 {/if}
 
 <style>
+  .rowactions {
+    white-space: nowrap;
+    text-align: right;
+  }
   .page {
     display: flex;
     flex-direction: column;

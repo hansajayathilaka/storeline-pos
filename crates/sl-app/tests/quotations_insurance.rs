@@ -21,7 +21,8 @@ use sl_contract::dto::{
     QuotationKind, QuotationListRequest, QuotationNewDraftRequest, QuotationSaveRequest,
     QuotationStatus, QuotationValidateRequest, SalesInvoiceHeaderInput, SalesInvoiceIdRequest,
     SalesInvoiceStatus, SalesLineInput, SalesNewDraftRequest, SalesPostRequest,
-    SalesSaveDraftRequest, SalesTenderInput, SalesTenderKind, SupplierCreateRequest,
+    SalesSaveDraftRequest, SalesTenderInput, SalesTenderKind, SettingValue, SettingsUpdateRequest,
+    SupplierCreateRequest,
 };
 use sl_domain::date::DateYmd;
 use sl_domain::stock::MovementKind;
@@ -1555,4 +1556,86 @@ fn f09_permissions_storekeeper_cannot_create_a_claim_bill() {
             )
             .unwrap_err();
     assert_eq!(err.code, ErrorCode::Forbidden);
+}
+
+fn set_insurance(f: &Fx, on: bool) {
+    f.t.app
+        .settings_update(
+            &f.owner,
+            SettingsUpdateRequest {
+                values: vec![SettingValue {
+                    key: "modules.insurance".into(),
+                    value: serde_json::json!(on),
+                }],
+            },
+        )
+        .unwrap();
+}
+
+fn assert_insurance_off(err: &AppError) {
+    assert_eq!(err.code, ErrorCode::Validation);
+    let details = err.details.as_ref().unwrap();
+    assert_eq!(details["errors"][0]["code"], "MODULE_DISABLED");
+}
+
+#[test]
+fn f09_br_001_no_new_bill_while_insurance_is_off_and_old_bills_still_work() {
+    let f = fx();
+    let inv = draft(
+        &f,
+        &f.cashier,
+        "mod",
+        None,
+        vec![line(f.stock, 1_000, 5_000)],
+        vec![cash(5_000)],
+    );
+    let invoice_id = post(&f, &f.cashier, inv, "mod", vec![]).unwrap().invoice.id;
+    let lines = || vec![sundry_line("Mirror", 1, 1_200)];
+    // On by default.
+    let old = bill_create(&f, "mod-old", "Ceylinco", "CL-M", lines());
+
+    set_insurance(&f, false);
+    let create = |key: &str| {
+        f.t.app.insurance_bill_create(
+            &f.cashier,
+            InsuranceBillCreateRequest {
+                client_request_id: key.into(),
+                header: bill_header("Ceylinco", "CL-N"),
+                lines: lines(),
+            },
+        )
+    };
+    let from_invoice = |key: &str| {
+        f.t.app.insurance_bill_from_invoice(
+            &f.cashier,
+            InsuranceBillFromInvoiceRequest {
+                client_request_id: key.into(),
+                invoice_id,
+            },
+        )
+    };
+    assert_insurance_off(&create("mod-new").unwrap_err());
+    assert_insurance_off(&from_invoice("mod-inv").unwrap_err());
+    assert_eq!(rows(&f.t, "insurance_bills"), 1);
+
+    // The old bill still opens, issues, prints and cancels.
+    let id = || InsuranceBillIdRequest { bill_id: old };
+    f.t.app.insurance_bill_get(&f.cashier, id()).unwrap();
+    f.t.app.insurance_bill_issue(&f.cashier, id()).unwrap();
+    f.t.app.insurance_bill_print(&f.cashier, id()).unwrap();
+    f.t.app
+        .insurance_bill_cancel(
+            &f.cashier,
+            InsuranceBillCancelRequest {
+                bill_id: old,
+                reason: "Claim withdrawn".into(),
+            },
+        )
+        .unwrap();
+
+    // Back on: the refused requests can be sent again.
+    set_insurance(&f, true);
+    create("mod-new").unwrap();
+    from_invoice("mod-inv").unwrap();
+    assert_integrity(&f.t.db).expect("integrity holds");
 }

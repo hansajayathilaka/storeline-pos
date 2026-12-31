@@ -63,6 +63,8 @@ Supplier balances · overdue balances · outstanding invoices · ageing · suppl
 ### Mechanics (F15)
 Commission statement · commission summary · sales by mechanic.
 
+The mechanic reports and filters are hidden while `modules.mechanics` is off, the insurance claim bills report while `modules.insurance` is off, and the vehicle filters while `modules.vehicles` is off (F02 §4.1).
+
 ### Accounts (F16, F17)
 Trial balance · profit & loss · balance sheet · account ledger · day book · voucher register · cash book · bank book · bank reconciliation report · monthly comparison · tax reports.
 

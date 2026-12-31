@@ -27,6 +27,7 @@ describe('menu by role (F01-AC-002, plan §3)', () => {
     expect(accounts?.disabled).toBeFalsy();
     expect(accounts?.entries.map((e) => e.screen)).toEqual([
       'accounts.bank_cash',
+      'accounts.chart',
       'accounts.books',
       'accounts.bank_rec',
       'accounts.periods',

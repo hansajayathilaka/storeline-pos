@@ -381,6 +381,17 @@ export class GrnState {
     }
   }
 
+  /** The posted GRN on screen: nothing is printed or counted (F13-FR-011 offers the print). */
+  async preview(kind: PrintKind = 'DOT_MATRIX'): Promise<PrintPreviewResult | null> {
+    if (!this.posted) return null;
+    try {
+      return await api.sales.preview({ doc_type: 'GRN', doc_id: this.posted.id, kind });
+    } catch (e) {
+      this.error = isApiError(e) ? e.message : t('common.loadFailed');
+      return null;
+    }
+  }
+
   async print(kind: PrintKind = 'DOT_MATRIX'): Promise<PrintPreviewResult | null> {
     if (!this.posted) return null;
     try {

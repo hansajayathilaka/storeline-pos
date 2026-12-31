@@ -174,6 +174,19 @@ export const itemHandlers: HandlerTable = {
     return maskCost(item, canSeeCost(ctx));
   },
 
+  /** F04-FR-004: an internal EAN-13 (`2` + item id + check digit); asking again returns the same one. */
+  items_generate_barcode(ctx, req) {
+    requirePermission(ctx, 'items.edit');
+    const item = ctx.db.items.find((i) => i.id === req.id);
+    if (!item) fail('NOT_FOUND', 'That item no longer exists.');
+    const digits = `2${String(item.id).padStart(11, '0')}`;
+    const sum = [...digits].reduce((a, d, i) => a + Number(d) * (i % 2 === 0 ? 1 : 3), 0);
+    const barcode = `${digits}${(10 - (sum % 10)) % 10}`;
+    if (!item.barcodes.includes(barcode)) item.barcodes.push(barcode);
+    writeAudit(ctx, 'UPDATE', 'item', `${item.code}: ${barcode}`);
+    return { barcode };
+  },
+
   items_update(ctx, req) {
     requirePermission(ctx, 'items.edit');
     const item = ctx.db.items.find((i) => i.id === req.id);

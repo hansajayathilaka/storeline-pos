@@ -19,51 +19,76 @@
   let text = $state(untrack(() => shown(value)));
   let editing = $state(false);
   let error = $state('');
+  /** Typed in since it was last read: only then can the text say something new. */
+  let touched = false;
   let previous = untrack(() => value);
   let lastValue = untrack(() => value);
 
   $effect(() => {
     if (value !== lastValue) {
       lastValue = value;
-      if (!editing) text = shown(value);
+      if (!editing) {
+        text = shown(value);
+        error = '';
+        touched = false;
+      }
     }
   });
 
+  /** Tells the owner; the owner's own answer to it is not an outside change. */
+  function emit(next: number): void {
+    lastValue = next;
+    onchange(next);
+  }
+
   function commit(show: boolean): boolean {
+    if (!touched && error === '') {
+      if (show) text = shown(value);
+      return true;
+    }
     const parsed = parsePct(text);
     if (!parsed.ok) {
-      error = parsed.reason === 'empty' ? '' : t(`input.error.${parsed.reason}`);
-      if (show) text = shown(value);
+      // Unreadable or cleared text stays, with its message: a save stops on it (inputGuard).
+      if (parsed.reason === 'empty' && (value === 0 || value === null)) {
+        error = '';
+        if (show) text = shown(value);
+        return true;
+      }
+      error = t(`input.error.${parsed.reason}`);
       return false;
     }
     error = '';
+    touched = false;
     previous = parsed.value;
-    if (parsed.value !== value) onchange(parsed.value);
+    if (parsed.value !== value) emit(parsed.value);
     if (show) text = formatPct(parsed.value);
     return true;
   }
 
   function oninput(e: Event): void {
     text = (e.currentTarget as HTMLInputElement).value;
+    touched = true;
     const parsed = parsePct(text);
     if (parsed.ok) {
       error = '';
-      if (parsed.value !== value) onchange(parsed.value);
+      if (parsed.value !== value) emit(parsed.value);
     } else if (text.trim() !== '') {
       error = t(`input.error.${parsed.reason}`);
     }
   }
 
   function onkeydown(e: KeyboardEvent): void {
-    if (e.key === 'Enter') {
+    // Ctrl+Enter belongs to the dialog: it accepts warnings.
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (commit(true)) onenter?.();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       text = shown(previous);
       error = '';
+      touched = false;
       editing = false;
-      if (previous !== null && previous !== value) onchange(previous);
+      if (previous !== null && previous !== value) emit(previous);
       (e.currentTarget as HTMLInputElement).blur();
     }
   }
@@ -75,6 +100,8 @@
     class:bad={error !== ''}
     data-testid={testid}
     aria-label={label}
+    aria-invalid={error !== '' ? 'true' : undefined}
+    data-typed={error !== '' ? 'bad' : 'ok'}
     {disabled}
     inputmode="decimal"
     autocomplete="off"
@@ -82,7 +109,8 @@
     value={text}
     onfocus={() => {
       editing = true;
-      text = value === 0 ? '' : shown(value);
+      // Text that could not be read stays for the user to correct.
+      if (error === '') text = value === 0 ? '' : shown(value);
     }}
     {oninput}
     onblur={() => {

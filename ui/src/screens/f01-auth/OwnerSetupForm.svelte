@@ -3,10 +3,11 @@
   import { isApiError } from '../../lib/api/transport';
   import type { ApiError, SetupOwnerRequest } from '../../lib/api/types';
   import { t } from '../../lib/i18n';
+  import { BUSINESS_TYPES, type BusinessType } from './businessType';
 
   interface Props {
     /** Throws the backend ApiError on failure (VALIDATION carries `details.errors`). */
-    onsubmit: (req: SetupOwnerRequest) => Promise<void>;
+    onsubmit: (req: SetupOwnerRequest, businessType: BusinessType) => Promise<void>;
   }
   let { onsubmit }: Props = $props();
 
@@ -14,6 +15,7 @@
 
   let code = $state('');
   let fullName = $state('');
+  let businessType = $state<BusinessType>('VEHICLE_PARTS');
   let password = $state('');
   let confirmPassword = $state('');
   let pin = $state('');
@@ -24,11 +26,20 @@
 
   let codeEl: HTMLInputElement | undefined = $state();
   let nameEl: HTMLInputElement | undefined = $state();
+  let businessEl: HTMLSelectElement | undefined = $state();
   let passwordEl: HTMLInputElement | undefined = $state();
   let confirmPasswordEl: HTMLInputElement | undefined = $state();
   let pinEl: HTMLInputElement | undefined = $state();
   let confirmPinEl: HTMLInputElement | undefined = $state();
-  const inOrder = () => [codeEl, nameEl, passwordEl, confirmPasswordEl, pinEl, confirmPinEl];
+  const inOrder = () => [
+    codeEl,
+    nameEl,
+    businessEl,
+    passwordEl,
+    confirmPasswordEl,
+    pinEl,
+    confirmPinEl,
+  ];
 
   onMount(() => codeEl?.focus());
 
@@ -102,12 +113,15 @@
     }
     busy = true;
     try {
-      await onsubmit({
-        code: code.trim().toUpperCase(),
-        full_name: fullName.trim(),
-        password,
-        pin,
-      });
+      await onsubmit(
+        {
+          code: code.trim().toUpperCase(),
+          full_name: fullName.trim(),
+          password,
+          pin,
+        },
+        businessType,
+      );
     } catch (e) {
       if (isApiError(e)) {
         const backend = fromBackend(e);
@@ -166,6 +180,21 @@
         {fieldErrors.full_name}
       </span>{/if}
   </label>
+  <label class="full">
+    <span class="th">{t('setup.businessType')}</span>
+    <select
+      bind:this={businessEl}
+      class="input"
+      bind:value={businessType}
+      aria-describedby="setup-hint-business"
+      onkeydown={(e) => enter(e, 2)}
+    >
+      {#each BUSINESS_TYPES as type (type)}
+        <option value={type}>{t(`setup.businessType.${type}`)}</option>
+      {/each}
+    </select>
+  </label>
+  <span id="setup-hint-business" class="hint">{t(`setup.businessHint.${businessType}`)}</span>
   <div class="pair">
     <div class="cell">
       <label>
@@ -178,7 +207,7 @@
           autocomplete="new-password"
           aria-invalid={fieldErrors.password ? 'true' : undefined}
           aria-describedby="setup-hint-password"
-          onkeydown={(e) => enter(e, 2)}
+          onkeydown={(e) => enter(e, 3)}
         />
       </label>
       <span id="setup-hint-password" class="hint">{t('setup.passwordHint')}</span>
@@ -192,7 +221,7 @@
           type="password"
           bind:value={confirmPassword}
           autocomplete="new-password"
-          onkeydown={(e) => enter(e, 3)}
+          onkeydown={(e) => enter(e, 4)}
         />
       </label>
     </div>
@@ -212,7 +241,7 @@
           autocomplete="off"
           aria-invalid={fieldErrors.pin ? 'true' : undefined}
           aria-describedby="setup-hint-pin"
-          onkeydown={(e) => enter(e, 4)}
+          onkeydown={(e) => enter(e, 5)}
         />
       </label>
       <span id="setup-hint-pin" class="hint">{t('setup.pinHint')}</span>
@@ -228,7 +257,7 @@
           maxlength="6"
           bind:value={confirmPin}
           autocomplete="off"
-          onkeydown={(e) => enter(e, 5)}
+          onkeydown={(e) => enter(e, 6)}
         />
       </label>
     </div>

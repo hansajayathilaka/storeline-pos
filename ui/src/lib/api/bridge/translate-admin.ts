@@ -46,6 +46,7 @@ export function userFromBackend(u: BUser): User {
     role_codes: u.role_codes,
     is_active: u.is_active,
     last_login_at: u.last_login_at,
+    locked_until: u.locked_until,
   };
 }
 
@@ -170,6 +171,14 @@ export function printerProfileFromBackend(p: BProfile): PrinterProfile {
     kind: p.kind,
     columns: p.columns,
     is_default: p.is_default,
+    details: {
+      os_printer_name: p.os_printer_name ?? '',
+      lines_per_page: p.lines_per_page,
+      condensed: p.condensed,
+      cut_paper: p.cut_paper,
+      drawer_kick: p.drawer_kick,
+      is_active: p.is_active,
+    },
   };
 }
 

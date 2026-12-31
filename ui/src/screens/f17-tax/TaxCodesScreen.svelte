@@ -8,7 +8,9 @@
   import type { TaxCode } from '../../lib/api/contract/tax';
   import { isApiError } from '../../lib/api/transport';
   import { todayColombo } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
+  import { RequestIds } from '../../lib/util/requestId';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import { ui } from '../../lib/shell/ui.svelte';
@@ -122,6 +124,8 @@
     dialog = { mode: 'rate', code: row };
   }
 
+  const ids = new RequestIds();
+
   function accountOrUndefined(text: string): number | undefined {
     return text === '' ? undefined : Number(text);
   }
@@ -136,15 +140,17 @@
     }
     try {
       if (d.mode === 'new') {
-        await api.tax.createCode({
-          client_request_id: crypto.randomUUID(),
+        const body = {
           code: form.code.trim(),
           name: form.name.trim(),
           kind: form.kind,
           output_account_id: accountOrUndefined(form.outputAccountId),
           input_account_id: accountOrUndefined(form.inputAccountId),
           recoverable: form.recoverable,
-        });
+        };
+        await ids.send('code', body, (id) =>
+          api.tax.createCode({ client_request_id: id, ...body }),
+        );
       } else {
         await api.tax.updateCode({
           id: d.code.id,
@@ -165,19 +171,15 @@
 
   async function saveRate(): Promise<void> {
     const d = dialog;
-    if (d?.mode !== 'rate') return;
+    if (d?.mode !== 'rate' || !inputsReady()) return;
     const bp = percentToBasisPoints(ratePercent);
     if (bp === null) {
       dialogError = t('tax.error.rate');
       return;
     }
     try {
-      await api.tax.addRate({
-        client_request_id: crypto.randomUUID(),
-        tax_code_id: d.code.id,
-        effective_from: rateFrom,
-        rate_bp: bp,
-      });
+      const body = { tax_code_id: d.code.id, effective_from: rateFrom, rate_bp: bp };
+      await ids.send('rate', body, (id) => api.tax.addRate({ client_request_id: id, ...body }));
       dialog = null;
       toasts.show(t('tax.codes.rateAdded'));
       await load();

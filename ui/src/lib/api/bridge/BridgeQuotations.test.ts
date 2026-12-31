@@ -374,6 +374,24 @@ describe('quotation_convert_to_invoice on a saved DRAFT', () => {
     expect(res.quotation.status).toBe('CONVERTED');
   });
 
+  it('a conversion without an answer is retried with the same request id', async () => {
+    let lost = true;
+    const backend = new FakeBackend()
+      .on('quotation_get', () => backendQuote({ id: 7, status: 'ISSUED', number: 'QT-000002' }))
+      .on('quotation_convert_to_invoice', () => {
+        if (lost) {
+          lost = false;
+          throw new Error('connection lost');
+        }
+        return converted();
+      });
+    const tr = bridge(backend);
+    await expect(tr.call('quotation_convert_to_invoice', { id: 7 })).rejects.toBeDefined();
+    await tr.call('quotation_convert_to_invoice', { id: 7 });
+    const [first, second] = backend.requestsFor('quotation_convert_to_invoice');
+    expect(second).toEqual(first);
+  });
+
   it('does not issue an ISSUED quotation again; it converts directly', async () => {
     const backend = new FakeBackend()
       .on('quotation_get', () => backendQuote({ id: 7, status: 'ISSUED', number: 'QT-000002' }))

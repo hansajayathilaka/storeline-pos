@@ -4,6 +4,7 @@ import {
   transport as runtimeTransport,
 } from './runtime';
 import { isPrototypeTransport, isTokenTransport, type Transport } from './transport';
+import type { DirectCommand } from './contract/direct';
 import type { CommandMap, DemoUser, ImplementedCommand, Session } from './types';
 
 function invoke<C extends ImplementedCommand>(
@@ -19,6 +20,11 @@ const none = {} as Record<string, never>;
 /** Typed client over a Transport. Screens call `api.<area>.<method>`; they never see the transport. */
 export function createApi(tr: Transport) {
   return {
+    /** A backend command with the generated contract types, sent as it is (contract/direct.ts). */
+    direct: <C extends DirectCommand>(
+      cmd: C,
+      req: CommandMap[C]['req'],
+    ): Promise<CommandMap[C]['res']> => invoke(tr, cmd, req),
     setToken(token: string | null): void {
       if (isTokenTransport(tr)) tr.setToken(token);
     },

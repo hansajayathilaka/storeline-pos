@@ -6,12 +6,15 @@
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { toasts } from '../../lib/shell/toasts.svelte';
+  import RoleDialog from './RoleDialog.svelte';
   import { rolesKeys } from './roles.keys';
   import { RolesState } from './roles.state.svelte';
 
   let { tab: _tab }: ScreenProps = $props();
   const vm = new RolesState();
   const canEdit = $derived(session.can('roles.*'));
+
+  let createOpen = $state(false);
 
   onMount(() => void vm.load());
 
@@ -25,6 +28,7 @@
         },
         save: () => void save(),
         reload: () => void vm.load(),
+        create: () => (createOpen = canEdit),
       }),
     ),
   );
@@ -47,6 +51,7 @@
       <p class="muted">{t('rol.subtitle')}</p>
     </div>
     {#if canEdit}
+      <button class="btn" onclick={() => (createOpen = true)}>{t('rol.new')} <kbd>Ins</kbd></button>
       <button class="btn btn-primary" disabled={vm.saving} onclick={() => void save()}>
         {vm.saving ? t('common.wait') : t('common.save')} <kbd>F5</kbd>
       </button>
@@ -119,6 +124,18 @@
     {t('legend.save')}
   </p>
 </section>
+
+{#if createOpen}
+  <RoleDialog
+    roles={vm.roles}
+    onclose={() => (createOpen = false)}
+    onsaved={(name) => {
+      createOpen = false;
+      toasts.show(t('rol.created', { name }), 'success');
+      void vm.load();
+    }}
+  />
+{/if}
 
 <style>
   .roles {

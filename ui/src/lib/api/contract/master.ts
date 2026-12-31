@@ -142,6 +142,21 @@ export interface Supplier {
   is_active: boolean;
   tax_status: TaxStatus;
   tax_no: string;
+  /** The rest of the master record, for the edit form. Absent in the prototype's demo data. */
+  details?: SupplierDetails;
+}
+
+export interface SupplierDetails {
+  address1: string;
+  address2: string;
+  address3: string;
+  contact_person: string;
+  phone: string;
+  email: string;
+  bank_name: string;
+  bank_account_no: string;
+  notes: string;
+  row_version: number;
 }
 
 export interface SuppliersSearchRequest {
@@ -207,6 +222,8 @@ export interface Mechanic {
   mobile: string;
   commission_bp: Bp;
   is_active: boolean;
+  scheme_id?: number | null;
+  row_version?: number;
 }
 
 /** A new mechanic (F15-FR-001). A commission scheme is not chosen here. */
@@ -216,6 +233,7 @@ export interface MechanicCreateInput {
   name: string;
   garage_name?: string;
   mobile?: string;
+  scheme_id?: number;
 }
 
 /** The reference lists that have maintenance screens (F03-FR-008). */

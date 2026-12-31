@@ -6,9 +6,11 @@ export interface InvoiceKeyActions {
   pay: () => void;
   park: () => void;
   reprint: () => void;
-  mechanic: () => void;
+  /** Left out while the mechanics module is off. */
+  mechanic?: () => void;
   salesperson: () => void;
-  vehicle: () => void;
+  /** Left out while the vehicles module is off. */
+  vehicle?: () => void;
   discount: () => void;
   notes: () => void;
   acknowledge: () => void;
@@ -22,9 +24,9 @@ export function invoiceKeys(a: InvoiceKeyActions): BindingSpec[] {
     { keys: 'f5', handler: a.pay, legend: 'legend.pay' },
     { keys: 'f6', handler: a.park, legend: 'legend.park' },
     { keys: 'f8', handler: a.reprint, legend: 'legend.reprint' },
-    { keys: 'alt+m', handler: a.mechanic, legend: 'legend.mechanic' },
+    ...(a.mechanic ? [{ keys: 'alt+m', handler: a.mechanic, legend: 'legend.mechanic' }] : []),
     { keys: 'alt+e', handler: a.salesperson, legend: 'legend.salesperson' },
-    { keys: 'alt+v', handler: a.vehicle, legend: 'legend.vehicle' },
+    ...(a.vehicle ? [{ keys: 'alt+v', handler: a.vehicle, legend: 'legend.vehicle' }] : []),
     { keys: 'alt+d', handler: a.discount, legend: 'legend.invoiceDiscount' },
     { keys: 'alt+n', handler: a.notes, legend: 'legend.notes' },
     { keys: 'ctrl+enter', handler: a.acknowledge, legend: 'legend.acknowledge' },

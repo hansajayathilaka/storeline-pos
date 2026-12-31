@@ -16,6 +16,7 @@
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import PrintPreview from '../../lib/components/PrintPreview.svelte';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
@@ -73,8 +74,20 @@
     ),
   );
 
-  const fields = filterFields(reportId);
-  const columns = $derived(vm.result?.columns ?? []);
+  const fields = $derived(
+    filterFields(reportId).filter(
+      (f) => f.kind !== 'select' || f.key !== 'vehicle_model_id' || moduleOn('vehicles'),
+    ),
+  );
+  /** Columns of a module that is off are left out; a mechanic already on a document still shows. */
+  const columns = $derived(
+    (vm.result?.columns ?? []).filter((c) => {
+      if (c.key === 'vehicles') return moduleOn('vehicles');
+      if (c.key === 'mechanic')
+        return moduleOn('mechanics') || (vm.result?.rows ?? []).some((r) => r.cells.mechanic);
+      return true;
+    }),
+  );
   const rows = $derived(vm.result?.rows ?? []);
 
   async function focusRow(): Promise<void> {

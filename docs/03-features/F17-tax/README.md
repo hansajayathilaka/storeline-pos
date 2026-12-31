@@ -92,7 +92,7 @@ Sales, return and GRN lines carry `tax_code_id` and `tax_amount`.
 - **Tests.** `crates/sl-app/tests/party_tax.rs` (`f17_fr_004_*`, 12 tests: validation, persistence, clearing, audit, the cashier's refusal, item code set and refused when inactive, tax still off); `ui/src/lib/tax/partyTax.test.ts` (rules and the gate, 10 tests); `ui/src/lib/api/bridge/BridgePartyTax.test.ts` (translation and the bridge routes, 10 tests). The live check is in [dev-environment](../../04-plan/dev-environment.md) (slice 21).
 - **Gaps.**
   - An item's default tax code cannot be cleared: `items_update` treats an absent code as no change. Choose EXEMPT or OUT_OF_SCOPE for an item that carries no tax.
-  - There is no supplier create screen and no full supplier edit screen; the tax status is set from the supplier card dialog only.
+  - The supplier create and edit form has no tax fields; the tax status is set from the supplier card dialog only.
   - The item list does not show the tax code column.
   - The browser (Playwright) check of these screens at 1366×768 was not run.
   - The UI bundle budget: see the dev-environment note for slice 21 and architecture §5.

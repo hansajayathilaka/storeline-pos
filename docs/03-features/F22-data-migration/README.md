@@ -43,6 +43,26 @@ Document numbering starts fresh in the new system (`INV-000001`, etc.).
 | F22-FR-007 | **Archive viewer**: search old invoices and stock movements by number, item or customer from the CSV export. | S |
 | F22-FR-008 | Opening stock is entered with an Opening stock count (F05) after the import; count sheets are printed by bin location from the imported items. | M |
 | F22-FR-009 | The opening journal entry is generated from imported receivables, supplier balances, cheques in hand, the opening stock value and the Owner-entered cash, bank and capital; the difference goes to Opening balance equity. | M |
+| F22-FR-010 | **CSV import for a new shop.** The masters import screen loads items, customers and suppliers from CSV files, and offers a template file for each. A file with any row error is refused whole, and every error names its row and problem. A clean file goes through the same preview and apply as the master data package. Refused once a sale, a goods received note or any stock movement is posted. Opening stock and balances are not in the CSV; they are entered as in F16-BR-014. | S |
+
+### 5.1 CSV files (F22-FR-010)
+
+One to three kinds of file can be chosen together. The screen recognises the kind from the headings; when more than one kind fits, the user chooses it. Headings ignore case, spaces and punctuation.
+
+| File | Required columns | Optional columns |
+|---|---|---|
+| Items | Code, Description, Category, Unit, Selling price | Part no, Category code, Make, Unit allows decimals, Minimum price, Last cost, Margin %, Supplier discount %, Reorder level, Reorder qty, Supplier code, Barcode (several with `\|` between them), Bin location, Stock item, Active |
+| Customers | Code, Name | Contact person, Address 1–3, City, Mobile, Phone, Email, Group, Credit limit, Credit days, On hold, Active |
+| Suppliers | Code, Name | Short name, Address 1–3, City, Mobile, Phone, Terms days, Active |
+
+- The company profile needs a business name before a CSV import. The import keeps the company profile as it is.
+- A category or make that does not exist is created. A new unit also needs "Unit allows decimals".
+- A supplier code on an item must be in a supplier file chosen at the same time.
+- An unknown column is an error. A stock quantity or balance column is refused by name.
+- Values are never guessed or cut: a description over 80 characters, a barcode the spreadsheet turned into a number such as `4.79E+12`, or an unclear number is an error.
+- A record whose code already exists is overwritten, blank cells included. The CSV has no vehicle column, so vehicle fitments of an overwritten item are removed. A row that would make a customer inactive who has a balance or a held cheque is skipped and listed (F10-FR-005). The screen gives the number of such records and asks for confirmation.
+- The size limit is 16 MB, as for the package.
+- Keys on the import screen: `Alt+O` choose files, `Alt+C` check, `F5` import.
 
 ## 6. Go-live plan
 1. **Trial imports** (at least 2) on copies of the data folder; fix issues; the Owner reviews duplicate lists and customer balances.
@@ -65,6 +85,7 @@ Document numbering starts fresh in the new system (`INV-000001`, etc.).
 - F22-AC-002 Σ imported customer open invoices equals Σ old open balances exactly; per-customer differences are listed.
 - F22-AC-003 The source files are byte-identical before and after the import (hash check).
 - F22-AC-004 After go-live: the trial balance balances; Inventory = opening count value; Accounts receivable = Σ customer balances; Accounts payable = Σ supplier balances.
+- F22-AC-005 An items CSV of 100 rows with one bad price imports nothing and names the bad row. After the row is corrected, the preview shows 100 new items and the import adds them.
 
 ## 9. Build status
 
@@ -72,6 +93,6 @@ Built in this slice: `sl-cli import` with dry run, trial and final runs, a read-
 
 **Clean go-live (default, owner decision):** the import is masters-only. Items, categories, makes, vehicle brands and models, customers, suppliers and mechanics are imported; open customer items, pending post-dated cheques and supplier balances are **not** imported and are listed with their totals. The new system starts from the beginning. Permissive rules: duplicate codes are removed and listed; blank make, category and supplier, zero or invalid values and missing contact details are imported with a placeholder, 0 or blank and listed; reference values found only on items are created and case-insensitive duplicates merged. Every removed, skipped, auto-filled, created, merged or unconfirmed record is written to a missing-pieces CSV beside the report. `--include-opening` is the optional switch that also imports the open customer items and pending cheques (the `AR-OS` and `PD-CQ` rows of §4). Sales history, quantities and supplier balances are never imported. The F22-AC-001 counts hold (7,151 items read, 7,142 imported: only the 9 duplicate codes removed; 164 customers; 190 suppliers; 24 mechanics). F22-AC-002 does not apply to the clean go-live; with `--include-opening` it holds except for the items the report lists as skipped.
 
-Differences from this spec, pending owner decision: the build reads the decoded database, not the raw `.DAT` files (§3); cheques with a blank bank or cheque number are skipped and listed; the build has no command or screen to enter an opening customer or supplier balance by hand, so the clean go-live leaves those balances out of the system (the report and CSV hold the figures). Not built: users, the CSV archive and viewer (FR-006, FR-007), the opening journal (FR-009), PDF/XLSX reports. Operating guide: [production-seeding.md](../../04-plan/production-seeding.md).
+Differences from this spec, pending owner decision: the build reads the decoded database, not the raw `.DAT` files (§3); cheques with a blank bank or cheque number are skipped and listed; the clean go-live leaves customer and supplier balances out of the import (the report and CSV hold the figures), and they are entered by hand as notes and bills to account 3900 (F16-BR-014). Not built: users, the CSV archive and viewer (FR-006, FR-007), the opening journal (FR-009), PDF/XLSX reports. Operating guide: [production-seeding.md](../../04-plan/production-seeding.md).
 
-**Master data package and app import (build status):** `sl-cli export-masters` writes a masters-only `storeline-seed` v1 package from the decoded extract (read-only source, hash-checked, validated before success). The Owner loads it through `masters_import_preview` and `masters_import_apply` (permission `masters.import`, one transaction, idempotent by request id, audited, refused once any posted document exists). The Settings → Import master data screen runs the check, then the import. Mapping adjustments (text cut to 80 characters, reorder levels rounded to whole units, negative prices clamped, unknown fitment brands dropped) are listed in the export report. Opening balances, history and PDC are still not imported. See [production-seeding.md](../../04-plan/production-seeding.md) §9.
+**Master data package and app import (build status):** `sl-cli export-masters` writes a masters-only `storeline-seed` v1 package from the decoded extract (read-only source, hash-checked, validated before success). The Owner loads it through `masters_import_preview` and `masters_import_apply` (permission `masters.import`, one transaction, idempotent by request id, audited, refused once a sale, a goods received note or any stock movement is posted). The Settings → Import master data screen runs the check, then the import. Mapping adjustments (text cut to 80 characters, reorder levels rounded to whole units, negative prices clamped, unknown fitment brands dropped) are listed in the export report. Opening balances, history and PDC are still not imported. See [production-seeding.md](../../04-plan/production-seeding.md) §9.

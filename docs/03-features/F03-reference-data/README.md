@@ -61,6 +61,8 @@ Owner, Manager, Storekeeper (edit); all users (read).
 
 Deactivate, delete and merge first show how many records use the entry and ask for confirmation. Countries, units and banks share one maintenance screen (Master data menu; needs `items.edit`) with a list selector and the same keys. Units show code, name and whether decimals are allowed; a unit's code cannot change. Banks show code and name.
 
+The Vehicles screen and its menu entry are hidden while `modules.vehicles` is off (F02 §4.1). The entries are kept.
+
 ## 7. Data
 `categories` (id, name, short_code NULL UNIQUE, parent_id NULL, default_margin_bp NULL, is_active)
 `makes` (id, name, is_active) · `vehicle_brands` (id, name, is_active) · `vehicle_models` (id, brand_id, name, short_code NULL, vehicle_type M/T, is_active, UNIQUE(brand_id, name))

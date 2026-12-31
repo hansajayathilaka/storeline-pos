@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { api } from '../../lib/api/client';
+  import { isApiError } from '../../lib/api/transport';
   import type { ApEntry, ApOpenItem } from '../../lib/api/types';
   import { formatDate, formatMoney } from '../../lib/format';
+  import { documentText } from '../../lib/print/documentText';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -12,6 +14,11 @@
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import { supplierCardKeys } from './card.keys';
+  import ReasonDialog from '../../lib/components/ReasonDialog.svelte';
+  import TextPrintDialog from '../../lib/components/TextPrintDialog.svelte';
+  import SupplierBillDialog from './SupplierBillDialog.svelte';
+  import SupplierDialog from './SupplierDialog.svelte';
+  import SupplierPaymentDialog from './SupplierPaymentDialog.svelte';
   import SupplierNoteDialog from './SupplierNoteDialog.svelte';
   import SupplierTaxDialog from './SupplierTaxDialog.svelte';
   import { SupplierCardState } from './card.state.svelte';
@@ -25,6 +32,9 @@
   let noteOpen = $state(false);
   const canTax = $derived(session.can('suppliers.edit'));
   let taxOpen = $state(false);
+  const canPay = $derived(session.can('payables.payment'));
+  let dialog = $state<'edit' | 'pay' | 'bill' | 'reverse' | null>(null);
+  let printed = $state.raw<{ id: number; number: string; content: string } | null>(null);
 
   onMount(() => {
     void vm.load();
@@ -36,12 +46,45 @@
       'screen',
       supplierCardKeys({
         refresh: () => void vm.load(),
+        edit: () => openDialog('edit', canTax),
+        pay: () => openDialog('pay', canPay),
+        bill: () => openDialog('bill', canNote),
         note: () => openNote(),
         taxStatus: () => openTax(),
         print: () => toasts.show(t('catalog.printLater'), 'info'),
       }),
     ),
   );
+
+  function openDialog(which: 'edit' | 'pay' | 'bill' | 'reverse', allowed: boolean): void {
+    if (!card) return;
+    if (!allowed) {
+      toasts.show(t('menu.noAccess'), 'warning');
+      return;
+    }
+    dialog = which;
+  }
+
+  function done(message: string): void {
+    dialog = null;
+    toasts.show(message, 'success');
+    void vm.load();
+  }
+
+  async function printPayment(id: number, number: string): Promise<void> {
+    try {
+      printed = { id, number, content: await documentText('SUPPLIER_PAYMENT', id) };
+    } catch (e) {
+      toasts.show(isApiError(e) ? e.message : t('form.failed'), 'danger');
+    }
+  }
+
+  async function reversePayment(reason: string): Promise<void> {
+    const last = card?.last_payment;
+    if (!last) return;
+    await api.direct('supplier_payment_reverse', { payment_id: last.id, reason });
+    done(t('sup.pay.reversed', { number: last.number }));
+  }
 
   function openNote(): void {
     if (!canNote) {
@@ -113,6 +156,21 @@
       </p>
     </div>
     <div class="actions">
+      {#if canPay}
+        <button class="btn btn-primary" onclick={() => openDialog('pay', canPay)}>
+          {t('sup.pay.open')} <kbd>Alt+P</kbd>
+        </button>
+      {/if}
+      {#if canNote}
+        <button class="btn" onclick={() => openDialog('bill', canNote)}>
+          {t('sup.bill.open')} <kbd>Alt+B</kbd>
+        </button>
+      {/if}
+      {#if canTax}
+        <button class="btn" onclick={() => openDialog('edit', canTax)}>
+          {t('sup.form.edit')} <kbd>Alt+E</kbd>
+        </button>
+      {/if}
       {#if canTax && taxFields.enabled}
         <button class="btn" onclick={openTax}>{t('tax.party.open')} <kbd>Alt+T</kbd></button>
       {/if}
@@ -152,6 +210,21 @@
       <div>
         <span class="th">{t('sup.lastPayment')}</span>
         <span class="mono">{card.last_payment?.number ?? t('card.none')}</span>
+        {#if card.last_payment}
+          {@const last = card.last_payment}
+          <span class="mini">
+            {#if canPay || canNote}
+              <button class="btn" onclick={() => void printPayment(last.id, last.number)}>
+                {t('print.print')}
+              </button>
+            {/if}
+            {#if canNote}
+              <button class="btn" onclick={() => openDialog('reverse', canNote)}>
+                {t('form.reverse')}
+              </button>
+            {/if}
+          </span>
+        {/if}
       </div>
       <div>
         <span class="th">{t('sup.itemsSupplied')}</span>
@@ -273,6 +346,50 @@
   />
 {/if}
 
+{#if card && dialog === 'edit'}
+  <SupplierDialog
+    supplier={card.supplier}
+    onclose={() => (dialog = null)}
+    onsaved={(s) => done(t('sup.form.saved', { name: s.name }))}
+  />
+{:else if card && dialog === 'pay'}
+  <SupplierPaymentDialog
+    {supplierId}
+    owed={card.supplier.balance}
+    onclose={() => (dialog = null)}
+    onposted={(p) => {
+      done(t('sup.pay.saved', { number: p.number }));
+      void printPayment(p.id, p.number);
+    }}
+  />
+{:else if card && dialog === 'bill'}
+  <SupplierBillDialog
+    {supplierId}
+    onclose={() => (dialog = null)}
+    onposted={(b) => done(t('sup.bill.saved', { number: b.number }))}
+  />
+{:else if card?.last_payment && dialog === 'reverse'}
+  <ReasonDialog
+    title={t('sup.pay.reverseTitle')}
+    intro={t('sup.pay.reverseIntro', {
+      number: card.last_payment.number,
+      total: formatMoney(card.last_payment.total),
+    })}
+    onsubmit={reversePayment}
+    onclose={() => (dialog = null)}
+  />
+{/if}
+
+{#if printed}
+  <TextPrintDialog
+    title={printed.number}
+    content={printed.content}
+    docType="SUPPLIER_PAYMENT"
+    docId={printed.id}
+    onclose={() => (printed = null)}
+  />
+{/if}
+
 {#if taxOpen && card}
   <SupplierTaxDialog
     supplier={card.supplier}
@@ -282,6 +399,11 @@
 {/if}
 
 <style>
+  .mini {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+  }
   .card {
     display: flex;
     flex-direction: column;

@@ -1,8 +1,15 @@
 ﻿<script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { api } from '../../lib/api/client';
+  import { isApiError } from '../../lib/api/transport';
+  import { newRequestId } from '../../lib/util/requestId';
+  import ReasonDialog from '../../lib/components/ReasonDialog.svelte';
+  import TextPrintDialog from '../../lib/components/TextPrintDialog.svelte';
   import type { Customer, Item, Quotation } from '../../lib/api/types';
   import { formatDate, formatMoney, formatQty } from '../../lib/format';
+  import { itemMeta } from '../../lib/catalog/vehicles';
+  import { inputsReady } from '../../lib/components/inputGuard';
+  import { documentText } from '../../lib/print/documentText';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -11,6 +18,7 @@
   import LineGrid from '../../lib/components/LineGrid.svelte';
   import LookupField, { type LookupOption } from '../../lib/components/LookupField.svelte';
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
@@ -68,6 +76,10 @@
         item: () => (itemOpen = true),
         customer: () => (customerOpen = true),
         convert: () => void convert(),
+        print: () => void print(),
+        duplicate: () => void duplicate(),
+        cancel: () => startCancel(),
+        issue: () => void issue(),
       }),
     ),
   );
@@ -78,6 +90,7 @@
   }
 
   async function save(): Promise<void> {
+    if (!inputsReady()) return;
     if (await vm.save()) {
       toasts.show(t('quot.saved'), 'success');
     }
@@ -91,13 +104,93 @@
     }
   }
 
+  let cancelling = $state(false);
+  let printed = $state.raw<{ id: number; number: string; content: string } | null>(null);
+
+  const canCancel = (row: Quotation): boolean =>
+    row.status !== 'CONVERTED' && row.status !== 'CANCELLED' && row.status !== 'DRAFT';
+
+  async function print(): Promise<void> {
+    const row = vm.viewing;
+    if (!row) return;
+    try {
+      const content = await documentText('QUOTATION', row.id);
+      printed = { id: row.id, number: row.number, content };
+    } catch (e) {
+      toasts.show(isApiError(e) ? e.message : t('form.failed'), 'danger');
+    }
+  }
+
+  const canIssue = (row: Quotation): boolean =>
+    row.status === 'DRAFT' && session.can('sales.quotation.*');
+  let acting = $state(false);
+
+  /**
+   * F08-FR-003: the draft gets its number and can then be printed or cancelled. Price and stock
+   * findings never block it (F08-BR-002), so there is no warning to accept.
+   */
+  async function issue(): Promise<void> {
+    const row = vm.viewing;
+    if (acting || !row || !canIssue(row)) return;
+    acting = true;
+    try {
+      const issued = await api.direct('quotation_issue', { quotation_id: row.id });
+      toasts.show(t('quot.issued', { number: issued.number ?? '' }), 'success');
+    } catch (e) {
+      toasts.show(isApiError(e) ? e.message : t('form.failed'), 'danger');
+    } finally {
+      acting = false;
+    }
+    // Read again after a failure too: the answer may be lost although it was issued.
+    if (vm.viewing?.id === row.id) await vm.open(row);
+    void vm.run();
+  }
+
+  /** The id of a copy that is not confirmed yet: trying again must not make a second one. */
+  let copy: { of: number; requestId: string } | null = null;
+
+  /** F08-FR-007: the copy is a new draft, opened for editing. */
+  async function duplicate(): Promise<void> {
+    const row = vm.viewing;
+    if (acting || !row) return;
+    acting = true;
+    if (copy?.of !== row.id) copy = { of: row.id, requestId: newRequestId() };
+    try {
+      const made = await api.direct('quotation_duplicate', {
+        client_request_id: copy.requestId,
+        quotation_id: row.id,
+      });
+      copy = null;
+      await vm.edit({ ...row, id: made.id });
+      toasts.show(t('quot.duplicated'), 'success');
+    } catch (e) {
+      toasts.show(isApiError(e) ? e.message : t('form.failed'), 'danger');
+    } finally {
+      acting = false;
+    }
+  }
+
+  function startCancel(): void {
+    if (vm.viewing && canCancel(vm.viewing)) cancelling = true;
+  }
+
+  async function cancel(reason: string): Promise<void> {
+    const row = vm.viewing;
+    if (!row) return;
+    await api.direct('quotation_cancel', { quotation_id: row.id, reason });
+    cancelling = false;
+    toasts.show(t('quot.cancelled', { number: row.number }), 'success');
+    await vm.open(row);
+    void vm.run();
+  }
+
   async function searchItems(query: string): Promise<LookupOption[]> {
     const hits = await api.items.search({ query, limit: 20 });
     return hits.map((h) => ({
       id: h.id,
       code: h.code,
       description: h.description,
-      meta: `${h.make} · ${h.vehicles}`,
+      meta: itemMeta(h, moduleOn('vehicles')),
       on_hand: h.on_hand,
       price: h.selling_price,
     }));
@@ -403,6 +496,18 @@
       </div>
       <div class="tools">
         <button class="btn" onclick={() => void vm.edit(row)}>{t('legend.edit')}</button>
+        <button class="btn" onclick={() => void print()}>{t('print.print')} <kbd>F8</kbd></button>
+        {#if canIssue(row)}
+          <button class="btn" disabled={acting} onclick={() => void issue()}>
+            {t('quot.issue')} <kbd>Alt+I</kbd>
+          </button>
+        {/if}
+        <button class="btn" disabled={acting} onclick={() => void duplicate()}>
+          {t('quot.duplicate')} <kbd>Alt+D</kbd>
+        </button>
+        {#if canCancel(row)}
+          <button class="btn" onclick={startCancel}>{t('quot.cancel')} <kbd>Alt+X</kbd></button>
+        {/if}
         <button
           class="btn btn-primary"
           disabled={row.status === 'CONVERTED' || row.status === 'CANCELLED'}
@@ -486,6 +591,26 @@
       customerOpen = false;
       void vm.setCustomer(c);
     }}
+  />
+{/if}
+
+{#if cancelling && vm.viewing}
+  <ReasonDialog
+    title={t('quot.cancelTitle')}
+    intro={t('quot.cancelIntro', { number: vm.viewing.number })}
+    submitLabel={t('quot.cancel')}
+    onsubmit={cancel}
+    onclose={() => (cancelling = false)}
+  />
+{/if}
+
+{#if printed}
+  <TextPrintDialog
+    title={printed.number}
+    content={printed.content}
+    docType="QUOTATION"
+    docId={printed.id}
+    onclose={() => (printed = null)}
   />
 {/if}
 

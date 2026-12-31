@@ -5,6 +5,7 @@ export interface SupplierListKeyActions {
   first: () => void;
   last: () => void;
   open: () => void;
+  create: () => void;
   refresh: () => void;
   print: () => void;
 }
@@ -17,6 +18,7 @@ export function supplierListKeys(a: SupplierListKeyActions): BindingSpec[] {
     { keys: 'home', handler: a.first },
     { keys: 'end', handler: a.last },
     { keys: 'enter', handler: a.open, legend: 'legend.open' },
+    { keys: 'insert', handler: a.create, legend: 'legend.new' },
     { keys: 'f5', handler: a.refresh, legend: 'legend.refresh' },
     { keys: 'f8', handler: a.print, legend: 'legend.print' },
   ];

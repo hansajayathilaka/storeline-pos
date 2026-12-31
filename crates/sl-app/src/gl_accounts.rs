@@ -25,8 +25,45 @@ use sl_contract::dto::{
     PostingKeyInfo, PostingMapEntry, PostingMapResponse, PostingMapUpdateRequest,
     PostingMapValidateResponse,
 };
-use sl_contract::permissions::{GL_ACCOUNTS_MANAGE, GL_VIEW};
+use sl_contract::permissions::{
+    CHEQUES_MANAGE, COMMISSION_PAY, GL_ACCOUNTS_MANAGE, GL_BANK_RECONCILE, GL_JOURNAL, GL_VIEW,
+    GL_VOUCHER, PAYABLES_ADJUST, PAYABLES_PAYMENT, RECEIVABLES_ADJUST,
+};
 use sl_domain::gl::{self, AccountType};
+
+/// Who may list the chart: the ledger viewers and the screens that choose an account for
+/// a posting (vouchers, journals, customer and supplier notes, supplier bills). The lists
+/// hold no balances, so they show no ledger figures to a user without `gl.view`.
+const CHART_LIST: &[&str] = &[
+    GL_VIEW,
+    GL_ACCOUNTS_MANAGE,
+    GL_VOUCHER,
+    GL_JOURNAL,
+    PAYABLES_ADJUST,
+    RECEIVABLES_ADJUST,
+];
+
+/// Who may list the cash accounts: also the cash book, supplier payments and commission
+/// payments.
+const CASH_LIST: &[&str] = &[
+    GL_VIEW,
+    GL_ACCOUNTS_MANAGE,
+    GL_VOUCHER,
+    GL_BANK_RECONCILE,
+    PAYABLES_PAYMENT,
+    COMMISSION_PAY,
+];
+
+/// Who may list the bank accounts: as [`CASH_LIST`], and the cheque deposit.
+const BANK_LIST: &[&str] = &[
+    GL_VIEW,
+    GL_ACCOUNTS_MANAGE,
+    GL_VOUCHER,
+    GL_BANK_RECONCILE,
+    PAYABLES_PAYMENT,
+    COMMISSION_PAY,
+    CHEQUES_MANAGE,
+];
 
 pub(crate) fn account_dto(a: &AccountRow) -> GlAccount {
     GlAccount {
@@ -149,7 +186,7 @@ impl App {
         ctx: &Ctx,
         req: GlAccountsListRequest,
     ) -> AppResult<GlAccountsListResponse> {
-        self.authorize(ctx, Some(GL_VIEW))?;
+        self.authorize_any(ctx, CHART_LIST)?;
         let accounts = self.read(|tx| {
             tx.gl().accounts(
                 req.include_inactive.unwrap_or(false),
@@ -475,7 +512,7 @@ impl App {
         ctx: &Ctx,
         req: BankAccountsListRequest,
     ) -> AppResult<BankAccountsListResponse> {
-        self.authorize(ctx, Some(GL_VIEW))?;
+        self.authorize_any(ctx, BANK_LIST)?;
         let rows = self.read(|tx| tx.gl().bank_accounts(req.include_inactive.unwrap_or(false)))?;
         Ok(BankAccountsListResponse {
             bank_accounts: rows.iter().map(bank_dto).collect(),
@@ -645,7 +682,7 @@ impl App {
         ctx: &Ctx,
         req: CashAccountsListRequest,
     ) -> AppResult<CashAccountsListResponse> {
-        self.authorize(ctx, Some(GL_VIEW))?;
+        self.authorize_any(ctx, CASH_LIST)?;
         let rows = self.read(|tx| tx.gl().cash_accounts(req.include_inactive.unwrap_or(false)))?;
         Ok(CashAccountsListResponse {
             cash_accounts: rows.iter().map(cash_dto).collect(),

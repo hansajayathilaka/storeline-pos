@@ -309,7 +309,7 @@ export function customerCardFromBackend(
   parts: { openItems: ArOpenItem[]; ledger: ArEntry[] },
 ): CustomerCard {
   return {
-    customer: customerFromBackend(c.customer),
+    customer: { ...customerFromBackend(c.customer), balance: c.balance, overdue: c.overdue },
     credit_available: c.credit_available,
     open_total: c.balance,
     overdue_total: c.overdue,
@@ -326,6 +326,7 @@ export function customerCardFromBackend(
       : null,
     last_receipt: c.last_receipt
       ? {
+          id: c.last_receipt.id,
           number: c.last_receipt.number,
           business_date: c.last_receipt.business_date,
           total: c.last_receipt.total,
@@ -394,11 +395,23 @@ export function supplierFromBackend(s: BSupplier): Supplier {
     city: s.city ?? '',
     mobile: s.mobile ?? '',
     terms_days: s.terms_days,
-    // Balances arrive with the AP ledger (M5); until then the search row carries none.
+    // The master record has no balance: the card and the list fill it from the payables reads.
     balance: 0,
     is_active: s.is_active,
     tax_status: taxStatusFrom(s.tax_status),
     tax_no: s.tax_no ?? '',
+    details: {
+      address1: s.address1 ?? '',
+      address2: s.address2 ?? '',
+      address3: s.address3 ?? '',
+      contact_person: s.contact_person ?? '',
+      phone: s.phone ?? '',
+      email: s.email ?? '',
+      bank_name: s.bank_name ?? '',
+      bank_account_no: s.bank_account_no ?? '',
+      notes: s.notes ?? '',
+      row_version: s.row_version,
+    },
   };
 }
 
@@ -408,7 +421,7 @@ export function supplierFromBackend(s: BSupplier): Supplier {
  */
 export function supplierCardFromBackend(c: BSupplierCard): SupplierCard {
   return {
-    supplier: supplierFromBackend(c.supplier),
+    supplier: { ...supplierFromBackend(c.supplier), balance: c.balance },
     open_total: c.balance,
     overdue_total: c.overdue,
     open_items: [],
@@ -416,6 +429,7 @@ export function supplierCardFromBackend(c: BSupplierCard): SupplierCard {
     last_grn: null,
     last_payment: c.last_payment
       ? {
+          id: c.last_payment.id,
           number: c.last_payment.number,
           business_date: c.last_payment.business_date,
           total: c.last_payment.total,
@@ -434,6 +448,8 @@ export function mechanicFromBackend(m: BMechanic): Mechanic {
     mobile: m.mobile ?? '',
     commission_bp: m.commission_rate_bp,
     is_active: m.is_active,
+    scheme_id: m.scheme_id,
+    row_version: m.row_version,
   };
 }
 

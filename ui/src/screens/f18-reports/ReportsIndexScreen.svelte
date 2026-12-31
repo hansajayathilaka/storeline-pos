@@ -2,9 +2,15 @@
   import { onMount, tick, untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
-  import { REPORTS, REPORT_GROUPS, type ReportDef } from '../../lib/reports/catalogue';
+  import {
+    REPORTS,
+    REPORT_GROUPS,
+    reportModule,
+    type ReportDef,
+  } from '../../lib/reports/catalogue';
   import { session } from '../../lib/session/session.svelte';
   import { openScreen } from '../../lib/shell/navigation';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import { reportsIndexKeys } from './reports.keys';
@@ -17,7 +23,9 @@
   const groups = $derived(
     REPORT_GROUPS.map((group) => ({
       group,
-      reports: REPORTS.filter((r) => r.group === group && session.can(r.permission)),
+      reports: REPORTS.filter(
+        (r) => r.group === group && session.can(r.permission) && moduleOn(reportModule(r)),
+      ),
     })).filter((g) => g.reports.length > 0),
   );
   const flat = $derived(groups.flatMap((g) => g.reports));

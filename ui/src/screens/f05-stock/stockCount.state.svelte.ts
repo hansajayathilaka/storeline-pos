@@ -15,6 +15,7 @@ import type {
   Ymd,
 } from '../../lib/api/types';
 import { t } from '../../lib/i18n';
+import { RequestIds } from '../../lib/util/requestId';
 
 /** An item picked for the count but not yet counted (the first save creates its line). */
 export interface PickedItem {
@@ -70,6 +71,8 @@ export class StockCountState {
   uncounted = $state<UncountedMode>('KEEP');
   /** A new request id per count, so a repeated create answers the same count. */
   requestId = $state('');
+  /** The post has its own id: the backend refuses the id of the create for another command. */
+  private readonly ids = new RequestIds();
   loading = $state(false);
   busy = $state(false);
   error = $state('');
@@ -309,11 +312,10 @@ export class StockCountState {
     this.busy = true;
     this.error = '';
     try {
-      const res = await api.stockCounts.post({
-        client_request_id: this.requestId,
-        count_id: count.id,
-        uncounted: this.uncounted,
-      });
+      const body = { count_id: count.id, uncounted: this.uncounted };
+      const res = await this.ids.send('post', body, (id) =>
+        api.stockCounts.post({ client_request_id: id, ...body }),
+      );
       this.count = $state.snapshot(res.count);
       this.variance = null;
       this.persist();

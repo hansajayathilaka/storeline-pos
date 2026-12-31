@@ -122,9 +122,17 @@ Accountant (vouchers, reconciliation, period close), Owner (year close, statemen
 - F16-BR-009 A fiscal year locks only when every one of its periods is closed. A locked year and its periods never change: no period is re-opened and nothing is posted into it.
 - F16-BR-010 The year-end closing entry is dated on the last day of its fiscal year and is the only posting allowed into a closed period. It is refused unless the year is still open and every earlier fiscal year is locked.
 - F16-BR-013 A journal with an automatic reversal date (F16-FR-023) is reversed once, on or after that date, by a reversing entry dated on that day. The date must come after the journal date. A date in a closed period waits, PENDING, until the period is re-opened. A journal reversed by hand first is cancelled, not reversed twice.
+- F16-BR-014 Opening balances of a new shop post against account 3900 "Opening balance equity": opening stock through the opening stock count (F05), customer balances through customer notes (F10-BR-006), supplier balances through supplier bills or notes (F12-BR-004), and cash, bank and capital through a general journal. When every balance is in, a general journal moves the balance of 3900 to Capital (3000).
+- F16-BR-015 A user who may post to an account may read the list to choose it from, without `gl.view`. The lists hold no balances. Account list: `gl.view`, `gl.accounts.manage`, `gl.voucher`, `gl.journal`, `payables.adjust`, `receivables.adjust`. Cash and bank account lists: `gl.view`, `gl.accounts.manage`, `gl.voucher`, `payables.payment`, `commission.pay`, `gl.bank.reconcile`; the bank list also `cheques.manage`.
 
 ## 7. Screens
 Chart of accounts · Posting map · Bank & cash accounts · Payment voucher (PV-) · Receipt voucher (RV-) · Transfer · General journal (JV-) · Cash/bank book · Bank reconciliation · Periods · Year-end close · Financial reports · Recurring vouchers · Voucher and journal print.
+
+**Chart of accounts** (Accounts › Chart of accounts; needs `gl.view` or `gl.accounts.manage`, and `gl.accounts.manage` to change). It has a search box and a "show inactive" switch. `↑` `↓` move, `Enter` edits, `Ins` adds an account, `F5` refreshes. The fields are code, name, type, sub-type, manual posting allowed and active. Code and type are fixed for accounts with postings and for control, cash and bank accounts. The dialog has no parent account field.
+
+**Bank and cash accounts:** `F6` new bank account, `F7` new cash account, `Enter` edit, `F5` refresh.
+
+The posting map (F16-FR-002) has no screen yet.
 
 ## 7a. Manual voucher screens (slice 19)
 
@@ -226,7 +234,7 @@ Tests: `crates/sl-app/tests/gl.rs` (19 service tests, spec ids in names), unit t
 - **Generation (F16-BR-011):** `recurring_generate` (as of a date, not in the future) creates one DRAFT instance per active template per due month, idempotent on the template and period. Nothing is posted by generation. It runs on request (screen F5); there is no scheduler.
 - **Posting and skipping (F16-BR-012):** `recurring_instance_post` posts a draft through the manual voucher path (same rules, same `document_date` checks; a past due date needs `documents.backdate`). It is idempotent per instance and creates one dated voucher. `recurring_instance_skip` needs a reason of 3–200 characters and is final.
 - **Rights:** templates are maintained with `gl.accounts.manage` (Owner); generating, posting and skipping need `gl.voucher`; viewing needs `gl.view`.
-- **Screen:** Accounts → Recurring vouchers. The template list, the due-month list (defaults to DRAFT), F4 edit, F6 new, F5 generate, F7 post, F8 skip, F9 print the voucher of a posted month (the F19 preview, each print logged).
+- **Screen:** Accounts → Recurring vouchers. The template list, the due-month list (defaults to DRAFT), F4 edit, F6 new, F5 generate, F7 post, F8 skip, F9 print the voucher of a posted month (it opens the F19 preview; `F8` there prints and logs it).
 - **Voucher and journal printing (F16-FR-020, F16-FR-023):** `gl_voucher_print` and `gl_journal_print` print through the F19 pipeline with the `GL_VOUCHER` and `GL_JOURNAL` document types (dot-matrix and A4 built-in templates, migration `0040_voucher_print_templates.sql`). The print needs `gl.view`. A voucher or journal is not updated by printing; its copies are counted from the print log, so a copy number is never lost.
 - **Tests:** `crates/sl-app/tests/recurring.rs` (`f16_br_011_*`, `f16_br_012_*`, `f16_fr_024_*`), `crates/sl-app/tests/print_vouchers.rs` (`f16_fr_020_*`, `f16_fr_023_*`), `crates/sl-domain/src/recurring.rs` (`f16_fr_024_*`, `f16_br_011_*`); UI `ui/src/screens/f16-ledger/recurring.logic.test.ts`.
 - **Still not built:** recurring journal templates (F16-FR-024 covers vouchers only); a scheduler; a closed-period refusal test for posting a recurring draft.

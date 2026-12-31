@@ -11,6 +11,7 @@
   } from '../../lib/api/types';
   import { vehicleValue } from '../../lib/catalog/vehicles';
   import { formatDate, formatMoney, formatQty } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -19,6 +20,7 @@
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
   import QtyInput from '../../lib/components/QtyInput.svelte';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { tabs } from '../../lib/shell/tabs.svelte';
   import { toasts } from '../../lib/shell/toasts.svelte';
@@ -36,6 +38,7 @@
   const canPrice = $derived(session.can('items.edit_price'));
   const canSeeCost = $derived(session.can('items.view_cost'));
   const card = $derived(vm.card);
+  const showVehicles = $derived(moduleOn('vehicles'));
 
   type TabName = 'general' | 'pricing' | 'stock' | 'fitments' | 'barcodes';
   const TABS: TabName[] = ['general', 'pricing', 'stock', 'fitments', 'barcodes'];
@@ -86,6 +89,8 @@
         save: () => void save(),
         print: () => toasts.show(t('catalog.printLater'), 'info'),
         refresh: () => void vm.load().then(() => vm.card && populate(vm.card)),
+        // Only on the Barcodes tab, so the key never adds a code the user cannot see.
+        barcode: canEdit && activeTab === 'barcodes' ? () => void generateBarcode() : undefined,
       }),
     ),
   );
@@ -138,7 +143,7 @@
   }
 
   async function save(): Promise<void> {
-    if (!canEdit || !card) return;
+    if (!canEdit || !card || !inputsReady()) return;
     if (fCode.trim() === '' || fDescription.trim() === '') {
       toasts.show(t('catalog.createRequired'), 'warning');
       return;
@@ -173,6 +178,13 @@
     }
     if (vm.card) populate(vm.card);
     toasts.show(t('catalog.saved'), 'success');
+  }
+
+  async function generateBarcode(): Promise<void> {
+    if (vm.busy) return;
+    const barcode = await vm.generateBarcode();
+    if (barcode === null) toasts.show(vm.error, 'danger');
+    else toasts.show(t('catalog.barcodeReady', { barcode }), 'success');
   }
 </script>
 
@@ -270,21 +282,25 @@
                 <button type="button" class="btn" onclick={() => (quickAdd = 'MAKE')}>
                   {t('reflist.add.MAKE')}
                 </button>
-                <button type="button" class="btn" onclick={() => (quickAdd = 'VEHICLE_MODEL')}>
-                  {t('reflist.add.VEHICLE_MODEL')}
-                </button>
+                {#if showVehicles}<button
+                    type="button"
+                    class="btn"
+                    onclick={() => (quickAdd = 'VEHICLE_MODEL')}
+                  >
+                    {t('reflist.add.VEHICLE_MODEL')}
+                  </button>{/if}
               </div>
             {/if}
-            <div class="span2">
-              <span class="th">{t('catalog.col.vehicles')}</span>
-              <VehiclePicker
-                {refdata}
-                value={fVehicles}
-                held={card.item.fitments}
-                disabled={!canEdit}
-                onchange={(v) => (fVehicles = v)}
-              />
-            </div>
+            {#if showVehicles}<div class="span2">
+                <span class="th">{t('catalog.col.vehicles')}</span>
+                <VehiclePicker
+                  {refdata}
+                  value={fVehicles}
+                  held={card.item.fitments}
+                  disabled={!canEdit}
+                  onchange={(v) => (fVehicles = v)}
+                />
+              </div>{/if}
             <label>
               <span class="th">{t('catalog.unit')}</span>
               <select class="input" bind:value={fUnit} disabled={!canEdit}>
@@ -422,6 +438,16 @@
               <p class="muted">{t('catalog.noBarcodes')}</p>
             {/each}
           </div>
+          {#if canEdit}
+            <button
+              type="button"
+              class="btn"
+              disabled={vm.busy}
+              onclick={() => void generateBarcode()}
+            >
+              {t('catalog.generateBarcode')} <kbd>Alt+G</kbd>
+            </button>
+          {/if}
         {/if}
       </div>
 

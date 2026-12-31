@@ -33,7 +33,10 @@ Final requirements for **Storeline**, a point-of-sale, inventory and accounting 
 |---|---|
 | [tech-stack.md](04-plan/tech-stack.md) | Every tool and library, repository layout, testing, printing, spikes |
 | [roadmap.md](04-plan/roadmap.md) | Milestones M0–M6, go-live checklist, open questions |
+| [new-shop-setup.md](04-plan/new-shop-setup.md) | Setting up Storeline for a new shop, step by step, with known limits |
+| [production-seeding.md](04-plan/production-seeding.md) | Loading master data from the first shop's old system |
 | [dev-environment.md](04-plan/dev-environment.md) | Toolchain install, everyday commands, local data |
+| [backend-m0-m2-plan.md](04-plan/backend-m0-m2-plan.md) | Implementation plan of the backend for milestones M0–M2 |
 | [item-attributes-plan.md](04-plan/item-attributes-plan.md) | Implementation plan: Makes, Categories and Vehicles screens, and multi-select vehicles on items |
 | [ui-prototype.md](04-plan/ui-prototype.md) | Browser-only UI prototype on mock data, built before M0 for owner and staff feedback |
 
