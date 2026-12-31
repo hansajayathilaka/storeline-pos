@@ -156,16 +156,19 @@ test.describe('point of sale', () => {
     await expect(page.locator('.net')).toContainText('175.50');
     await discount.focus();
     await discount.blur();
+    // Its own price, so the drafts list has one row with this value.
+    const rupees = 1000 + (Date.now() % 100_000) * 10;
+    const net = (rupees * 0.9).toLocaleString('en-US', { minimumFractionDigits: 2 });
     const price = page.getByLabel(`Price for ${ITEM}`);
-    await price.fill('1000');
+    await price.fill(String(rupees));
     await price.blur();
-    await expect(page.locator('.net')).toContainText('900.00');
+    await expect(page.locator('.net')).toContainText(net);
 
     const invoiceTabs = page.getByRole('tab', { name: /Invoice/ });
     const open = await invoiceTabs.count();
     await openFromPalette(page, 'parked drafts');
-    await page.getByRole('row').filter({ hasText: '900.00' }).first().click();
-    await expect(page.locator('.net')).toContainText('900.00');
+    await page.getByRole('row').filter({ hasText: net }).click();
+    await expect(page.locator('.net')).toContainText(net);
     await expect(invoiceTabs).toHaveCount(open);
   });
 });

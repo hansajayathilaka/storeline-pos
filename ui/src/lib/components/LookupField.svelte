@@ -39,44 +39,46 @@
     inputEl?.select();
   }
 
-  async function run(q: string): Promise<LookupOption[]> {
+  /** Drops the list and every search still on its way: they belong to text that is gone. */
+  function reset(): void {
+    clearTimeout(timer);
+    seq += 1;
+    options = [];
+    open = false;
+    index = 0;
+    loading = false;
+  }
+
+  async function showOptions(q: string): Promise<void> {
     const mine = ++seq;
-    const found = await search(q);
-    if (mine !== seq) return [];
-    return found;
+    loading = true;
+    let found: LookupOption[] = [];
+    try {
+      found = await search(q);
+    } catch {
+      // No list; Enter searches again.
+    }
+    if (mine !== seq) return;
+    options = found.slice(0, 20);
+    index = 0;
+    open = options.length > 0;
+    loading = false;
   }
 
   function schedule(): void {
-    clearTimeout(timer);
+    // The list shown is for the text before this key: Enter must not pick from it.
+    reset();
     const q = query.trim();
-    if (q === '') {
-      options = [];
-      open = false;
-      return;
-    }
+    if (q === '') return;
     loading = true;
-    timer = setTimeout(() => {
-      void run(q)
-        .then((found) => {
-          options = found.slice(0, 20);
-          index = 0;
-          open = options.length > 0;
-          loading = false;
-        })
-        .catch(() => {
-          options = [];
-          loading = false;
-        });
-    }, 150);
+    timer = setTimeout(() => void showOptions(q), 150);
   }
 
   function pick(option: LookupOption | undefined): void {
     if (!option) return;
-    onpick(option);
     query = '';
-    options = [];
-    open = false;
-    index = 0;
+    reset();
+    onpick(option);
   }
 
   async function submit(): Promise<void> {
@@ -84,11 +86,21 @@
       pick(options[index]);
       return;
     }
-    const q = query.trim();
+    const typed = query;
+    const q = typed.trim();
     if (q === '') return;
-    const found = await run(q);
-    const exact = found.find((o) => o.code.toUpperCase() === q.toUpperCase());
-    pick(exact ?? found[0]);
+    // Cleared at once, so a scanner's next code starts in an empty field.
+    query = '';
+    reset();
+    let found: LookupOption[] = [];
+    try {
+      found = await search(q);
+    } catch {
+      // The text comes back below, to try again.
+    }
+    const hit = found.find((o) => o.code.toUpperCase() === q.toUpperCase()) ?? found[0];
+    if (hit) onpick(hit);
+    else if (query === '') query = typed;
   }
 
   function onkeydown(e: KeyboardEvent): void {
@@ -98,11 +110,8 @@
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!open && query.trim() !== '') {
-        void run(query.trim()).then((found) => {
-          options = found.slice(0, 20);
-          open = options.length > 0;
-          index = 0;
-        });
+        clearTimeout(timer);
+        void showOptions(query.trim());
         return;
       }
       if (options.length > 0) index = (index + 1) % options.length;
