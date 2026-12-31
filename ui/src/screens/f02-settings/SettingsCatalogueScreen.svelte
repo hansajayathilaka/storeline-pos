@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { prototypeTools } from '../../lib/api/client';
+  import { commentsSwitch } from '../../lib/comments/commentsSwitch.svelte';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -87,6 +89,21 @@
                   <option value={size}>{t(`textSize.${size}`)}</option>
                 {/each}
               </select>
+            </td>
+          </tr>
+          <tr>
+            <td class="key">{t('cfg.comments')}</td>
+            <td class="muted">
+              {t('cfg.commentsHint')}
+              {#if !prototypeTools}{t('cfg.commentsPrivacy')}{/if}
+            </td>
+            <td class="value">
+              <input
+                type="checkbox"
+                aria-label={t('cfg.comments')}
+                checked={commentsSwitch.on}
+                onchange={(e) => commentsSwitch.set(e.currentTarget.checked)}
+              />
             </td>
           </tr>
         {/if}

@@ -56,6 +56,8 @@ export async function expectProductionUi(page: Page): Promise<void> {
   expect(text, 'PROTOTYPE text in the production UI').not.toMatch(/PROTOTYPE/i);
   expect(text, 'demo badge in the production UI').not.toContain('DEMO · sample data');
   expect(text, 'sample-data note in the production UI').not.toContain('sample data');
+  // Feedback comments are off until somebody switches them on (F02-FR-010).
+  await expect(page.locator('.comment-button')).toHaveCount(0);
 }
 
 /** No page-level horizontal scrolling at the suite's 1366 px viewport (plan §8). */

@@ -18,3 +18,4 @@
 | SEC-014 | Customer personal data is excluded from logs; exports need `reports.export`. | M |
 | SEC-015 | The local HTTP API answers only requests that cannot come from another web site: `Host` must be a local or configured name (DNS-rebinding defence), `Origin` the server's own (or the dev server's in `--dev`), and POST bodies `application/json`. | M |
 | SEC-016 | Unexpected failures show a generic message and an `error_id`; database and system detail goes to the log only. | M |
+| SEC-017 | Feedback comments (F02-FR-010) are the only data the app sends out of the shop by itself, and only after they are switched on. The text on the screen, the tab title and the page address are never sent. The receiving store accepts new comments only: nobody can read, change or delete them through its public API. | M |

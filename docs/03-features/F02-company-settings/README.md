@@ -17,6 +17,7 @@ Owner (edit); all users read what they need.
 | F02-FR-005 | Back-dating window per role (default 0 days for Cashier). | S |
 | F02-FR-006 | Every settings change is recorded in the audit trail with old and new values. | M |
 | F02-FR-007 | Export and import settings as JSON (reinstall). | C |
+| F02-FR-010 | Feedback comments: a user can pin a comment to a place on a screen (`Ctrl` + right-click) and send it to the Storeline developers over the internet. Switched on or off in Settings, General tab; kept per device, not a catalogue setting, and **off by default** in the shipped app. Only the comment, its time, the user's code and name, the screen name and the position are sent (SEC-017). Without internet the comment waits on the device; nothing else depends on it. | C |
 
 ## 4. Settings catalogue (defaults)
 
@@ -62,3 +63,4 @@ Company profile · Number series · Settings (tabs per module) · Printer profil
 - F02-AC-001 Changing the shop phone shows on the next printed document without a restart.
 - F02-AC-002 Setting a number series lower than the last used number is refused.
 - F02-AC-003 A cashier cannot read `labels.price_code_key`.
+- F02-AC-005 New installation → no Comments button and nothing is sent. Feedback comments switched on, a comment pinned to a customer's balance → the message sent holds neither the balance nor the customer's name.

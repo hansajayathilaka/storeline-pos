@@ -1,13 +1,32 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Prototype builds, sample data only: anyone can read and write.
     match /comments/{commentId} {
       allow read, write: if true;
+    }
+
+    // Shipped apps (F02-FR-010): send only. Nobody can read, change or delete a shop's comment through
+    // the API; the developers read them in the Firebase console. The fields match shopRemote.ts.
+    match /shop_comments/{commentId} {
+      allow read, update, delete: if false;
+      allow create: if validShopComment(request.resource.data);
+    }
+
+    function validShopComment(d) {
+      let fields = ['text', 'created_at', 'user_code', 'user_name', 'screen', 'selector',
+        'x', 'y', 'viewport_w', 'viewport_h'];
+      return d.keys().hasOnly(fields) && d.keys().hasAll(fields)
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 5000
+        && d.created_at is string && d.created_at.size() <= 40
+        && d.user_code is string && d.user_code.size() <= 100
+        && d.user_name is string && d.user_name.size() <= 200
+        && d.screen is string && d.screen.size() <= 100
+        && d.selector is string && d.selector.size() <= 1000
+        && d.x is int && d.y is int && d.viewport_w is int && d.viewport_h is int;
     }
   }
 }
 
-// Prototype only: this rule lets anyone read and write the comments collection.
-// Deploy it in the Firebase console (Firestore Database → Rules → Publish)
-// before the UI can sync. Until then the app keeps comments in localStorage
-// and shows the Firestore permission error.
+// Deploy in the Firebase console (Firestore Database → Rules → Publish). Until then the apps keep
+// comments on the device and show the Firestore permission error.

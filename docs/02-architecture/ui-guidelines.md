@@ -43,6 +43,7 @@
 
 - High contrast; base font 15 px (counter screen 17 px); light and dark themes.
 - Text size (Settings, General tab): normal, large or extra large. Kept per device, not a shop setting.
+- Feedback comments (Settings, General tab): on or off, kept per device (F02-FR-010).
 - Numbers in tabular figures, right-aligned; negative amounts in red.
 - Cost and profit hidden without permission.
 

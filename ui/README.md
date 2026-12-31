@@ -6,7 +6,8 @@ bridge in `src/lib/api/bridge/`). The desktop build (`pnpm build:tauri`) uses th
 bridge. The in-memory mock is for development only (`pnpm dev`, or `VITE_TRANSPORT=mock`). Which commands are wired
 is listed in [docs/04-plan/dev-environment.md](../docs/04-plan/dev-environment.md) (Production transport).
 The production build (`.env.production`, `VITE_PROTOTYPE=false`) has no demo tools: no DEMO badge, no demo
-accounts on the login form, no demo panel, feedback notes or demo reset.
+accounts on the login form, no demo panel or demo reset. Feedback comments are off until switched on in Settings
+(General tab) and can only be sent, not read back (`src/lib/comments/shopRemote.ts`, `firestore.rules`).
 
 ## Commands
 
