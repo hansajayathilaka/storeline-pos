@@ -14,7 +14,9 @@
   }
   let { bp, amount, onchange, onenter, disabled = false, label, testid }: Props = $props();
 
-  const display = (): string => (amount > 0 ? formatAmount(amount) : bp > 0 ? formatPct(bp) : '');
+  // A percent also has an amount, worked out from it. The percent is what was typed: showing the
+  // amount would turn the discount into a fixed amount on the next blur.
+  const display = (): string => (bp > 0 ? formatPct(bp) : amount > 0 ? formatAmount(amount) : '');
   let text = $state(untrack(() => display()));
   let editing = $state(false);
   let mode = $state<'amount' | 'pct' | null>(null);

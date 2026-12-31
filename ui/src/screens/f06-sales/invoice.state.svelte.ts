@@ -82,6 +82,10 @@ export class InvoiceState {
   private postRequestId: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private validateSeq = 0;
+  /** The check now running; the next one waits for it, and only the newest waiting one is sent. */
+  private checking: Promise<void> = Promise.resolve();
+  /** The payment dialog is open: only then are the payments part of a check. */
+  private paying = false;
 
   constructor(
     private readonly saved: Record<string, unknown>,
@@ -154,6 +158,8 @@ export class InvoiceState {
       }
       await this.refreshMeta();
       await this.validate();
+      // The app may have closed with the payment dialog open.
+      if (!this.paying && this.dropUnusedTenders()) this.persist();
       this.loading = false;
       return;
     }
@@ -303,11 +309,42 @@ export class InvoiceState {
     return this.draft.tenders.reduce((a, t) => (t.kind === 'ON_ACCOUNT' ? a : a + t.amount), 0);
   }
 
-  async prefillCash(): Promise<void> {
-    if (!this.draft || this.draft.tenders.length > 0) return;
-    this.draft.tenders.push({ kind: 'CASH', amount: this.due });
+  /** The payment dialog opened: cash for the amount due, or the payments typed before. */
+  async openPayment(): Promise<void> {
+    if (!this.draft) return;
+    this.paying = true;
+    const { tenders } = this.draft;
+    if (tenders.length === 0) {
+      tenders.push({ kind: 'CASH', amount: this.due });
+    } else {
+      // The amount on account is always the rest, and the invoice may have changed since.
+      const onAccount = tenders.find((t) => t.kind === 'ON_ACCOUNT');
+      if (onAccount) onAccount.amount = Math.max(0, this.due - this.tenderedForRemaining());
+    }
     this.persist();
     await this.validate();
+  }
+
+  /** The payment dialog closed without a post: the cashier may change the invoice again. */
+  async closePayment(): Promise<void> {
+    this.paying = false;
+    if (!this.draft || this.posted) return;
+    this.dropUnusedTenders();
+    this.persist();
+    await this.validate();
+  }
+
+  /**
+   * Drops payments with no amount, and cash for exactly the amount due: that is the pre-filled cash,
+   * which must follow the total when payment opens again. Other typed payments stay.
+   */
+  private dropUnusedTenders(): boolean {
+    if (!this.draft) return false;
+    const before = this.draft.tenders.length;
+    this.draft.tenders = this.draft.tenders.filter(
+      (t) => t.amount !== 0 && !(t.kind === 'CASH' && t.amount === this.due),
+    );
+    return this.draft.tenders.length !== before;
   }
 
   async addTender(kind: 'CASH' | 'CHEQUE' | 'CARD' | 'ON_ACCOUNT'): Promise<void> {
@@ -357,11 +394,18 @@ export class InvoiceState {
   }
 
   private schedule(): void {
-    clearTimeout(this.timer);
+    // The draft has changed: an answer still on its way belongs to the draft before this edit.
+    this.validateSeq += 1;
+    this.cancelScheduled();
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.validate();
     }, 120);
+  }
+
+  private cancelScheduled(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
   }
 
   /**
@@ -371,8 +415,7 @@ export class InvoiceState {
   async settle(): Promise<void> {
     let seq: number;
     do {
-      clearTimeout(this.timer);
-      this.timer = undefined;
+      this.cancelScheduled();
       const run = this.validate();
       seq = this.validateSeq;
       await run;
@@ -383,10 +426,18 @@ export class InvoiceState {
     return this.draft ? (clone($state.snapshot(this.draft)) as InvoiceDraft) : null;
   }
 
-  async validate(): Promise<void> {
+  validate(): Promise<void> {
+    const seq = ++this.validateSeq;
+    this.checking = this.checking.then(() => this.check(seq));
+    return this.checking;
+  }
+
+  private async check(seq: number): Promise<void> {
+    if (seq !== this.validateSeq || this.posted) return;
     const draft = this.snapshot();
     if (!draft) return;
-    const seq = ++this.validateSeq;
+    // An unfinished payment is refused, which would leave the totals behind the lines.
+    if (!this.paying) draft.tenders = [];
     this.error = '';
     try {
       const res = await api.sales.validate({ draft });
@@ -409,7 +460,7 @@ export class InvoiceState {
         }
       }
     } catch (e) {
-      if (seq === this.validateSeq) this.handleError(e);
+      if (seq === this.validateSeq && !this.posted) this.handleError(e);
     }
   }
 
@@ -467,6 +518,7 @@ export class InvoiceState {
   async post(): Promise<PostResult> {
     const draft = this.snapshot();
     if (!draft) return { ok: false, reason: 'error' };
+    this.cancelScheduled();
     this.busy = true;
     this.errors = [];
     try {
@@ -545,6 +597,7 @@ export class InvoiceState {
   async park(): Promise<boolean> {
     const draft = this.snapshot();
     if (!draft) return false;
+    this.cancelScheduled();
     this.busy = true;
     try {
       await api.sales.saveDraft({ draft });
