@@ -4,8 +4,8 @@ use crate::app::{App, Diff, idempotent};
 use crate::auth::require_text;
 use crate::ctx::Ctx;
 use crate::error::{AppError, AppResult};
-use crate::ports::ChequeSearch;
-use crate::ports::{CustomerPatch, CustomerRow};
+use crate::ports::{ChequeSearch, CustomerPatch, CustomerRow, Tx};
+use crate::purchasing::money_text;
 use serde_json::json;
 use sl_contract::dto::{
     CardCheque, CardDocument, CardItem, Customer, CustomerCard, CustomerCreateRequest,
@@ -16,6 +16,7 @@ use sl_contract::dto::{
 use sl_contract::permissions::{
     CUSTOMERS_CREATE, CUSTOMERS_EDIT, RECEIVABLES_ADJUST, RECEIVABLES_RECEIPT,
 };
+use sl_domain::cheques::ChequeStatus;
 use sl_domain::code::{BusinessCode, CodeKind};
 use std::collections::BTreeMap;
 
@@ -113,6 +114,36 @@ fn check_credit_terms(limit: Option<i64>, days: Option<i64>) -> AppResult<()> {
             "NEGATIVE",
             "Credit days cannot be negative",
         ));
+    }
+    Ok(())
+}
+
+/// F10-FR-005: a customer with a balance (owed or in advance) or a cheque still held
+/// (RECEIVED or PDC, F11-FR-001) cannot be deactivated.
+fn check_can_deactivate(tx: &dyn Tx, customer_id: i64) -> AppResult<()> {
+    let balance = tx.receivables().balance(customer_id)?;
+    if balance != 0 {
+        return Err(AppError::conflict(format!(
+            "This customer has a balance of {} and cannot be deactivated",
+            money_text(balance)
+        ))
+        .with_details(json!({ "reason": "HAS_BALANCE", "balance": balance })));
+    }
+    for status in [ChequeStatus::Received, ChequeStatus::Pdc] {
+        let held = tx.cheques().search_cheques(&ChequeSearch {
+            direction: Some("IN".to_string()),
+            status: Some(status.as_str().to_string()),
+            customer_id: Some(customer_id),
+            limit: 1,
+            ..ChequeSearch::default()
+        })?;
+        if let Some(cheque) = held.first() {
+            return Err(AppError::conflict(format!(
+                "Cheque {} of this customer is not deposited yet, so the customer cannot be deactivated",
+                cheque.cheque_no
+            ))
+            .with_details(json!({ "reason": "HELD_CHEQUE", "cheque_id": cheque.id })));
+        }
     }
     Ok(())
 }
@@ -271,6 +302,9 @@ impl App {
             if req.row_version.is_some_and(|v| v != before.row_version) {
                 return Err(AppError::stale("customer"));
             }
+            if before.is_active && req.is_active == Some(false) {
+                check_can_deactivate(tx, req.id)?;
+            }
             let mobile = req.mobile.clone().or_else(|| before.mobile.clone());
             let mut warnings = Vec::new();
             if let Some(m) = mobile.as_deref().filter(|m| !m.is_empty())
@@ -314,11 +348,24 @@ impl App {
 
             let mut diff = Diff::default();
             diff.field("name", &before.name, &after.name);
+            diff.field("address1", &before.address1, &after.address1);
+            diff.field("address2", &before.address2, &after.address2);
+            diff.field("address3", &before.address3, &after.address3);
+            diff.field("city", &before.city, &after.city);
+            diff.field(
+                "contact_person",
+                &before.contact_person,
+                &after.contact_person,
+            );
             diff.field("mobile", &before.mobile, &after.mobile);
             diff.field("phone", &before.phone, &after.phone);
+            diff.field("email", &before.email, &after.email);
+            diff.field("nic_br_no", &before.nic_br_no, &after.nic_br_no);
             diff.field("group", &before.group, &after.group);
             diff.field("credit_limit", &before.credit_limit, &after.credit_limit);
+            diff.field("credit_days", &before.credit_days, &after.credit_days);
             diff.field("on_hold", &before.on_hold, &after.on_hold);
+            diff.field("notes", &before.notes, &after.notes);
             diff.field("is_active", &before.is_active, &after.is_active);
             diff.field("tax_status", &before.tax_status, &after.tax_status);
             diff.field("tax_no", &before.tax_no, &after.tax_no);
@@ -345,6 +392,7 @@ impl App {
                 .get(req.id)?
                 .ok_or_else(|| AppError::not_found("Customer not found"))?;
             if before.is_active {
+                check_can_deactivate(tx, req.id)?;
                 tx.customers()
                     .set_active(req.id, false, &at, actor.user_id)?;
                 let mut diff = Diff::default();

@@ -135,7 +135,16 @@ export interface InvoiceVoidRequest {
 
 export type PrintKind = 'DOT_MATRIX' | 'THERMAL';
 
-export type PrintDocType = 'SALES_INVOICE' | 'GRN' | 'REPORT' | 'GL_VOUCHER' | 'GL_JOURNAL';
+export type PrintDocType =
+  | 'SALES_INVOICE'
+  | 'GRN'
+  | 'QUOTATION'
+  | 'RECEIPT'
+  | 'SUPPLIER_PAYMENT'
+  | 'PURCHASE_RETURN'
+  | 'REPORT'
+  | 'GL_VOUCHER'
+  | 'GL_JOURNAL';
 
 export interface PrintPreviewRequest {
   doc_type: PrintDocType;

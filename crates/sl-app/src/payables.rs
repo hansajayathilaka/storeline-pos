@@ -397,7 +397,10 @@ fn check_payment(
         warnings.push(warning(
             "OVERPAYMENT",
             OVERPAYMENT,
-            format!("The payment is more than the supplier is owed ({balance} cents); the rest is an advance"),
+            format!(
+                "The payment is more than the supplier is owed ({}); the rest is an advance",
+                crate::purchasing::money_text(balance)
+            ),
             serde_json::json!({ "balance": balance, "advance": advance }),
         ));
     }

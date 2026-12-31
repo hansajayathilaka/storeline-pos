@@ -78,7 +78,14 @@ describe('printers_setup', () => {
     expect(backend.requestsFor('sales_invoice_search')).toEqual([{ status: 'POSTED', limit: 1 }]);
     expect(backend.requestsFor('grn_search')).toEqual([{ status: 'POSTED', limit: 1 }]);
     expect(setup.profiles).toEqual([
-      { id: 7, name: 'Counter dot matrix', kind: 'DOT_MATRIX', columns: 80, is_default: true },
+      {
+        id: 7,
+        name: 'Counter dot matrix',
+        kind: 'DOT_MATRIX',
+        columns: 80,
+        is_default: true,
+        details: expect.objectContaining({ is_active: true }),
+      },
     ]);
     expect(setup.mappings).toEqual([
       { doc_type: 'SALES_INVOICE', printer_profile_id: 7, copies: 2 },

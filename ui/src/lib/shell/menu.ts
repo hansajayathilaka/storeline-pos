@@ -1,10 +1,15 @@
 /** Navigation map (plan §3). Pure data: labels are i18n keys, permissions are matched by the session. */
 
+/** The parts of Storeline a shop can switch off (settings `modules.*`). */
+export type ShopModule = 'vehicles' | 'mechanics' | 'insurance';
+
 export interface MenuEntry {
   screen: string;
   titleKey: string;
   /** Show only if the session holds at least one of these. */
   permission?: string[];
+  /** Hidden while the shop has this module switched off. */
+  module?: ShopModule;
   /** Key shown next to the entry (display only; the binding lives with the screen or the shell). */
   shortcut?: string;
   /** Prototype slice that delivers the screen (plan §10); used by the "coming later" panel. */
@@ -91,6 +96,7 @@ export const MODULES: MenuModule[] = [
         screen: 'sales.insurance',
         titleKey: 'menu.sales.insurance',
         permission: ['sales.insurance_bill.*'],
+        module: 'insurance',
         slice: 6,
         phase: 'P1',
         keywords: ['claim', 'insurer', 'insurance bill'],
@@ -206,6 +212,7 @@ export const MODULES: MenuModule[] = [
         screen: 'refdata.vehicles',
         titleKey: 'menu.stock.vehicles',
         permission: ['items.edit'],
+        module: 'vehicles',
         slice: 4,
         phase: 'P0',
         keywords: ['vehicle model', 'fitment'],
@@ -237,6 +244,7 @@ export const MODULES: MenuModule[] = [
         screen: 'mechanics.list',
         titleKey: 'menu.mechanics.list',
         permission: ['mechanics.manage'],
+        module: 'mechanics',
         slice: 6,
         phase: 'P1',
         keywords: ['commission'],
@@ -265,6 +273,14 @@ export const MODULES: MenuModule[] = [
         slice: 9,
         phase: 'P1',
         keywords: ['bank', 'cash', 'account'],
+      },
+      {
+        screen: 'accounts.chart',
+        titleKey: 'ledger.chart.title',
+        permission: ['gl.view', 'gl.accounts.manage'],
+        slice: 6,
+        phase: 'P1',
+        keywords: ['general ledger', 'chart of accounts', 'expense'],
       },
       {
         screen: 'accounts.books',

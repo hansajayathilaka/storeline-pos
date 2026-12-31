@@ -47,6 +47,15 @@ GRN register (date range, supplier: date, GRN, supplier invoice, item, qty, pric
 ## 5. Screens
 GRN entry (header, grid, totals, price info panel) · Quick item dialog · GRN list/view (Print, Labels, Return, Reverse) · Purchase return entry · Registers.
 
+| Screen | Keys |
+|---|---|
+| GRN list | `Ins` new, `Enter` open, `F5` refresh, `F8` print |
+| GRN entry | `F3` item, `F4` supplier, `Alt+X` extra costs, `F5` post, `F6` park, `F8` print, `Ctrl+Enter` accept warnings |
+| Posted GRN | `Alt+R` return goods (needs `stock.receive.post`), `Alt+V` reverse with a reason (needs `stock.receive.reverse`) |
+| Purchase return | `F5` post, `Ctrl+Enter` accept warnings |
+
+The purchase return dialog opens from a posted GRN. It takes a quantity per line, a reason and the refund type (supplier account or cash). A free-form return (F13-FR-020) has no screen yet, and the dialog does not take an approval token.
+
 ## 6. Data
 `grns` (id, number, business_date, supplier_id, supplier_name, supplier_invoice_no, supplier_invoice_date, supplier_invoice_total NULL, payment_type, gross, discount_total, net_total, extra_cost_total, tax_total, grand_total, status, notes)
 `grn_lines` (id, grn_id, line_no, item_id, qty, supplier_price, discount_bp, unit_cost, landed_unit_cost, margin_bp, selling_price, update_price, previous_selling_price, value, label_qty, tax_code_id, stock_movement_id)

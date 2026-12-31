@@ -8,6 +8,7 @@
   import Modal from '../../lib/components/Modal.svelte';
   import { formatMoney } from '../../lib/format/money';
   import { t } from '../../lib/i18n';
+  import { RequestIds } from '../../lib/util/requestId';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import type { ScreenProps } from '../../lib/shell/registry';
@@ -179,6 +180,8 @@
     }
   }
 
+  const ids = new RequestIds();
+
   async function confirmYearClose(d: {
     year: FiscalYear;
     preview: YearClosePreview;
@@ -189,11 +192,10 @@
     }
     busy = true;
     try {
-      const res = await api.yearClose.close({
-        client_request_id: crypto.randomUUID(),
-        fiscal_year_id: d.year.id,
-        acknowledged_warnings: [...acks],
-      });
+      const body = { fiscal_year_id: d.year.id, acknowledged_warnings: [...acks] };
+      const res = await ids.send('close', body, (id) =>
+        api.yearClose.close({ client_request_id: id, ...body }),
+      );
       dialog = null;
       toasts.show(
         t('ledger.periods.yearClosed', {
@@ -227,7 +229,9 @@
     }
     busy = true;
     try {
-      await api.periods.setup({ client_request_id: crypto.randomUUID(), start_year: first });
+      await ids.send('setup', first, (id) =>
+        api.periods.setup({ client_request_id: id, start_year: first }),
+      );
       dialog = null;
       toasts.show(t('ledger.periods.created'));
       await run();

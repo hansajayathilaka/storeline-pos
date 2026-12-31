@@ -154,7 +154,8 @@ pub(crate) fn sales_settings(tx: &dyn Tx) -> AppResult<SalesSettings> {
         group_discounts: flag("pricing.group_discounts_enabled", false),
         credit_policy: text("credit.limit_policy", "WARN"),
         default_credit_days: int("credit.default_days", 30),
-        require_mechanic: flag("sales.require_mechanic", false),
+        // F15-BR-006: no mechanic can be asked for while the mechanics module is off.
+        require_mechanic: flag("sales.require_mechanic", false) && flag("modules.mechanics", true),
         negative: inventory::negative_policy(tx)?,
     })
 }

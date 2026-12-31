@@ -132,7 +132,9 @@ test.describe('master data import (F22)', () => {
     await signIn(page, DEMO_USERS.owner.code, DEMO_USERS.owner.pin);
     await openFromPalette(page, 'import master data');
     await expect(activeTab(page)).toHaveText(/Import master data/);
-    await expect(page.getByText('Select the Buddhika Motors master import file')).toBeVisible();
+    await expect(
+      page.getByText('Choose the spreadsheets of your items, customers and suppliers'),
+    ).toBeVisible();
     await expectProductionUi(page);
 
     await chooseFile(page);

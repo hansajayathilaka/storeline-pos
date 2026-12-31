@@ -5,6 +5,7 @@
   import { formatMoney, formatQty } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { searchFilters, vehicleFilterOptions } from '../../lib/catalog/vehicles';
+  import { moduleOn } from '../../lib/shell/modules';
   import Modal from '../../lib/components/Modal.svelte';
 
   interface Props {
@@ -188,15 +189,15 @@
             </option>{/each}
         </select>
       </label>
-      <label>
-        <span class="th">{t('itemSearch.vehicle')}</span>
-        <select class="input" bind:value={vehicle}>
-          <option value="">{t('itemSearch.all')}</option>
-          {#each vehicleFilterOptions(refdata, t('catalog.allModels')) as v (v.value)}
-            <option value={v.value}>{v.label}</option>
-          {/each}
-        </select>
-      </label>
+      {#if moduleOn('vehicles')}<label>
+          <span class="th">{t('itemSearch.vehicle')}</span>
+          <select class="input" bind:value={vehicle}>
+            <option value="">{t('itemSearch.all')}</option>
+            {#each vehicleFilterOptions(refdata, t('catalog.allModels')) as v (v.value)}
+              <option value={v.value}>{v.label}</option>
+            {/each}
+          </select>
+        </label>{/if}
       <label class="chk">
         <input type="checkbox" bind:checked={inStock} />
         {t('itemSearch.inStock')}
@@ -239,7 +240,7 @@
         <span class="code mono">{r.equivalent ? `↳ ${r.code}` : r.code}</span>
         <span class="desc">{r.description}</span>
         <span class="meta">{r.make}</span>
-        <span class="meta">{r.vehicles}</span>
+        <span class="meta">{moduleOn('vehicles') ? r.vehicles : ''}</span>
         <span class="meta mono">{r.bin}</span>
         <span class="num mono" class:neg={r.on_hand < 0}>{formatQty(r.on_hand)}</span>
         <span class="num mono price">{formatMoney(r.price)}</span>

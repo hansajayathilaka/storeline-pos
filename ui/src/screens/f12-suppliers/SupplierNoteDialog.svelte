@@ -10,6 +10,7 @@
     SupplierNoteLineInput,
   } from '../../lib/api/types';
   import { formatMoney } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import Modal from '../../lib/components/Modal.svelte';
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
@@ -99,7 +100,7 @@
   }
 
   async function save(): Promise<void> {
-    if (busy) return;
+    if (busy || !inputsReady()) return;
     error = validate();
     if (error !== '') return;
     const lines: SupplierNoteLineInput[] = rows

@@ -6,6 +6,7 @@
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
@@ -25,6 +26,7 @@
 
   onMount(() => {
     void list.run();
+    void list.loadBalances();
     queueMicrotask(() => searchEl?.focus());
   });
 
@@ -47,11 +49,16 @@
         open: () => void open(list.rows[list.cursor]),
         create: () => startCreate(),
         writeOff: () => startWriteOff(),
-        refresh: () => void list.run(),
+        refresh: () => refresh(),
         print: () => toasts.show(t('cust.printLater'), 'info'),
       }),
     ),
   );
+
+  function refresh(): void {
+    void list.run();
+    void list.loadBalances();
+  }
 
   async function focusRow(): Promise<void> {
     await tick();
@@ -74,7 +81,7 @@
   function writeOffPosted(count: number, total: number): void {
     writeOffOpen = false;
     toasts.show(t('writeOff.saved', { count, total: formatMoney(total) }), 'success');
-    void list.run();
+    refresh();
   }
 
   function startCreate(): void {
@@ -99,7 +106,7 @@
       {#if canWriteOff}
         <button class="btn" onclick={startWriteOff}>{t('writeOff.open')} <kbd>Alt+W</kbd></button>
       {/if}
-      <button class="btn" onclick={() => void list.run()}>
+      <button class="btn" onclick={refresh}>
         {t('common.refresh')} <kbd>F5</kbd>
       </button>
     </div>
@@ -126,7 +133,9 @@
       >
         <option value="ALL">{t('cust.allGroups')}</option>
         <option value="RETAIL">{t('group.RETAIL')}</option>
-        <option value="MECHANIC">{t('group.MECHANIC')}</option>
+        {#if moduleOn('mechanics') || list.group === 'MECHANIC'}<option value="MECHANIC">
+            {t('group.MECHANIC')}
+          </option>{/if}
         <option value="TRADE">{t('group.TRADE')}</option>
         <option value="OTHER">{t('group.OTHER')}</option>
       </select>

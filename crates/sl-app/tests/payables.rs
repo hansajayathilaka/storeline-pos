@@ -8,11 +8,13 @@ use sl_app::Ctx;
 use sl_contract::ErrorCode;
 use sl_contract::dto::SupplierIdRequest;
 use sl_contract::dto::{
-    ApBalancesRequest, ApOpenItemsRequest, BankAccountCreateRequest, GrnLineInput,
-    GrnNewDraftRequest, GrnPaymentType, GrnPostRequest, GrnPostResponse, GrnSaveDraftRequest,
-    IssuedChequeInput, ItemCreateRequest, PaymentAllocationInput, PeriodsSetupRequest,
-    SupplierCreateRequest, SupplierNoteKind, SupplierNoteLineInput, SupplierNotePostRequest,
-    SupplierPaymentMethod, SupplierPaymentRequest, SupplierPaymentReverseRequest,
+    ApBalancesRequest, ApOpenItemsRequest, BankAccountCreateRequest, BankAccountsListRequest,
+    CashAccountsListRequest, GlAccountsListRequest, GrnLineInput, GrnNewDraftRequest,
+    GrnPaymentType, GrnPostRequest, GrnPostResponse, GrnSaveDraftRequest, IssuedChequeInput,
+    ItemCreateRequest, PaymentAllocationInput, PeriodsSetupRequest, SupplierBillPostRequest,
+    SupplierCreateRequest, SupplierLineInput, SupplierNoteKind, SupplierNoteLineInput,
+    SupplierNotePostRequest, SupplierPaymentMethod, SupplierPaymentRequest,
+    SupplierPaymentReverseRequest,
 };
 use sl_testkit::{TestApp, assert_integrity};
 
@@ -775,4 +777,86 @@ fn f12_fr_002_supplier_card_shows_balance_overdue_open_items_last_documents_and_
         ErrorCode::Forbidden,
         "a storekeeper sees no supplier balances"
     );
+}
+
+#[test]
+fn f12_ac_004_opening_balance_as_a_supplier_bill_to_account_3900() {
+    let f = fx();
+    // The Manager posts it (payables.adjust, no gl.view), choosing the account from the list.
+    let equity =
+        f.t.app
+            .gl_accounts_list(&f.mgr, GlAccountsListRequest::default())
+            .unwrap()
+            .accounts
+            .iter()
+            .find(|a| a.code == "3900")
+            .map(|a| a.id)
+            .expect("account 3900");
+    let bill =
+        f.t.app
+            .supplier_bill_post(
+                &f.mgr,
+                SupplierBillPostRequest {
+                    client_request_id: "bill-open".into(),
+                    supplier_id: f.supplier,
+                    supplier_invoice_no: "OPENING".into(),
+                    business_date: None,
+                    due_date: None,
+                    lines: vec![SupplierLineInput {
+                        description: "Opening balance".into(),
+                        gl_account_id: equity,
+                        amount: 800_000,
+                    }],
+                    notes: None,
+                    acknowledged_warnings: vec![],
+                },
+            )
+            .unwrap()
+            .bill;
+    assert_eq!(bill.total, 800_000);
+    assert_eq!(payable_balance(&f), 800_000);
+    assert_eq!(
+        gl_net(&f, posting_account(&f, "SUPPLIER.PAYABLE")),
+        800_000,
+        "Cr payables control"
+    );
+    assert_eq!(gl_net(&f, equity), -800_000, "Dr 3900");
+    assert_integrity(&f.t.db).expect("IC-4 after an opening balance");
+}
+
+#[test]
+fn f16_br_015_account_lists_open_for_the_posting_roles_and_not_for_a_cashier() {
+    let f = fx();
+    let account = bank(&f);
+    // The Manager has payables, receivables and commission rights, but no gl.view.
+    let banks =
+        f.t.app
+            .bank_accounts_list(&f.mgr, BankAccountsListRequest::default())
+            .unwrap()
+            .bank_accounts;
+    assert!(banks.iter().any(|b| b.id == account));
+    let cash =
+        f.t.app
+            .cash_accounts_list(&f.mgr, CashAccountsListRequest::default())
+            .unwrap()
+            .cash_accounts;
+    assert!(!cash.is_empty());
+
+    // A Cashier takes receipts, which choose no account; a Storekeeper has none of the rights.
+    f.t.create_user(&f.owner, "CSH1", "CASHIER", "3333");
+    let cashier = f.t.login("CSH1", "csh1-pass").unwrap();
+    for ctx in [&cashier, &f.sk] {
+        let chart =
+            f.t.app
+                .gl_accounts_list(ctx, GlAccountsListRequest::default());
+        assert_eq!(chart.unwrap_err().code, ErrorCode::Forbidden);
+        let banks =
+            f.t.app
+                .bank_accounts_list(ctx, BankAccountsListRequest::default());
+        assert_eq!(banks.unwrap_err().code, ErrorCode::Forbidden);
+        let cash =
+            f.t.app
+                .cash_accounts_list(ctx, CashAccountsListRequest::default());
+        assert_eq!(cash.unwrap_err().code, ErrorCode::Forbidden);
+    }
 }

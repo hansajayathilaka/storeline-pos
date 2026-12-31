@@ -15,8 +15,9 @@ Cashier (create customers, take receipts), Accountant/Manager (notes, statements
 | F10-FR-002 | Customer groups (Retail, Mechanic/Garage, Trade, Other) with an optional default discount %. The discount takes effect only when `pricing.group_discounts_enabled` is on (default off). | M |
 | F10-FR-003 | Duplicate warning on the same mobile number or a very similar name. | S |
 | F10-FR-004 | Customer card: balance, overdue, credit available, last invoice, last receipt, open items, cheques held, ledger, items bought. | M |
-| F10-FR-005 | A customer cannot be deactivated with a non-zero balance or pending cheques. | M |
+| F10-FR-005 | A customer cannot be deactivated with a non-zero balance (an advance counts) or a cheque still held (received or post-dated, not deposited). Refused with `CONFLICT`. | M |
 | F10-FR-006 | Credit limit, credit days and the on-hold flag are credit terms: never negative, and set only by a user with `customers.edit`. A user who may only create customers (`customers.create`) creates them with no credit and not on hold. | M |
+| F10-FR-007 | Customers for a new shop can be loaded from a CSV file on the masters import screen (F22-FR-010). The file holds no balances; opening balances are entered as in F10-BR-006. | S |
 
 ### 3.2 Receivables ledger
 | ID | Requirement | Pri |
@@ -55,9 +56,20 @@ Cashier (create customers, take receipts), Accountant/Manager (notes, statements
 - F10-BR-003 An allocation cannot exceed the open amount on either side, and only links items of the same customer.
 - F10-BR-004 Credit check (used by F06): limit > 0 and balance + new amount > limit; any item overdue; or customer on hold.
 - F10-BR-005 Walk-in sales never create receivables.
+- F10-BR-006 The opening balance of a customer in a new shop is a debit note to account 3900 "Opening balance equity". An opening credit is a credit note to the same account. The receivables ledger and the control account stay equal (IC-3).
 
 ## 5. Screens
 Customer list · Customer edit · Customer card · Receipt (tenders + allocation) · Apply credits · Credit/debit note · Statement wizard · Ageing.
+
+| Screen | Keys |
+|---|---|
+| Customer list (shows each balance) | `↑` `↓` move, `Enter` open, `Ins` new, `Alt+W` write off, `F5` refresh, `F8` print |
+| Customer card | `Alt+R` receipt, `Alt+N` note, `Alt+E` edit, `F5` refresh |
+
+- Deactivate is a button in the edit dialog and asks for confirmation.
+- The card shows the last receipt with Print and Reverse. Reverse needs `receivables.receipt.reverse` and a reason. An older receipt cannot be printed or reversed from the card.
+- The receipt dialog takes one tender (cash, cheque or card) and allocates it to the oldest items first. It shows the allocation before posting.
+- A note is dated on the day it is posted; the dialog has no date field.
 
 ## 6. Data
 `customers` (id, code UNIQUE, name, address1..3, city, contact_person, mobile, phone, email, nic_br_no, group_id, credit_limit, credit_days, on_hold, notes, is_active)
@@ -88,6 +100,7 @@ Customer list · Customer edit · Customer card · Receipt (tenders + allocation
 - F10-AC-003 Statement: opening + debits − credits = closing, and matches the ledger.
 - F10-AC-004 Ageing total = Σ customer balances = receivables control account.
 - F10-AC-005 Reversing a receipt whose cheque has been deposited is refused.
+- F10-AC-006 A debit note of 5,000 to account 3900 on a new customer → balance 5,000, receivables control +5,000, account 3900 credited 5,000.
 
 ## 10. Implementation status (slice 13)
 - Built: migration `0023_returns_receivables.sql` (see [data model §6](../../02-architecture/data-model-overview.md)); domain rules in `sl_domain::receivables` (open status, auto-allocation, advance, due date, ageing buckets); services in `sl_app::receivables`; contract DTOs in `sl_contract::receivables`.
@@ -102,6 +115,6 @@ Customer list · Customer edit · Customer card · Receipt (tenders + allocation
 - Bulk write-off (F10-FR-031): `ar_write_off` writes off every customer with 0 < balance ≤ threshold (or the listed customers). Needs `receivables.write_off` (owner, manager). `dry_run` previews the rows and posts nothing. Posting makes one `WRITE_OFF` credit note per customer, debiting Bad debts, and settles that customer's open items oldest first. Each customer's note is idempotent on the request id and the customer.
 - Customer card (F10-FR-004): `customers_card` returns the balance, overdue, credit available, open items, the last 100 ledger lines, cheques held (received or post-dated), items bought (last 20), and the last invoice and receipt. Needs `receivables.receipt` or `receivables.adjust`.
 - Screens: the customer card has Note (Alt+N) and the customer list has Write off (Alt+W); both dialogs are keyboard-first and the write-off dialog needs a preview before it posts.
-- Deferred: statements and ageing as print or PDF, and the batch run (F10-FR-040); the overdue follow-up list with phone numbers (F10-FR-042); reversal of a customer note (a correcting note is posted instead). Cheque deposit, clearing and return are in F11.
+- Deferred: the allocation grid and several tenders on one receipt in the screen (the commands accept both); statements and ageing as print or PDF, and the batch run (F10-FR-040); the overdue follow-up list with phone numbers (F10-FR-042); reversal of a customer note (a correcting note is posted instead). Cheque deposit, clearing and return are in F11.
 - Decisions needed: see the roadmap open questions.
 - Tests: `crates/sl-app/tests/receivables.rs` (f10_ac_001..005, f10_br_001..005, f10_fr_022..026, the IC-3 and IC-12 negative tests, rollback, idempotency, permissions) and `crates/sl-app/tests/notes_write_off.rs` (F10-FR-030 notes and F10-FR-031 write-off: CN-/DN- numbering, GL and AR postings, allocations, threshold and preview, permissions, idempotency). IC-1..IC-12 are checked after each posting test.

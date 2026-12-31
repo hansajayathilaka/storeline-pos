@@ -3,10 +3,12 @@
   import { api } from '../../lib/api/client';
   import type { BankAccount, CashAccount, GlAccount } from '../../lib/api/types';
   import type { RecurringInstance, RecurringTemplate } from '../../lib/api/contract/recurring';
-  import type { PrintPreviewResult } from '../../lib/api/contract/documents';
+  import type { PrintKind, PrintPreviewResult } from '../../lib/api/contract/documents';
   import { isApiError } from '../../lib/api/transport';
   import { formatMoney } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
+  import { RequestIds } from '../../lib/util/requestId';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
@@ -111,16 +113,18 @@
     }
   }
 
+  const ids = new RequestIds();
+
   /** Creates the drafts of every due month up to today (F16-BR-011). Repeating it adds nothing. */
   async function generate(): Promise<void> {
     if (!canVoucher) return;
     error = '';
     notice = '';
     try {
-      const res = await api.recurring.generate({
-        client_request_id: crypto.randomUUID(),
-        as_of: todayYmd(),
-      });
+      const body = { as_of: todayYmd() };
+      const res = await ids.send('generate', body, (id) =>
+        api.recurring.generate({ client_request_id: id, ...body }),
+      );
       notice = t('recurring.generated', { count: res.created });
       statusFilter = 'DRAFT';
       await load();
@@ -150,7 +154,7 @@
   }
 
   async function saveTemplate(): Promise<void> {
-    if (dialog?.mode !== 'template') return;
+    if (dialog?.mode !== 'template' || !inputsReady()) return;
     const problem = checkForm(form);
     if (problem) {
       dialogError = t(problem);
@@ -165,10 +169,10 @@
           template: toInput(form),
         });
       } else {
-        await api.recurring.create({
-          client_request_id: crypto.randomUUID(),
-          template: toInput(form),
-        });
+        const body = { template: toInput(form) };
+        await ids.send('create', body, (id) =>
+          api.recurring.create({ client_request_id: id, ...body }),
+        );
       }
       dialog = null;
       toasts.show(t('recurring.saved'));
@@ -184,10 +188,10 @@
     error = '';
     notice = '';
     try {
-      const posted = await api.recurring.post({
-        client_request_id: crypto.randomUUID(),
-        instance_id: due.id,
-      });
+      const body = { instance_id: due.id };
+      const posted = await ids.send(`post ${due.id}`, body, (id) =>
+        api.recurring.post({ client_request_id: id, ...body }),
+      );
       notice = t('recurring.posted', { number: posted.voucher_number ?? '' });
       await load();
     } catch (e) {
@@ -195,18 +199,25 @@
     }
   }
 
-  /** F19: the voucher of the selected posted month, as a print preview (each print is logged). */
+  /** F19: sends the voucher of the selected posted month to the printer (each print is logged). */
   async function printVoucher(): Promise<PrintPreviewResult> {
     const due = selectedDue;
     if (!due?.gl_voucher_id) throw new Error('no posted voucher');
     return api.gl.printVoucher({ voucher_id: due.gl_voucher_id });
   }
 
+  /** The same voucher on screen only: nothing is printed or counted. */
+  async function previewVoucher(kind?: PrintKind): Promise<PrintPreviewResult> {
+    const due = selectedDue;
+    if (!due?.gl_voucher_id) throw new Error('no posted voucher');
+    return api.sales.preview({ doc_type: 'GL_VOUCHER', doc_id: due.gl_voucher_id, kind });
+  }
+
   async function openPreview(): Promise<void> {
     if (!selectedDue?.gl_voucher_id) return;
     error = '';
     try {
-      preview = await printVoucher();
+      preview = await previewVoucher();
     } catch (e) {
       error = failure(e);
     }
@@ -228,11 +239,8 @@
       return;
     }
     try {
-      await api.recurring.skip({
-        client_request_id: crypto.randomUUID(),
-        instance_id: dialog.due.id,
-        reason,
-      });
+      const body = { instance_id: dialog.due.id, reason };
+      await ids.send('skip', body, (id) => api.recurring.skip({ client_request_id: id, ...body }));
       dialog = null;
       toasts.show(t('recurring.skipped'));
       await load();
@@ -400,7 +408,7 @@
   <PrintPreview
     {preview}
     onprint={printVoucher}
-    onpreview={printVoucher}
+    onpreview={previewVoucher}
     onclose={() => (preview = null)}
   />
 {/if}

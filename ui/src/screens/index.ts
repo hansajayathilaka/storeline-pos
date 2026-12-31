@@ -44,6 +44,11 @@ registerScreens([
     load: () => import('./f16-ledger/AccountsScreen.svelte'),
   },
   {
+    id: 'accounts.chart',
+    titleKey: 'ledger.chart.title',
+    load: () => import('./f16-ledger/ChartScreen.svelte'),
+  },
+  {
     id: 'accounts.books',
     titleKey: 'ledger.books.title',
     load: () => import('./f16-ledger/BooksScreen.svelte'),

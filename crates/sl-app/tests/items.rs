@@ -5,9 +5,10 @@
 use sl_app::Ctx;
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
-    ApproveRequest, ItemCreateRequest, ItemFitmentInput, ItemGetRequest, ItemIdRequest,
-    ItemSearchRequest, ItemUpdateRequest, RefFields, RefKey, RefKind, RefdataCreateRequest,
-    RefdataKeyRequest, VehicleType,
+    ApproveRequest, ItemCodeType, ItemCreateRequest, ItemFitmentInput, ItemGetRequest,
+    ItemIdRequest, ItemSearchRequest, ItemSuggestCodeRequest, ItemUpdateRequest, RefFields, RefKey,
+    RefKind, RefdataCreateRequest, RefdataKeyRequest, SettingValue, SettingsUpdateRequest,
+    VehicleType,
 };
 use sl_testkit::{OWNER_CODE, OWNER_PASSWORD, TestApp};
 
@@ -1033,4 +1034,54 @@ fn f04_ac_011_clearing_the_make() {
     .unwrap();
     assert_eq!(after.make_id, None);
     assert_eq!(audit_diff(&t, id)["make"], serde_json::json!(["NGK", null]));
+}
+
+#[test]
+fn f04_br_011_suggested_code_has_no_vehicle_letter_when_vehicles_are_off() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let cat = cat_id(&t, "CLU");
+    let suggest = || {
+        t.app
+            .items_suggest_code(
+                &owner,
+                ItemSuggestCodeRequest {
+                    category_id: cat,
+                    vehicle_type: ItemCodeType::G,
+                    vehicle_model_id: None,
+                },
+            )
+            .unwrap()
+            .code
+    };
+    let set_vehicles = |on: bool| {
+        t.app
+            .settings_update(
+                &owner,
+                SettingsUpdateRequest {
+                    values: vec![SettingValue {
+                        key: "modules.vehicles".into(),
+                        value: serde_json::json!(on),
+                    }],
+                },
+            )
+            .unwrap();
+    };
+    assert!(suggest().starts_with("GCLU "), "on by default");
+
+    set_vehicles(false);
+    let code = suggest();
+    assert!(code.starts_with("CLU "), "{code}");
+    // An item saved without a code takes the same suggestion, and the next one follows it.
+    let created = t
+        .app
+        .items_create(&owner, create_req("br11", "Plain item", cat))
+        .unwrap();
+    assert_eq!(created.item.code, code);
+    let next = suggest();
+    assert!(next.starts_with("CLU "), "{next}");
+    assert_ne!(next, code);
+
+    set_vehicles(true);
+    assert!(suggest().starts_with("GCLU "));
 }

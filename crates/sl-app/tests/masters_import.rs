@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 use sl_app::Ctx;
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
-    CompanyUpdateRequest, MastersImportApplyRequest, MastersImportPreviewRequest,
+    CompanyUpdateRequest, CustomerNoteKind, CustomerNoteLineInput, CustomerNotePostRequest,
+    MastersImportApplyRequest, MastersImportPreviewRequest, PeriodsSetupRequest, ReceiptRequest,
+    ReceiptTenderInput, ReceiptTenderKind, SalesChequeInput,
 };
 use sl_testkit::{TestApp, assert_integrity};
 
@@ -405,4 +407,113 @@ fn the_request_id_is_required() {
     let error = apply(&t, &ctx, text(&package()), "").unwrap_err();
     assert_eq!(error.code, ErrorCode::Validation);
     assert_eq!(grew(&t, &base, "items"), 0);
+}
+
+/// The package the UI builds from CSV files (`csv.convert.test.ts` keeps the file current).
+const CSV_PACKAGE: &str = include_str!("../../../fixtures/seed/csv-import.v1.json");
+
+#[test]
+fn f22_fr_010_a_package_made_from_csv_files_is_imported() {
+    let t = TestApp::new();
+    let ctx = owner(&t);
+    let base = snapshot(&t);
+    let shown = preview(&t, &ctx, CSV_PACKAGE.into()).unwrap();
+    assert!(shown.can_apply, "{:?}", shown.errors);
+    let res = apply(&t, &ctx, CSV_PACKAGE.into(), "csv-1").unwrap();
+    assert!(res.issues.is_empty());
+    assert_eq!(grew(&t, &base, "items"), 1);
+    assert_eq!(grew(&t, &base, "customers"), 1);
+    assert_eq!(grew(&t, &base, "suppliers"), 2);
+    assert_integrity(&t.db).unwrap();
+}
+
+#[test]
+fn f10_fr_005_an_import_keeps_a_customer_with_a_balance_or_a_held_cheque_active() {
+    let t = TestApp::new();
+    let ctx = owner(&t);
+    t.app
+        .periods_setup(
+            &ctx,
+            PeriodsSetupRequest {
+                client_request_id: "fy-2026".into(),
+                start_year: 2026,
+            },
+        )
+        .unwrap();
+    apply(&t, &ctx, text(&package()), "first").unwrap();
+    let id_of = |sql: &str| -> i64 { t.sql(|c| c.query_row(sql, [], |r| r.get(0))) };
+    let customer = id_of("SELECT id FROM customers WHERE code = 'C001'");
+    let is_active = || id_of("SELECT is_active FROM customers WHERE code = 'C001'");
+    t.app
+        .customer_note_post(
+            &ctx,
+            CustomerNotePostRequest {
+                client_request_id: "opening".into(),
+                kind: CustomerNoteKind::Debit,
+                customer_id: customer,
+                business_date: None,
+                reason: "Opening balance".into(),
+                lines: vec![CustomerNoteLineInput {
+                    description: "Opening balance".into(),
+                    amount: 500_000,
+                    gl_account_id: Some(id_of("SELECT id FROM gl_accounts WHERE code = '3900'")),
+                    debit_entry_id: None,
+                }],
+            },
+        )
+        .unwrap();
+    let mut inactive = package();
+    inactive["customers"][0]["is_active"] = json!(false);
+
+    // Skipped with an issue while the customer owes money; the preview says so too.
+    let shown = preview(&t, &ctx, text(&inactive)).unwrap();
+    assert_eq!(shown.issues.len(), 1, "{:?}", shown.issues);
+    let owed = apply(&t, &ctx, text(&inactive), "owed").unwrap();
+    assert_eq!(owed.issues.len(), 1, "{:?}", owed.issues);
+    assert!(owed.issues[0].contains("C001"), "{}", owed.issues[0]);
+    let row = owed
+        .counts
+        .iter()
+        .find(|c| c.entity == "customers")
+        .unwrap();
+    assert_eq!((row.file, row.rejected), (1, 1));
+    assert_eq!(is_active(), 1);
+
+    // Paid by a cheque that is still held: the balance is zero, the cheque is not deposited.
+    t.app
+        .receipt_post(
+            &ctx,
+            ReceiptRequest {
+                client_request_id: "paid".into(),
+                customer_id: customer,
+                business_date: None,
+                tenders: vec![ReceiptTenderInput {
+                    kind: ReceiptTenderKind::Cheque,
+                    amount: 500_000,
+                    reference: None,
+                    cheque: Some(SalesChequeInput {
+                        bank_id: id_of("SELECT id FROM banks ORDER BY id LIMIT 1"),
+                        branch: "Main".into(),
+                        cheque_no: "000321".into(),
+                        cheque_date: "2026-12-10".into(),
+                    }),
+                }],
+                allocations: vec![],
+                auto_allocate: true,
+                advance_amount: None,
+                acknowledged_warnings: vec![],
+                notes: None,
+            },
+        )
+        .unwrap();
+    let held = apply(&t, &ctx, text(&inactive), "held").unwrap();
+    assert_eq!(held.issues.len(), 1, "{:?}", held.issues);
+    assert_eq!(is_active(), 1);
+    assert_integrity(&t.db).unwrap();
+
+    // Nothing open any more: the import may make the customer inactive.
+    t.sql(|c| c.execute("UPDATE cheques SET status = 'DEPOSITED'", []));
+    let done = apply(&t, &ctx, text(&inactive), "done").unwrap();
+    assert!(done.issues.is_empty(), "{:?}", done.issues);
+    assert_eq!(is_active(), 0);
 }

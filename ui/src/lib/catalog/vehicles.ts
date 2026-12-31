@@ -29,6 +29,11 @@ export function searchFilters(
   };
 }
 
+/** The small line under an item in a lookup list: its make and, if the shop uses them, its vehicles. */
+export function itemMeta(item: { make: string; vehicles: string }, showVehicles: boolean): string {
+  return showVehicles ? `${item.make} · ${item.vehicles}` : item.make;
+}
+
 /** A vehicle as a multi-select value: `u` universal, `b:<brand id>` all models, `m:<model id>`. */
 export function vehicleValue(f: FitmentInput): string {
   if (f.is_universal) return 'u';

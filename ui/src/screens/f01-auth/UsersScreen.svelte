@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { api } from '../../lib/api/client';
+  import { isApiError } from '../../lib/api/transport';
   import type { User } from '../../lib/api/types';
   import { formatTimestamp } from '../../lib/format';
   import { t } from '../../lib/i18n';
@@ -128,6 +130,20 @@
     toasts.show(t('usr.saved'), 'success');
   }
 
+  const locked = (user: User | undefined): boolean =>
+    !!user?.locked_until && Date.parse(user.locked_until) > Date.now();
+
+  async function unlock(): Promise<void> {
+    try {
+      await api.direct('users_unlock', { id: editId });
+      dialogOpen = false;
+      toasts.show(t('usr.unlocked'), 'success');
+      void vm.load();
+    } catch (e) {
+      formError = isApiError(e) ? e.message : t('usr.failed');
+    }
+  }
+
   async function deactivate(): Promise<void> {
     const user = vm.rows.find((u) => u.id === editId);
     if (!user) return;
@@ -211,6 +227,7 @@
               <span class="pill" class:on={user.is_active}>
                 {user.is_active ? t('usr.active') : t('usr.inactive')}
               </span>
+              {#if locked(user)}<span class="pill">{t('usr.locked')}</span>{/if}
             </td>
             <td class="mono small">
               {user.last_login_at ? formatTimestamp(user.last_login_at) : t('usr.never')}
@@ -285,6 +302,9 @@
           <button class="btn danger" disabled={vm.busy} onclick={() => void deactivate()}>
             {t('usr.deactivate')}
           </button>
+          {#if locked(vm.rows.find((u) => u.id === editId))}
+            <button class="btn" onclick={() => void unlock()}>{t('usr.unlock')}</button>
+          {/if}
         {/if}
         <span class="spacer"></span>
         <button class="btn" onclick={() => (dialogOpen = false)}>

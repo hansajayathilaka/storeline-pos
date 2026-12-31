@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import { api } from '../../lib/api/client';
   import { formatMoney } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -26,8 +27,20 @@
   let decodeOpen = $state(false);
   let templatesOpen = $state(false);
 
+  /** The company name for the prototype's own label drawing; the backend render has its own. */
+  let shopName = $state('');
+
+  async function loadShopName(): Promise<void> {
+    try {
+      shopName = (await api.admin.company()).business_name;
+    } catch {
+      shopName = '';
+    }
+  }
+
   onMount(() => {
     void vm.init();
+    void loadShopName();
   });
 
   $effect(() =>
@@ -47,6 +60,7 @@
   );
 
   async function print(): Promise<void> {
+    if (!inputsReady()) return;
     const result = await vm.print();
     if (result) {
       toasts.show(
@@ -272,7 +286,7 @@
                   </span>{label.cost_code}{/if}
               </div>
               <div class="desc">{label.description}</div>
-              <div class="shop">{t('labels.shop')}</div>
+              <div class="shop">{shopName || t('labels.shop')}</div>
             {:else}
               <div class="mono code">{label.code}</div>
               <div class="desc">{label.description}</div>

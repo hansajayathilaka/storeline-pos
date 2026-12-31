@@ -48,7 +48,7 @@ import { buildP1 } from './seed/p1';
 import { SEED_USERS } from './seed/users';
 
 /** Bump when the seed changes; a different version discards the saved snapshot (plan §7). */
-export const SEED_VERSION = 8;
+export const SEED_VERSION = 9;
 
 export interface StoredUser {
   id: number;

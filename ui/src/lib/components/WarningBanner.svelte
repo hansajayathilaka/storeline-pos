@@ -12,11 +12,13 @@
   }
   let { warnings, onacknowledge, itemCode }: Props = $props();
 
-  const moneyKeys = new Set(['limit', 'balance', 'new_amount', 'overdue']);
+  const moneyKeys = new Set(['limit', 'balance', 'new_amount', 'overdue', 'advance']);
   const qtyKeys = new Set(['on_hand', 'qty', 'shortfall']);
   const labels: Record<string, string> = {
     on_hand: t('warning.onHand'),
     shortfall: t('warning.shortfall'),
+    balance: t('warning.balance'),
+    advance: t('warning.advance'),
   };
 
   function detail(key: string, value: string | number | undefined): string {

@@ -17,6 +17,7 @@ import {
 } from '../../lib/reports/filters';
 import { addDays } from '../../lib/format';
 import { t } from '../../lib/i18n';
+import { moduleOn } from '../../lib/shell/modules';
 
 /**
  * The filters a report opens with (F18-FR-001): a period report covers the last 30 days up
@@ -40,6 +41,14 @@ export function defaultFilters(reportId: ReportId, businessDate: string): Report
     }
   }
   if (reportId === 'invoice_register') out.status = 'ALL';
+  return out;
+}
+
+/** A saved vehicle filter must not narrow a report whose vehicle filter is hidden. */
+function usable(filters: ReportFilters): ReportFilters {
+  if (moduleOn('vehicles')) return filters;
+  const out = { ...filters };
+  delete out.vehicle_model_id;
   return out;
 }
 
@@ -71,7 +80,7 @@ export class ReportViewerState {
     if (stored && typeof stored === 'object') {
       this.filters = {
         ...defaultFilters(this.reportId, businessDate),
-        ...(stored as ReportFilters),
+        ...usable(stored as ReportFilters),
       };
     } else {
       this.filters = defaultFilters(this.reportId, businessDate);
@@ -175,7 +184,10 @@ export class ReportViewerState {
   applyPreset(id: number): void {
     const preset = this.presets.find((p) => p.id === id);
     if (!preset) return;
-    this.filters = { ...defaultFilters(this.reportId, this.businessDate), ...preset.filters };
+    this.filters = {
+      ...defaultFilters(this.reportId, this.businessDate),
+      ...usable(preset.filters),
+    };
     this.page = 1;
     void this.run();
   }

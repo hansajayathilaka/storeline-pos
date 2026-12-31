@@ -4,6 +4,7 @@
   import type { BankAccount, BankRef, CashAccount } from '../../lib/api/types';
   import { isApiError } from '../../lib/api/transport';
   import { t } from '../../lib/i18n';
+  import { RequestIds } from '../../lib/util/requestId';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
@@ -100,29 +101,35 @@
     }
   }
 
+  const ids = new RequestIds();
+
   async function save(): Promise<void> {
     if (!dialog) return;
     if (!name.trim()) {
       dialogError = t('ledger.error.nameRequired');
       return;
     }
-    const clientRequestId = crypto.randomUUID();
     try {
       if (dialog.mode === 'new-bank') {
         if (bankId === '' || !accountNo.trim()) {
           dialogError = t('ledger.error.bankRequired');
           return;
         }
-        await api.bankAccounts.create({
-          client_request_id: clientRequestId,
+        const body = {
           name: name.trim(),
           bank_id: Number(bankId),
           branch: branch.trim() || undefined,
           account_no: accountNo.trim(),
           next_cheque_no: nextChequeNo ? Number(nextChequeNo) : undefined,
-        });
+        };
+        await ids.send('bank', body, (id) =>
+          api.bankAccounts.create({ client_request_id: id, ...body }),
+        );
       } else if (dialog.mode === 'new-cash') {
-        await api.cashAccounts.create({ client_request_id: clientRequestId, name: name.trim() });
+        const body = { name: name.trim() };
+        await ids.send('cash', body, (id) =>
+          api.cashAccounts.create({ client_request_id: id, ...body }),
+        );
       } else if (dialog.mode === 'edit-bank') {
         await api.bankAccounts.update({
           id: dialog.account.id,

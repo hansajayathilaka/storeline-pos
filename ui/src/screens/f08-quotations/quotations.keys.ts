@@ -14,6 +14,10 @@ export interface QuotationKeyActions {
   item: () => void;
   customer: () => void;
   convert: () => void;
+  print: () => void;
+  duplicate: () => void;
+  cancel: () => void;
+  issue: () => void;
 }
 
 /** Quotation list and editor keys (plan §5, S40). */
@@ -70,6 +74,26 @@ export function quotationKeys(a: QuotationKeyActions): BindingSpec[] {
         return true;
       },
       legend: 'legend.save',
+    },
+    {
+      keys: 'f8',
+      handler: () => (a.mode() === 'view' ? (a.print(), true) : false),
+      legend: 'legend.print',
+    },
+    {
+      keys: 'alt+d',
+      handler: () => (a.mode() === 'view' ? (a.duplicate(), true) : false),
+      legend: 'quot.duplicate',
+    },
+    {
+      keys: 'alt+i',
+      handler: () => (a.mode() === 'view' ? (a.issue(), true) : false),
+      legend: 'quot.issue',
+    },
+    {
+      keys: 'alt+x',
+      handler: () => (a.mode() === 'view' ? (a.cancel(), true) : false),
+      legend: 'quot.cancel',
     },
     {
       keys: 'escape',

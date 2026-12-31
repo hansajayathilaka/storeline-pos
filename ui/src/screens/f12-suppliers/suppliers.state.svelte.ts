@@ -16,6 +16,24 @@ export class SuppliersState {
     if (typeof saved.cursor === 'number') this.cursor = saved.cursor;
   }
 
+  /** Null until read. After that a supplier without a row owes nothing: zero balances are left out. */
+  private balances: Map<number, number> | null = null;
+
+  /** What the shop owes each supplier. The search rows carry no balance (F12-FR-001). */
+  async loadBalances(): Promise<void> {
+    try {
+      const res = await api.direct('ap_balances', { include_zero: false });
+      this.balances = new Map(res.rows.map((r) => [r.supplier_id, r.balance]));
+      this.rows = this.rows.map((s) => this.withBalance(s));
+    } catch {
+      // No payables permission, or the demo backend: the rows keep what the search gave.
+    }
+  }
+
+  private withBalance(s: Supplier): Supplier {
+    return this.balances ? { ...s, balance: this.balances.get(s.id) ?? 0 } : s;
+  }
+
   private persist(): void {
     this.saved.query = this.query;
     this.saved.cursor = this.cursor;
@@ -25,7 +43,8 @@ export class SuppliersState {
     this.loading = true;
     this.error = '';
     try {
-      this.rows = await api.suppliers.search({ query: this.query.trim(), limit: 200 });
+      const rows = await api.suppliers.search({ query: this.query.trim(), limit: 200 });
+      this.rows = rows.map((s) => this.withBalance(s));
       this.cursor = Math.min(this.cursor, Math.max(0, this.rows.length - 1));
       this.persist();
     } catch (e) {

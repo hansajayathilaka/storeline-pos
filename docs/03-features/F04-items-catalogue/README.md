@@ -28,6 +28,7 @@ Storekeeper, Manager, Owner (edit); Cashier (search; sees selling price and on-h
 | F04-FR-016 | The item form (new and edit) has a **Vehicles** multi-select. It takes any number of models, "all models" of a brand, or Universal. Leaving it empty is allowed and means the vehicles are not recorded. | M |
 | F04-FR-017 | Make and category are chosen from their lists, not typed freely. Make is optional and can be cleared on an existing item. | M |
 | F04-FR-018 | Vehicles read the same everywhere: `Bajaj CT100, TVS KING`; `Bajaj (all models)`; `Universal`. | S |
+| F04-FR-019 | Items for a new shop can be loaded from a CSV file on the masters import screen (F22-FR-010). | S |
 
 ## 4. Business rules
 - F04-BR-001 Item code: 1–20 characters, upper-case, spaces allowed, unique.
@@ -40,11 +41,14 @@ Storekeeper, Manager, Owner (edit); Cashier (search; sees selling price and on-h
 - F04-BR-008 A deactivated make, category or vehicle cannot be newly put on an item. One that is already on the item stays and does not block other edits.
 - F04-BR-009 The order in which vehicles are chosen is kept. The first model is the one printed on labels (F14).
 - F04-BR-010 An update that does not mention vehicles leaves them unchanged. Changes to make, category and vehicles are recorded in the audit trail with old and new values.
+- F04-BR-011 While `modules.vehicles` is off, a suggested item code has no vehicle type letter (F04-FR-002): it starts with the category short code. Vehicles already recorded on items are kept.
 
 ## 5. Screens
 Item list (search, filters, column chooser, export) · Item edit (tabs: General, with make, category and vehicles; Pricing; Equivalents; Barcodes; Stock) · Item search popup · Bulk price update.
 
-The vehicle filter in the item list and the search popup is single-select. It selects one exact vehicle, so two brands that share a model name do not mix.
+The vehicle filter in the item list and the search popup is single-select. It selects one exact vehicle, so two brands that share a model name do not mix. The vehicle fields and filters are hidden while `modules.vehicles` is off (F02 §4.1).
+
+Item card keys: `F5` save, `F8` print, `Alt+R` refresh, and on the Barcodes tab `Alt+G` generates an internal barcode (F04-FR-004). Generating a barcode keeps the unsaved changes on the card.
 
 ## 6. Data
 `items`
@@ -89,3 +93,4 @@ The vehicle filter in the item list and the search popup is single-select. It se
 - F04-AC-011 Clearing the make on an existing item and saving leaves it without a make.
 - F04-AC-012 With models Honda X1 and TVS X1, filtering by TVS X1 does not list an item fitted only to Honda X1.
 - F04-AC-013 Vehicles can be added and removed on the item form without a mouse.
+- F04-AC-014 With `modules.vehicles` on, the suggested code for category `CO` starts with `MCO`, `TCO` or `GCO`; with it off, the suggestion starts with `CO`.

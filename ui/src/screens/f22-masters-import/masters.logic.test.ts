@@ -11,7 +11,7 @@ import {
 
 describe('package file names', () => {
   it('accepts .json and .slmasters in any case and nothing else', () => {
-    expect(isPackageName('buddhika-masters.json')).toBe(true);
+    expect(isPackageName('shop-masters.json')).toBe(true);
     expect(isPackageName('MASTERS.SLMASTERS')).toBe(true);
     expect(isPackageName('notes.txt')).toBe(false);
     expect(isPackageName('masters.json.zip')).toBe(false);
@@ -21,9 +21,9 @@ describe('package file names', () => {
 describe('readPackageFile', () => {
   it('reads the text of a package file and keeps its name and size', async () => {
     const text = '{"format":"storeline-seed","version":1}';
-    const file = new File([text], 'buddhika.json', { type: 'application/json' });
+    const file = new File([text], 'shop.json', { type: 'application/json' });
     const picked = await readPackageFile(file);
-    expect(picked).toEqual({ name: 'buddhika.json', content: text, bytes: file.size });
+    expect(picked).toEqual({ name: 'shop.json', content: text, bytes: file.size });
   });
 
   it('refuses a file of another type before it reads it', async () => {

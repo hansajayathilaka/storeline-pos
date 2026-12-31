@@ -9,6 +9,8 @@
     Supplier,
   } from '../../lib/api/types';
   import { formatMoney, formatQty } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
+  import { documentText } from '../../lib/print/documentText';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -24,6 +26,10 @@
   import { toasts } from '../../lib/shell/toasts.svelte';
   import ItemSearchModal from '../f06-sales/ItemSearchModal.svelte';
   import SupplierSearchModal from '../f12-suppliers/SupplierSearchModal.svelte';
+  import ReasonDialog from '../../lib/components/ReasonDialog.svelte';
+  import TextPrintDialog from '../../lib/components/TextPrintDialog.svelte';
+  import type { PurchaseReturnDetail } from '../../lib/api/generated/PurchaseReturnDetail';
+  import PurchaseReturnDialog from './PurchaseReturnDialog.svelte';
   import GrnLineGrid from './GrnLineGrid.svelte';
   import { grnKeys } from './grn.keys';
   import { GrnState } from './grn.state.svelte';
@@ -67,6 +73,43 @@
       : null,
   );
 
+  const canReturn = $derived(vm.posted?.status === 'POSTED' && session.can('stock.receive.post'));
+  const canReverse = $derived(
+    vm.posted?.status === 'POSTED' && session.can('stock.receive.reverse'),
+  );
+  let dialog = $state<'return' | 'reverse' | null>(null);
+
+  function openDialog(which: 'return' | 'reverse', allowed: boolean): void {
+    if (!allowed) {
+      toasts.show(t('menu.noAccess'), 'warning');
+      return;
+    }
+    dialog = which;
+  }
+  let printed = $state.raw<{ id: number; number: string; content: string } | null>(null);
+
+  /** F13-FR-020: the return is posted; show its document. */
+  async function returned(posted: PurchaseReturnDetail): Promise<void> {
+    dialog = null;
+    const number = posted.number ?? '';
+    toasts.show(t('grnDoc.return.posted', { number }), 'success');
+    try {
+      const content = await documentText('PURCHASE_RETURN', posted.id);
+      printed = { id: posted.id, number, content };
+    } catch {
+      // The return is posted; it can be printed again later.
+    }
+  }
+
+  async function reverse(reason: string, requestId: string): Promise<void> {
+    const grn = vm.posted;
+    if (!grn) return;
+    await api.direct('grn_reverse', { client_request_id: requestId, grn_id: grn.id, reason });
+    dialog = null;
+    toasts.show(t('grnDoc.reversed', { number: grn.number }), 'success');
+    await vm.loadPosted(grn.id);
+  }
+
   onMount(() => {
     const initial = untrack(() => tab.params);
     void vm.init().then(() => {
@@ -88,6 +131,9 @@
         park: () => void park(),
         print: () => void printFlow(),
         acknowledge: () => void acknowledgeAndPost(),
+        returnGoods: () => openDialog('return', canReturn),
+        reverse: () => openDialog('reverse', canReverse),
+        posted: () => vm.posted?.status === 'POSTED',
       }),
     ),
   );
@@ -144,12 +190,13 @@
   }
 
   async function applyExtras(): Promise<void> {
+    if (!inputsReady()) return;
     await vm.setExtraCosts(extras.filter((e) => e.amount > 0));
     extraOpen = false;
   }
 
   async function post(): Promise<void> {
-    if (!vm.canPost) return;
+    if (!vm.canPost || !inputsReady()) return;
     const res = await vm.post();
     if (!res.ok) {
       if (res.reason === 'warnings') toasts.show(t('grnDoc.warnBeforePost'), 'warning');
@@ -158,17 +205,17 @@
     tabs.setTitle(tabId, res.grn.number);
     tabs.setDirty(tabId, false);
     toasts.show(t('grnDoc.posted', { number: res.grn.number }), 'success');
-    preview = await vm.print('DOT_MATRIX');
+    preview = await vm.preview('DOT_MATRIX');
   }
 
   async function acknowledgeAndPost(): Promise<void> {
-    if (vm.warnings.length === 0) return;
+    if (vm.warnings.length === 0 || !inputsReady()) return;
     vm.acknowledge();
     await post();
   }
 
   async function park(): Promise<void> {
-    if (vm.readOnly) return;
+    if (vm.readOnly || !inputsReady()) return;
     const ok = await vm.park();
     if (!ok) return;
     tabs.setDirty(tabId, false);
@@ -181,7 +228,13 @@
       toasts.show(t('grnDoc.printAfterPost'), 'warning');
       return;
     }
-    preview = await vm.print('DOT_MATRIX');
+    preview = await vm.preview('DOT_MATRIX');
+  }
+
+  async function doPreview(kind: PrintKind): Promise<PrintPreviewResult> {
+    const p = await vm.preview(kind);
+    if (!p) throw new Error('preview failed');
+    return p;
   }
 
   async function doPrint(kind: PrintKind): Promise<PrintPreviewResult> {
@@ -258,7 +311,9 @@
         <span class="th">{t('grnDoc.number')}</span>
         <span class="mono value">
           {vm.posted ? vm.posted.number : t('grnDoc.draftTag')}
-          {#if vm.readOnly}<span class="pill posted">{t('grnDoc.postedTag')}</span>{/if}
+          {#if vm.readOnly}<span class="pill posted">
+              {vm.posted?.status === 'REVERSED' ? t('grnDoc.reversedTag') : t('grnDoc.postedTag')}
+            </span>{/if}
         </span>
       </div>
     </header>
@@ -374,6 +429,16 @@
               {t('grnDoc.park')} <kbd>F6</kbd>
             </button>
           {/if}
+          {#if canReturn}
+            <button class="btn" onclick={() => (dialog = 'return')}>
+              {t('grnDoc.return.open')} <kbd>Alt+R</kbd>
+            </button>
+          {/if}
+          {#if canReverse}
+            <button class="btn" onclick={() => (dialog = 'reverse')}>
+              {t('form.reverse')} <kbd>Alt+V</kbd>
+            </button>
+          {/if}
           <button class="btn" onclick={() => void printFlow()}>
             {t('grnDoc.print')} <kbd>F8</kbd>
           </button>
@@ -383,6 +448,31 @@
   </section>
 {:else}
   <p class="loading muted">{t('common.loading')}</p>
+{/if}
+
+{#if vm.posted && dialog === 'return'}
+  <PurchaseReturnDialog
+    grn={vm.posted}
+    onclose={() => (dialog = null)}
+    onposted={(p) => void returned(p)}
+  />
+{:else if vm.posted && dialog === 'reverse'}
+  <ReasonDialog
+    title={t('grnDoc.reverseTitle')}
+    intro={t('grnDoc.reverseIntro', { number: vm.posted.number })}
+    onsubmit={reverse}
+    onclose={() => (dialog = null)}
+  />
+{/if}
+
+{#if printed}
+  <TextPrintDialog
+    title={printed.number}
+    content={printed.content}
+    docType="PURCHASE_RETURN"
+    docId={printed.id}
+    onclose={() => (printed = null)}
+  />
 {/if}
 
 {#if itemOpen}
@@ -479,7 +569,12 @@
 {/if}
 
 {#if preview}
-  <PrintPreview {preview} onprint={doPrint} onpreview={doPrint} onclose={() => (preview = null)} />
+  <PrintPreview
+    {preview}
+    onprint={doPrint}
+    onpreview={doPreview}
+    onclose={() => (preview = null)}
+  />
 {/if}
 
 <style>

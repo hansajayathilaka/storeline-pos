@@ -1,3 +1,4 @@
+import { DIRECT_COMMANDS, type DirectCommandMap } from './direct';
 import type { PrintLogRow, TemplateSaveRequest } from './p1';
 import type { MastersImportApplyRequest } from '../generated/MastersImportApplyRequest';
 import type { MastersImportApplyResponse } from '../generated/MastersImportApplyResponse';
@@ -306,6 +307,7 @@ import type {
 
 /** Every command the prototype knows (plan §7). Names follow `<area>_<entity>_<action>`. */
 export const COMMAND_NAMES = [
+  ...DIRECT_COMMANDS,
   // F01
   'app_status',
   'auth_setup_owner',
@@ -543,7 +545,7 @@ export const COMMAND_NAMES = [
 export type CommandName = (typeof COMMAND_NAMES)[number];
 
 /** Request/response shapes for the commands implemented in the current slice. */
-export interface CommandMap {
+export interface CommandMap extends DirectCommandMap {
   /** Public: first-run check. True while the database has no Owner (F01-AC-001). */
   app_status: { req: Record<string, never>; res: AppStatus };
   /** Public, first run only: creates the Owner, opens its session and returns the one-time recovery code (F01-FR-001). */

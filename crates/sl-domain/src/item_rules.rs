@@ -27,31 +27,39 @@ pub enum ItemPriceError {
     MinPriceAboveSelling,
 }
 
-/// F04-FR-002: code suggestion = vehicle type letter + category short code +
-/// model short code + sequence, e.g. `MCCO DI135 04`. The user may edit it.
+/// The part of a suggested code before the sequence, with its trailing space:
+/// vehicle type letter + category short code + model short code. The letter is
+/// left out when the vehicles module is off (`None`, F04-BR-011).
+#[must_use]
+pub fn code_prefix(
+    vehicle_type: Option<VehicleType>,
+    category_short: &str,
+    model_short: &str,
+) -> String {
+    let mut prefix = String::new();
+    prefix.extend(vehicle_type.map(VehicleType::letter));
+    prefix.push_str(category_short.trim());
+    if !prefix.is_empty() {
+        prefix.push(' ');
+    }
+    let model = model_short.trim();
+    if !model.is_empty() {
+        prefix.push_str(model);
+        prefix.push(' ');
+    }
+    prefix
+}
+
+/// F04-FR-002: code suggestion = [`code_prefix`] + sequence, e.g.
+/// `MCCO DI135 04`. The user may edit it.
 pub fn suggest_code(
-    vehicle_type: VehicleType,
+    vehicle_type: Option<VehicleType>,
     category_short: &str,
     model_short: &str,
     sequence: u32,
 ) -> String {
-    let model = model_short.trim();
-    if model.is_empty() {
-        format!(
-            "{}{} {:02}",
-            vehicle_type.letter(),
-            category_short.trim(),
-            sequence
-        )
-    } else {
-        format!(
-            "{}{} {} {:02}",
-            vehicle_type.letter(),
-            category_short.trim(),
-            model,
-            sequence
-        )
-    }
+    let prefix = code_prefix(vehicle_type, category_short, model_short);
+    format!("{prefix}{sequence:02}")
 }
 
 /// One vehicle an item fits: every vehicle, every model of a brand, or one
@@ -105,15 +113,30 @@ mod tests {
     #[test]
     fn f04_fr_002_code_suggestion_mcco_di135_04() {
         assert_eq!(
-            suggest_code(VehicleType::Motorcycle, "CCO", "DI135", 4),
+            suggest_code(Some(VehicleType::Motorcycle), "CCO", "DI135", 4),
             "MCCO DI135 04"
         );
         assert_eq!(
-            suggest_code(VehicleType::Motorcycle, "CCO", "DI135", 12),
+            suggest_code(Some(VehicleType::Motorcycle), "CCO", "DI135", 12),
             "MCCO DI135 12"
         );
         // General type with no model drops the model segment.
-        assert_eq!(suggest_code(VehicleType::General, "BRK", "", 7), "GBRK 07");
+        assert_eq!(
+            suggest_code(Some(VehicleType::General), "BRK", "", 7),
+            "GBRK 07"
+        );
+    }
+
+    #[test]
+    fn f04_br_011_no_vehicle_letter_when_vehicles_are_off() {
+        assert_eq!(suggest_code(None, "BRK", "", 7), "BRK 07");
+        // A category without a short code leaves no leading space.
+        assert_eq!(suggest_code(None, "", "", 7), "07");
+        assert_eq!(code_prefix(None, "BRK", ""), "BRK ");
+        assert_eq!(
+            code_prefix(Some(VehicleType::Motorcycle), "CCO", "DI135"),
+            "MCCO DI135 "
+        );
     }
 
     const CT100: Vehicle = Vehicle::Model {

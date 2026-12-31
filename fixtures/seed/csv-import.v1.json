@@ -1,0 +1,116 @@
+{
+  "format": "storeline-seed",
+  "version": 1,
+  "generated_from": "csv: items.csv, customers.csv, suppliers.csv",
+  "company": {
+    "name": "Test Shop",
+    "proprietor": "Owner",
+    "address1": "1 Test Road",
+    "address2": "",
+    "address3": "",
+    "phone1": "011 555 0000",
+    "phone2": "",
+    "email": "",
+    "br_no": "BR1",
+    "tax_reg_no": "TX1",
+    "tagline": "",
+    "footer": "Thank you"
+  },
+  "categories": [
+    {
+      "short_code": "BRK",
+      "name": "BRAKE PARTS",
+      "default_margin_bp": 2500
+    }
+  ],
+  "makes": [
+    "Acme Co."
+  ],
+  "vehicle_brands": [],
+  "vehicle_models": [],
+  "countries": [],
+  "units": [
+    {
+      "code": "PCS",
+      "name": "Pieces",
+      "allows_decimal": false
+    }
+  ],
+  "banks": [],
+  "suppliers": [
+    {
+      "code": "S1",
+      "name": "First Supplier",
+      "short_name": "S1",
+      "city": "Town",
+      "mobile": "",
+      "terms_days": 30,
+      "is_active": true,
+      "address1": "",
+      "address2": "",
+      "address3": "",
+      "phone": ""
+    },
+    {
+      "code": "LONG-CODE-01",
+      "name": "Second",
+      "short_name": "LONG-COD",
+      "city": "",
+      "mobile": "",
+      "terms_days": 30,
+      "is_active": true,
+      "address1": "",
+      "address2": "",
+      "address3": "",
+      "phone": ""
+    }
+  ],
+  "customers": [
+    {
+      "code": "C1",
+      "name": "One",
+      "address1": "Road 1",
+      "address2": "Road 2",
+      "address3": "Road 3",
+      "city": "Town",
+      "mobile": "077 555 0101",
+      "phone": "011 555 0101",
+      "group": "MECHANIC",
+      "credit_limit": 5000000,
+      "credit_days": 30,
+      "on_hold": true,
+      "is_active": true,
+      "contact_person": "Ann",
+      "email": "a@example.com"
+    }
+  ],
+  "mechanics": [],
+  "items": [
+    {
+      "code": "A1 X",
+      "part_no": "P-9",
+      "description": "Pad, front",
+      "category": "BRK",
+      "make": "Acme Co.",
+      "unit": "PCS",
+      "is_stock": true,
+      "bin_location": "A-1",
+      "selling_price": 125050,
+      "min_price": 120000,
+      "last_cost": 90050,
+      "margin_bp": 1250,
+      "last_supplier_discount_bp": 500,
+      "reorder_level": 2000,
+      "reorder_qty": 10000,
+      "preferred_supplier": "S1",
+      "barcodes": [
+        "4006381333931",
+        "ABC1"
+      ],
+      "fitments": [],
+      "equivalents": [],
+      "is_active": false
+    }
+  ],
+  "demo_users": []
+}

@@ -5,13 +5,26 @@
 use sl_contract::ErrorCode;
 use sl_contract::dto::{
     CustomerCreateRequest, CustomerGroup, CustomerIdRequest, CustomerSearchRequest,
-    MechanicCreateRequest, MechanicIdRequest, MechanicUpdateRequest, SupplierCreateRequest,
-    SupplierSearchRequest,
+    CustomerUpdateRequest, MechanicCreateRequest, MechanicIdRequest, MechanicUpdateRequest,
+    SupplierCreateRequest, SupplierSearchRequest, SupplierUpdateRequest,
 };
 use sl_testkit::TestApp;
 
 fn code_of<T: std::fmt::Debug>(r: Result<T, sl_app::AppError>) -> ErrorCode {
     r.expect_err("expected an error").code
+}
+
+/// The diff of the last audit row of `action` for one record.
+fn audit_diff(t: &TestApp, action: &str, id: i64) -> serde_json::Value {
+    let json: String = t.sql(|c| {
+        c.query_row(
+            "SELECT diff_json FROM audit_log
+             WHERE action = ?1 AND entity_id = ?2 ORDER BY id DESC LIMIT 1",
+            rusqlite::params![action, id],
+            |r| r.get(0),
+        )
+    });
+    serde_json::from_str(&json).unwrap()
 }
 
 #[test]
@@ -248,5 +261,74 @@ fn f10_fr_002_create_only_user_cannot_set_credit_terms() {
             },
         )),
         ErrorCode::Validation
+    );
+}
+
+#[test]
+fn f21_fr_001_a_change_of_only_the_supplier_bank_account_is_audited() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let id = t
+        .app
+        .suppliers_create(
+            &owner,
+            SupplierCreateRequest {
+                client_request_id: "sup-bank".into(),
+                code: "S098".into(),
+                name: "Bank Change Supplier".into(),
+                bank_account_no: Some("111".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .supplier
+        .id;
+    t.app
+        .suppliers_update(
+            &owner,
+            SupplierUpdateRequest {
+                id,
+                bank_account_no: Some("222".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        audit_diff(&t, "supplier.updated", id),
+        serde_json::json!({ "bank_account_no": ["111", "222"] })
+    );
+}
+
+#[test]
+fn f21_fr_001_a_change_of_only_the_customer_credit_days_is_audited() {
+    let t = TestApp::seeded();
+    let (owner, _) = t.setup_owner();
+    let id = t
+        .app
+        .customers_create(
+            &owner,
+            CustomerCreateRequest {
+                client_request_id: "cust-days".into(),
+                name: "Credit Days".into(),
+                credit_days: Some(30),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .customer
+        .id;
+    t.app
+        .customers_update(
+            &owner,
+            CustomerUpdateRequest {
+                id,
+                credit_days: Some(60),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        audit_diff(&t, "customer.updated", id),
+        serde_json::json!({ "credit_days": [30, 60] })
     );
 }

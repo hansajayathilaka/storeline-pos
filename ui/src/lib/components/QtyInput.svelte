@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { formatQty, parseQty, type ParseResult } from '../format';
+  import { formatQty, parseQty } from '../format';
   import { t } from '../i18n';
 
   interface Props {
@@ -28,55 +28,76 @@
   let text = $state(untrack(() => formatQty(value)));
   let editing = $state(false);
   let error = $state('');
+  /** Typed in since it was last read: only then can the text say something new. */
+  let touched = false;
   let previous = untrack(() => value);
   let lastValue = untrack(() => value);
 
   $effect(() => {
     if (value !== lastValue) {
       lastValue = value;
-      if (!editing) text = formatQty(value);
+      if (!editing) {
+        text = formatQty(value);
+        error = '';
+        touched = false;
+      }
     }
   });
 
-  function report(parsed: Extract<ParseResult, { ok: false }>): void {
-    error = parsed.reason === 'empty' ? '' : t(`input.error.${parsed.reason}`);
+  /** Tells the owner; the owner's own answer to it is not an outside change. */
+  function emit(next: number): void {
+    lastValue = next;
+    onchange(next);
   }
 
   function commit(show: boolean): boolean {
+    if (!touched && error === '') {
+      if (show) text = formatQty(value);
+      return true;
+    }
     const parsed = parseQty(text, { allowDecimals, allowNegative });
     if (!parsed.ok) {
-      report(parsed);
-      if (show) text = formatQty(value);
+      // Unreadable or cleared text stays, with its message: a save stops on it (inputGuard).
+      if (parsed.reason === 'empty' && value === 0) {
+        error = '';
+        if (show) text = formatQty(value);
+        return true;
+      }
+      error = t(`input.error.${parsed.reason}`);
       return false;
     }
     error = '';
+    touched = false;
     previous = parsed.value;
-    if (parsed.value !== value) onchange(parsed.value);
+    if (parsed.value !== value) emit(parsed.value);
     if (show) text = formatQty(parsed.value);
     return true;
   }
 
   function oninput(e: Event): void {
     text = (e.currentTarget as HTMLInputElement).value;
+    touched = true;
     const parsed = parseQty(text, { allowDecimals, allowNegative });
     if (parsed.ok) {
       error = '';
-      if (parsed.value !== value) onchange(parsed.value);
+      if (parsed.value !== value) emit(parsed.value);
     } else if (text.trim() !== '') {
-      report(parsed);
+      error = t(`input.error.${parsed.reason}`);
     }
   }
 
   function onkeydown(e: KeyboardEvent): void {
-    if (e.key === 'Enter') {
+    // Ctrl+Enter belongs to the dialog: it accepts warnings.
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (commit(true)) onenter?.();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       text = formatQty(previous);
       error = '';
+      touched = false;
       editing = false;
-      if (previous !== value) onchange(previous);
+      if (previous !== value) emit(previous);
       (e.currentTarget as HTMLInputElement).blur();
     }
   }
@@ -89,6 +110,7 @@
     data-testid={testid}
     aria-label={label}
     aria-invalid={error !== '' ? 'true' : undefined}
+    data-typed={error !== '' ? 'bad' : 'ok'}
     {disabled}
     inputmode="decimal"
     autocomplete="off"
@@ -96,7 +118,8 @@
     value={text}
     onfocus={() => {
       editing = true;
-      text = value === 0 ? '' : formatQty(value);
+      // Text that could not be read stays for the user to correct.
+      if (error === '') text = value === 0 ? '' : formatQty(value);
     }}
     {oninput}
     onblur={() => {

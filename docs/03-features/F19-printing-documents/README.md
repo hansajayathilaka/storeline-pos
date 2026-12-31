@@ -28,6 +28,18 @@ All users who post or reprint documents; Owner (templates, printer set-up).
 ## 5. Screens
 Printer profiles · Document → printer mapping · Template list / editor / preview · Print log.
 
+All are on Settings › Printers and templates. Changing a profile or the map needs `settings.*`.
+
+| Key | Action |
+|---|---|
+| `Alt+P` | New printer |
+| `Alt+D` | Choose the printer and the copies for a document type |
+| `Alt+N` / `F4` | New template / edit template |
+| `Enter` | Preview the selected template |
+| `F5` | Refresh |
+
+Each printer has an Edit and a "Test page" button. A profile holds the name, kind, Windows printer name (typed), columns, lines per page, condensed print, paper cut, cash drawer and active. The map covers invoice, receipt, sales return, quotation, insurance bill, GRN, purchase return, supplier payment, commission payment, bank deposit, voucher and journal.
+
 ## 6. Data
 `document_templates` (id, doc_type, printer_kind, name, version, source, is_builtin, is_default)
 `print_log` (id, doc_type, doc_id, template_id, template_version, printer_profile_id, user_id, copy_no, is_reprint, printed_at, status OK/FAILED, error)

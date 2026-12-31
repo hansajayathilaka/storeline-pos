@@ -83,15 +83,18 @@
       toasts.show(t('grnDoc.printAfterPost'), 'warning');
       return;
     }
-    await list.printSelected('DOT_MATRIX');
+    await list.previewSelected('DOT_MATRIX');
   }
 
-  async function doPrint(kind: PrintKind) {
-    await list.switchPreview(kind);
-    const p = list.preview;
-    if (!p) throw new Error('print failed');
-    return p;
-  }
+  /** The GRN the preview shows (the cursor cannot move while it is open). */
+  const shownGrn = (): number => {
+    const id = list.preview?.doc_id;
+    if (id === undefined) throw new Error('no GRN shown');
+    return id;
+  };
+  const doPrint = (kind: PrintKind) => api.grn.print({ grn_id: shownGrn(), kind });
+  const doPreview = (kind: PrintKind) =>
+    api.sales.preview({ doc_type: 'GRN', doc_id: shownGrn(), kind });
 </script>
 
 <section class="list">
@@ -249,7 +252,7 @@
   <PrintPreview
     preview={list.preview}
     onprint={doPrint}
-    onpreview={doPrint}
+    onpreview={doPreview}
     onclose={() => (list.preview = null)}
   />
 {/if}

@@ -15,6 +15,7 @@ import type {
   Ymd,
 } from '../../lib/api/types';
 import { t } from '../../lib/i18n';
+import { RequestIds } from '../../lib/util/requestId';
 
 export type BillStatusFilter = 'ALL' | InsuranceBillStatus;
 export type InsuranceMode = 'list' | 'edit';
@@ -63,6 +64,7 @@ export class InsuranceState {
   customerName = $state('');
   printed = $state.raw<InsurancePrintResult | null>(null);
   requestId = $state('');
+  private readonly ids = new RequestIds();
   dirty = $state(false);
   loading = $state(false);
   busy = $state(false);
@@ -306,10 +308,9 @@ export class InsuranceState {
   async fromInvoice(invoiceId: number): Promise<boolean> {
     return this.call(async () => {
       this.adopt(
-        await api.insurance.fromInvoice({
-          client_request_id: newUuid(),
-          invoice_id: invoiceId,
-        }),
+        await this.ids.send('from-invoice', invoiceId, (id) =>
+          api.insurance.fromInvoice({ client_request_id: id, invoice_id: invoiceId }),
+        ),
       );
     });
   }

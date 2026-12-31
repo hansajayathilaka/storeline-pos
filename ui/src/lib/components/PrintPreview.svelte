@@ -1,6 +1,7 @@
 <script lang="ts">
   import { prototypeTools } from '../api/client';
   import type { PrintKind, PrintPreviewResult } from '../api/types';
+  import { isApiError } from '../api/transport';
   import { t } from '../i18n';
   import { toasts } from '../shell/toasts.svelte';
   import Modal from './Modal.svelte';
@@ -22,6 +23,8 @@
     try {
       printed = await onprint(shown.kind);
       toasts.show(t('print.sent', { doc: shown.doc_no }), 'success');
+    } catch (e) {
+      failed(e);
     } finally {
       busy = false;
     }
@@ -29,7 +32,16 @@
 
   async function switchTo(kind: PrintKind): Promise<void> {
     if (kind === shown.kind) return;
-    printed = await onpreview(kind);
+    try {
+      printed = await onpreview(kind);
+    } catch (e) {
+      failed(e);
+    }
+  }
+
+  /** The preview stays open, so the user can try again (F19-FR-010). */
+  function failed(e: unknown): void {
+    toasts.show(isApiError(e) ? e.message : t('form.failed'), 'danger');
   }
 </script>
 

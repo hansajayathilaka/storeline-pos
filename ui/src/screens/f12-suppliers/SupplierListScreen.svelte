@@ -8,6 +8,8 @@
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { toasts } from '../../lib/shell/toasts.svelte';
+  import { session } from '../../lib/session/session.svelte';
+  import SupplierDialog from './SupplierDialog.svelte';
   import { supplierListKeys } from './suppliers.keys';
   import { SuppliersState } from './suppliers.state.svelte';
 
@@ -16,8 +18,11 @@
   let searchEl: HTMLInputElement | undefined = $state();
   let tableEl: HTMLElement | undefined = $state();
 
+  const canEdit = $derived(session.can('suppliers.edit'));
+  let createOpen = $state(false);
+
   onMount(() => {
-    void list.run();
+    refresh();
     queueMicrotask(() => searchEl?.focus());
   });
 
@@ -38,11 +43,32 @@
           void focusRow();
         },
         open: () => void open(list.rows[list.cursor]),
-        refresh: () => void list.run(),
+        create: () => startCreate(),
+        refresh: () => refresh(),
         print: () => toasts.show(t('catalog.printLater'), 'info'),
       }),
     ),
   );
+
+  function refresh(): void {
+    void list.run();
+    void list.loadBalances();
+  }
+
+  function startCreate(): void {
+    if (!canEdit) {
+      toasts.show(t('menu.noAccess'), 'warning');
+      return;
+    }
+    createOpen = true;
+  }
+
+  function created(s: { id: number; code: string; name: string }): void {
+    createOpen = false;
+    toasts.show(t('sup.form.saved', { name: s.name }), 'success');
+    refresh();
+    void openScreen('suppliers.card', { id: s.id }, `${s.code} · ${s.name}`);
+  }
 
   async function focusRow(): Promise<void> {
     await tick();
@@ -61,7 +87,12 @@
       <h1>{t('sup.title')}</h1>
       <p class="muted">{t('sup.subtitle')}</p>
     </div>
-    <button class="btn" onclick={() => void list.run()}>{t('common.refresh')} <kbd>F5</kbd></button>
+    <div class="actions">
+      {#if canEdit}
+        <button class="btn" onclick={startCreate}>{t('sup.form.new')} <kbd>Ins</kbd></button>
+      {/if}
+      <button class="btn" onclick={refresh}>{t('common.refresh')} <kbd>F5</kbd></button>
+    </div>
   </header>
 
   <div class="filters">
@@ -129,7 +160,15 @@
   </p>
 </section>
 
+{#if createOpen}
+  <SupplierDialog onclose={() => (createOpen = false)} onsaved={created} />
+{/if}
+
 <style>
+  .actions {
+    display: flex;
+    gap: 8px;
+  }
   .list {
     display: flex;
     flex-direction: column;

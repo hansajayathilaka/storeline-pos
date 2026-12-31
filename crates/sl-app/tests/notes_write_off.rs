@@ -764,3 +764,40 @@ fn december_period(f: &Fx) -> i64 {
         )
     })
 }
+
+#[test]
+fn f10_ac_006_opening_balance_as_a_debit_note_to_account_3900() {
+    let f = fx();
+    let cust = account_customer(&f, "DN-OPEN", 0);
+    let equity: i64 = f.t.sql(|c| {
+        c.query_row("SELECT id FROM gl_accounts WHERE code = '3900'", [], |r| {
+            r.get(0)
+        })
+    });
+    let posted =
+        f.t.app
+            .customer_note_post(
+                &f.owner,
+                note(
+                    "dn-open",
+                    CustomerNoteKind::Debit,
+                    cust,
+                    vec![note_line("Opening balance", 500_000, Some(equity), None)],
+                ),
+            )
+            .unwrap()
+            .note;
+    assert_eq!(balance(&f.t, cust), 500_000);
+    let ar = posting_account(&f, "CUSTOMER_NOTE.AR");
+    assert_eq!(
+        journal_net(&f, &posted.number, ar),
+        500_000,
+        "Dr receivables control"
+    );
+    assert_eq!(
+        journal_net(&f, &posted.number, equity),
+        -500_000,
+        "Cr 3900 Opening balance equity"
+    );
+    assert_integrity(&f.t.db).expect("IC-3 after an opening balance");
+}

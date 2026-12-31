@@ -7,6 +7,7 @@ use crate::commission;
 use crate::ctx::Ctx;
 use crate::error::{AppError, AppResult};
 use crate::ports::{MechanicPatch, MechanicRow, SalesSearch};
+use crate::settings::require_module;
 use sl_contract::dto::{
     Mechanic, MechanicCard, MechanicCreateRequest, MechanicIdRequest, MechanicSearchRequest,
     MechanicSearchResponse, MechanicUpdateRequest,
@@ -15,6 +16,7 @@ use sl_contract::dto::{MechanicBulkAssignRequest, MechanicBulkAssignResponse};
 use sl_contract::permissions::MECHANICS_MANAGE;
 use sl_domain::code::{BusinessCode, CodeKind};
 use sl_domain::date::DateYmd;
+use sl_domain::settings::SettingKey;
 
 const SEARCH_LIMIT: usize = 50;
 
@@ -103,6 +105,12 @@ impl App {
                 actor.user_id,
                 &at,
                 || {
+                    // F15-BR-006: existing mechanics are not affected.
+                    require_module(
+                        tx,
+                        SettingKey::ModulesMechanics,
+                        "Mechanics are switched off",
+                    )?;
                     if tx.mechanics().find_by_code(&code)?.is_some() {
                         return Err(AppError::conflict(format!(
                             "Mechanic code {code} is already used"
@@ -178,7 +186,13 @@ impl App {
 
             let mut diff = Diff::default();
             diff.field("name", &before.name, &after.name);
+            diff.field("garage_name", &before.garage_name, &after.garage_name);
+            diff.field("area", &before.area, &after.area);
             diff.field("mobile", &before.mobile, &after.mobile);
+            diff.field("nic", &before.nic, &after.nic);
+            diff.field("scheme_id", &before.scheme_id, &after.scheme_id);
+            diff.field("customer_id", &before.customer_id, &after.customer_id);
+            diff.field("notes", &before.notes, &after.notes);
             diff.field("is_active", &before.is_active, &after.is_active);
             if !diff.is_empty() {
                 let mut rec = self.audit_record(ctx, actor.user_id, "mechanic.updated", "mechanic");

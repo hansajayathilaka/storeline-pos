@@ -9,6 +9,7 @@ import {
   type TokenTransport,
   type Transport,
 } from '../transport';
+import { RequestIds } from '../../util/requestId';
 import { RefCache } from './refs';
 import { bridgeFault, notImplemented } from './backend';
 import { MAPPED, unmappedReason, type BridgeContext } from './routes';
@@ -22,7 +23,7 @@ export class BridgeTransport implements Transport {
   protected readonly ctx: BridgeContext;
 
   constructor(backend: Transport, newId: () => string = newRequestId) {
-    this.ctx = { backend, refs: new RefCache(backend), newId };
+    this.ctx = { backend, refs: new RefCache(backend), newId, ids: new RequestIds(newId) };
   }
 
   async call<Req, Res>(cmd: string, req: Req): Promise<Res> {

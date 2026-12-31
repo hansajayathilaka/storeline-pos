@@ -8,6 +8,9 @@ export interface GrnKeyActions {
   park: () => void;
   print: () => void;
   acknowledge: () => void;
+  returnGoods: () => void;
+  reverse: () => void;
+  posted: () => boolean;
 }
 
 /** GRN entry keys (plan §5, S24). */
@@ -20,5 +23,12 @@ export function grnKeys(a: GrnKeyActions): BindingSpec[] {
     { keys: 'f6', handler: a.park, legend: 'legend.park' },
     { keys: 'f8', handler: a.print, legend: 'legend.print' },
     { keys: 'ctrl+enter', handler: a.acknowledge, legend: 'legend.acknowledge' },
+    {
+      keys: 'alt+r',
+      handler: a.returnGoods,
+      legend: 'legend.return',
+      when: a.posted,
+    },
+    { keys: 'alt+v', handler: a.reverse, legend: 'form.reverse', when: a.posted },
   ];
 }

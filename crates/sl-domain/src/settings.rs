@@ -112,6 +112,9 @@ pub enum SettingKey {
     BackupExtraFolder2,
     SessionIdleMinutesCashier,
     SessionIdleMinutesOther,
+    ModulesVehicles,
+    ModulesMechanics,
+    ModulesInsurance,
 }
 
 impl SettingKey {
@@ -150,6 +153,9 @@ impl SettingKey {
             SettingKey::BackupExtraFolder2 => "backup.extra_folder_2",
             SettingKey::SessionIdleMinutesCashier => "session.idle_minutes.cashier",
             SettingKey::SessionIdleMinutesOther => "session.idle_minutes.other",
+            SettingKey::ModulesVehicles => "modules.vehicles",
+            SettingKey::ModulesMechanics => "modules.mechanics",
+            SettingKey::ModulesInsurance => "modules.insurance",
         }
     }
 
@@ -188,6 +194,9 @@ impl SettingKey {
         SettingKey::BackupExtraFolder2,
         SettingKey::SessionIdleMinutesCashier,
         SettingKey::SessionIdleMinutesOther,
+        SettingKey::ModulesVehicles,
+        SettingKey::ModulesMechanics,
+        SettingKey::ModulesInsurance,
     ];
 
     /// The catalogue entry for this key. Match-based (exhaustive), so a missing
@@ -227,6 +236,9 @@ impl SettingKey {
             SettingKey::BackupExtraFolder2 => &BACKUP_EXTRA_FOLDER_2,
             SettingKey::SessionIdleMinutesCashier => &SESSION_IDLE_MINUTES_CASHIER,
             SettingKey::SessionIdleMinutesOther => &SESSION_IDLE_MINUTES_OTHER,
+            SettingKey::ModulesVehicles => &MODULES_VEHICLES,
+            SettingKey::ModulesMechanics => &MODULES_MECHANICS,
+            SettingKey::ModulesInsurance => &MODULES_INSURANCE,
         }
     }
 
@@ -514,6 +526,33 @@ const SESSION_IDLE_MINUTES_OTHER: SettingSpec = SettingSpec {
     options: &[],
     owner_only: false,
 };
+/// The shop sells parts by vehicle. Off: suggested item codes have no vehicle letter (F04-BR-011).
+const MODULES_VEHICLES: SettingSpec = SettingSpec {
+    key: "modules.vehicles",
+    module: "modules",
+    ty: SettingType::Bool,
+    default: SettingValue::Bool(true),
+    options: &[],
+    owner_only: false,
+};
+/// The shop works with mechanics. Off: no new mechanic can be added (F15-BR-006).
+const MODULES_MECHANICS: SettingSpec = SettingSpec {
+    key: "modules.mechanics",
+    module: "modules",
+    ty: SettingType::Bool,
+    default: SettingValue::Bool(true),
+    options: &[],
+    owner_only: false,
+};
+/// The shop makes insurance claim bills. Off: no new bill can be made (F09-BR-001).
+const MODULES_INSURANCE: SettingSpec = SettingSpec {
+    key: "modules.insurance",
+    module: "modules",
+    ty: SettingType::Bool,
+    default: SettingValue::Bool(true),
+    options: &[],
+    owner_only: false,
+};
 
 /// The full settings catalogue (F02 §4), in catalogue order. Defaults are the
 /// launch values (owner decisions D1–D13).
@@ -551,6 +590,9 @@ pub const SETTINGS: &[SettingSpec] = &[
     BACKUP_EXTRA_FOLDER_2,
     SESSION_IDLE_MINUTES_CASHIER,
     SESSION_IDLE_MINUTES_OTHER,
+    MODULES_VEHICLES,
+    MODULES_MECHANICS,
+    MODULES_INSURANCE,
 ];
 
 fn is_valid_hh_mm(s: &str) -> bool {
@@ -737,6 +779,21 @@ mod tests {
         assert!(SettingKey::LabelsPriceCodeKey.is_owner_only());
         assert!(!SettingKey::SalesCopiesCash.is_owner_only());
         assert!(!SettingKey::StockNegativePolicy.is_owner_only());
+    }
+
+    #[test]
+    fn f02_fr_008_module_switches_are_on_by_default() {
+        for (key, name) in [
+            (SettingKey::ModulesVehicles, "modules.vehicles"),
+            (SettingKey::ModulesMechanics, "modules.mechanics"),
+            (SettingKey::ModulesInsurance, "modules.insurance"),
+        ] {
+            let spec = key.spec();
+            assert_eq!(SettingKey::from_key(name), Some(key));
+            assert_eq!(spec.ty, SettingType::Bool);
+            assert_eq!(spec.default, SettingValue::Bool(true));
+            assert!(!spec.owner_only);
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@
   import { keys } from '../keyboard/manager.svelte';
   import { session } from '../session/session.svelte';
   import { theme } from '../theme/theme.svelte';
+  import ChangeSecretDialog from '../../screens/f01-auth/ChangeSecretDialog.svelte';
   import Calculator from './Calculator.svelte';
   import CommandPalette from './CommandPalette.svelte';
   import DemoPanel from './DemoPanel.svelte';
@@ -85,6 +86,7 @@
 </div>
 
 {#if ui.palette}<CommandPalette />{/if}
+{#if ui.changeSecret}<ChangeSecretDialog onclose={() => (ui.changeSecret = false)} />{/if}
 {#if ui.help}<HelpOverlay />{/if}
 {#if ui.calculator}<Calculator />{/if}
 {#if ui.demoPanel}<DemoPanel />{/if}

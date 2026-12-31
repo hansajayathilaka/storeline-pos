@@ -6,10 +6,12 @@
   import { api } from '../../lib/api/client';
   import type { GlAccount } from '../../lib/api/types';
   import type { JournalEntry } from '../../lib/api/contract/vouchers';
-  import type { PrintPreviewResult } from '../../lib/api/contract/documents';
+  import type { PrintKind, PrintPreviewResult } from '../../lib/api/contract/documents';
   import { isApiError } from '../../lib/api/transport';
   import { formatDate, formatMoney, todayColombo } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
+  import { RequestIds } from '../../lib/util/requestId';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import DateInput from '../../lib/components/DateInput.svelte';
@@ -17,6 +19,7 @@
   import MoneyInput from '../../lib/components/MoneyInput.svelte';
   import Modal from '../../lib/components/Modal.svelte';
   import PrintPreview from '../../lib/components/PrintPreview.svelte';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { toasts } from '../../lib/shell/toasts.svelte';
   import { ledgerErrorKey } from './ledger.logic';
@@ -29,12 +32,10 @@
     emptyJournalDraft,
     journalRequest,
     journalTotals,
-    nextAttempt,
     postableAccounts,
     reversalReasonProblem,
     type JournalDraft,
     type PartyType,
-    type PostAttempt,
   } from './voucher.logic';
 
   // The screen takes no parameters, so its tab state is unused.
@@ -52,7 +53,7 @@
   let preview = $state.raw<PrintPreviewResult | null>(null);
 
   let draft = $state<JournalDraft>(emptyJournalDraft(today));
-  let attempt = $state<PostAttempt | null>(null);
+  const ids = new RequestIds();
 
   let reverseTarget = $state<JournalEntry | null>(null);
   let reverseReason = $state('');
@@ -107,13 +108,13 @@
 
   function clearForm(): void {
     draft = emptyJournalDraft(today);
-    attempt = null;
+    ids.done('post');
     error = '';
     notice = '';
   }
 
   async function post(): Promise<void> {
-    if (!canJournal) return;
+    if (!canJournal || !inputsReady()) return;
     error = '';
     notice = '';
     const problem = checkJournal(draft);
@@ -122,10 +123,10 @@
       return;
     }
     const body = journalRequest(draft, '');
-    attempt = nextAttempt(attempt, body, () => crypto.randomUUID());
     try {
-      const posted = await api.journals.post({ ...body, client_request_id: attempt.id });
-      attempt = null;
+      const posted = await ids.send('post', body, (id) =>
+        api.journals.post({ ...body, client_request_id: id }),
+      );
       draft = emptyJournalDraft(today);
       notice = t('journal.posted', { number: posted.number });
       toasts.show(t('journal.posted', { number: posted.number }));
@@ -171,11 +172,18 @@
     return api.gl.printJournal({ entry_id: row.id });
   }
 
+  /** The same journal on screen only: nothing is printed or counted. */
+  async function previewJournal(printKind?: PrintKind): Promise<PrintPreviewResult> {
+    const row = selected;
+    if (!row) throw new Error('no journal selected');
+    return api.sales.preview({ doc_type: 'GL_JOURNAL', doc_id: row.id, kind: printKind });
+  }
+
   async function openPreview(): Promise<void> {
     if (!selected) return;
     error = '';
     try {
-      preview = await printJournal();
+      preview = await previewJournal();
     } catch (e) {
       error = failure(e);
     }
@@ -353,7 +361,9 @@
               <option value="">{t('journal.party.none')}</option>
               <option value="CUSTOMER">{t('journal.party.customer')}</option>
               <option value="SUPPLIER">{t('journal.party.supplier')}</option>
-              <option value="MECHANIC">{t('journal.party.mechanic')}</option>
+              {#if moduleOn('mechanics') || line.partyType === 'MECHANIC'}<option value="MECHANIC">
+                  {t('journal.party.mechanic')}
+                </option>{/if}
             </select>
           </td>
           <td>
@@ -442,7 +452,7 @@
   <PrintPreview
     {preview}
     onprint={printJournal}
-    onpreview={printJournal}
+    onpreview={previewJournal}
     onclose={() => (preview = null)}
   />
 {/if}

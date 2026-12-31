@@ -21,6 +21,7 @@ Owner (manages users and roles); all staff (log in).
 | F01-FR-009 | Idle timeout per role (SEC-005); lockout after failed attempts (SEC-003). | M |
 | F01-FR-010 | Owner password recovery with the recovery code; a new recovery code is issued afterwards. | M |
 | F01-FR-011 | Optional default printer profile per user. | C |
+| F01-FR-012 | First run also asks for the business type: vehicle parts shop or general retail. The answer sets the module switches (F02-FR-009). It can be changed later in Settings. If the switches cannot be saved, the Owner account is still created and a message says where to change them. | S |
 
 ## 4. Business rules
 - F01-BR-001 User code: 2–20 characters (A–Z, 0–9, `-`), unique.
@@ -30,7 +31,12 @@ Owner (manages users and roles); all staff (log in).
 - F01-BR-005 Owner-only rights are held by the Owner role alone: `items.last_cost.approve`, `stock.opening.approve`, `gl.year.close`, `backup.restore`, `audit.view`, and the wildcards `settings.*`, `users.*` and `roles.*`. A custom role cannot be given them by name or through a wildcard; the server refuses the change (`OWNER_ONLY`).
 
 ## 5. Screens
-Login (while no Owner exists, the same screen shows the first-run set-up: user code, name, password and PIN with confirmation, then the one-time recovery code and a Continue action before the dashboard opens) · Users list / User edit · Roles list / Role edit (permission tree) · Change my password · Approval dialog.
+Login (while no Owner exists, the same screen shows the first-run set-up: user code, name, password and PIN with confirmation, and business type, then the one-time recovery code and a Continue action before the dashboard opens) · Users list / User edit · Roles list / Role edit (permission tree) · Change my password · Approval dialog.
+
+- **Owner recovery:** the login screen has a "forgot" button. It asks for the user code, the recovery code and a new password, then shows a new one-time recovery code.
+- **Users:** `Ins` new user, `Enter` edit, `F5` refresh. In the edit dialog `F5` saves. A locked user has a "Locked" tag in the list and an Unlock button in the edit dialog.
+- **Roles:** arrow keys move, `Space` or `Enter` ticks a permission, `F5` saves, `Ins` creates a role, `Alt+R` refreshes. A new role has a code and a name and can start with the permissions of an existing role other than Owner.
+- **Change my password or PIN:** an action in the command palette (`Ctrl+K`). It asks for the current password and for the new value twice.
 
 ## 6. Data
 `users` (id, code UNIQUE, full_name, password_hash, pin_hash NULL, is_active, failed_attempts, locked_until NULL, default_printer_profile_id NULL, last_login_at)
@@ -49,3 +55,4 @@ Errors: `AUTH_INVALID`, `AUTH_LOCKED`, `FORBIDDEN`, `LAST_OWNER`.
 - F01-AC-005 No password or PIN is stored in readable form.
 - F01-AC-006 A Manager cannot approve their own last-cost change, and an approval issued for one item is refused for another item or another user.
 - F01-AC-007 Many wrong attempts sent at the same moment count as 5 at most; the account is locked and a correct secret is refused until the lock ends.
+- F01-AC-008 First run with "general retail" chosen → after login the vehicle, mechanic and insurance menus are not shown.

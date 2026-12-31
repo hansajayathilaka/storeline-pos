@@ -102,7 +102,7 @@ export interface CustomerCard {
   open_items: ArOpenItem[];
   ledger: ArEntry[];
   last_invoice: { id: number; number: string; business_date: Ymd; net_total: Cents } | null;
-  last_receipt: { number: string; business_date: Ymd; total: Cents } | null;
+  last_receipt: { id: number; number: string; business_date: Ymd; total: Cents } | null;
   cheques_held: CardCheque[];
   cheques_held_total: Cents;
   items_bought: CardItem[];

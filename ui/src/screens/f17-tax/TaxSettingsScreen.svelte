@@ -10,7 +10,9 @@
   import type { FieldError } from '../../lib/api/contract/common';
   import { isApiError } from '../../lib/api/transport';
   import { formatMoney, todayColombo } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
+  import { RequestIds } from '../../lib/util/requestId';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
   import { openScreen } from '../../lib/shell/navigation';
@@ -100,7 +102,7 @@
 
   /** F17-FR-009: the set-up is checked without switching tax on. */
   async function check(): Promise<void> {
-    if (!canEdit) return;
+    if (!canEdit || !inputsReady()) return;
     error = '';
     try {
       const res = await api.tax.enable({ effective_from: effectiveFrom, validate_only: true });
@@ -113,7 +115,7 @@
   }
 
   async function turnOn(): Promise<void> {
-    if (!canEdit || !checked || problems.length > 0) return;
+    if (!canEdit || !checked || problems.length > 0 || !inputsReady()) return;
     const yes = await ui.confirm(
       t('tax.enable.confirmTitle'),
       t('tax.enable.confirm', { date: effectiveFrom }),
@@ -161,6 +163,8 @@
     }
   }
 
+  const ids = new RequestIds();
+
   async function postSettle(): Promise<void> {
     if (!settle) return;
     const account = settlementAccount(settle.side);
@@ -169,11 +173,13 @@
       return;
     }
     try {
-      const entry = await api.tax.settle({
-        client_request_id: crypto.randomUUID(),
+      const body = {
         ...(settle.preview.difference !== 0 && account ? account : {}),
         ...(settle.narration.trim() ? { narration: settle.narration.trim() } : {}),
-      });
+      };
+      const entry = await ids.send('settle', body, (id) =>
+        api.tax.settle({ client_request_id: id, ...body }),
+      );
       settleDone = t('tax.settle.posted', { number: entry.number });
       settle = null;
       notice = settleDone;

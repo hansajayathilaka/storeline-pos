@@ -2,6 +2,7 @@ import { api } from '../../lib/api/client';
 import { isApiError } from '../../lib/api/transport';
 import type { SettingDef, SettingValue } from '../../lib/api/types';
 import { t } from '../../lib/i18n';
+import { session } from '../../lib/session/session.svelte';
 
 /** The tab of this device's own preferences. They are not catalogue settings: no save, no audit. */
 export const GENERAL = 'general';
@@ -103,6 +104,7 @@ export class SettingsState {
     this.error = '';
     try {
       this.draft = await api.admin.updateSettings({ values });
+      session.applySettings(values);
       this.resetEditing();
       if (!this.modules.includes(this.activeModule)) {
         this.activeModule = GENERAL;

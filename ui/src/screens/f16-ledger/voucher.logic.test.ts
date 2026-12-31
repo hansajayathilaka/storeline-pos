@@ -13,7 +13,6 @@ import {
   journalTotals,
   methodFor,
   methodsFor,
-  nextAttempt,
   postableAccounts,
   reversalReasonProblem,
   sideOptions,
@@ -256,18 +255,6 @@ describe('F16-BR-003 reversal reasons and reversible status', () => {
   it('f16_br_003_only_a_posted_item_can_be_reversed', () => {
     expect(canReverse('POSTED')).toBe(true);
     expect(canReverse('REVERSED')).toBe(false);
-  });
-});
-
-describe('idempotent posting', () => {
-  it('a retry of the same payload reuses the request id', () => {
-    const body = { kind: 'PAYMENT', amount: 1 };
-    const first = nextAttempt(null, body, () => 'id-1');
-    expect(nextAttempt(first, body, () => 'id-2').id).toBe('id-1');
-  });
-  it('a changed payload gets a new request id', () => {
-    const first = nextAttempt(null, { amount: 1 }, () => 'id-1');
-    expect(nextAttempt(first, { amount: 2 }, () => 'id-2').id).toBe('id-2');
   });
 });
 

@@ -12,6 +12,7 @@ import type {
 } from '../../lib/api/types';
 import { addDays } from '../../lib/format';
 import { t } from '../../lib/i18n';
+import { RequestIds } from '../../lib/util/requestId';
 
 export type ReturnMode = 'list' | 'edit' | 'view';
 
@@ -182,16 +183,17 @@ export class ReturnsState {
     }
   }
 
+  private readonly ids = new RequestIds();
+
   async post(): Promise<SalesReturn | null> {
     if (!this.draft) return null;
     const draft = clone($state.snapshot(this.draft));
     this.busy = true;
     this.error = '';
     try {
-      const posted = await api.returns.post({
-        draft,
-        client_request_id: `return-${draft.original_invoice_no}-${Date.now().toString(36)}`,
-      });
+      const posted = await this.ids.send('post', draft, (id) =>
+        api.returns.post({ draft, client_request_id: id }),
+      );
       this.viewing = posted;
       this.draft = null;
       this.mode = 'view';

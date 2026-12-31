@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import { session } from '../session/session.svelte';
 import { theme } from '../theme/theme.svelte';
 import { MODULES, DASHBOARD_SCREEN } from './menu';
+import { entryVisible } from './modules';
 import { openScreen } from './navigation';
 import type { PaletteEntry } from './palette';
 import { toasts } from './toasts.svelte';
@@ -50,7 +51,7 @@ export function buildPaletteEntries(): PaletteEntry[] {
   for (const mod of MODULES) {
     if (!session.can(mod.permission) || mod.disabled) continue;
     for (const e of mod.entries) {
-      if (!session.can(e.permission)) continue;
+      if (!entryVisible(e)) continue;
       out.push({
         id: `screen:${e.screen}`,
         label: t(e.titleKey),
@@ -101,6 +102,16 @@ export function buildPaletteEntries(): PaletteEntry[] {
     },
     'Ctrl+B',
     ['sidebar', 'collapse'],
+  );
+  action(
+    'secret',
+    'action.changeSecret',
+    () => {
+      ui.closeAll();
+      ui.changeSecret = true;
+    },
+    undefined,
+    ['password', 'pin', 'change'],
   );
   action(
     'logout',

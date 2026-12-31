@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import type { SalesInvoice, Tender } from '../../lib/api/types';
   import { formatMoney } from '../../lib/format';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import DateInput from '../../lib/components/DateInput.svelte';
   import ErrorPanel from '../../lib/components/ErrorPanel.svelte';
@@ -44,7 +45,7 @@
   }
 
   async function post(): Promise<void> {
-    if (busy) return;
+    if (busy || !inputsReady()) return;
     busy = true;
     notSaved = false;
     const res = await invoice.post();
@@ -63,6 +64,7 @@
   }
 
   async function acknowledge(): Promise<void> {
+    if (!inputsReady()) return;
     invoice.acknowledge();
     await post();
   }

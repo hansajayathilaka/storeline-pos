@@ -11,6 +11,7 @@ use crate::ports::{
     FitmentInput, FitmentRow, ItemPatch, ItemRow, ItemSearchQuery, NewItem, PriceHistoryRecord,
     PriceHistoryRow, RefId, Tx,
 };
+use crate::settings::module_enabled;
 use serde_json::json;
 use sl_contract::dto::{
     Item, ItemCard, ItemCodeType, ItemCreateRequest, ItemCreateResponse, ItemEquivalent,
@@ -25,7 +26,8 @@ use sl_contract::permissions::{
 use sl_domain::barcode::{BarcodeKind, classify, internal_ean13, normalise_barcode};
 use sl_domain::code::{BusinessCode, CodeKind};
 use sl_domain::ids::ItemId;
-use sl_domain::item_rules::{Vehicle, VehicleType, normalise_vehicles, suggest_code};
+use sl_domain::item_rules::{Vehicle, VehicleType, code_prefix, normalise_vehicles, suggest_code};
+use sl_domain::settings::SettingKey;
 use std::collections::BTreeMap;
 
 /// F04-FR-015 / rule 8: warning key for a repeated part number + make.
@@ -891,7 +893,8 @@ impl App {
     }
 
     /// Build the suggested code inside a transaction: type letter + category
-    /// short code + model short code + next sequence (F04-FR-002).
+    /// short code + model short code + next sequence (F04-FR-002). The type letter
+    /// is left out while the vehicles module is off (F04-BR-011).
     fn suggest_code_in(
         &self,
         tx: &dyn Tx,
@@ -912,16 +915,13 @@ impl App {
                 .unwrap_or_default(),
             None => String::new(),
         };
-        let vehicle_type = match code_type {
-            ItemCodeType::M => VehicleType::Motorcycle,
-            ItemCodeType::T => VehicleType::ThreeWheeler,
-            ItemCodeType::G => VehicleType::General,
-        };
-        let prefix = if model_short.is_empty() {
-            format!("{}{} ", vehicle_type.letter(), cat_short)
-        } else {
-            format!("{}{} {} ", vehicle_type.letter(), cat_short, model_short)
-        };
+        let vehicle_type =
+            module_enabled(tx, SettingKey::ModulesVehicles)?.then_some(match code_type {
+                ItemCodeType::M => VehicleType::Motorcycle,
+                ItemCodeType::T => VehicleType::ThreeWheeler,
+                ItemCodeType::G => VehicleType::General,
+            });
+        let prefix = code_prefix(vehicle_type, &cat_short, &model_short);
         let sequence = tx.items().next_code_sequence(&prefix)?;
         Ok(suggest_code(
             vehicle_type,

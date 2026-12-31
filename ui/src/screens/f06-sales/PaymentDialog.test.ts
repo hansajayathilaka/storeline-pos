@@ -111,6 +111,20 @@ describe('payment dialog: a sale without stock (F05-FR-003, F06-FR-005)', () => 
     expect(post).toHaveBeenCalledTimes(2);
   });
 
+  it('a tender that cannot be read or was cleared is never posted', async () => {
+    const post = stockServer();
+    await open();
+    const amount = screen.getAllByRole<HTMLInputElement>('textbox')[0]!;
+    await fireEvent.input(amount, { target: { value: '12x50' } });
+    await fireEvent.keyDown(amount, { key: 'F5', bubbles: true });
+    expect(screen.getByText('Check the number')).toBeInTheDocument();
+    await fireEvent.input(amount, { target: { value: '' } });
+    await fireEvent.keyDown(amount, { key: 'Enter', ctrlKey: true, bubbles: true });
+    expect(screen.getByText('Enter a value')).toBeInTheDocument();
+    expect(amount).toHaveFocus();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('one click on the main button accepts the shown warnings and posts', async () => {
     const post = stockServer();
     const { onposted } = await open();

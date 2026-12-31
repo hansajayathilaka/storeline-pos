@@ -9,6 +9,8 @@
     onchange: (value: string) => void;
     onenter?: () => void;
     allowFuture?: boolean;
+    /** An optional date: clearing the text clears the date (`''`). */
+    allowEmpty?: boolean;
     disabled?: boolean;
     label: string;
     testid?: string;
@@ -19,6 +21,7 @@
     onchange,
     onenter,
     allowFuture = false,
+    allowEmpty = false,
     disabled = false,
     label,
     testid,
@@ -27,45 +30,69 @@
   let text = $state(untrack(() => formatDate(value)));
   let editing = $state(false);
   let error = $state('');
+  /** Typed in since it was last read: only then can the text say something new. */
+  let touched = false;
   let previous = untrack(() => value);
   let lastValue = untrack(() => value);
 
   $effect(() => {
     if (value !== lastValue) {
       lastValue = value;
-      if (!editing) text = formatDate(value);
+      if (!editing) {
+        text = formatDate(value);
+        error = '';
+        touched = false;
+      }
     }
   });
 
+  /** Tells the owner; the owner's own answer to it is not an outside change. */
+  function emit(next: string): void {
+    lastValue = next;
+    onchange(next);
+  }
+
   function commit(show: boolean): boolean {
+    if (!touched && error === '') {
+      if (show) text = formatDate(value);
+      return true;
+    }
     const parsed = parseDateInput(text, businessDate);
     if (!parsed.ok) {
-      error = parsed.reason === 'empty' ? '' : t(`input.dateError.${parsed.reason}`);
-      if (show) text = formatDate(value);
+      if (parsed.reason === 'empty' && (allowEmpty || value === '')) {
+        error = '';
+        previous = '';
+        if (value !== '') emit('');
+        return true;
+      }
+      // Unreadable or cleared text stays, with its message: a save stops on it (inputGuard).
+      error = t(`input.dateError.${parsed.reason}`);
       return false;
     }
     if (!allowFuture && parsed.value > businessDate) {
       error = t('input.dateError.future');
-      if (show) text = formatDate(value);
       return false;
     }
     error = '';
+    touched = false;
     previous = parsed.value;
-    if (parsed.value !== value) onchange(parsed.value);
+    if (parsed.value !== value) emit(parsed.value);
     if (show) text = formatDate(parsed.value);
     return true;
   }
 
   function onkeydown(e: KeyboardEvent): void {
-    if (e.key === 'Enter') {
+    // Ctrl+Enter belongs to the dialog: it accepts warnings.
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (commit(true)) onenter?.();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       text = formatDate(previous);
       error = '';
+      touched = false;
       editing = false;
-      if (previous !== value) onchange(previous);
+      if (previous !== value) emit(previous);
       (e.currentTarget as HTMLInputElement).blur();
     }
   }
@@ -78,16 +105,19 @@
     data-testid={testid}
     aria-label={label}
     aria-invalid={error !== '' ? 'true' : undefined}
+    data-typed={error !== '' ? 'bad' : 'ok'}
     {disabled}
     autocomplete="off"
     spellcheck="false"
     value={text}
     onfocus={() => {
       editing = true;
-      text = formatDate(value);
+      // Text that could not be read stays for the user to correct.
+      if (error === '') text = formatDate(value);
     }}
     oninput={(e) => {
       text = (e.currentTarget as HTMLInputElement).value;
+      touched = true;
       error = '';
     }}
     onblur={() => {

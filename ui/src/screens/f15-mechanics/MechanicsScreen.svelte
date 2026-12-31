@@ -8,6 +8,7 @@
   import type { ScreenProps } from '../../lib/shell/registry';
   import { session } from '../../lib/session/session.svelte';
   import MechanicDialog from './MechanicDialog.svelte';
+  import SchemesDialog from './SchemesDialog.svelte';
   import { mechanicKeys } from './mechanics.keys';
   import { MechanicsState } from './mechanics.state.svelte';
 
@@ -15,6 +16,8 @@
   const vm = new MechanicsState(untrack(() => tab.state));
   let tableEl: HTMLElement | undefined = $state();
   let creating = $state(false);
+  let editing = $state(false);
+  let schemesOpen = $state(false);
   const canCreate = $derived(session.can('mechanics.manage'));
 
   onMount(() => {
@@ -42,6 +45,8 @@
         back: () => vm.back(),
         run: () => void vm.run(),
         create: () => (creating = canCreate),
+        edit: () => (editing = canCreate),
+        schemes: () => (schemesOpen = true),
         formOpen: () => vm.formOpen,
         closeForm: () => vm.closeForm(),
         openForm: (form) => void vm.openForm(form),
@@ -84,6 +89,9 @@
             {t('mech.new')} <kbd>Ins</kbd>
           </button>
         {/if}
+        <button class="btn" onclick={() => (schemesOpen = true)}>
+          {t('mech.schemes')} <kbd>Alt+C</kbd>
+        </button>
         <button class="btn" onclick={() => void vm.run()}>
           {t('common.refresh')} <kbd>F5</kbd>
         </button>
@@ -160,6 +168,11 @@
         </p>
       </div>
       <div class="tools">
+        {#if canCreate}
+          <button class="btn" onclick={() => (editing = true)}>
+            {t('legend.edit')} <kbd>Alt+E</kbd>
+          </button>
+        {/if}
         <button class="btn" onclick={() => void vm.openForm('settle')}>
           {t('mech.action.settle')} <kbd>Alt+T</kbd>
         </button>
@@ -304,6 +317,25 @@
   </section>
 {:else}
   <p class="muted loading">{t('common.loading')}</p>
+{/if}
+
+{#if editing && vm.card}
+  <MechanicDialog
+    mechanic={vm.card.mechanic}
+    onsaved={() => {
+      editing = false;
+      void vm.run();
+      void vm.open();
+    }}
+    onclose={() => (editing = false)}
+  />
+{/if}
+
+{#if schemesOpen}
+  <SchemesDialog
+    canEdit={session.can('commission.schemes')}
+    onclose={() => (schemesOpen = false)}
+  />
 {/if}
 
 {#if creating}

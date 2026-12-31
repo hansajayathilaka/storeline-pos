@@ -5,6 +5,7 @@ export interface RolesKeyActions {
   toggle: () => void;
   save: () => void;
   reload: () => void;
+  create: () => void;
 }
 
 export function rolesKeys(a: RolesKeyActions): BindingSpec[] {
@@ -16,6 +17,7 @@ export function rolesKeys(a: RolesKeyActions): BindingSpec[] {
     { keys: 'space', handler: a.toggle, legend: 'legend.toggle' },
     { keys: 'enter', handler: a.toggle, legend: 'legend.toggle' },
     { keys: 'f5', handler: a.save, legend: 'legend.save' },
+    { keys: 'insert', handler: a.create, legend: 'legend.new' },
     { keys: 'alt+r', handler: a.reload, legend: 'legend.refresh' },
   ];
 }

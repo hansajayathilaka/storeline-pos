@@ -2,6 +2,7 @@ import { api } from '../../lib/api/client';
 import { isApiError } from '../../lib/api/transport';
 import type { ItemSearchHit } from '../../lib/api/types';
 import { t } from '../../lib/i18n';
+import { moduleOn } from '../../lib/shell/modules';
 import { searchFilters } from '../../lib/catalog/vehicles';
 
 export type ItemColumn = 'make' | 'vehicles' | 'bin' | 'on_hand' | 'price' | 'cost';
@@ -60,7 +61,7 @@ export class ItemsState {
       this.rows = await api.items.search({
         query: this.query.trim(),
         limit: 200,
-        ...searchFilters(this.category, this.make, this.vehicle),
+        ...searchFilters(this.category, this.make, moduleOn('vehicles') ? this.vehicle : ''),
         ...(this.inStock ? { in_stock_only: true } : {}),
       });
       this.cursor = Math.min(this.cursor, Math.max(0, this.rows.length - 1));

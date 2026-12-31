@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import DateInput from './DateInput.svelte';
 import DiscountInput from './DiscountInput.svelte';
+import { inputsReady } from './inputGuard';
 import MoneyInput from './MoneyInput.svelte';
 import PercentInput from './PercentInput.svelte';
 import QtyInput from './QtyInput.svelte';
@@ -32,6 +34,52 @@ describe('MoneyInput (ui-prototype §4)', () => {
     await fireEvent.keyDown(input, { key: 'Escape' });
     expect(onchange).toHaveBeenLastCalledWith(5000);
     expect(input.value).toBe('50.00');
+  });
+});
+
+describe('text that cannot be read (inputGuard)', () => {
+  it('stays with its message, and nothing may be sent until it is right', async () => {
+    const onchange = vi.fn();
+    render(MoneyInput, { value: 12_500, onchange, label: 'Amount' });
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    expect(inputsReady()).toBe(true);
+    await fireEvent.focus(input);
+    await fireEvent.input(input, { target: { value: '12x50' } });
+    await fireEvent.blur(input);
+    expect(input.value).toBe('12x50');
+    expect(inputsReady()).toBe(false);
+    expect(input).toHaveFocus();
+    await fireEvent.input(input, { target: { value: '' } });
+    await fireEvent.blur(input);
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a value');
+    expect(inputsReady()).toBe(false);
+    await fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input.value).toBe('125.00');
+    expect(inputsReady()).toBe(true);
+    expect(onchange).not.toHaveBeenCalled();
+  });
+
+  it('a zero left empty is still zero, and a value filled in by the screen is no error', async () => {
+    const { rerender } = render(MoneyInput, { value: 0, onchange: vi.fn(), label: 'Amount' });
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    input.focus();
+    expect(inputsReady()).toBe(true);
+    await rerender({ value: 45_000 });
+    expect(inputsReady()).toBe(true);
+    input.blur();
+    await tick();
+    expect(input.value).toBe('450.00');
+  });
+
+  it('a date waiting in the focused field is taken in first', () => {
+    const onchange = vi.fn();
+    render(DateInput, { value: '2026-12-12', businessDate: '2026-12-12', onchange, label: 'Date' });
+    const input = screen.getByLabelText('Date') as HTMLInputElement;
+    input.focus();
+    input.value = '10-12-2026';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(inputsReady()).toBe(true);
+    expect(onchange).toHaveBeenCalledWith('2026-12-10');
   });
 });
 

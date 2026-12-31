@@ -28,11 +28,21 @@ type BLog = BackendResponse<'print_log_list'>['entries'][number];
 const BACKEND_DOC: Partial<Record<PrintDocType, DocType>> = {
   SALES_INVOICE: 'INVOICE',
   GRN: 'GRN',
+  QUOTATION: 'QUOTATION',
+  RECEIPT: 'RECEIPT',
+  SUPPLIER_PAYMENT: 'SUPPLIER_PAYMENT',
+  PURCHASE_RETURN: 'PURCHASE_RETURN',
+  GL_VOUCHER: 'GL_VOUCHER',
+  GL_JOURNAL: 'GL_JOURNAL',
 };
 
 const TITLES: Partial<Record<PrintDocType, string>> = {
   SALES_INVOICE: 'Sales invoice',
   GRN: 'Goods received note',
+  QUOTATION: 'Quotation',
+  RECEIPT: 'Receipt',
+  SUPPLIER_PAYMENT: 'Supplier payment',
+  PURCHASE_RETURN: 'Purchase return',
   GL_VOUCHER: 'Voucher',
   GL_JOURNAL: 'Journal entry',
 };

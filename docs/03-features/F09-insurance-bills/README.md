@@ -16,6 +16,9 @@ Cashier, Manager, Owner.
 | F09-FR-005 | Print titled "INSURANCE CLAIM BILL" (A4, A5 or dot-matrix). | M |
 | F09-FR-006 | Report filtered by date range, insurer, customer, salesperson or number. | M |
 
+### 3.1 Business rules
+- F09-BR-001 While `modules.insurance` is off, a new insurance bill is refused, both from an empty form and from an invoice (`VALIDATION`, field `modules.insurance`, code `MODULE_DISABLED`). Existing bills can still be opened, searched, updated, issued, revised, cancelled and printed. The screens are hidden (F02 §4.1), so a user reaches old bills again by switching the module on.
+
 ## 4. Data
 `insurance_bills` (id, number `INS-`, revision, business_date, status, customer_id NULL, claimant snapshot, insurer_name, policy_no, claim_no, vehicle_no, vehicle_model, salesperson_user_id, net_total, notes)
 `insurance_bill_lines` (id, bill_id, line_no, item_id NULL, description, qty, unit_price, discount_bp, amount)
@@ -32,11 +35,12 @@ Built in slice 6 (sl-contract `insurance.rs`, sl-app `insurance.rs`, migration 0
 - Print (`insurance_bill_print`) is titled INSURANCE CLAIM BILL (A4, A5 and dot-matrix templates seeded by 0030). A draft does not print.
 - Search filters: number, claim number or claimant (query), insurer, customer, salesperson, status and date range (F09-AC-002).
 - Cancel needs a reason; a DRAFT or the latest issued revision can be cancelled.
-- No UI screen in slice 6: the backend and contract are built and the bridge does not wire them yet.
+- Screen keys: `Enter` open, `F3` new, `F4` save, `F5` refresh, `F6` issue, `F7` cancel, `F8` print, `Alt+V` revise, `Ctrl+U` customer.
 
 ## 6. Acceptance criteria
 - F09-AC-001 Issuing a bill with a price below cost succeeds, and stock is unchanged.
 - F09-AC-002 The report filters by insurer and date.
+- F09-AC-003 With `modules.insurance` off, creating a bill or making one from an invoice is refused with `MODULE_DISABLED`; an issued bill from before still opens and prints.
 
 ## 7. Status
-Backend, contract and print built in slice 6 (§5). Not built: the UI screen, and the F18 bill report (the search in §5 is the report filter for now).
+Backend, contract and print built in slice 6 (§5). The bill screen and the insurance claim bills report are built.

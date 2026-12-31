@@ -4,6 +4,7 @@
 use crate::app::{App, Diff};
 use crate::ctx::{Actor, Ctx};
 use crate::error::{AppError, AppResult};
+use crate::ports::Tx;
 use serde_json::{Value, json};
 use sl_contract::dto::{
     Empty, FieldError, SettingDef, SettingType, SettingsResponse, SettingsUpdateRequest,
@@ -85,6 +86,23 @@ pub(crate) fn current_values(overrides: &[(String, String)]) -> HashMap<&'static
             (spec.key, value)
         })
         .collect()
+}
+
+/// F02-FR-008: whether a module switch (`modules.*`) is on. The default is on.
+pub(crate) fn module_enabled(tx: &dyn Tx, module: SettingKey) -> AppResult<bool> {
+    let overrides = tx.settings().overrides()?;
+    Ok(current_values(&overrides)
+        .get(module.key())
+        .and_then(Value::as_bool)
+        .unwrap_or(true))
+}
+
+/// F02-FR-008: refuses a new record of a module that is switched off.
+pub(crate) fn require_module(tx: &dyn Tx, module: SettingKey, message: &str) -> AppResult<()> {
+    if module_enabled(tx, module)? {
+        return Ok(());
+    }
+    Err(AppError::invalid(module.key(), "MODULE_DISABLED", message))
 }
 
 fn def(spec: &SettingSpec, value: Value) -> SettingDef {

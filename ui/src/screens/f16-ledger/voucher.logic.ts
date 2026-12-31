@@ -287,26 +287,6 @@ export function journalRequest(d: JournalDraft, clientRequestId: string): GlJour
   };
 }
 
-/** One post attempt: its client request id and the payload it was made for. */
-export interface PostAttempt {
-  id: string;
-  key: string;
-}
-
-/**
- * The request id for a post. A retry of the same payload reuses the id, so a lost answer cannot
- * post twice (CLAUDE.md rule 9). A changed payload gets a new id: the backend would otherwise
- * answer the first request again and drop the change.
- */
-export function nextAttempt<B extends object>(
-  prev: PostAttempt | null,
-  body: B,
-  newId: () => string,
-): PostAttempt {
-  const key = JSON.stringify(body);
-  return prev !== null && prev.key === key ? prev : { id: newId(), key };
-}
-
 /** A reversal reason of 3 to 200 characters (the backend refuses shorter ones). */
 export function reversalReasonProblem(reason: string): string | null {
   const n = reason.trim().length;

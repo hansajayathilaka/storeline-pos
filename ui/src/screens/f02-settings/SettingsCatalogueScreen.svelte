@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { inputsReady } from '../../lib/components/inputGuard';
+  import { prototypeTools } from '../../lib/api/client';
+  import { commentsSwitch } from '../../lib/comments/commentsSwitch.svelte';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -27,8 +30,11 @@
     ),
   );
 
+  /** The backend sends an i18n key (`setting.<key>`); the prototype sends the text itself. */
+  const describe = (text: string): string => (text.startsWith('setting.') ? t(text) : text);
+
   async function save(): Promise<void> {
-    if (!canEdit) return;
+    if (!canEdit || !inputsReady()) return;
     if (await vm.save()) toasts.show(t('cfg.saved'), 'success');
   }
 </script>
@@ -89,6 +95,21 @@
               </select>
             </td>
           </tr>
+          <tr>
+            <td class="key">{t('cfg.comments')}</td>
+            <td class="muted">
+              {t('cfg.commentsHint')}
+              {#if !prototypeTools}{t('cfg.commentsPrivacy')}{/if}
+            </td>
+            <td class="value">
+              <input
+                type="checkbox"
+                aria-label={t('cfg.comments')}
+                checked={commentsSwitch.on}
+                onchange={(e) => commentsSwitch.set(e.currentTarget.checked)}
+              />
+            </td>
+          </tr>
         {/if}
         {#each vm.visible as s (s.key)}
           <tr class:dirty={vm.dirty[s.key]}>
@@ -96,7 +117,7 @@
               {s.key}
               {#if s.owner_only}<span class="owner">{t('cfg.ownerOnly')}</span>{/if}
             </td>
-            <td class="muted">{s.description}</td>
+            <td class="muted">{describe(s.description)}</td>
             <td class="value">
               {#if s.type === 'bool'}
                 <input

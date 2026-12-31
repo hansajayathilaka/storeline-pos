@@ -52,6 +52,12 @@ describe('document type names', () => {
     expect(docTypeToBackend('GRN')).toBe('GRN');
   });
 
+  it('the text documents previewed before F8 keep their backend name', () => {
+    for (const doc of ['QUOTATION', 'RECEIPT', 'SUPPLIER_PAYMENT', 'PURCHASE_RETURN'] as const) {
+      expect(docTypeToBackend(doc)).toBe(doc);
+    }
+  });
+
   it('a report has no backend preview: null', () => {
     expect(docTypeToBackend('REPORT')).toBeNull();
   });
@@ -92,7 +98,14 @@ describe('printer set-up parts', () => {
       sampleGrnId: null,
     });
     expect(setup.profiles).toEqual([
-      { id: 7, name: 'Counter dot matrix', kind: 'DOT_MATRIX', columns: 80, is_default: true },
+      {
+        id: 7,
+        name: 'Counter dot matrix',
+        kind: 'DOT_MATRIX',
+        columns: 80,
+        is_default: true,
+        details: expect.objectContaining({ is_active: true }),
+      },
     ]);
     expect(setup.mappings).toEqual([
       { doc_type: 'SALES_INVOICE', printer_profile_id: 7, copies: 1 },

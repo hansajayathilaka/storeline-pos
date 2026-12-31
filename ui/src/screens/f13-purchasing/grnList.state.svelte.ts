@@ -67,18 +67,14 @@ export class GrnListState {
     this.persist();
   }
 
-  async printSelected(kind: PrintKind = 'DOT_MATRIX'): Promise<void> {
+  /** The selected GRN on screen: nothing is printed or counted until F8 in the preview. */
+  async previewSelected(kind: PrintKind = 'DOT_MATRIX'): Promise<void> {
     const row = this.rows[this.cursor];
     if (!row || row.id === null) return;
     try {
-      this.preview = await api.grn.print({ grn_id: row.id, kind });
+      this.preview = await api.sales.preview({ doc_type: 'GRN', doc_id: row.id, kind });
     } catch (e) {
       this.error = isApiError(e) ? e.message : t('common.loadFailed');
     }
-  }
-
-  async switchPreview(kind: PrintKind): Promise<void> {
-    if (!this.preview) return;
-    await this.printSelected(kind);
   }
 }

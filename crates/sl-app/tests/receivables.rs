@@ -12,8 +12,8 @@ use sl_contract::ErrorCode;
 use sl_contract::dto::{
     AgeingBasis, ArAgeingRequest, ArApplyCreditsRequest, ArBalancesRequest,
     ArCreditAllocationInput, ArItemStatus, ArLedgerRequest, ArOpenItemsRequest, ArStatementRequest,
-    ReceiptAllocationInput, ReceiptIdRequest, ReceiptRequest, ReceiptReverseRequest,
-    ReceiptTenderInput, ReceiptTenderKind, SalesChequeInput,
+    CustomerIdRequest, CustomerUpdateRequest, ReceiptAllocationInput, ReceiptIdRequest,
+    ReceiptRequest, ReceiptReverseRequest, ReceiptTenderInput, ReceiptTenderKind, SalesChequeInput,
 };
 use sl_testkit::app::START;
 use sl_testkit::assert_integrity;
@@ -976,4 +976,77 @@ fn ic12_detects_an_over_allocation_that_bypasses_the_trigger() {
     });
     let err = assert_integrity(&f.t.db).unwrap_err();
     assert!(err.0.contains("IC-12"), "IC-12 reports the item: {}", err.0);
+}
+
+// ---------------------------------------------------------------------------
+// F10-FR-005 deactivation (the held-cheque case is in tests/cheques.rs)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn f10_fr_005_deactivation_is_refused_with_a_balance_and_allowed_at_zero() {
+    let f = fx();
+    let cust = account_customer(&f, "C-FR5", 10_000_000);
+    sell(
+        &f,
+        &f.cashier,
+        "fr5-a",
+        Some(cust),
+        vec![line(f.labour, 1_000, 400_000)],
+        vec![on_account(400_000)],
+    );
+    let deactivate = || {
+        f.t.app
+            .customers_deactivate(&f.owner, CustomerIdRequest { id: cust })
+    };
+    let update_inactive = || {
+        f.t.app.customers_update(
+            &f.owner,
+            CustomerUpdateRequest {
+                id: cust,
+                is_active: Some(false),
+                ..Default::default()
+            },
+        )
+    };
+    let owed = deactivate().unwrap_err();
+    assert_err_code(&owed, ErrorCode::Conflict);
+    assert!(owed.message.contains("4000.00"), "{}", owed.message);
+    assert_eq!(owed.details.unwrap()["reason"], "HAS_BALANCE");
+    assert_err_code(&update_inactive().unwrap_err(), ErrorCode::Conflict);
+
+    // An advance is a balance too.
+    f.t.app
+        .receipt_post(&f.cashier, auto(cust, "fr5-r1", 500_000))
+        .unwrap();
+    assert_eq!(balance(&f.t, cust), -100_000);
+    assert_err_code(&deactivate().unwrap_err(), ErrorCode::Conflict);
+
+    sell(
+        &f,
+        &f.cashier,
+        "fr5-b",
+        Some(cust),
+        vec![line(f.labour, 1_000, 100_000)],
+        vec![on_account(100_000)],
+    );
+    assert_eq!(balance(&f.t, cust), 0);
+    assert!(!deactivate().unwrap().is_active);
+}
+
+#[test]
+fn f10_fr_005_update_can_deactivate_a_customer_at_zero() {
+    let f = fx();
+    let cust = account_customer(&f, "C-FR5U", 0);
+    let res =
+        f.t.app
+            .customers_update(
+                &f.owner,
+                CustomerUpdateRequest {
+                    id: cust,
+                    is_active: Some(false),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+    assert!(!res.customer.is_active);
 }

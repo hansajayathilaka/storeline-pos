@@ -50,7 +50,7 @@ export interface SupplierCard {
   open_items: ApOpenItem[];
   ledger: ApEntry[];
   last_grn: { id: number; number: string; business_date: Ymd; grand_total: Cents } | null;
-  last_payment: { number: string; business_date: Ymd; total: Cents } | null;
+  last_payment: { id: number; number: string; business_date: Ymd; total: Cents } | null;
   items_supplied: CardItem[];
 }
 

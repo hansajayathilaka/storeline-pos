@@ -58,7 +58,7 @@ Cashier (create), Manager/Owner (approvals, void), Accountant (view).
 - F06-BR-007 Posting re-validates everything in the backend.
 
 ## 5. Screens and keys
-**Invoice**: header (date, customer `F4`, salesperson, mechanic `Alt+M`), line grid (Item `F3`, Description, Qty, Price, Disc, Amount, On-hand), totals panel. Status bar: `F2 New · F3 Item · F4 Customer · F5 Pay/Post · F6 Park · F8 Reprint · Esc Cancel`.
+**Invoice**: header (date, customer `F4`, salesperson, mechanic `Alt+M`), line grid (Item `F3`, Description, Qty, Price, Disc, Amount, On-hand), totals panel. Status bar: `F2 New · F3 Item · F4 Customer · F5 Pay/Post · F6 Park · F8 Reprint · Esc Cancel`. The mechanic field (`Alt+M`) is hidden while `modules.mechanics` is off, and the vehicle number field (`Alt+V`) while `modules.vehicles` is off (F02 §4.1). An invoice that already holds a mechanic or a vehicle number still shows it.
 **Payment dialog** (Cash, Cheques, Card, On account, Change; `F5` post) · Invoice search · Invoice view (Reprint, Return, Void) · Daily summary · Cash-up.
 
 ## 6. Data

@@ -258,8 +258,26 @@ impl App {
             let mut diff = Diff::default();
             diff.field("name", &before.name, &after.name);
             diff.field("short_name", &before.short_name, &after.short_name);
+            diff.field("address1", &before.address1, &after.address1);
+            diff.field("address2", &before.address2, &after.address2);
+            diff.field("address3", &before.address3, &after.address3);
+            diff.field("city", &before.city, &after.city);
+            diff.field(
+                "contact_person",
+                &before.contact_person,
+                &after.contact_person,
+            );
+            diff.field("mobile", &before.mobile, &after.mobile);
             diff.field("phone", &before.phone, &after.phone);
+            diff.field("email", &before.email, &after.email);
             diff.field("terms_days", &before.terms_days, &after.terms_days);
+            diff.field("bank_name", &before.bank_name, &after.bank_name);
+            diff.field(
+                "bank_account_no",
+                &before.bank_account_no,
+                &after.bank_account_no,
+            );
+            diff.field("notes", &before.notes, &after.notes);
             diff.field("is_active", &before.is_active, &after.is_active);
             diff.field("tax_status", &before.tax_status, &after.tax_status);
             diff.field("tax_no", &before.tax_no, &after.tax_no);

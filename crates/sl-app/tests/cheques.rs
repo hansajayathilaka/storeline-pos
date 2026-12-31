@@ -7,9 +7,10 @@
 mod common;
 
 use common::*;
+use sl_contract::ErrorCode;
 use sl_contract::dto::{
     BankAccountCreateRequest, BankDepositCreateRequest, BankDepositPostRequest, ChequeClearRequest,
-    ChequeIdRequest, ChequeReturnReason, ChequeReturnRequest, PdcRegisterFilter,
+    ChequeIdRequest, ChequeReturnReason, ChequeReturnRequest, CustomerIdRequest, PdcRegisterFilter,
     PdcRegisterRequest, ReceiptRequest, ReceiptTenderInput, ReceiptTenderKind, SalesChequeInput,
 };
 use sl_testkit::assert_integrity;
@@ -186,4 +187,21 @@ fn f11_ac_003_returned_cheque_recovers_amount_and_charges_from_the_customer() {
         "the amount and the 50.00 charges are owed again"
     );
     assert_integrity(&f.t.db).expect("integrity after the return");
+}
+
+#[test]
+fn f10_fr_005_deactivation_is_refused_while_a_cheque_is_held() {
+    let f = fx();
+    let (cust, cheque, account) = received_cheque(&f, "fr5");
+    assert_eq!(balance(&f.t, cust), 0, "only the cheque stands in the way");
+    let deactivate = || {
+        f.t.app
+            .customers_deactivate(&f.owner, CustomerIdRequest { id: cust })
+    };
+    let held = deactivate().unwrap_err();
+    assert_err_code(&held, ErrorCode::Conflict);
+    assert_eq!(held.details.unwrap()["reason"], "HELD_CHEQUE");
+
+    deposit(&f, "fr5", account, cheque);
+    assert!(!deactivate().unwrap().is_active);
 }

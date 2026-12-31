@@ -10,6 +10,8 @@
     SalesInvoice,
   } from '../../lib/api/types';
   import { formatDate, formatMoney, formatQty } from '../../lib/format';
+  import { itemMeta } from '../../lib/catalog/vehicles';
+  import { inputsReady } from '../../lib/components/inputGuard';
   import { t } from '../../lib/i18n';
   import { keys } from '../../lib/keyboard/manager.svelte';
   import { session } from '../../lib/session/session.svelte';
@@ -21,6 +23,7 @@
   import Modal from '../../lib/components/Modal.svelte';
   import PrintPreview from '../../lib/components/PrintPreview.svelte';
   import WarningBanner from '../../lib/components/WarningBanner.svelte';
+  import { moduleOn } from '../../lib/shell/modules';
   import type { ScreenProps } from '../../lib/shell/registry';
   import { openScreen } from '../../lib/shell/navigation';
   import { tabs } from '../../lib/shell/tabs.svelte';
@@ -82,6 +85,10 @@
   );
   const focusedMeta = $derived(focused ? (invoice.meta[focused.item_id] ?? {}) : {});
   const mechanic = $derived(invoice.mechanic);
+  // A parked draft keeps showing what was recorded on it before the module was switched off.
+  let recorded = $state({ mechanic: false, vehicle: false });
+  const showMechanic = $derived(moduleOn('mechanics') || recorded.mechanic);
+  const showVehicle = $derived(moduleOn('vehicles') || recorded.vehicle);
   const approvalAction = $derived(invoice.approval?.action ?? 'sales.invoice.price_below_cost');
   const approvalLabel = $derived(
     approvalAction === 'sales.invoice.discount_above_max'
@@ -101,6 +108,10 @@
   onMount(() => {
     tabs.setTitle(tab.id, `${t('screen.invoice')} · NEW`);
     void invoice.init().then(() => {
+      recorded = {
+        mechanic: (invoice.draft?.mechanic_id ?? null) !== null,
+        vehicle: (invoice.draft?.vehicle_no ?? '') !== '',
+      };
       tabs.setTitle(
         tab.id,
         tab.params.draft ? t('screen.invoice') : `${t('screen.invoice')} · NEW`,
@@ -123,9 +134,9 @@
         pay: () => void openPayment(),
         park: () => void park(),
         reprint: () => void reprintLast(),
-        mechanic: () => void openMechanic(),
+        mechanic: showMechanic ? () => void openMechanic() : undefined,
         salesperson: () => toasts.show(t('invoice.salespersonFixed'), 'info'),
-        vehicle: () => vehicleEl?.focus(),
+        vehicle: showVehicle ? () => vehicleEl?.focus() : undefined,
         discount: () => discountBox?.querySelector<HTMLInputElement>('input')?.focus(),
         notes: () => notesEl?.focus(),
         acknowledge: () => invoice.acknowledge(),
@@ -139,7 +150,7 @@
       id: h.id,
       code: h.code,
       description: h.description,
-      meta: `${h.make} · ${h.vehicles}`,
+      meta: itemMeta(h, moduleOn('vehicles')),
       on_hand: h.on_hand,
       price: h.selling_price,
     }));
@@ -187,6 +198,7 @@
   }
 
   async function openPayment(): Promise<void> {
+    if (!inputsReady()) return;
     // The dialog pre-fills cash from the totals, so they must be current.
     await invoice.settle();
     if (invoice.approval) {
@@ -197,6 +209,7 @@
   }
 
   async function park(): Promise<void> {
+    if (!inputsReady()) return;
     const ok = await invoice.park();
     if (!ok) return;
     tabs.setDirty(tab.id, false);
@@ -303,23 +316,23 @@
         <span class="th">{t('invoice.salesperson')}</span>
         <span class="value">{session.user?.full_name}</span>
       </div>
-      <div class="field">
-        <span class="th">{t('invoice.mechanic')}</span>
-        <button class="btn lookupbtn" onclick={() => void openMechanic()}>
-          {mechanic ? `${mechanic.code} ${mechanic.name}` : t('invoice.none')}
-          <kbd>Alt+M</kbd>
-        </button>
-      </div>
-      <div class="field">
-        <span class="th">{t('invoice.vehicle')}</span>
-        <input
-          bind:this={vehicleEl}
-          class="input mono"
-          value={draft.vehicle_no}
-          aria-label={t('invoice.vehicle')}
-          oninput={(e) => void invoice.setVehicle((e.currentTarget as HTMLInputElement).value)}
-        />
-      </div>
+      {#if showMechanic}<div class="field">
+          <span class="th">{t('invoice.mechanic')}</span>
+          <button class="btn lookupbtn" onclick={() => void openMechanic()}>
+            {mechanic ? `${mechanic.code} ${mechanic.name}` : t('invoice.none')}
+            <kbd>Alt+M</kbd>
+          </button>
+        </div>{/if}
+      {#if showVehicle}<div class="field">
+          <span class="th">{t('invoice.vehicle')}</span>
+          <input
+            bind:this={vehicleEl}
+            class="input mono"
+            value={draft.vehicle_no}
+            aria-label={t('invoice.vehicle')}
+            oninput={(e) => void invoice.setVehicle((e.currentTarget as HTMLInputElement).value)}
+          />
+        </div>{/if}
     </header>
 
     <div class="body">

@@ -15,6 +15,7 @@ class ShellUi {
   calculator = $state(false);
   demoPanel = $state(false);
   feedback = $state(false);
+  changeSecret = $state(false);
   /** Menu rail (64 px) when true; expanded (232 px) when false. */
   menuCollapsed = $state(true);
   /** Module whose entries are open (flyout in rail mode, accordion when expanded). */
@@ -32,6 +33,7 @@ class ShellUi {
       this.calculator ||
       this.demoPanel ||
       this.feedback ||
+      this.changeSecret ||
       this.confirmRequest !== null
     );
   }
@@ -57,6 +59,7 @@ class ShellUi {
     this.calculator = false;
     this.demoPanel = false;
     this.feedback = false;
+    this.changeSecret = false;
     this.openModule = null;
   }
 }
