@@ -207,7 +207,7 @@ What is checked, and how. A row marked **not verified** needs a real Windows PC 
 | Single instance on Windows (named mutex and pipe in the plugin) | **Not verified** | needs two launches on Windows |
 | Window: 1366 × 768 default, minimum 1024 × 600, fits the usable area of a 1366 × 768 screen | **Not verified** | needs a 1366 × 768 screen. The default is 1366 × 768 as specified, so the window is taller than the usable area (title bar and taskbar, about 70 px) and needs a resize or a maximise |
 | Installers build: `.deb` (Linux) and NSIS (Windows, `tauri build --bundles nsis`) | **Not verified here** | the `desktop` job in `release.yml` builds both. The Windows bundle is built on `windows-latest` and has not run yet |
-| Publish gating (pre-release with a failed desktop job publishes archives only; a tag needs the desktop job) | **Not verified** | the workflow YAML parses; the conditions need a GitHub run (a push to `main` with the desktop job failing, and a tag) |
+| Publish gating and versioning (release only when CI, archives and installers pass) | **Not verified** | the workflow YAML parses; needs a GitHub run (a push to `main`) |
 | Authenticode signing | Not configured | the signing step runs only with the `WINDOWS_CODESIGN_PFX_*` secrets; without them the installer is unsigned |
 | Vite dev server in Tauri mode binds `127.0.0.1` only; the default mode keeps Vite's host | Verified by reading the config | `ui/vite.config.ts`; the Playwright baseURL (`localhost`) is unchanged and its run was not repeated here |
 

@@ -1,24 +1,21 @@
 # Release pipeline (backend plan section 8, tech-stack section 9).
 #
-#   push to main      -> pre-release  v<version>-main.<run_number>
-#   tag vX.Y.Z        -> full release v<version>   (tag must equal Cargo.toml)
+#   push to main      -> release v<X.Y.Z>, the next version from the commit types since
+#                        the last release (CONTRIBUTING.md). No release when every
+#                        change is docs, ci, test, refactor, build or chore.
+#   tag vX.Y.Z        -> release v<version>   (tag must equal Cargo.toml)
 #   workflow_dispatch -> same as a push when run on main or a tag; on any other
 #                        ref the archives and installers are built and uploaded as
 #                        run artifacts, nothing is published.
+# Releases are never drafts or pre-releases, and old ones are never deleted.
 #
 # Desktop (slice 8): the Windows NSIS installer (per-machine, offline WebView2) and
 # a Linux .deb are built by the `desktop` job and published with the archives. Both
 # are unsigned unless the Windows code-signing secrets are set (see the signing step
 # and docs/04-plan/dev-environment.md). Nothing here is verified on a shop PC yet.
 #
-# Publish gating (the `publish` job):
-#   - CI and the archive build must pass, always.
-#   - A full release (tag vX.Y.Z) also needs the desktop job to pass: a tag is never
-#     published without its installers.
-#   - A pre-release (push to main) is still published when only the desktop job failed:
-#     the archives go out, without installers, and the run summary and the step warning
-#     say so. A failed desktop job uploads no installer (its upload step is skipped), so
-#     no broken installer is ever published.
+# Publish gating (the `publish` job): CI, the archive build and the desktop job must all
+# pass. A release is never published without its installers.
 name: Release
 
 on:
@@ -29,6 +26,12 @@ on:
 
 permissions:
   contents: read
+
+# One release run at a time per ref, so two pushes cannot pick the same version. GitHub
+# keeps only the newest pending run; its release includes the commits of the dropped ones.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -53,40 +56,68 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
-      prerelease: ${{ steps.v.outputs.prerelease }}
       publish: ${{ steps.v.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags and history, to work out the next version
 
       - name: Work out version and tag
         id: v
         env:
           REF: ${{ github.ref }}
           REF_TYPE: ${{ github.ref_type }}
-          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           cargo_version=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml | head -n1)
           [ -n "$cargo_version" ] || { echo "::error::no version in [workspace.package]"; exit 1; }
+          release_tags() { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; }
+          version="$cargo_version"; publish=false
           if [ "$REF_TYPE" = "tag" ]; then
             tag="${REF#refs/tags/}"
             if [ "$tag" != "v$cargo_version" ]; then
               echo "::error::tag $tag does not match Cargo.toml version $cargo_version"
               exit 1
             fi
-            version="$cargo_version"; prerelease=false; publish=true
-          else
-            version="${cargo_version}-main.${RUN_NUMBER}"
-            tag="v${version}"; prerelease=true
-            if [ "$REF" = "refs/heads/main" ]; then publish=true; else publish=false; fi
+            publish=true
+          elif [ "$REF" = "refs/heads/main" ]; then
+            here=$(git tag --points-at HEAD | release_tags | sort -V | tail -n1)
+            last=$(git tag --merged HEAD | release_tags | sort -V | tail -n1)
+            if [ -n "$here" ]; then
+              # A re-run of an already released commit.
+              version="${here#v}"; publish=true
+            elif [ -z "$last" ]; then
+              publish=true
+            else
+              subjects=$(git log --no-merges --format=%s "$last..HEAD")
+              bodies=$(git log --no-merges --format=%b "$last..HEAD")
+              IFS=. read -r major minor patch <<< "${last#v}"
+              bump=none
+              if grep -qE '^(fix|perf|revert)(\([^)]*\))?:' <<< "$subjects"; then bump=patch; fi
+              if grep -qE '^feat(\([^)]*\))?:' <<< "$subjects"; then bump=minor; fi
+              if grep -qE '^[a-z]+(\([^)]*\))?!:' <<< "$subjects" || grep -q '^BREAKING CHANGE:' <<< "$bodies"; then
+                if [ "$major" -eq 0 ]; then bump=minor; else bump=major; fi
+              fi
+              case "$bump" in
+                major) version="$((major + 1)).0.0"; publish=true ;;
+                minor) version="$major.$((minor + 1)).0"; publish=true ;;
+                patch) version="$major.$minor.$((patch + 1))"; publish=true ;;
+                none) version="${last#v}" ;;
+              esac
+              # A higher version in Cargo.toml wins (a deliberate manual bump).
+              if [ "$(printf '%s\n' "${last#v}" "$cargo_version" | sort -V | tail -n1)" != "${last#v}" ] &&
+                [ "$(printf '%s\n' "$version" "$cargo_version" | sort -V | tail -n1)" = "$cargo_version" ]; then
+                version="$cargo_version"; publish=true
+              fi
+            fi
           fi
+          tag="v$version"
           {
             echo "version=$version"
             echo "tag=$tag"
-            echo "prerelease=$prerelease"
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
-          echo "version=$version tag=$tag prerelease=$prerelease publish=$publish"
+          echo "version=$version tag=$tag publish=$publish"
 
   build:
     name: build (${{ matrix.target }})
@@ -119,6 +150,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}
+
+      # The release version is worked out by the `version` job; binaries and installers
+      # read it from Cargo.toml.
+      - name: Set the version in Cargo.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i '/^\[workspace\.package\]/,/^rust-version/s/^version *= *".*"/version = "'"$VERSION"'"/' Cargo.toml
+          cargo update --workspace
 
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -227,6 +267,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
             libayatana-appindicator3-dev libxdo-dev patchelf xvfb
+
+      # The release version is worked out by the `version` job; binaries and installers
+      # read it from Cargo.toml.
+      - name: Set the version in Cargo.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i '/^\[workspace\.package\]/,/^rust-version/s/^version *= *".*"/version = "'"$VERSION"'"/' Cargo.toml
+          cargo update --workspace
 
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -356,30 +405,15 @@ jobs:
   publish:
     name: publish
     needs: [meta, ci, build, desktop]
-    # `always()` so the job still runs when the desktop job failed (see the header).
-    if: >-
-      always() &&
-      needs.meta.outputs.publish == 'true' &&
-      needs.ci.result == 'success' &&
-      needs.build.result == 'success' &&
-      (needs.desktop.result == 'success' ||
-        (needs.desktop.result == 'failure' && needs.meta.outputs.prerelease == 'true'))
+    if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write # create the release and its tag
-    # One group per run, not one shared group: GitHub keeps only one pending
-    # run per group, so a shared group would drop the pre-release of every
-    # push but the last. Concurrent publishes use distinct tags, so they do not
-    # need to be serialised.
-    concurrency:
-      group: release-publish-${{ github.run_id }}
-      cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.meta.outputs.tag }}
-      PRERELEASE: ${{ needs.meta.outputs.prerelease }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -388,15 +422,6 @@ jobs:
           # Only the release payloads (archives and installers). Test reports and logs from
           # other CI jobs, such as e2e-real-report, must not be uploaded to the release.
           pattern: storeline-*
-
-      - name: Say which installers are missing
-        if: needs.desktop.result != 'success'
-        env:
-          DESKTOP_RESULT: ${{ needs.desktop.result }}
-        run: |
-          msg="Desktop installers were not built in this run (desktop job: $DESKTOP_RESULT). The archives are published without them."
-          echo "::warning::$msg"
-          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checksums
         working-directory: artifacts
@@ -411,21 +436,8 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             # A re-run of the same workflow run: replace the assets.
             gh release upload "$TAG" artifacts/* --clobber
-          elif [ "$PRERELEASE" = "true" ]; then
-            gh release create "$TAG" artifacts/* --target "$GITHUB_SHA" \
-              --prerelease --title "$TAG" --generate-notes
           else
-            gh release create "$TAG" artifacts/* --verify-tag \
+            # --target creates the tag on this commit; a pushed tag already exists.
+            gh release create "$TAG" artifacts/* --target "$GITHUB_SHA" \
               --latest --title "$TAG" --generate-notes
           fi
-
-      - name: Keep the last 10 main pre-releases
-        run: |
-          set -euo pipefail
-          gh release list --limit 200 --json tagName,isPrerelease \
-            --jq '[.[] | select(.isPrerelease and (.tagName | test("-main\\.[0-9]+$"))) | .tagName] | .[10:][]' |
-          while read -r old; do
-            echo "deleting $old"
-            # Another publish may have pruned it already; that is not a failure.
-            gh release delete "$old" --cleanup-tag --yes || echo "already gone: $old"
-          done

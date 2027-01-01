@@ -11,7 +11,7 @@ on:
 # Pull requests: a newer push cancels the older run of the same PR.
 # Called from release.yml: every release run gets its own group. GitHub keeps
 # only one pending run per group, so a shared group would let a third push
-# replace a pending release CI, and that push's pre-release would never be made.
+# replace a pending release CI, and that push's release would never be made.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-release-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

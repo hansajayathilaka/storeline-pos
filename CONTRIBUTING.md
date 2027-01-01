@@ -68,17 +68,10 @@ Run the same checks locally before pushing: `cargo xtask ci`.
 
 ## Releases and versioning
 
-- The single version source is `[workspace.package] version` in the root `Cargo.toml` (SemVer, starting at `0.1.0`). `sl-server --version` prints `<version>+<git short sha>`.
-- **Every merge to `main`** publishes a **pre-release** named `v<version>-main.<run_number>` (for example `v0.1.0-main.42`) with the Linux and Windows archives and `SHA256SUMS`. Only the 10 newest pre-releases are kept.
-- **Choosing the next version:** take the largest bump among the PR titles merged since the last full release (table above). Before `1.0.0`, a breaking change bumps the minor number; from `1.0.0` it bumps the major number. If every change is "none", there is nothing to release.
-- **A full release is manual.** Bump `version` in `Cargo.toml` in a PR titled `chore: release <version>`, merge it, then tag the merge commit and push the tag:
-
-  ```
-  git tag v0.2.0 <merge-commit>
-  git push origin v0.2.0
-  ```
-
-  The tag must equal `v<Cargo.toml version>`; the workflow refuses a mismatch.
+- Versions are SemVer `X.Y.Z`, tagged `vX.Y.Z`. `sl-server --version` prints `<version>+<git short sha>`.
+- **A merge to `main`** publishes a release with the Linux and Windows archives, the installers and `SHA256SUMS`. Releases are never drafts or pre-releases, and old ones are kept.
+- **The next version** is the last release plus the largest bump among the commits since it (table above). Before `1.0.0`, a breaking change bumps the minor number; from `1.0.0` it bumps the major number. If every change is "none", nothing is released. The first release is the `Cargo.toml` version.
+- The workflow writes the version into `Cargo.toml` for the build only. To force a higher number (for example `1.0.0`), raise `[workspace.package] version` in a PR titled `chore: release <version>`.
 - Build the same archives locally with `cargo xtask release` (output in `target/release-artifacts/`; `--dry-run` shows the steps).
 - Archives: `storeline-<version>-x86_64-unknown-linux-gnu.tar.gz` and `storeline-<version>-x86_64-pc-windows-msvc.zip`. Workflows: [.github/workflows/ci.yml](.github/workflows/ci.yml), [.github/workflows/release.yml](.github/workflows/release.yml).
 
