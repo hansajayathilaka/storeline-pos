@@ -215,7 +215,7 @@ Volumes: 17 categories, 16 makes, 4 vehicle brands, 13 models, 8 banks (merged w
 
 ## 8. CI and release
 
-**`.github/workflows/ci.yml`** (on `pull_request` and `workflow_call`; `main` runs it through `release.yml`, so there is no `push` trigger and no duplicate run). `concurrency`: pull requests use `ci-pr-<ref>` with cancel-in-progress; a run called from `release.yml` uses `ci-release-<run_id>` without cancel, so a later push never replaces a pending release CI. `release-publish-<run_id>` (publish job) likewise never drops a pending pre-release. Permissions `contents: read`. Third-party actions pinned by commit SHA.
+**`.github/workflows/ci.yml`** (on `pull_request` and `workflow_call`; `main` runs it through `release.yml`, so there is no `push` trigger and no duplicate run). `concurrency`: pull requests use `ci-pr-<ref>` with cancel-in-progress; a run called from `release.yml` uses `ci-release-<run_id>` without cancel, so a later push never replaces a pending release CI. `release.yml` runs one release at a time per ref (`release-<ref>`), so two pushes cannot pick the same version. Permissions `contents: read`. Third-party actions pinned by commit SHA.
 | Job | Runner | Steps |
 |---|---|---|
 | `rust` (matrix) | `ubuntu-latest`, `windows-latest` | checkout → `rustup show` (installs the toolchain from `rust-toolchain.toml`) → `Swatinem/rust-cache` (key includes `Cargo.lock` + OS) → `taiki-e/install-action` (`cargo-nextest`, `cargo-deny`, `cargo-insta`) → `cargo fmt --all --check` → `cargo clippy --workspace --exclude storeline-desktop --all-targets --locked -- -D warnings` → `cargo xtask check-deps` → `cargo deny check` (Linux only) → `cargo nextest run --workspace --exclude storeline-desktop --locked --profile ci` (JUnit output) → `cargo xtask codegen --check` → `cargo xtask seed-export --check` (Linux only) |
@@ -232,7 +232,7 @@ Volumes: 17 categories, 16 makes, 4 vehicle brands, 13 models, 8 banks (merged w
 | `publish` | `ubuntu-latest` | Download artifacts, `sha256sum > SHA256SUMS`, `gh release create` |
 | `desktop` (matrix, slice 8) | `windows-latest` → NSIS; `ubuntu-latest` → `.deb` | `pnpm -C ui install` → Authenticode signing by thumbprint when `WINDOWS_CODESIGN_PFX_BASE64` and `WINDOWS_CODESIGN_PFX_PASSWORD` are set (otherwise unsigned, noted in the run summary) → `../ui/node_modules/.bin/tauri build --bundles nsis\|deb` with `VITE_TRANSPORT=tauri` → `storeline-<ver>-<target>-setup.exe` / `.deb` → smoke test on Linux (headless `xvfb` under `dbus-run-session`: the app runs 40 s, opens the database, logs its start-up and `app_status` answered through the webview) → upload artifact. The `publish` job waits for it, except that a pre-release is published without installers when only this job failed (tech-stack §9) |
 
-**Versioning:** the single source is `[workspace.package] version` (SemVer, start `0.1.0`). A push to `main` publishes a **pre-release** tagged `v<version>-main.<run_number>`. A manual tag `v<version>` (after bumping `Cargo.toml` in a PR) publishes a full release. `sl-server --version` prints `<version>+<git short sha>` (set by `build.rs` from `GITHUB_SHA` or `git rev-parse`). Pre-releases older than the last 10 are deleted by the publish job.
+**Versioning:** SemVer, tagged `vX.Y.Z`. A push to `main` publishes a release versioned from the commit types since the last one; old releases are kept (rules in [CONTRIBUTING.md](../../CONTRIBUTING.md)). `sl-server --version` prints `<version>+<git short sha>` (set by `build.rs` from `GITHUB_SHA` or `git rev-parse`).
 **Branch rules** (GitHub settings, documented in `CONTRIBUTING.md`): `main` protected; PR required; required checks `rust (ubuntu-latest)`, `rust (windows-latest)`, `desktop (ubuntu-latest)`, `desktop (windows-latest)` and `ui`; squash merge only; linear history; no force push; branch names `slice/<n>-<topic>`, `feat/Fnn-<topic>`, `fix/<topic>`.
 
 ## 9. Build slices (overnight order)
@@ -288,7 +288,7 @@ Each slice ends with `cargo xtask ci` green, a commit per logical step, and the 
 | D-8 | A4 label/PDF output before spike S3 | SVG pages for preview and goldens; PDF when S3 picks the engine |
 | D-9 | Linux printing | `FileSink` only (dev and LAN server tests); raw printing is Windows-only (spike S2) |
 | D-10 | Seed fixture | Dev/demo/training only; never used for go-live (F22 import is). Demo users need `--allow-demo-users` |
-| D-11 | Release on every `main` merge | Pre-release `v<ver>-main.<n>`; full release only from a manual tag |
+| D-11 | Release on every `main` merge | Full release `vX.Y.Z`, versioned from commit types |
 | R-1 | `ts-rs` output (`T | null` vs `T?`, enum unions) may differ from the hand-written prototype contract | Spike S4 in slice 3; differences logged in `fixtures/contract-delta.md`; UI switches area by area |
 | R-2 | FTS5 prefix search speed on 20,000 items | `prefix` indexes + code range scan; perf job in CI; fall back to trigram tokenizer if p95 > 100 ms on the reference PC |
 | R-3 | Windows CI time (bundled SQLite, argon2) | `rust-cache`, `opt-level` 2 for deps, `--locked`; nextest partitioning if > 15 min |
@@ -301,4 +301,4 @@ Each slice ends with `cargo xtask ci` green, a commit per logical step, and the 
 | Q1 | "Cash transfer to credit account": does it mean (a) putting all or part of a sale on the customer's credit account from the payment dialog, (b) changing an already-posted cash invoice to a credit invoice, or (c) a customer paying cash into their credit account? | (a), as in §6.3. (b) is done by a same-day void and re-issue (posted invoices cannot change). (c) is the F10 receipt |
 | Q2 | Tag stock: can you give a sample of the old dot-matrix tag sheet (tags across, tag size, sheets or continuous roll) and say what "limited" means (missing fields, sizes, sources)? | 5 across × 4 lines on 136-column condensed, 6-line pitch; jobs from items, GRN, count and price changes |
 | Q3 | Quick-add from GRN by a Storekeeper: may they type a selling price, or is the price always set when the GRN posts (Manager)? | Price set by the GRN line on posting; quick-add sets price 0 |
-| Q4 | Release builds on GitHub on every merge to `main` (pre-releases): OK to publish there? They contain no shop data | Yes, pre-releases; full releases only from a manual tag |
+| Q4 | Release builds on GitHub on every merge to `main` (pre-releases): OK to publish there? They contain no shop data | Yes, full releases |
